@@ -10,6 +10,47 @@ export function ringDefaults(capture) {
   return { interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "" };
 }
 
+export const CAPTURE_FORMS_KEY = "fritzbox_network_capture_forms";
+
+/**
+ * The settings chosen last in this browser, over the defaults: the form of a capture and of the ring
+ * buffer. `interfaces` are the ones the box offers and `macs` the known devices (null = not known yet);
+ * what is no longer there falls back to the default. A device already chosen (a link, the palette) stays.
+ */
+export function rememberedForms(storage, forms, interfaces, macs) {
+  let saved = {};
+  try {
+    saved = JSON.parse(storage?.getItem(CAPTURE_FORMS_KEY) ?? "{}") ?? {};
+  } catch {
+    saved = {};
+  }
+  const merge = (form, kept, fields) => {
+    const out = { ...form };
+    if (!kept || typeof kept !== "object") return out;
+    for (const field of fields) {
+      if (field === "mac") {
+        if (!form.mac && typeof kept.mac === "string" && (!macs || macs.includes(kept.mac))) out.mac = kept.mac;
+      } else if (field === "interface") {
+        if (typeof kept.interface === "string" && interfaces.some((i) => i.id === kept.interface)) out.interface = kept.interface;
+      } else if (Number.isFinite(kept[field]) && kept[field] > 0) out[field] = kept[field];
+    }
+    return out;
+  };
+  return {
+    capture: merge(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac"]),
+    ring: merge(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac"]),
+  };
+}
+
+/** Keeps the two forms in this browser (nothing happens where the storage is blocked). */
+export function rememberForms(storage, captureForm, ringForm) {
+  try {
+    storage?.setItem(CAPTURE_FORMS_KEY, JSON.stringify({ capture: captureForm, ring: ringForm }));
+  } catch {
+    /* private window or blocked storage: the settings are just not kept */
+  }
+}
+
 /** How soon the capture page reads again: every second while one records, every 3 s with the ring buffer, else every 15 s. */
 export function captureRefreshMs(capture) {
   if (capture?.job?.state === "running") return 1000;

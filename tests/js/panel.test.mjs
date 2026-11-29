@@ -2032,3 +2032,31 @@ test("a device with a locally assigned MAC and its tracker off gets the note abo
   const plain = entities.entitiesCard(data.clients[0], { t, hass: entHass, ents: { mac: phone.mac, at: NOW, rows, related: {}, labels: [] } });
   assert.doesNotMatch(plain, /Der Gerätetracker ist aus/);
 });
+
+test("the settings of the capture page chosen last are kept and come before the defaults", () => {
+  const key = capture.CAPTURE_FORMS_KEY;
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const interfaces = [{ id: "1-lan" }, { id: "1-vap1" }];
+  const defaults = { capture: { interface: "1-lan", seconds: 60, mb: 50, mac: "" }, ring: { interface: "1-lan", minutes: 5, mb: 100, mac: "" } };
+  // nothing kept yet: the defaults
+  assert.deepEqual(capture.rememberedForms(storage, defaults, interfaces, null), defaults);
+  capture.rememberForms(
+    storage,
+    { interface: "1-vap1", seconds: 120, mb: 20, mac: "aa:bb:cc:dd:ee:ff" },
+    { interface: "1-vap1", minutes: 10, mb: 200, mac: "aa:bb:cc:dd:ee:ff" }
+  );
+  assert.ok(store.has(key));
+  const kept = capture.rememberedForms(storage, defaults, interfaces, ["aa:bb:cc:dd:ee:ff"]);
+  assert.deepEqual(kept.capture, { interface: "1-vap1", seconds: 120, mb: 20, mac: "aa:bb:cc:dd:ee:ff" });
+  assert.deepEqual(kept.ring, { interface: "1-vap1", minutes: 10, mb: 200, mac: "aa:bb:cc:dd:ee:ff" });
+  // an interface the box no longer offers and a device no longer known fall back; a device chosen by a link stays
+  const gone = capture.rememberedForms(storage, { ...defaults, capture: { ...defaults.capture, mac: "11:22:33:44:55:66" } }, [{ id: "1-lan" }], ["x"]);
+  assert.equal(gone.capture.interface, "1-lan");
+  assert.equal(gone.capture.mac, "11:22:33:44:55:66");
+  assert.equal(gone.ring.mac, "");
+  // broken or blocked storage changes nothing and throws nothing
+  store.set(key, "{not json");
+  assert.deepEqual(capture.rememberedForms(storage, defaults, interfaces, null), defaults);
+  capture.rememberForms({ setItem() { throw new Error("blocked"); } }, {}, {});
+});

@@ -1750,10 +1750,10 @@ async def ws_ring_start(
 async def ws_ring_stop(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """End the ring buffer; what it holds is dropped."""
+    """End the ring buffer; what it holds is saved first."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
-    hass.data[KEY_CAPTURES][msg["entry_id"]].ring_stop()
+    await hass.data[KEY_CAPTURES][msg["entry_id"]].async_ring_stop()
     connection.send_result(msg["id"], {})
 
 

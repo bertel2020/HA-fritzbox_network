@@ -2,6 +2,14 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Changed
+
+- Panel, capture: The panel keeps the settings chosen last (interface, device, time or minutes, size limit) for a capture and for the ring buffer in this browser. They come before the defaults of the options the next time; what the box no longer offers falls back to the default.
+- Capture: The ring buffer is now held in memory and writes to the disk only when it is saved. This spares flash storage (SD card, eMMC) in continuous use. The size limit is now also the memory limit; after a restart of Home Assistant the buffer is empty.
+- Capture: The ring buffer no longer drops anything. Ending it (the button, the switch off or unloading the integration) first saves what it holds as a capture. The button is now **Save and stop**.
+
 ## 1.17.0 – 2026-11-28
 
 ### New

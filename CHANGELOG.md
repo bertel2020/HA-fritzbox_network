@@ -2,6 +2,14 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Geändert
+
+- Panel, Mitschnitt: Die zuletzt gewählten Einstellungen (Schnittstelle, Gerät, Dauer bzw. Minuten, Größenlimit) für Mitschnitt und Ringpuffer merkt sich das Panel in diesem Browser. Sie stehen beim nächsten Öffnen vor den Vorgaben aus den Optionen; was die Box nicht mehr anbietet, fällt auf die Vorgabe zurück.
+- Mitschnitt: Der Ringpuffer liegt jetzt im Arbeitsspeicher und schreibt erst beim Sichern auf den Datenträger. Das schont Flash-Speicher (SD-Karte, eMMC) bei Dauerbetrieb. Das Größenlimit ist damit auch das Limit für den Arbeitsspeicher; nach einem Neustart von Home Assistant ist der Puffer leer.
+- Mitschnitt: Der Ringpuffer verwirft nichts mehr. Beenden (Knopf, Schalter aus oder Entladen der Integration) sichert zuerst, was er hält, als Mitschnitt. Der Knopf heißt jetzt **Sichern und beenden**.
+
 ## 1.17.0 – 2026-11-28
 
 ### Neu

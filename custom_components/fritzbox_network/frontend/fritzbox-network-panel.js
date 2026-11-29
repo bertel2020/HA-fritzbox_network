@@ -39,7 +39,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, defaultInterface, renderCapture, ringDefaults } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -900,6 +900,19 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
   }
 
+  _storage() {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps the settings of the capture page in this browser for the next time. */
+  _rememberForms() {
+    rememberForms(this._storage(), this._state.captureForm, this._state.ringForm);
+  }
+
   /** The recordings are read when the capture page opens and while one runs. */
   async _loadCapture() {
     clearTimeout(this._captureTimer);
@@ -910,6 +923,13 @@ class FritzboxNetworkPanel extends HTMLElement {
       // a device chosen before the page was read (from its page, the palette or a link) stays chosen
       if (first) state.captureForm = { ...captureDefaults(state.capture.limits), mac: state.captureForm.mac };
       if (first) state.ringForm = ringDefaults(state.capture);
+      // what was chosen last in this browser comes before the defaults
+      if (first) {
+        const clients = state.data?.clients;
+        const kept = rememberedForms(this._storage(), { capture: state.captureForm, ring: state.ringForm }, state.capture.interfaces, clients ? clients.map((d) => d.mac) : null);
+        state.captureForm = kept.capture;
+        state.ringForm = kept.ring;
+      }
       if (!state.capture.interfaces.some((i) => i.id === state.ringForm.interface)) state.ringForm.interface = defaultInterface(state.capture.interfaces);
       // the box may offer other interfaces than last time: keep the choice only if it is still there
       if (!state.capture.interfaces.some((i) => i.id === state.captureForm.interface)) {
@@ -1013,6 +1033,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
       } else if (ds.act === "cap-ring-stop") {
         await this._ws("capture/ring_stop");
+        showToast(this.shadowRoot, c.ring.toastSaved);
         await this._loadCapture();
       } else if (ds.act === "cap-ring-save") {
         state.capture = await this._ws("capture/ring_save");
@@ -1842,9 +1863,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (el.id === "cap-if") form.interface = el.value;
       else if (el.id === "cap-dev") {
         form.mac = el.value;
+        this._rememberForms();
         return this._update();
       }
       else form[el.id === "cap-sec" ? "seconds" : "mb"] = Number(el.value);
+      this._rememberForms();
       return;
     }
     if (el.id === "rg-if" || el.id === "rg-min" || el.id === "rg-mb" || el.id === "rg-dev") {
@@ -1852,6 +1875,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (el.id === "rg-if") form.interface = el.value;
       else if (el.id === "rg-dev") form.mac = el.value;
       else form[el.id === "rg-min" ? "minutes" : "mb"] = Number(el.value);
+      this._rememberForms();
       return;
     }
     if (el.id === "sort") {

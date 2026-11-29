@@ -36,16 +36,16 @@ def _count(path) -> int:
 
 def test_the_stream_is_cut_into_segments_and_old_ones_go(tmp_path):
     clock = Clock()
-    writer = SegmentWriter(tmp_path / "ring", window_seconds=60, max_bytes=10**9, clock=clock)
+    writer = SegmentWriter(window_seconds=60, max_bytes=10**9, clock=clock)
     stream = HEADER + b"".join(_packet(n) for n in range(10))
     # odd pieces: a packet is never cut where it is written
     for start in range(0, len(stream), 37):
         writer.feed(stream[start : start + 37])
-    assert len(list((tmp_path / "ring").iterdir())) == 1
+    assert len(writer._segments) == 1
     for n in range(10, 40):
         clock.now += 10  # a segment of 30 s holds three packets
         writer.feed(_packet(n))
-    files = list((tmp_path / "ring").iterdir())
+    files = writer._segments
     # what is older than the window (60 s) is gone, the newest stays
     assert 2 <= len(files) <= 4
     saved = tmp_path / "saved.pcap"
@@ -54,25 +54,26 @@ def test_the_stream_is_cut_into_segments_and_old_ones_go(tmp_path):
     assert 6 <= count <= 12
     assert writer.status()["bytes"] > 0
     writer.close()
-    assert not list((tmp_path / "ring").iterdir())
+    assert not writer._segments
+    assert [p.name for p in tmp_path.iterdir()] == ["saved.pcap"]  # nothing else on the disk
 
 
 def test_the_size_limit_drops_segments_too(tmp_path):
     clock = Clock()
-    writer = SegmentWriter(tmp_path / "ring", window_seconds=10**6, max_bytes=2 * 1024 * 1024)
+    writer = SegmentWriter(window_seconds=10**6, max_bytes=2 * 1024 * 1024)
     writer._clock = clock
     writer.new_stream()
     writer.feed(HEADER)
     for n in range(60):
         clock.now += 1
         writer.feed(_packet(n, 60000))
-    held = sum(f.stat().st_size for f in (tmp_path / "ring").iterdir())
+    held = sum(seg["bytes"] for seg in writer._segments)
     assert held <= 2 * 1024 * 1024 + 60016 * 2
     writer.close()
 
 
 def test_a_ring_that_holds_nothing_cannot_be_saved(tmp_path):
-    writer = SegmentWriter(tmp_path / "ring", 60, 10**6)
+    writer = SegmentWriter(60, 10**6)
     try:
         writer.save(tmp_path / "x.pcap")
     except ValueError:
@@ -233,3 +234,33 @@ async def test_a_saved_ring_buffer_names_its_trigger_and_packets(hass, fake_clie
     assert item["seconds"] == 2.0
     manager.ring_stop()
     await hass.async_block_till_done()
+
+
+async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
+    """The ring buffer never drops what it holds: ending it keeps it as a capture first."""
+    from custom_components.fritzbox_network.capture import CaptureManager
+
+    class Writer:
+        def status(self):
+            return {"bytes": 10}
+
+    class Stop:
+        def __init__(self):
+            self.is_set_ = False
+
+        def set(self):
+            self.is_set_ = True
+
+    manager = CaptureManager.__new__(CaptureManager)
+    ring = type("R", (), {"writer": Writer(), "stop": Stop()})()
+    manager.ring = ring
+    saved = []
+
+    async def save(trigger=None):
+        saved.append(trigger)
+        return "x-ring.pcap"
+
+    manager.async_ring_save = save
+    assert await manager.async_ring_stop() == "x-ring.pcap"
+    assert saved == [None]
+    assert ring.stop.is_set_

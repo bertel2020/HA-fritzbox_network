@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from functools import partial
 import logging
 from pathlib import Path
 import shutil
@@ -154,7 +155,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures
     entry.async_on_unload(captures.async_flush)
-    entry.async_on_unload(lambda: _drop_capture(hass, entry))
+    entry.async_on_unload(partial(_drop_capture, hass, entry))
 
     async_setup_ring(hass, entry, captures)
     entry.async_on_unload(history.async_flush)
@@ -213,11 +214,11 @@ async def _async_migrate_client_unique_ids(
     await er.async_migrate_entries(hass, entry.entry_id, _renamed)
 
 
-def _drop_capture(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """End a capture that still runs when the box is unloaded."""
+async def _drop_capture(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+    """End a capture that still runs when the box is unloaded; the ring buffer is saved first."""
     if manager := hass.data.get(KEY_CAPTURES, {}).pop(entry.entry_id, None):
         manager.stop()
-        manager.ring_stop()
+        await manager.async_ring_stop()
 
 
 def _setup_stale_check(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:

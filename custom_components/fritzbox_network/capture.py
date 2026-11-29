@@ -213,22 +213,22 @@ def detect_wifi_bands(
 
 
 class SegmentWriter:
-    """Cuts the pcap stream of a capture into segment files and keeps only the newest.
+    """Cuts the pcap stream of a capture into segments in memory and keeps only the newest.
 
-    Segments end at a packet boundary and each carries the pcap header, so any run of them is
-    a capture of its own. What is older than the window, or beyond the size limit, is deleted.
-    Thread-safe: the stream is fed from one thread, a save may come from another.
+    Nothing is written to the disk while it records (flash cards wear out): a save joins the
+    segments into one file. Segments end at a packet boundary and each carries the pcap header,
+    so any run of them is a capture of its own. What is older than the window, or beyond the
+    size limit, is dropped. Thread-safe: the stream is fed from one thread, a save may come
+    from another.
     """
 
     def __init__(
         self,
-        directory: Path,
         window_seconds: float,
         max_bytes: int,
         segment_seconds: float = RING_SEGMENT_SECONDS,
         clock: Any = time.monotonic,
     ) -> None:
-        self.directory = directory
         self.window_seconds = window_seconds
         self.max_bytes = max_bytes
         self.segment_seconds = segment_seconds
@@ -237,16 +237,15 @@ class SegmentWriter:
         self._buffer = b""
         self._record_size = 16
         self._header: bytes | None = None
-        self._segments: list[dict[str, Any]] = []  # path, start, end, bytes
-        self._handle: Any = None
-        self._count = 0
+        self._segments: list[dict[str, Any]] = []  # data (bytearray), start, end, bytes
+        self._open = False  # whether the last segment still takes packets
 
     def new_stream(self) -> None:
         """A new capture of the box begins: its header comes first again."""
         with self._lock:
             self._buffer = b""
             self._header = None
-            self._close_current()
+            self._open = False
 
     def feed(self, chunk: bytes) -> None:
         with self._lock:
@@ -275,30 +274,20 @@ class SegmentWriter:
 
     def _write(self, data: bytes) -> None:
         now = self._clock()
-        current = self._segments[-1] if self._handle else None
+        current = self._segments[-1] if self._open and self._segments else None
         if current and (
             now - current["start"] >= self.segment_seconds
             or current["bytes"] >= max(1024 * 1024, self.max_bytes // 10)
         ):
-            self._close_current()
             current = None
         if current is None:
-            self._count += 1
-            self.directory.mkdir(parents=True, exist_ok=True)
-            path = self.directory / f"seg-{self._count:08d}.pcap"
-            self._handle = path.open("wb")
-            self._handle.write(self._header)
-            current = {"path": path, "start": now, "end": now, "bytes": 24}
+            current = {"data": bytearray(self._header), "start": now, "end": now, "bytes": 24}
             self._segments.append(current)
-        self._handle.write(data)
+            self._open = True
+        current["data"] += data
         current["bytes"] += len(data)
         current["end"] = now
         self._prune(now)
-
-    def _close_current(self) -> None:
-        if self._handle:
-            self._handle.close()
-            self._handle = None
 
     def _prune(self, now: float) -> None:
         # the segment being written always stays; the others go when too old or too many bytes
@@ -307,7 +296,7 @@ class SegmentWriter:
             oldest = self._segments[0]
             if now - oldest["end"] <= self.window_seconds and total <= self.max_bytes:
                 break
-            self._segments.pop(0)["path"].unlink(missing_ok=True)
+            self._segments.pop(0)
 
     def status(self) -> dict[str, Any]:
         """How much is held: seconds of traffic and bytes."""
@@ -326,28 +315,22 @@ class SegmentWriter:
         Raises ValueError when nothing has arrived yet.
         """
         with self._lock:
-            if self._handle:
-                self._handle.flush()
-            segments = list(self._segments)
-            if not segments:
-                raise ValueError("the ring buffer holds nothing yet")
-            written = 0
-            with target.open("wb") as out:
-                for index, seg in enumerate(segments):
-                    with seg["path"].open("rb") as source:
-                        data = source.read()
-                    if index:
-                        data = data[24:]  # one header is enough
-                    out.write(data)
-                    written += len(data)
-            return written
+            segments = [bytes(seg["data"]) for seg in self._segments]
+        if not segments:
+            raise ValueError("the ring buffer holds nothing yet")
+        written = 0
+        with target.open("wb") as out:
+            for index, data in enumerate(segments):
+                if index:
+                    data = data[24:]  # one header is enough
+                out.write(data)
+                written += len(data)
+        return written
 
     def close(self, *, delete: bool = True) -> None:
         with self._lock:
-            self._close_current()
+            self._open = False
             if delete:
-                for seg in self._segments:
-                    seg["path"].unlink(missing_ok=True)
                 self._segments = []
 
 
@@ -604,7 +587,7 @@ class CaptureManager:
         return job
 
     def stop(self) -> None:
-        if self.running and self.job is not None:
+        if self.running and self.job is not None and self.job.stop is not None:
             self.job.stop.set()
 
     def ring_start(
@@ -625,7 +608,7 @@ class CaptureManager:
         max_bytes = max(1024 * 1024, min(RING_MAX_MB * 1048576, max_bytes))
         if device and not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", device):
             raise ValueError("invalid device")
-        writer = SegmentWriter(self.directory / RING_DIR, minutes * 60, max_bytes)
+        writer = SegmentWriter(minutes * 60, max_bytes)
         ring = Ring(interface, minutes, max_bytes, writer, device, ips, device_name=device_name)
         self.ring = ring
         # a background task: it runs for as long as the ring buffer does, and nothing waits for it
@@ -636,13 +619,33 @@ class CaptureManager:
         return ring
 
     def ring_stop(self) -> None:
-        """End the ring buffer; what it holds is dropped, so save before."""
+        """End the ring buffer at once; what it holds is dropped (see async_ring_stop)."""
         if self.ring is not None:
             self.ring.stop.set()
 
+    async def async_ring_stop(self) -> str | None:
+        """End the ring buffer, and keep what it holds as a capture file first.
+
+        Returns the name of the file, or None where nothing was held or the save failed (a failed
+        save is in the list of failures; the ring buffer ends all the same).
+        """
+        ring = self.ring
+        if ring is None:
+            return None
+        name = None
+        if ring.writer.status()["bytes"]:
+            try:
+                name = await self.async_ring_save()
+            except ValueError as err:
+                _LOGGER.warning("The ring buffer ended without a save: %s", err)
+        self.ring_stop()
+        return name
+
     async def _ring_run(self, ring: Ring) -> None:
         def work() -> None:
-            shutil.rmtree(ring.writer.directory, ignore_errors=True)  # leftovers of a crash
+            shutil.rmtree(
+                self.directory / RING_DIR, ignore_errors=True
+            )  # segments of versions that wrote them to the disk
             failures = 0
             while not ring.stop.is_set():
                 ring.writer.new_stream()

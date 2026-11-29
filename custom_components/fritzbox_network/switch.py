@@ -617,7 +617,7 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
             ) from err
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        self._manager.ring_stop()
+        await self._manager.async_ring_stop()
 
 
 class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):
