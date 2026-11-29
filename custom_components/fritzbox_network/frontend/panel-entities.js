@@ -112,7 +112,7 @@ export function entitiesCard(client, ctx) {
       const on = !row.disabled_by;
       const busy = enabling.has(row.entity_id) || row.disabled_by === "config_entry";
       return `<li class="ent">
-        <div class="en"><b>${escapeHtml(row.name)}</b><small>${escapeHtml(e.kinds[row.domain] ?? row.domain)}</small></div>
+        <div class="en"><b>${escapeHtml(row.name === row.entity_id ? (e.kinds[row.domain] ?? row.domain) : row.name)}</b>${row.name === row.entity_id ? "" : `<small>${escapeHtml(e.kinds[row.domain] ?? row.domain)}</small>`}</div>
         <div class="id"><span class="mono">${escapeHtml(row.entity_id)}</span><button class="icon-btn sm" data-act="copy-value" data-value="${escapeHtml(row.entity_id)}" data-k="en-copy-${escapeHtml(row.entity_id)}" title="${escapeHtml(e.copy)}" aria-label="${escapeHtml(`${e.copy}: ${row.entity_id}`)}">${ic("copy")}</button></div>
         <span class="chip stat ${s.tone}">${escapeHtml(s.text)}</span>
         <button class="switch" role="switch" aria-checked="${on}" aria-label="${escapeHtml(`${row.name}: ${on ? e.turnOff : e.turnOn}`)}" data-ent-toggle="${escapeHtml(row.entity_id)}" data-k="en-${escapeHtml(row.entity_id)}" ${busy ? "disabled" : ""}></button>

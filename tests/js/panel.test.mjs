@@ -2072,3 +2072,15 @@ test("the data volume tiles of the device page name Download and Upload and say 
   assert.match(html, /Download <b>[^<]+<\/b> <small>\(\d+ %\)<\/small>/);
   assert.match(html, /Upload <b>[^<]+<\/b> <small>\(\d+ %\)<\/small>/);
 });
+
+test("the list of entities names the type where an entity is named like its ID", () => {
+  const client = { ...data.clients[0], device_id: "dev1" };
+  const rows = [
+    { entity_id: "device_tracker.fritz_x", name: "device_tracker.fritz_x", domain: "device_tracker", disabled_by: null, labels: [] },
+    { entity_id: "switch.fritz_x_priority", name: "Priorisierung", domain: "switch", disabled_by: "user", labels: [] },
+  ];
+  const html = device.renderDevice(client, { t, now: NOW, data, hass, threshold: -75, ents: { mac: client.mac, rows, related: [], labels: [] } });
+  assert.match(html, /<div class="en"><b>Gerätetracker<\/b><\/div>/);
+  assert.match(html, /<div class="en"><b>Priorisierung<\/b><small>Schalter<\/small><\/div>/);
+  assert.match(html, /class="mono">device_tracker\.fritz_x</);
+});

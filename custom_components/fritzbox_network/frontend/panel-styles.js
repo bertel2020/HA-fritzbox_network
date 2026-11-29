@@ -426,11 +426,15 @@ export const PANEL_CSS = `
   .entcard .chead small { display: block; color: var(--muted); }
   .entcard .entlist > summary { cursor: pointer; color: var(--accent-hover); font-size: 13px; padding: 6px 0; }
   .entcard .ents { list-style: none; margin: 0; padding: 0; }
-  .entcard .ent { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-2); }
+  .entcard .ents { max-width: 720px; }
+  .entcard .ent { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "en st sw" "id id id"; gap: 2px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-2); }
+  .entcard .ent .en { grid-area: en; } .entcard .ent .id { grid-area: id; } .entcard .ent .stat { grid-area: st; } .entcard .ent .switch { grid-area: sw; }
   .entcard .ent b { font-weight: 500; display: block; } .entcard .ent small { color: var(--muted); display: block; }
   .entcard .id { display: flex; align-items: center; gap: 4px; min-width: 0; } .entcard .id .mono { overflow-wrap: anywhere; font-size: 12px; }
   .entcard .icon-btn.sm { width: 28px; height: 28px; } .entcard .icon-btn.sm svg.i { width: 16px; height: 16px; }
-  .entcard .stat { white-space: nowrap; }
+  .entcard .stat { white-space: nowrap; min-height: 0; padding: 0; background: none; color: var(--muted); font-weight: 400; }
+  .entcard .stat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .entcard .stat.ok::before { background: var(--ok); }
   .entcard .entmore { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line-2); }
   .entcard .entmore dt { color: var(--muted); } .entcard .entmore dd { margin: 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
   .entcard .used { list-style: none; margin: 0; padding: 0; } .entcard .used li { padding: 1px 0; }
@@ -439,9 +443,8 @@ export const PANEL_CSS = `
   .entcard .note b { display: block; font-weight: 500; } .entcard .note p { margin: 2px 0 0; color: var(--muted); }
   .entcard .hint { margin: 10px 0 0; } .entcard .foot { display: flex; gap: 8px; margin-top: 10px; }
   @container app (max-width: 600px) {
-    /* name and switch on one line, the ID with its copy button under it */
-    .entcard .ent { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "en sw" "id id"; gap: 2px 12px; padding: 10px 0; }
-    .entcard .ent .en { grid-area: en; } .entcard .ent .id { grid-area: id; } .entcard .ent .switch { grid-area: sw; } .entcard .ent .stat { display: none; }
+    /* the status goes: the switch says the same */
+    .entcard .ent .stat { display: none; }
     .entcard .icon-btn.sm { width: 40px; height: 40px; margin: -6px -6px -6px 0; }
     .entcard .entlist > summary { padding: 12px 0; }
     .entcard .entmore { grid-template-columns: 1fr; gap: 0; } .entcard .entmore dd { margin-bottom: 8px; }

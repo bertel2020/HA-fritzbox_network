@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel, device page: The list of entities is narrower and calmer: name and type on the left, the ID small beneath it with the copy icon, the status as a dot with a word and the switch on the right. Where an entity is named like its ID, the type (such as "Device tracker") stands instead of the name.
 - Panel, device page: The tiles of the data volume are easier to read: the range and the total share a line, the amounts are named **Download** and **Upload** (with the percentage in brackets), and a short legend explains the colours.
 - Panel, overview: The link **All devices and history** of the data volume card leads to the page **Data volume** instead of **Connection**.
 - Panel: When two devices carry the same name, **LAN** or **WLAN** follows it (no MAC address), now also in the list "Most used" of the Internet page and in the device choice for a capture and the ring buffer. Where the mesh does not name the link, it is LAN if the box names a port and WLAN if it names a band.
