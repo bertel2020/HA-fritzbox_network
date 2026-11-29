@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Panel, Übersicht: Der Link **Alle Geräte und Verlauf** der Karte Datenverbrauch führt zur Seite **Datenvolumen** statt zu **Verbindung**.
+- Panel: Tragen zwei Geräte denselben Namen, steht dahinter **LAN** oder **WLAN** (ohne MAC-Adresse), jetzt auch in der Liste „Am meisten genutzt“ der Seite Internet und bei der Geräte-Auswahl für Mitschnitt und Ringpuffer. Ist die Verbindung nicht aus dem Mesh bekannt, gilt sie als LAN, wenn die Box einen Port nennt, und als WLAN, wenn sie ein Band nennt.
 - Panel, Mitschnitt: Die zuletzt gewählten Einstellungen (Schnittstelle, Gerät, Dauer bzw. Minuten, Größenlimit) für Mitschnitt und Ringpuffer merkt sich das Panel in diesem Browser. Sie stehen beim nächsten Öffnen vor den Vorgaben aus den Optionen; was die Box nicht mehr anbietet, fällt auf die Vorgabe zurück.
 - Mitschnitt: Der Ringpuffer liegt jetzt im Arbeitsspeicher und schreibt erst beim Sichern auf den Datenträger. Das schont Flash-Speicher (SD-Karte, eMMC) bei Dauerbetrieb. Das Größenlimit ist damit auch das Limit für den Arbeitsspeicher; nach einem Neustart von Home Assistant ist der Puffer leer.
 - Mitschnitt: Der Ringpuffer verwirft nichts mehr. Beenden (Knopf, Schalter aus oder Entladen der Integration) sichert zuerst, was er hält, als Mitschnitt. Der Knopf heißt jetzt **Sichern und beenden**.

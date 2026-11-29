@@ -6,6 +6,8 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel, overview: The link **All devices and history** of the data volume card leads to the page **Data volume** instead of **Connection**.
+- Panel: When two devices carry the same name, **LAN** or **WLAN** follows it (no MAC address), now also in the list "Most used" of the Internet page and in the device choice for a capture and the ring buffer. Where the mesh does not name the link, it is LAN if the box names a port and WLAN if it names a band.
 - Panel, capture: The panel keeps the settings chosen last (interface, device, time or minutes, size limit) for a capture and for the ring buffer in this browser. They come before the defaults of the options the next time; what the box no longer offers falls back to the default.
 - Capture: The ring buffer is now held in memory and writes to the disk only when it is saved. This spares flash storage (SD card, eMMC) in continuous use. The size limit is now also the memory limit; after a restart of Home Assistant the buffer is empty.
 - Capture: The ring buffer no longer drops anything. Ending it (the button, the switch off or unloading the integration) first saves what it holds as a capture. The button is now **Save and stop**.

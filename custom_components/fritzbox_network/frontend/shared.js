@@ -61,6 +61,33 @@ export function hintNote(text, t, min = 110) {
   return String(text).length < min ? `<p class="hint">${escapeHtml(text)}</p>` : noteHtml(t.hintLabel, text);
 }
 
+/**
+ * How a device is linked, for telling apart devices of one name: "LAN" or "WLAN", from the link the
+ * mesh names, else from the port or the band; "" where nothing is known.
+ */
+export function linkWord(client) {
+  if (client?.link_type === "lan" || client?.link === "lan") return "LAN";
+  if (client?.link_type === "wlan" || client?.link === "wlan") return "WLAN";
+  if (client?.port) return "LAN";
+  if (client?.band) return "WLAN";
+  return "";
+}
+
+/**
+ * The tags that tell devices of the same name apart: { mac: "WLAN" } (no MAC address) for each device whose name
+ * another one carries too (a notebook on WLAN and on a dock, a private address); empty for the rest.
+ * `items` are { mac, name, link_type, port, band, private_mac }, `t` the texts.
+ */
+export function twinTags(items, t) {
+  const seen = new Map();
+  for (const d of items) seen.set(d.name, (seen.get(d.name) ?? 0) + 1);
+  const tags = {};
+  for (const d of items) {
+    if (seen.get(d.name) > 1) tags[d.mac] = [linkWord(d), d.private_mac || d.privateMac ? t.privateMac : ""].filter(Boolean).join(" · ");
+  }
+  return tags;
+}
+
 export function escapeHtml(value) {
   return String(value ?? "").replace(
     /[&<>"']/g,

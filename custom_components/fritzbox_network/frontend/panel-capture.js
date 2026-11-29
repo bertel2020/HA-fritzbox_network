@@ -1,6 +1,6 @@
 /* The packet capture of the internet page: choose an interface and a time, record, download the pcap. */
 
-import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml } from "./shared.js";
+import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml, twinTags } from "./shared.js";
 import { fill } from "./texts.js";
 
 /** The form of the ring buffer, from what the options say. */
@@ -120,6 +120,12 @@ function interfaceOptions(interfaces, chosen, c, t) {
           .join("")}</optgroup>`
     )
     .join("");
+}
+
+/** The options of a device choice: the name, with the link where two devices share a name. */
+function deviceOptions(clients, chosen, t) {
+  const tags = twinTags(clients, t);
+  return clients.map((d) => option(d.mac, tags[d.mac] ? `${d.name} (${tags[d.mac]})` : d.name, chosen)).join("");
 }
 
 function option(value, label, chosen) {
@@ -255,7 +261,7 @@ function renderRing(capture, ctx) {
       <div class="capbtns"><button class="btn p" data-act="cap-ring-save">${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop">${escapeHtml(r.stop)}</button></div>`
     : `<div class="capform">
       <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(capture.interfaces, form.interface, c, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${clients.map((d) => option(d.mac, d.name, form.mac)).join("")}</select></label>
+      <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.minutes)}</span><input type="number" id="rg-min" min="${lim.ring_min_minutes ?? 1}" max="${lim.ring_max_minutes ?? 30}" value="${escapeHtml(form.minutes)}" /></label>
       <label class="field"><span class="label">${escapeHtml(r.size)}</span><input type="number" id="rg-mb" min="1" max="${lim.ring_max_mb ?? 500}" value="${escapeHtml(form.mb)}" /></label>
       <button class="btn p" data-act="cap-ring-start"${other ? " disabled" : ""}>${escapeHtml(r.start)}</button></div>
@@ -284,7 +290,7 @@ export function renderCapture(capture, ctx) {
   const off = blocked ? " disabled" : "";
   const controls = `<div class="capstart"><div class="capform">
       <label class="field"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(capture.interfaces, form.interface, c, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${clients.map((d) => option(d.mac, d.name, form.mac)).join("")}</select></label>
+      <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
       <button class="btn p" data-act="cap-start"${blocked || detecting ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>

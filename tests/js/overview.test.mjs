@@ -297,7 +297,7 @@ test("the last 24 hours: connection events, new devices and a restart of the box
   assert.match(overview.renderOverview(state, { t, now: NOW, language: "de" }), /class="tev internet" href="#\/internet"/);
 });
 
-test("two devices of one name in the data volume are told apart by connection and address", () => {
+test("two devices of one name in the data volume are told apart by the connection", () => {
   const now = new Date(2026, 10, 7, 14);
   const traffic = { "aa:bb:cc:dd:ee:01": { "2026-11-07": [900, 10] }, "aa:bb:cc:dd:ee:02": { "2026-11-07": [100, 10] }, "aa:bb:cc:dd:ee:03": { "2026-11-07": [50, 10] } };
   const clients = [
@@ -306,9 +306,19 @@ test("two devices of one name in the data volume are told apart by connection an
     client({ id: "t1", mac: "aa:bb:cc:dd:ee:03", name: "TV" }),
   ];
   const html = overview.renderOverview({ data: { clients }, traffic }, { t, now: now.getTime(), language: "de" });
-  assert.match(html, /MacBook <small class="muted">WLAN · ee:01<\/small>/);
-  assert.match(html, /MacBook <small class="muted">LAN · ee:02<\/small>/);
+  assert.match(html, /MacBook <small class="muted">WLAN<\/small>/);
+  assert.match(html, /MacBook <small class="muted">LAN<\/small>/);
   assert.doesNotMatch(html, />TV <small/);
+  assert.doesNotMatch(html, /ee:0[12]</); // no end of the MAC address
+});
+
+test("the link of a device comes from the mesh, else from the port or the band", () => {
+  assert.equal(shared.linkWord({ link_type: "wlan" }), "WLAN");
+  assert.equal(shared.linkWord({ link_type: null, port: "LAN 1" }), "LAN");
+  assert.equal(shared.linkWord({ band: "5" }), "WLAN");
+  assert.equal(shared.linkWord({}), "");
+  const tags = shared.twinTags([{ mac: "a", name: "X", link_type: "lan" }, { mac: "b", name: "X", band: "2" }, { mac: "c", name: "Y" }], { privateMac: "Private MAC" });
+  assert.deepEqual(tags, { a: "LAN", b: "WLAN" });
 });
 
 test("the card of the data volume lists the devices by what they moved, for a day or a week", () => {
@@ -328,7 +338,7 @@ test("the card of the data volume lists the devices by what they moved, for a da
   assert.match(html, /data-act="ov-traffic" data-ovdays="1" aria-pressed="true"/);
   assert.match(html, /href="#\/device\/a1">NAS</);
   assert.match(overview.renderOverview({ ...state, ovTrafficDays: 7 }, { t, now: now.getTime(), language: "de" }), /data-ovdays="7" aria-pressed="true"/);
-  assert.match(html, /href="#\/internet">Alle Geräte und Verlauf ›/);
+  assert.match(html, /href="#\/volume">Alle Geräte und Verlauf ›/);
   const month = overview.renderOverview({ ...state, ovTrafficDays: 30 }, { t, now: now.getTime(), language: "de" });
   assert.match(month, /data-ovdays="30" aria-pressed="true"[^>]*>Monat/);
   assert.match(overview.renderOverview({ data: { clients } }, { t, now: now.getTime(), language: "de" }), /ov-consumers[\s\S]*Lädt/);

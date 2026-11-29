@@ -1,6 +1,6 @@
 /* The pages of the internet tab: the connection of the box with its load and, on DSL, its quality; the data volume; the port forwardings. */
 
-import { dailyTotals, escapeHtml, plotAttrs, formatBytes, formatDuration, formatRate, hintNote, noteOpen, sparkPaths, trafficByDevice, trafficMonth, trafficSummary, usedPercent } from "./shared.js";
+import { dailyTotals, escapeHtml, plotAttrs, formatBytes, formatDuration, formatRate, hintNote, noteOpen, sparkPaths, trafficByDevice, trafficMonth, trafficSummary, twinTags, usedPercent } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
@@ -265,13 +265,14 @@ function volumeCard(ctx) {
     .map(([mac, [down, up]]) => ({ mac, down, up, total: down + up, client: names.get(mac) }))
     .sort((a, b) => b.total - a.total);
   const top = rows[0]?.total || 1;
+  const tags = twinTags(rows.slice(0, TOP_DEVICES).map((r) => ({ mac: r.mac, name: r.client?.name ?? r.mac, ...r.client })), t);
   const buttons = [1, 7, 30, 365]
     .map((n) => `<button data-trange="${n}" aria-pressed="${n === range}">${escapeHtml(t.trafficSwitch[n])}</button>`)
     .join("");
   const list = rows
     .slice(0, TOP_DEVICES)
     .map((r, k) => {
-      const name = escapeHtml(r.client?.name ?? r.mac);
+      const name = escapeHtml(r.client?.name ?? r.mac) + (tags[r.mac] ? ` <small class="muted">${escapeHtml(tags[r.mac])}</small>` : "");
       const who = r.client ? `<button class="tlink" data-dev="${escapeHtml(r.client.id)}">${name}</button>` : `<span>${name}</span>`;
       return `<li><span class="rank" aria-hidden="true">${k + 1}</span>${who}<span class="bar" aria-hidden="true"><i class="bd" style="width:${((r.down / top) * 100).toFixed(1)}%"></i><i class="bu" style="width:${((r.up / top) * 100).toFixed(1)}%"></i></span>
         <span class="amount"><b>${escapeHtml(formatBytes(r.total, language))}</b> <small>↓ ${escapeHtml(formatBytes(r.down, language))} · ↑ ${escapeHtml(formatBytes(r.up, language))}</small></span></li>`;
