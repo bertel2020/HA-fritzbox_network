@@ -313,10 +313,11 @@ function trendSection(client, ctx) {
             const total = down + up;
             const share = total ? (down / total) * 100 : 50;
             const fmt = (bytes) => escapeHtml(formatBytes(bytes, ctx.language));
-            return `<div class="vol"><div class="vpair"><span class="hint">${escapeHtml(t.trafficRanges[n])}</span><span class="vtot">${escapeHtml(t.trafficTotal)} <b>${fmt(total)}</b></span></div><div class="vwrap" style="width:${Math.max((total / top) * 100, 12).toFixed(1)}%"><div class="vsplit" aria-hidden="true"><i class="vd" style="width:${share.toFixed(1)}%"></i><i class="vu" style="width:${(100 - share).toFixed(1)}%"></i></div></div><div class="vpair"><div><b class="vdn"><i>↓</i> ${fmt(down)}</b><small>${Math.round(share)} %</small></div><div class="vr"><b class="vup"><i>↑</i> ${fmt(up)}</b><small>${total ? 100 - Math.round(share) : 50} %</small></div></div></div>`;
+            const pct = (n) => `<small>(${n} %)</small>`;
+            return `<div class="vol"><div class="vpair"><span class="vname">${escapeHtml(t.trafficRanges[n])}</span><b class="vsum">${fmt(total)}</b></div><div class="vwrap" style="width:${Math.max((total / top) * 100, 12).toFixed(1)}%"><div class="vsplit" aria-hidden="true"><i class="vd" style="width:${share.toFixed(1)}%"></i><i class="vu" style="width:${(100 - share).toFixed(1)}%"></i></div></div><div class="vpair vdu"><span class="vdn"><i class="dot" aria-hidden="true"></i>${escapeHtml(t.trafficDownload)} <b>${fmt(down)}</b> ${pct(Math.round(share))}</span><span class="vup"><i class="dot" aria-hidden="true"></i>${escapeHtml(t.trafficUpload)} <b>${fmt(up)}</b> ${pct(total ? 100 - Math.round(share) : 50)}</span></div></div>`;
           })
           .join("");
-        return `<div class="volume"><span class="label">${escapeHtml(t.trafficTitle)}</span><div class="vols">${tiles}</div></div>`;
+        return `<div class="volume"><span class="label">${escapeHtml(t.trafficTitle)}</span><p class="hint">${escapeHtml(t.trafficLegend)}</p><div class="vols">${tiles}</div></div>`;
       })()
     : "";
   const buttons = ["day", "week"]

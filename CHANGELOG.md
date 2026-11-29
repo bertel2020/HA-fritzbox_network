@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Panel, Geräteseite: Die Kacheln des Datenvolumens sind leichter zu lesen: Zeitraum und Gesamtmenge stehen in einer Zeile, die Mengen heißen **Download** und **Upload** (mit Prozent in Klammern), und eine kurze Legende erklärt die Farben.
 - Panel, Übersicht: Der Link **Alle Geräte und Verlauf** der Karte Datenverbrauch führt zur Seite **Datenvolumen** statt zu **Verbindung**.
 - Panel: Tragen zwei Geräte denselben Namen, steht dahinter **LAN** oder **WLAN** (ohne MAC-Adresse), jetzt auch in der Liste „Am meisten genutzt“ der Seite Internet und bei der Geräte-Auswahl für Mitschnitt und Ringpuffer. Ist die Verbindung nicht aus dem Mesh bekannt, gilt sie als LAN, wenn die Box einen Port nennt, und als WLAN, wenn sie ein Band nennt.
 - Panel, Mitschnitt: Die zuletzt gewählten Einstellungen (Schnittstelle, Gerät, Dauer bzw. Minuten, Größenlimit) für Mitschnitt und Ringpuffer merkt sich das Panel in diesem Browser. Sie stehen beim nächsten Öffnen vor den Vorgaben aus den Optionen; was die Box nicht mehr anbietet, fällt auf die Vorgabe zurück.

@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel, device page: The tiles of the data volume are easier to read: the range and the total share a line, the amounts are named **Download** and **Upload** (with the percentage in brackets), and a short legend explains the colours.
 - Panel, overview: The link **All devices and history** of the data volume card leads to the page **Data volume** instead of **Connection**.
 - Panel: When two devices carry the same name, **LAN** or **WLAN** follows it (no MAC address), now also in the list "Most used" of the Internet page and in the device choice for a capture and the ring buffer. Where the mesh does not name the link, it is LAN if the box names a port and WLAN if it names a band.
 - Panel, capture: The panel keeps the settings chosen last (interface, device, time or minutes, size limit) for a capture and for the ring buffer in this browser. They come before the defaults of the options the next time; what the box no longer offers falls back to the default.

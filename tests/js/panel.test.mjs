@@ -2060,3 +2060,15 @@ test("the settings of the capture page chosen last are kept and come before the 
   assert.deepEqual(capture.rememberedForms(storage, defaults, interfaces, null), defaults);
   capture.rememberForms({ setItem() { throw new Error("blocked"); } }, {}, {});
 });
+
+test("the data volume tiles of the device page name Download and Upload and say what the colours mean", () => {
+  const client = data.clients[0];
+  const today = new Date();
+  const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const trend = { mac: client.mac, range: "day", data: { day: [], week: [], traffic: { [key]: [1800000, 1400000] } } };
+  const html = device.renderDevice(client, { t, now: NOW, data, hass, threshold: -75, trend });
+  assert.match(html, /Datenvolumen \(Internet\)/);
+  assert.match(html, /Blau ist empfangen, Lila ist gesendet/);
+  assert.match(html, /Download <b>[^<]+<\/b> <small>\(\d+ %\)<\/small>/);
+  assert.match(html, /Upload <b>[^<]+<\/b> <small>\(\d+ %\)<\/small>/);
+});

@@ -1055,8 +1055,14 @@ export const PANEL_CSS = `
   .vols .vpair { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .vols .vpair > div { display: flex; flex-direction: column; }
   .vols .vr { text-align: right; }
-  .vols .vtot { font-size: 12px; color: var(--muted); }
-  .vols .vtot b { font-size: 12px; color: var(--text); }
+  .vols .vname { font-size: 14px; font-weight: 500; }
+  .vols .vsum { font-size: 16px; }
+  .vols .vdu { align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .vols .vdu b { font-size: 14px; color: var(--text); }
+  .vols .vdu small { font-size: 11px; color: var(--muted); }
+  .vols .vdu .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .vols .vdn .dot { background: var(--accent); } .vols .vup .dot { background: var(--up); }
+  .vols .vdn, .vols .vup { color: var(--muted); }
   .vols .vsplit { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--surface); }
   .vols .vsplit i { display: block; height: 100%; }
   .vols .vsplit i.vd { background: var(--accent); }
