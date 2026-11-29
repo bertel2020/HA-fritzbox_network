@@ -426,10 +426,10 @@ export const PANEL_CSS = `
   .entcard .chead small { display: block; color: var(--muted); }
   .entcard .entlist > summary { cursor: pointer; color: var(--accent-hover); font-size: 13px; padding: 6px 0; }
   .entcard .ents { list-style: none; margin: 0; padding: 0; }
-  .entcard .ents { max-width: 720px; }
-  .entcard .ent { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "en st sw" "id id id"; gap: 2px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-2); }
-  .entcard .ent .en { grid-area: en; } .entcard .ent .id { grid-area: id; } .entcard .ent .stat { grid-area: st; } .entcard .ent .switch { grid-area: sw; }
-  .entcard .ent b { font-weight: 500; display: block; } .entcard .ent small { color: var(--muted); display: block; }
+  .entcard .ents { max-width: 900px; }
+  /* wide: one line per entity, fixed columns */
+  .entcard .ent { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) 120px 40px; gap: 2px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-2); }
+  .entcard .ent b { font-weight: 500; display: block; } .entcard .ent small { color: var(--muted); display: block; font-size: 11px; }
   .entcard .id { display: flex; align-items: center; gap: 4px; min-width: 0; } .entcard .id .mono { overflow-wrap: anywhere; font-size: 12px; }
   .entcard .icon-btn.sm { width: 28px; height: 28px; } .entcard .icon-btn.sm svg.i { width: 16px; height: 16px; }
   .entcard .stat { white-space: nowrap; min-height: 0; padding: 0; background: none; color: var(--muted); font-weight: 400; }
@@ -444,6 +444,8 @@ export const PANEL_CSS = `
   .entcard .hint { margin: 10px 0 0; } .entcard .foot { display: flex; gap: 8px; margin-top: 10px; }
   @container app (max-width: 600px) {
     /* the status goes: the switch says the same */
+    .entcard .ent { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "en sw" "id id"; padding: 10px 0; }
+    .entcard .ent .en { grid-area: en; } .entcard .ent .id { grid-area: id; } .entcard .ent .switch { grid-area: sw; }
     .entcard .ent .stat { display: none; }
     .entcard .icon-btn.sm { width: 40px; height: 40px; margin: -6px -6px -6px 0; }
     .entcard .entlist > summary { padding: 12px 0; }
