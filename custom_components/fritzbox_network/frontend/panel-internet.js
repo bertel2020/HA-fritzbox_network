@@ -256,7 +256,7 @@ function volumeCard(ctx) {
     return `<div class="vtile"><span class="vlabel">${escapeHtml(x.label)}${x.note ? ` <span class="since">${escapeHtml(x.note)}</span>` : ""}</span>
       <b class="vtot">${sizeOf(total)}</b>
       <div class="vwrap" style="width:${Math.max((total / top) * 100, 12).toFixed(1)}%"><div class="vsplit" role="img" aria-label="↓ ${sizeOf(x.down)} · ↑ ${sizeOf(x.up)}"><i class="vd" style="width:${share.toFixed(1)}%"></i><i class="vu" style="width:${(100 - share).toFixed(1)}%"></i></div></div>
-      <div class="vpair"><span class="vdn"><i>↓</i> ${sizeOf(x.down)} <small>${Math.round(share)} %</small></span><span class="vup"><i>↑</i> ${sizeOf(x.up)} <small>${total ? 100 - Math.round(share) : 50} %</small></span></div>
+      <div class="vpair vdu"><span class="vdn"><i class="dot" aria-hidden="true"></i>${escapeHtml(t.trafficDownload)} <b>${sizeOf(x.down)}</b> <small>(${Math.round(share)} %)</small></span><span class="vup"><i class="dot" aria-hidden="true"></i>${escapeHtml(t.trafficUpload)} <b>${sizeOf(x.up)}</b> <small>(${total ? 100 - Math.round(share) : 50} %)</small></span></div>
       ${x.compare ? `<div class="cmp">${x.compare}</div>` : ""}</div>`;
   };
   const days = range === 365 ? 365 : range === 30 ? 30 : 14;

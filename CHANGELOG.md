@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Panel, Seite Datenvolumen: Auch die Kacheln dort nennen **Download** und **Upload** mit Worten (Prozent in Klammern) statt nur ↓ und ↑.
 - Panel, Geräteseite: Die Liste der Entitäten ist schmaler und ruhiger: Name und Typ links, die ID klein darunter mit dem Kopieren-Symbol, rechts der Status als Punkt mit Wort und der Schalter. Heißt eine Entität wie ihre ID, steht statt des Namens der Typ (etwa „Gerätetracker“).
 - Panel, Geräteseite: Die Kacheln des Datenvolumens sind leichter zu lesen: Zeitraum und Gesamtmenge stehen in einer Zeile, die Mengen heißen **Download** und **Upload** (mit Prozent in Klammern), und eine kurze Legende erklärt die Farben.
 - Panel, Übersicht: Der Link **Alle Geräte und Verlauf** der Karte Datenverbrauch führt zur Seite **Datenvolumen** statt zu **Verbindung**.

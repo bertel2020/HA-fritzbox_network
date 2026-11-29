@@ -583,8 +583,10 @@ export const PANEL_CSS = `
   .vtile .vsplit i { display: block; height: 100%; }
   .vtile .vsplit i.vd { background: var(--accent); }
   .vtile .vsplit i.vu { background: var(--up); margin-left: 2px; }
-  .vtile .vpair i { font-style: normal; font-weight: 600; }
-  .vtile .vdn { color: var(--accent); } .vtile .vup { color: var(--up); }
+  .vtile .vdu { flex-wrap: wrap; gap: 2px 12px; color: var(--muted); }
+  .vtile .vdu b { font-weight: 500; color: var(--text); }
+  .vtile .vdu .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .vtile .vdn .dot { background: var(--accent); } .vtile .vup .dot { background: var(--up); }
   .vtile small { color: var(--muted); font-size: 11px; }
   .tile .since { color: var(--warn); font-size: 11px; text-transform: none; letter-spacing: 0; }
   .tile .cmp { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; margin-top: 2px; font-size: 12px; color: var(--muted); }

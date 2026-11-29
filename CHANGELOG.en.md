@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel, Data volume page: The tiles there also name **Download** and **Upload** in words (percentage in brackets) instead of only ↓ and ↑.
 - Panel, device page: The list of entities is narrower and calmer: name and type on the left, the ID small beneath it with the copy icon, the status as a dot with a word and the switch on the right. Where an entity is named like its ID, the type (such as "Device tracker") stands instead of the name.
 - Panel, device page: The tiles of the data volume are easier to read: the range and the total share a line, the amounts are named **Download** and **Upload** (with the percentage in brackets), and a short legend explains the colours.
 - Panel, overview: The link **All devices and history** of the data volume card leads to the page **Data volume** instead of **Connection**.
