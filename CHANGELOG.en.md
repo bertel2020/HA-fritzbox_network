@@ -2,6 +2,12 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Changed
+
+- The integration now looks devices up in the device registry only within its own config entry (`async_get_device_by_identifier` and `async_get_device_by_connection`). The former `async_get_device` lookup is deprecated in Home Assistant because identifiers and connections are no longer unique across config entries.
+
 ## 1.17.1 – 2026-11-29
 
 ### Changed

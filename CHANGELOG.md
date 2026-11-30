@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Geändert
+
+- Die Integration sucht Geräte in der Geräteregistry nur noch innerhalb ihres eigenen Konfigurationseintrags (`async_get_device_by_identifier` und `async_get_device_by_connection`). Die bisherige Suche `async_get_device` ist in Home Assistant veraltet, weil Kennungen und Verbindungen nicht mehr über Konfigurationseinträge hinweg eindeutig sind.
+
 ## 1.17.1 – 2026-11-29
 
 ### Geändert
