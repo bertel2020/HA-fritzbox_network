@@ -150,7 +150,7 @@ async def test_the_repeater_gets_its_entities_on_the_device_the_mesh_made(hass, 
     reboot = registry.async_get(f"button.fritz_{ID}_reboot")
     assert reboot is not None and reboot.disabled_by == er.RegistryEntryDisabler.INTEGRATION
     # one device: the one of the mesh node, not a second one
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, REPEATER)})
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, REPEATER), entry.entry_id)
     assert device is not None
     entities = er.async_entries_for_device(registry, device.id, include_disabled_entities=True)
     assert {e.unique_id for e in entities} >= {

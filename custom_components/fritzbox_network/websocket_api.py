@@ -372,7 +372,9 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
         internet = (
             registry.async_get(actions["internet_access"]) if "internet_access" in actions else None
         )
-        device = devices.async_get_device(connections={(CONNECTION_NETWORK_MAC, host.mac)})
+        device = devices.async_get_device_by_connection(
+            (CONNECTION_NETWORK_MAC, host.mac), coordinator.config_entry.entry_id
+        )
         last = last_online(hass, coordinator.serial, host)
         clients.append(
             {

@@ -264,7 +264,9 @@ def _remove_empty_vpn_device(
 ) -> None:
     """Take the WireGuard device away once no connection has an entity on it."""
     devices = dr.async_get(hass)
-    device = devices.async_get_device(identifiers={(DOMAIN, vpn_identifier(coordinator.serial))})
+    device = devices.async_get_device_by_identifier(
+        (DOMAIN, vpn_identifier(coordinator.serial)), coordinator.config_entry.entry_id
+    )
     if device and not er.async_entries_for_device(
         registry, device.id, include_disabled_entities=True
     ):
