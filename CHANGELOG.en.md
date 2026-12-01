@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- The options dialog opens in the UI again (since 1.16.0 "Configure" failed because the ring buffer interface could not be rendered). The interface is now a text field and is validated on save.
+- The device history, data volume, VPN sessions and internet events are saved regularly again. Until now each change pushed the write time further out, so the file was hardly ever written while running, and a crash or power failure lost the data since startup.
+
 ## 1.17.2 – 2026-11-30
 
 ### Changed

@@ -225,3 +225,14 @@ async def test_the_history_commands_need_an_administrator(
         )
         result = await client.receive_json()
         assert result["error"]["code"] == "unauthorized", command
+
+
+def test_a_pending_write_is_not_pushed_out_by_further_changes():
+    store = MagicMock()
+    history = DeviceHistory(store, {})
+    for step in range(0, 600, 60):
+        history.record_connection_event(str(step), "reconnect", None)
+    assert store.async_delay_save.call_count == 1
+    history._snapshot()
+    history.record_connection_event("later", "reconnect", None)
+    assert store.async_delay_save.call_count == 2

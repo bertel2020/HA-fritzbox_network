@@ -165,6 +165,31 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client, entry):
+    from homeassistant.helpers import config_validation as cv
+    import voluptuous_serialize
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    voluptuous_serialize.convert(result["data_schema"], custom_serializer=cv.custom_serializer)
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_flow_rejects_an_invalid_ring_interface(hass, fake_client, entry):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"ring_interface": "nonsense"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"ring_interface": "invalid_interface"}
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 def _ssdp(
     host="192.168.178.1", udn="uuid:a1b2c3d4-0000-0000-0000-02000000cc01", model="FRITZ!Box 7590 AX"
 ):

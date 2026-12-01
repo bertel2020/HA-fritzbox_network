@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- Der Optionen-Dialog lässt sich in der Oberfläche wieder öffnen (seit 1.16.0 lieferte „Konfigurieren“ einen Fehler, weil die Schnittstelle des Ringpuffers nicht darstellbar war). Die Schnittstelle ist jetzt ein Textfeld und wird beim Speichern geprüft.
+- Der Verlauf der Geräte, das Datenvolumen, die VPN-Sitzungen und die Internet-Ereignisse werden wieder regelmäßig gespeichert. Bisher schob jede Änderung den Schreibzeitpunkt weiter hinaus, sodass die Datei im laufenden Betrieb fast nie geschrieben wurde und bei einem Absturz oder Stromausfall die Daten seit dem Start fehlten.
+
 ## 1.17.2 – 2026-11-30
 
 ### Geändert

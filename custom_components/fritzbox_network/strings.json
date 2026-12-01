@@ -103,6 +103,9 @@
           "switch_areas": "Per area, whether entities that change something are created. Turning an area off removes its switches. Clients: internet access, priority and Wake on LAN of each device. Wi-Fi: the Wi-Fi networks and the guest network of the box and the repeaters, with the QR code. Ports: port forwardings. VPN: WireGuard connections. Routes: static routes."
         }
       }
+    },
+    "error": {
+      "invalid_interface": "Invalid interface name, e.g. 1-lan."
     }
   },
   "selector": {

@@ -80,6 +80,7 @@ class DeviceHistory:
         vpn: dict[str, Any] | None = None,
     ) -> None:
         self._store = store
+        self._save_pending = False
         self._data = data
         # per device: the last counters and the bytes per day, [received, sent]
         self._traffic = traffic if traffic is not None else {}
@@ -112,7 +113,7 @@ class DeviceHistory:
         events = self._connection["events"]
         events.append({"time": time, "kind": kind, "detail": detail})
         del events[:-INTERNET_EVENTS_KEPT]
-        self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+        self._schedule_save()
 
     def connection_events(self) -> list[dict[str, Any]]:
         """The kept events of the connection, the newest first."""
@@ -134,7 +135,7 @@ class DeviceHistory:
         if value is not None:
             periods.append({"value": value, "since": now, "until": None})
             del periods[:-INTERNET_ADDRESSES_KEPT]
-        self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+        self._schedule_save()
 
     def addresses(self) -> dict[str, list[dict[str, Any]]]:
         """Per kind the addresses that were in use, the newest first."""
@@ -185,7 +186,7 @@ class DeviceHistory:
                 periods[-1][1] = now
                 changed = True
         if changed:
-            self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+            self._schedule_save()
 
     def vpn_stats(self, key: str, now: float) -> dict[str, Any]:
         """What was noted of a tunnel: sessions and time connected in 7 and 30 days, the longest."""
@@ -237,7 +238,7 @@ class DeviceHistory:
         last = entry["last"]
         entry["last"] = [received, sent]
         if last is None:
-            self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+            self._schedule_save()
             return
         delta = [
             now - before if now >= before else now
@@ -249,7 +250,7 @@ class DeviceHistory:
             total[1] += delta[1]
             for old in sorted(entry["days"])[:-TRAFFIC_DAYS]:
                 del entry["days"][old]
-            self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+            self._schedule_save()
 
     def traffic_all(self, days: int | None = None) -> dict[str, dict[str, list[int]]]:
         """The bytes of every device per day: {mac: {date: [received, sent]}}; days: the last."""
@@ -284,9 +285,21 @@ class DeviceHistory:
             coarse.append(_aggregate([p for p in fine if p[0] > since], now))
             limit = now - HISTORY_DAYS * _DAY
             del coarse[: next((i for i, p in enumerate(coarse) if p[0] >= limit), len(coarse))]
+        self._schedule_save()
+
+    def _schedule_save(self) -> None:
+        """Plan one write, and leave it alone until it has happened.
+
+        Store.async_delay_save is a debounce: each call pushes the write further out, so with a
+        change on every poll the file would never be written. One pending write keeps its time.
+        """
+        if self._save_pending:
+            return
+        self._save_pending = True
         self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
 
     def _snapshot(self) -> dict[str, Any]:
+        self._save_pending = False
         return {
             "devices": self._data,
             "traffic": self._traffic,
@@ -317,7 +330,7 @@ class DeviceHistory:
 
     def forget(self, mac: str) -> None:
         if (self._data.pop(mac, None) is not None) | (self._traffic.pop(mac, None) is not None):
-            self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+            self._schedule_save()
 
     def device(self, mac: str) -> dict[str, list[Point]]:
         """The points of one device: the day in small steps and the week in hours."""

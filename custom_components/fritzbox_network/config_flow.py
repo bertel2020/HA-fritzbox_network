@@ -352,8 +352,11 @@ class FritzNetworkOptionsFlow(OptionsFlow):
         )
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            if INTERFACE_RE.match(user_input.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)):
+                return self.async_create_entry(title="", data=user_input)
+            errors[CONF_RING_INTERFACE] = "invalid_interface"
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -420,7 +423,7 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_RING_INTERFACE,
                     default=options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
-                ): vol.All(str, vol.Match(INTERFACE_RE)),
+                ): selector.TextSelector(),
                 vol.Optional(
                     CONF_RING_MINUTES,
                     default=options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
@@ -479,4 +482,4 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 ),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

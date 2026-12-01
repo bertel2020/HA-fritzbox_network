@@ -103,6 +103,9 @@
           "switch_areas": "Je Bereich, ob Entitäten angelegt werden, die etwas ändern. Ein ausgeschalteter Bereich entfernt seine Schalter. Geräte: Internetzugang, Priorität und Wake on LAN je Gerät. WLAN: die WLAN-Netze und das Gast-WLAN von Box und Repeatern samt QR-Code. Ports: Portfreigaben. VPN: WireGuard-Verbindungen. Routen: statische Routen."
         }
       }
+    },
+    "error": {
+      "invalid_interface": "Ungültiger Schnittstellenname, z. B. 1-lan."
     }
   },
   "selector": {
