@@ -421,6 +421,9 @@
     "capture_busy": {
       "message": "A capture is already running."
     },
+    "capture_invalid": {
+      "message": "The capture could not be started: the interface or the device is not valid."
+    },
     "vpn_unknown": {
       "message": "The box does not know this VPN connection, or it cannot be changed."
     },

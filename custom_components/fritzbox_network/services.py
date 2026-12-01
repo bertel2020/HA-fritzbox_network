@@ -226,9 +226,8 @@ async def _async_capture(call: ServiceCall) -> None:
             host.name if host else None,
         )
     except ValueError as err:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN, translation_key="capture_busy"
-        ) from err
+        key = "capture_busy" if str(err) == "busy" else "capture_invalid"
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key=key) from err
 
 
 VPN_UNIQUE_ID_KEYS = (KEY_VPN, KEY_VPN_SWITCH, KEY_VPN_SINCE, KEY_VPN_UID)

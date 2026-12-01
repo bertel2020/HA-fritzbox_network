@@ -278,7 +278,7 @@ class FritzNetworkClient:
                 password=self._password,
                 use_tls=self._use_tls,
                 timeout=REQUEST_TIMEOUT,
-                use_cache=True,
+                use_cache=False,  # the cache is a pickle in the home folder, outside of /config
             )
             # fritzconnection turns the check off for its session; every request follows this
             self._fc.session.verify = self._verify_tls

@@ -421,6 +421,9 @@
     "capture_busy": {
       "message": "Es läuft schon eine Aufzeichnung."
     },
+    "capture_invalid": {
+      "message": "Die Aufzeichnung konnte nicht gestartet werden: Schnittstelle oder Gerät sind ungültig."
+    },
     "vpn_unknown": {
       "message": "Die Box kennt diese VPN-Verbindung nicht oder sie lässt sich nicht ändern."
     },

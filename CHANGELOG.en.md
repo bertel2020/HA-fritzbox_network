@@ -14,6 +14,14 @@ All notable changes to this integration are recorded here.
 - With debug logging on, the log no longer holds the SOAP requests and answers of fritzconnection, among them the guest Wi-Fi password. The session ID of the web interface is removed from error messages.
 - The installed firmware version (update entity, device, panel) follows an update of the box without restarting Home Assistant. It is read from the mesh.
 - "Undo" of the settings takeover puts back only what the takeover set and what is still unchanged. A name, area or label changed later stays.
+- The panel no longer sets the access profile of a device without an IPv4 address, and reports it as it does for internet access and priority.
+- Removing the integration also deletes the record of the takeover from the core integration.
+- A stream whose record sizes are wrong is refused by the ring buffer instead of letting the buffer grow without end. Saving the ring buffer no longer needs the memory of the buffer a second time.
+- The capture state reads the options in the event loop, not in the worker thread.
+- fritzconnection no longer keeps a cache in the user's home folder.
+- The guest Wi-Fi QR code is read again at the next request after a read error, not only after an hour.
+- The capture service reports an invalid interface or device as such, not as "already running".
+- Reauthentication and reconfiguration log unexpected errors.
 
 ## 1.17.2 – 2026-11-30
 

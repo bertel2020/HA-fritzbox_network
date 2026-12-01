@@ -262,6 +262,8 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
                 info = await _validate_input(self.hass, data)
             except Exception as err:  # noqa: BLE001
                 errors["base"] = _error_for(err)
+                if errors["base"] == "unknown":
+                    _LOGGER.exception("Unexpected error while testing the connection")
             else:
                 await self.async_set_unique_id(str(info["serial"] or data[CONF_HOST]))
                 self._abort_if_unique_id_mismatch(reason="wrong_device")
@@ -294,6 +296,8 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
                 info = await _validate_input(self.hass, data)
             except Exception as err:  # noqa: BLE001
                 errors["base"] = _error_for(err)
+                if errors["base"] == "unknown":
+                    _LOGGER.exception("Unexpected error while testing the connection")
             else:
                 await self.async_set_unique_id(str(info["serial"] or data[CONF_HOST]))
                 self._abort_if_unique_id_mismatch(reason="wrong_device")

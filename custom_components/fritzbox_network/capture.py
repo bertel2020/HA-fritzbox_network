@@ -52,6 +52,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # the name of an interface as the box has it: type, a dash, a name ("1-lan", "2-1", "3-17")
 INTERFACE_RE = re.compile(r"^\d-[0-9A-Za-z_]+$")
+# the snap length of the box is 1600: a record that claims more is not a record
+MAX_RECORD = 262144
 # the interfaces offered when the box does not list its own
 DEFAULT_INTERFACES = [
     {"id": "2-1", "label": "1. Internet connection", "group": "internet"},
@@ -265,6 +267,9 @@ class SegmentWriter:
             position = 0
             while len(self._buffer) - position >= self._record_size:
                 captured = record.unpack_from(self._buffer, position)[2]
+                if captured > MAX_RECORD:
+                    # a stream out of step: the buffer would grow without end waiting for it
+                    raise ValueError("not a pcap stream")
                 end = position + self._record_size + captured
                 if len(self._buffer) < end:
                     break
@@ -315,16 +320,20 @@ class SegmentWriter:
         Raises ValueError when nothing has arrived yet.
         """
         with self._lock:
-            segments = [bytes(seg["data"]) for seg in self._segments]
+            # a closed segment is never changed again: it is held, not copied; only the open one is
+            segments: list[bytes | bytearray] = [seg["data"] for seg in self._segments]
+            if segments and self._open:
+                segments[-1] = bytes(segments[-1])
         if not segments:
             raise ValueError("the ring buffer holds nothing yet")
         written = 0
         with target.open("wb") as out:
             for index, data in enumerate(segments):
+                view = memoryview(data)
                 if index:
-                    data = data[24:]  # one header is enough
-                out.write(data)
-                written += len(data)
+                    view = view[24:]  # one header is enough
+                out.write(view)
+                written += len(view)
         return written
 
     def close(self, *, delete: bool = True) -> None:

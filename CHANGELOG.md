@@ -14,6 +14,14 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Das Protokoll enthält bei aktivierter Debug-Protokollierung nicht mehr die SOAP-Anfragen und Antworten von fritzconnection, darunter das Passwort des Gast-WLANs. Die Sitzungskennung der Weboberfläche wird aus Fehlermeldungen entfernt.
 - Die installierte Firmware-Version (Update-Entität, Gerät, Panel) folgt einem Update der Box ohne Neustart von Home Assistant. Sie wird aus dem Mesh gelesen.
 - „Rückgängig“ bei der Übernahme von Einstellungen setzt nur zurück, was die Übernahme gesetzt hat und was noch unverändert ist. Ein später geänderter Name, Bereich oder Label bleibt.
+- Das Panel schaltet das Zugriffsprofil eines Geräts ohne IPv4-Adresse nicht mehr, sondern meldet es wie bei Internetzugang und Priorität.
+- Beim Entfernen der Integration wird auch der Eintrag der Übernahme aus der Kernintegration gelöscht.
+- Ein Datenstrom, dessen Paketgrößen nicht stimmen, wird im Ringpuffer abgewiesen, statt den Puffer unbegrenzt wachsen zu lassen. Das Speichern des Ringpuffers braucht kein zweites Mal den Speicher des Puffers.
+- Der Zustand des Mitschnitts liest die Optionen im Event-Loop statt im Worker-Thread.
+- fritzconnection legt keinen Zwischenspeicher mehr im Home-Verzeichnis des Benutzers an.
+- Der QR-Code des Gast-WLANs wird nach einem Lesefehler beim nächsten Abruf erneut gelesen, nicht erst nach einer Stunde.
+- Der Dienst zum Mitschnitt meldet eine ungültige Schnittstelle oder ein ungültiges Gerät als solche, nicht als „läuft schon“.
+- Anmeldung erneuern und Neu konfigurieren schreiben unerwartete Fehler ins Protokoll.
 
 ## 1.17.2 – 2026-11-30
 

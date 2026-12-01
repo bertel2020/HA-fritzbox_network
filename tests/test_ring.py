@@ -281,3 +281,12 @@ async def test_a_capture_is_ended_when_home_assistant_stops(hass, fake_client, e
     manager.stop.assert_called_once()
     manager.async_ring_stop.assert_awaited_once()
     assert entry.entry_id not in hass.data[KEY_CAPTURES]
+
+
+def test_a_record_that_claims_too_much_is_not_a_stream(tmp_path):
+    import pytest
+
+    writer = SegmentWriter(window_seconds=60, max_bytes=10**9, clock=Clock())
+    bad = struct.pack("<IIII", 100, 0, 10**9, 10**9)
+    with pytest.raises(ValueError):
+        writer.feed(HEADER + bad + b"x" * 100)

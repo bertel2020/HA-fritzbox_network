@@ -115,9 +115,13 @@ class FritzNetworkRepeaterGuestQr(FritzNetworkRepeaterEntity, ImageEntity):
             # the text of the error holds no password
             _LOGGER.debug("The QR code of a repeater is unavailable: %s", type(err).__name__)
             image = None
+            failed = True
+        else:
+            failed = False
         finally:
             self._busy = False
-        self._refreshed = time.monotonic()
+        # after a failure the next update tries again, not only after the hour
+        self._refreshed = 0.0 if failed else time.monotonic()
         if image != self._image:
             self._image = image
             self._attr_image_last_updated = dt_util.utcnow() if image else None
@@ -178,9 +182,12 @@ class FritzNetworkGuestWifiQr(ImageEntity):
             # no value is shown, but the reason is: the text of the error holds no password
             _LOGGER.debug("The QR code of the guest Wi-Fi is unavailable: %s", type(err).__name__)
             image = None
+            failed = True
+        else:
+            failed = False
         finally:
             self._busy = False
-        self._refreshed = time.monotonic()
+        self._refreshed = 0.0 if failed else time.monotonic()
         if image != self._image:
             self._image = image
             self._attr_image_last_updated = dt_util.utcnow() if image else None

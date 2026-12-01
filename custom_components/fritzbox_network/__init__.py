@@ -303,7 +303,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
     """Delete what the integration kept for the box: histories, address notes and captures."""
-    for name in ("history", "latency", "utilization", "addresses", "capture"):
+    for name in ("history", "latency", "utilization", "addresses", "capture", "core_migration"):
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
     await hass.async_add_executor_job(shutil.rmtree, captures, True)

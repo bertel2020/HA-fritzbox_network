@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict
 import functools
 import ipaddress
@@ -1161,7 +1161,7 @@ async def ws_device_action(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such device")
         return
     action, value = msg["action"], msg.get("value")
-    if action in ("internet_access", "priority") and not host.ip:
+    if action in ("internet_access", "priority", "filter_profile") and not host.ip:
         # the box addresses these by IPv4: without one it would act on address 0
         connection.send_error(
             msg["id"], websocket_api.ERR_NOT_SUPPORTED, "The device has no IPv4 address"
@@ -1612,9 +1612,12 @@ def ws_latency_switch(
     connection.send_result(msg["id"], _latency_state(found[1]))
 
 
-def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+def _capture_state(
+    hass: HomeAssistant, entry_id: str, options: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """The state of the captures; runs in a worker thread, so the options are read by the caller."""
     manager = hass.data[KEY_CAPTURES][entry_id]
-    entry = hass.config_entries.async_get_entry(entry_id)
+    entry = options
     return {
         "job": manager.job.as_dict() if manager.job else None,
         "files": manager.files(),
@@ -1639,20 +1642,26 @@ def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
             "ring_mb": DEFAULT_RING_MB,
         },
         "ring_options": {
-            "interface": entry.options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)
+            "interface": entry.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)
             if entry
             else DEFAULT_RING_INTERFACE,
-            "minutes": entry.options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES)
+            "minutes": entry.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES)
             if entry
             else DEFAULT_RING_MINUTES,
-            "mb": entry.options.get(CONF_RING_MB, DEFAULT_RING_MB) if entry else DEFAULT_RING_MB,
-            "trigger": entry.options.get(CONF_RING_TRIGGER) if entry else None,
-            "trigger_state": entry.options.get(CONF_RING_TRIGGER_STATE) if entry else None,
-            "after": entry.options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
+            "mb": entry.get(CONF_RING_MB, DEFAULT_RING_MB) if entry else DEFAULT_RING_MB,
+            "trigger": entry.get(CONF_RING_TRIGGER) if entry else None,
+            "trigger_state": entry.get(CONF_RING_TRIGGER_STATE) if entry else None,
+            "after": entry.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
             if entry
             else DEFAULT_RING_AFTER,
         },
     }
+
+
+async def _async_capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    options = entry.options if entry else None
+    return await hass.async_add_executor_job(_capture_state, hass, entry_id, options)
 
 
 @websocket_api.websocket_command(
@@ -1666,7 +1675,7 @@ async def ws_capture_status(
     """The running capture and the kept files; the panel asks again while one runs."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
-    state = await hass.async_add_executor_job(_capture_state, hass, msg["entry_id"])
+    state = await _async_capture_state(hass, msg["entry_id"])
     connection.send_result(msg["id"], state)
 
 
@@ -1700,9 +1709,7 @@ async def ws_capture_start(
     except ValueError as err:
         connection.send_error(msg["id"], ERR_BUSY if str(err) == "busy" else ERR_INVALID, str(err))
         return
-    connection.send_result(
-        msg["id"], await hass.async_add_executor_job(_capture_state, hass, msg["entry_id"])
-    )
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
 
 @websocket_api.websocket_command(
@@ -1739,9 +1746,7 @@ async def ws_ring_start(
     except ValueError as err:
         connection.send_error(msg["id"], ERR_BUSY if str(err) == "busy" else ERR_INVALID, str(err))
         return
-    connection.send_result(
-        msg["id"], await hass.async_add_executor_job(_capture_state, hass, msg["entry_id"])
-    )
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
 
 @websocket_api.websocket_command(
@@ -1775,9 +1780,7 @@ async def ws_ring_save(
     except ValueError as err:
         connection.send_error(msg["id"], ERR_INVALID, str(err))
         return
-    connection.send_result(
-        msg["id"], await hass.async_add_executor_job(_capture_state, hass, msg["entry_id"])
-    )
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
 
 @websocket_api.websocket_command(
@@ -1810,7 +1813,7 @@ async def ws_capture_bands(
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     manager.save_bands()
-    state = await hass.async_add_executor_job(_capture_state, hass, msg["entry_id"])
+    state = await _async_capture_state(hass, msg["entry_id"])
     connection.send_result(msg["id"], {**state, **result})
 
 
