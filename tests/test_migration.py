@@ -426,3 +426,18 @@ async def test_the_panel_runs_and_undoes_the_takeover(hass, hass_ws_client, fake
         {"type": "fritzbox_network/migrate/undo", "entry_id": entry.entry_id}
     )
     assert (await client.receive_json())["result"]["back"] == 1
+
+
+async def test_undo_leaves_a_name_the_user_changed_after_the_run(hass, fake_client, entry):
+    uid = f"{SERIAL}-is_connected"
+    core, made, _ = await _take_over(hass, entry, ("binary_sensor", uid))
+    registry = er.async_get(hass)
+    ours_id = "binary_sensor.fritz_network_internet_connected"
+    registry.async_update_entity(made[uid].entity_id, name="From core")
+    await async_run(hass, entry, scan(hass, entry)["token"])
+    assert registry.async_get(ours_id).name == "From core"
+
+    registry.async_update_entity(ours_id, name="My own name")
+    await async_undo(hass, entry)
+
+    assert registry.async_get(ours_id).name == "My own name"

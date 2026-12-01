@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from fritzconnection.core.exceptions import FritzConnectionException
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
@@ -31,7 +30,7 @@ from .const import (
     KEY_VPN_UID,
     vpn_identifier,
 )
-from .coordinator import FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkCoordinator
 from .models import Host, split_client_uid
 
 NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
@@ -130,7 +129,7 @@ def _require_rights(coordinator: FritzNetworkCoordinator) -> None:
 async def _async_failing(awaitable):
     try:
         return await awaitable
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="action_failed",

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from fritzconnection.core.exceptions import FritzConnectionException
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -13,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, UpdateFailed
 
 from .const import DOMAIN, KEY_FIRMWARE
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import FritzNetworkRepeaterEntity
 from .repeater import RepeaterCoordinator
 
@@ -60,7 +59,7 @@ class FritzNetworkFirmware(CoordinatorEntity[FritzNetworkCoordinator], UpdateEnt
 
     @property
     def installed_version(self) -> str | None:
-        return self.coordinator.client.system_version
+        return self.coordinator.installed_firmware
 
     @property
     def latest_version(self) -> str | None:
@@ -78,7 +77,7 @@ class FritzNetworkFirmware(CoordinatorEntity[FritzNetworkCoordinator], UpdateEnt
         """Start the installation; the box restarts, so the next polls fail for a few minutes."""
         try:
             await self.coordinator.async_install_firmware()
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -117,7 +116,7 @@ class FritzNetworkRepeaterFirmware(FritzNetworkRepeaterEntity, UpdateEntity):
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
         try:
             await self.coordinator.async_install_firmware()
-        except (FritzConnectionException, UpdateFailed) as err:
+        except (*ACTION_ERRORS, UpdateFailed) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",

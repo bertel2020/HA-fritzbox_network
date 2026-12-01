@@ -264,3 +264,20 @@ async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
     assert await manager.async_ring_stop() == "x-ring.pcap"
     assert saved == [None]
     assert ring.stop.is_set_
+
+
+async def test_a_capture_is_ended_when_home_assistant_stops(hass, fake_client, entry):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+
+    await _setup(hass, entry)
+    manager = MagicMock(async_ring_stop=AsyncMock())
+    hass.data[KEY_CAPTURES][entry.entry_id] = manager
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+
+    manager.stop.assert_called_once()
+    manager.async_ring_stop.assert_awaited_once()
+    assert entry.entry_id not in hass.data[KEY_CAPTURES]

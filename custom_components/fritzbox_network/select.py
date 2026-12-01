@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from fritzconnection.core.exceptions import FritzConnectionException
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN, KEY_ACCESS_PROFILE
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import (
     FritzNetworkClientEntity,
     async_remove_node_client_entities,
@@ -83,7 +82,7 @@ class FritzNetworkAccessProfile(FritzNetworkClientEntity, SelectEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="unknown_profile")
         try:
             await self.coordinator.async_set_filter_profile(host, profile_id)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",

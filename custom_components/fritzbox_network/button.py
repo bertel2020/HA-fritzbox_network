@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from fritzconnection.core.exceptions import FritzConnectionException
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -22,7 +21,7 @@ from .const import (
     KEY_RING_SAVE,
     KEY_WAKE_ON_LAN,
 )
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import (
     FritzNetworkClientEntity,
     FritzNetworkRepeaterEntity,
@@ -165,7 +164,7 @@ class FritzNetworkBoxButton(ButtonEntity):
     async def async_press(self) -> None:
         try:
             await getattr(self._coordinator, self._method)()
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -187,7 +186,7 @@ class FritzNetworkRepeaterReboot(FritzNetworkRepeaterEntity, ButtonEntity):
     async def async_press(self) -> None:
         try:
             await self.coordinator.async_reboot()
-        except (FritzConnectionException, UpdateFailed) as err:
+        except (*ACTION_ERRORS, UpdateFailed) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -208,7 +207,7 @@ class FritzNetworkWakeOnLan(FritzNetworkClientEntity, ButtonEntity):
             return
         try:
             await self.coordinator.async_wake_on_lan(host)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",

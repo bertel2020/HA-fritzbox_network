@@ -1298,3 +1298,37 @@ async def test_the_connected_since_stays_while_the_connection_does(hass, fake_cl
     assert coordinator.internet_connected_since(anew) > first + timedelta(minutes=10)
     # no time while the connection is down
     assert coordinator.internet_connected_since(replace(info, connected=False)) is None
+
+
+async def test_a_box_that_is_down_is_an_error_not_a_traceback(hass, fake_client, entry):
+    import requests
+
+    await _setup(hass, entry)
+    with (
+        patch.object(fake_client, "set_wifi_enabled", side_effect=requests.ConnectionError("down")),
+        pytest.raises(HomeAssistantError),
+    ):
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": "switch.fritz_network_wifi_5ghz"}, blocking=True
+        )
+
+
+async def test_the_installed_firmware_follows_the_mesh_after_an_update(hass, fake_client, entry):
+    await _setup(hass, entry)
+    assert (
+        hass.states.get("update.fritz_network_firmware").attributes["installed_version"] == "8.25"
+    )
+
+    master = fake_client.mesh.master
+    fake_client.mesh.nodes[master.uid] = replace(master, firmware="259.08.30")
+    coordinator = entry.runtime_data
+    await _poll(hass, coordinator)
+
+    state = hass.states.get("update.fritz_network_firmware")
+    assert state.attributes["installed_version"] == "8.30"
+    from homeassistant.helpers import device_registry as dr
+
+    box = dr.async_get(hass).async_get_device_by_identifier(
+        ("fritzbox_network", coordinator.serial), entry.entry_id
+    )
+    assert box.sw_version == "8.30"

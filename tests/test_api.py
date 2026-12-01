@@ -1024,3 +1024,42 @@ def test_only_a_box_with_an_old_firmware_gets_the_md5_login(version, md5_allowed
     client._fc = SimpleNamespace(system_version=version)  # noqa: SLF001
 
     assert client._old_login_firmware() is md5_allowed  # noqa: SLF001
+
+
+@pytest.mark.parametrize(
+    "name", ["FritzActionFailedError", "FritzInternalError", "FritzSecurityError"]
+)
+def test_an_action_the_box_fails_is_left_out_like_a_refused_one(name):
+    from fritzconnection.core import exceptions
+
+    error = getattr(exceptions, name)
+    client, _ = _internet_client({"GetStatusInfo": {"NewUptime": 1}})
+    real = client._fc.call_action.side_effect  # noqa: SLF001
+
+    def call(service, action, **kwargs):
+        if action == "GetAddonInfos":
+            raise error("fails")
+        return real(service, action, **kwargs)
+
+    client._fc.call_action.side_effect = call  # noqa: SLF001
+    fast, _ = client.get_internet(details=False)
+    assert "GetStatusInfo" in fast and "GetAddonInfos" not in fast
+
+
+def test_the_session_id_is_not_in_the_error_of_a_web_get():
+    from types import SimpleNamespace
+
+    import requests
+
+    from custom_components.fritzbox_network.api import FritzNetworkClient
+
+    class Session:
+        def get(self, url, **kwargs):
+            raise requests.ConnectionError(f"HTTPConnectionPool: Max retries with url: {url}")
+
+    client = FritzNetworkClient("192.0.2.1", None, "user", "secret")
+    client._fc = SimpleNamespace(session=Session(), system_version="8.25")  # noqa: SLF001
+    with pytest.raises(requests.ConnectionError) as err:
+        client._web_get("/query.lua?sid=0123456789abcdef&CPUTEMP=x")  # noqa: SLF001
+    assert "0123456789abcdef" not in str(err.value)
+    assert "sid=***" in str(err.value)

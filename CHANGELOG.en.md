@@ -8,6 +8,12 @@ All notable changes to this integration are recorded here.
 
 - The options dialog opens in the UI again (since 1.16.0 "Configure" failed because the ring buffer interface could not be rendered). The interface is now a text field and is validated on save.
 - The device history, data volume, VPN sessions and internet events are saved regularly again. Until now each change pushed the write time further out, so the file was hardly ever written while running, and a crash or power failure lost the data since startup.
+- When the box cannot be reached (it restarts, a timeout), switches, buttons, selects, the firmware install, the services and the panel now report the translated error instead of showing the raw connection error and writing a traceback to the log.
+- If the box answers one of the internet connection queries with an error (such as 501 or 820), only that query is left out. Before, the whole internet branch failed and no internet sensors were created.
+- A running ring buffer or capture is ended when Home Assistant stops, and the ring buffer content is saved. Before, the read kept running and Home Assistant reported a thread still running at shutdown.
+- With debug logging on, the log no longer holds the SOAP requests and answers of fritzconnection, among them the guest Wi-Fi password. The session ID of the web interface is removed from error messages.
+- The installed firmware version (update entity, device, panel) follows an update of the box without restarting Home Assistant. It is read from the mesh.
+- "Undo" of the settings takeover puts back only what the takeover set and what is still unchanged. A name, area or label changed later stays.
 
 ## 1.17.2 – 2026-11-30
 

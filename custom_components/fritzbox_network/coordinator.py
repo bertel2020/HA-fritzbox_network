@@ -100,6 +100,9 @@ type FritzNetworkConfigEntry = ConfigEntry[FritzNetworkCoordinator]
 
 # seconds the time the connection was set up may differ between polls before it counts as new
 INTERNET_SINCE_TOLERANCE = 10
+# What a write to the box can raise: the fritzconnection errors, and the network errors of requests,
+# which fritzconnection passes on as they are (a box that is down, a timeout).
+ACTION_ERRORS = (FritzConnectionException, OSError)
 _FETCH_ERRORS = (FritzConnectionException, OSError, ET.ParseError, ValueError, KeyError)
 
 # the byte counters of the box are 32 bit on some models and wrap around
@@ -681,6 +684,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self._record_vpn(vpn)
         self._remove_filtered_devices(selected)
         self._sync_names(selected)
+        self._sync_box_version(mesh)
         return NetworkData(
             hosts=selected,
             mesh=mesh,
@@ -693,6 +697,25 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             routes=routes,
             dhcp_pool=self._dhcp_pool,
         )
+
+    @property
+    def installed_firmware(self) -> str | None:
+        """The firmware the box runs now; the device description is read only at the connect."""
+        if self.data and self.data.mesh and (version := self.data.mesh.master_version):
+            return version
+        return self.client.system_version
+
+    def _sync_box_version(self, mesh: MeshTopology | None) -> None:
+        """Keep the firmware version of the box device current after an update of the box."""
+        version = (mesh.master_version if mesh else None) or None
+        if not version:
+            return
+        devices = dr.async_get(self.hass)
+        device = devices.async_get_device_by_identifier(
+            (DOMAIN, self.serial), self.config_entry.entry_id
+        )
+        if device and device.sw_version != version:
+            devices.async_update_device(device.id, sw_version=version)
 
     def _record_history(self, selected: dict[str, Host], mesh: MeshTopology | None) -> None:
         """Note online, signal and rate of every device for the sparklines."""

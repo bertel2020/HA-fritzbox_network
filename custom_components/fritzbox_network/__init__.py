@@ -13,8 +13,15 @@ from fritzconnection.core.exceptions import (
     FritzConnectionException,
     FritzSecurityError,
 )
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_PORT,
+    CONF_USERNAME,
+    EVENT_HOMEASSISTANT_STOP,
+    Platform,
+)
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
@@ -156,6 +163,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures
     entry.async_on_unload(captures.async_flush)
     entry.async_on_unload(partial(_drop_capture, hass, entry))
+
+    async def _on_stop(_event: Event) -> None:
+        # Home Assistant does not unload the entries when it stops: end a capture that still
+        # reads from the box, or its executor thread is still running at shutdown
+        await _drop_capture(hass, entry)
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_stop))
 
     async_setup_ring(hass, entry, captures)
     entry.async_on_unload(history.async_flush)

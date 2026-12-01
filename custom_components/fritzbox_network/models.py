@@ -159,6 +159,18 @@ class MeshTopology:
     def master(self) -> MeshNode | None:
         return next((n for n in self.nodes.values() if n.role == "master"), None)
 
+    @property
+    def master_version(self) -> str | None:
+        """The firmware of the box as FRITZ!OS names it ("8.25"), from the mesh, which is current.
+
+        The mesh gives "259.08.25": the product number, then the version.
+        """
+        node = self.master
+        parts = (node.firmware or "").split(".") if node else []
+        if len(parts) >= 3 and parts[-2].isdigit() and parts[-1].isdigit():
+            return f"{int(parts[-2])}.{parts[-1]}"
+        return None
+
     def node_by_mac(self, mac: str) -> MeshNode | None:
         """The node with this MAC, which stays when the box renews the node's uid."""
         return next((n for n in self.nodes.values() if n.mac == mac), None)

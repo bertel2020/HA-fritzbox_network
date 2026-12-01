@@ -31,9 +31,13 @@ import xml.etree.ElementTree as ET
 from fritzconnection import FritzConnection
 from fritzconnection.core.exceptions import (
     FritzActionError,
+    FritzActionFailedError,
+    FritzArgumentError,
     FritzArrayIndexError,
     FritzAuthorizationError,
+    FritzInternalError,
     FritzLookUpError,
+    FritzSecurityError,
     FritzServiceError,
 )
 from homeassistant.helpers.device_registry import format_mac
@@ -340,12 +344,16 @@ class FritzNetworkClient:
 
     def _web_get(self, path: str) -> str:
         session = self._connection.session
-        response = session.get(
-            f"{self._web_base()}{path}",
-            timeout=REQUEST_TIMEOUT,
-            verify=self._verify_tls,
-        )
-        response.raise_for_status()
+        try:
+            response = session.get(
+                f"{self._web_base()}{path}",
+                timeout=REQUEST_TIMEOUT,
+                verify=self._verify_tls,
+            )
+            response.raise_for_status()
+        except requests.RequestException as err:
+            # the session ID is part of the URL of a GET, and the error text names the URL
+            raise type(err)(re.sub(r"sid=[0-9a-fA-F]+", "sid=***", str(err))) from None
         return response.text
 
     def _old_login_firmware(self) -> bool:
@@ -680,8 +688,12 @@ class FritzNetworkClient:
                     results[action] = self._connection.call_action(service, action)
                 except (
                     FritzActionError,
-                    FritzServiceError,
+                    FritzActionFailedError,
+                    FritzArgumentError,
                     FritzAuthorizationError,
+                    FritzInternalError,
+                    FritzSecurityError,
+                    FritzServiceError,
                     KeyError,
                 ) as err:
                     _LOGGER.debug("The box does not answer %s/%s: %s", service, action, err)

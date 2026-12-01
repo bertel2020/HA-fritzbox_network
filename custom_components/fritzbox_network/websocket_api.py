@@ -74,7 +74,7 @@ from .const import (
     TRAFFIC_SUMMARY_DAYS,
     options_reload_signal,
 )
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .filters import FILTER_OPTIONS, select_hosts
 from .latency import INTERVAL, KEPT_SECONDS, STEPS
 from .models import (
@@ -257,7 +257,7 @@ def _firmware(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
     if firmware is None:
         return None
     return {
-        "installed": coordinator.client.system_version,
+        "installed": coordinator.installed_firmware,
         "latest": firmware.version if firmware.update_available else None,
         "info_url": firmware.info_url if firmware.update_available else None,
     }
@@ -687,7 +687,7 @@ async def ws_ports(
     _, coordinator = found
     try:
         upnp = await hass.async_add_executor_job(coordinator.client.get_port_mappings)
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     # TR-064 lists only what devices opened by UPnP; the ones set by hand are in the web interface
@@ -732,7 +732,7 @@ async def ws_routes(
     try:
         entries = await hass.async_add_executor_job(coordinator.client.get_routes)
         info = await hass.async_add_executor_job(coordinator.client.get_network)
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(
@@ -960,7 +960,7 @@ async def ws_address_pool(
         await hass.async_add_executor_job(
             coordinator.client.set_address_range, msg["first"], msg["last"]
         )
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(
@@ -1066,7 +1066,7 @@ async def _box_action(
         return
     try:
         await hass.async_add_executor_job(getattr(coordinator.client, method))
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     # the box needs a moment: the next poll shows the new state
@@ -1181,7 +1181,7 @@ async def ws_device_action(
                 await coordinator.async_set_internet_access(host, value)
             else:
                 await coordinator.async_set_priority(host, value)
-    except (HomeAssistantError, FritzConnectionException) as err:
+    except (HomeAssistantError, *ACTION_ERRORS) as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], {})
@@ -1233,7 +1233,7 @@ async def ws_box_info(
         msg["id"],
         {
             "model": client.model_name,
-            "firmware": client.system_version,
+            "firmware": coordinator.installed_firmware,
             "last_restart": boot.isoformat() if boot else None,
             "uptime_seconds": int((dt_util.utcnow() - boot).total_seconds()) if boot else None,
             "cpu_temperature": temperature,
@@ -1349,7 +1349,7 @@ async def ws_wlan_list(
         return
     try:
         result = await _wlan_state(hass, found[1])
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], result)
@@ -1382,7 +1382,7 @@ async def ws_wlan_switch(
         else:
             await coordinator.async_set_wifi(msg["key"], msg["enabled"])
         result = await _wlan_state(hass, coordinator)
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], result)
@@ -1411,7 +1411,7 @@ async def ws_wlan_secret(
         png = await hass.async_add_executor_job(
             wifi_qr_png, secret["ssid"], secret["password"], secret["security"]
         )
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(
@@ -1449,7 +1449,7 @@ async def ws_wlan_password(
     except ServiceValidationError:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No guest Wi-Fi")
         return
-    except FritzConnectionException as err:
+    except ACTION_ERRORS as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
     connection.send_result(msg["id"], {"password": password})

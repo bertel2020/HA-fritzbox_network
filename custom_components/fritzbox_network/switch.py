@@ -39,7 +39,7 @@ from .const import (
     KEY_VPN_SWITCH,
     KEY_WIFI_PREFIX,
 )
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import (
     FritzNetworkClientEntity,
     FritzNetworkRepeaterEntity,
@@ -418,7 +418,7 @@ class FritzNetworkWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity)
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_wifi(self._band, value)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -468,7 +468,7 @@ class FritzNetworkRepeaterWifi(FritzNetworkRepeaterEntity, SwitchEntity):
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_wifi(self._band, value)
-        except (FritzConnectionException, UpdateFailed) as err:
+        except (*ACTION_ERRORS, UpdateFailed) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -538,7 +538,7 @@ class FritzNetworkPort(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity)
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_port_rule(self._key, value)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -573,7 +573,7 @@ class FritzNetworkRepeaterGuestWifi(FritzNetworkRepeaterEntity, SwitchEntity):
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_guest_wifi(value)
-        except (FritzConnectionException, UpdateFailed) as err:
+        except (*ACTION_ERRORS, UpdateFailed) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -643,7 +643,7 @@ class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEn
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_guest_wifi(value)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -674,7 +674,7 @@ class _HostSwitch(FritzNetworkClientEntity, SwitchEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_ipv4_address")
         try:
             await self._call(host, value)
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
@@ -763,7 +763,7 @@ class FritzNetworkAutoWakeOnLan(FritzNetworkClientEntity, SwitchEntity):
             await self.hass.async_add_executor_job(
                 self.coordinator.client.set_auto_wol, self._mac, value
             )
-        except FritzConnectionException as err:
+        except ACTION_ERRORS as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",

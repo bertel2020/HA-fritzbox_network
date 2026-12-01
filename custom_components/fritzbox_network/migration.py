@@ -357,9 +357,16 @@ def _entity_record(core: er.RegistryEntry, target: er.RegistryEntry, changes: di
     return {
         "entity_id": target.entity_id,
         "set": [key for key in ("name", "icon", "area_id") if key in changes],
+        # the values it set: undone only while the entity still has them
+        "values": {key: changes[key] for key in ("name", "icon", "area_id") if key in changes},
         "labels": sorted(set(changes.get("labels", ())) - set(target.labels)),
         "aliases": sorted(_texts(changes.get("aliases", ())) - _texts(target.aliases)),
     }
+
+
+def _jsonable(changes: dict[str, Any]) -> dict[str, Any]:
+    """The device changes for the journal: a set of labels is stored as a sorted list."""
+    return {k: sorted(v) if isinstance(v, set) else v for k, v in changes.items()}
 
 
 def _device_changes(
@@ -410,7 +417,7 @@ async def async_run(
     registry = er.async_get(hass)
     devices = dr.async_get(hass)
     entities: list[dict[str, Any]] = []
-    device_records: dict[str, dict[str, Any]] = {}
+    device_records: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
     failed: list[dict[str, str]] = []
     for row in rows:
         core = registry.async_get(row["core_entity_id"])
@@ -422,7 +429,7 @@ async def async_run(
             device_changes, device_before = _device_changes(hass, core.device_id, target.device_id)
             if device_changes and target.device_id not in device_records:
                 devices.async_update_device(target.device_id, **device_changes)
-                device_records[target.device_id] = device_before
+                device_records[target.device_id] = (device_before, device_changes)
             if changes := _entity_changes(core, target):
                 record = _entity_record(core, target, changes)
                 registry.async_update_entity(target.entity_id, **changes)
@@ -434,7 +441,10 @@ async def async_run(
         {
             "time": dt_util.utcnow().isoformat(),
             "entities": entities,
-            "devices": [{"device_id": k, "before": v} for k, v in device_records.items()],
+            "devices": [
+                {"device_id": k, "before": before, "after": _jsonable(after)}
+                for k, (before, after) in device_records.items()
+            ],
         }
     )
     return {"updated": len(entities), "devices": len(device_records), "failed": failed}
@@ -456,7 +466,12 @@ async def async_undo(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dic
             continue
         # only what the carrying over set, and only while it is still what it set: a name changed
         # since then is the user's
-        changes: dict[str, Any] = {key: None for key in record["set"]}
+        values = record.get("values")
+        changes: dict[str, Any] = {
+            key: None
+            for key in record["set"]
+            if values is None or getattr(item, key) == values.get(key)
+        }
         if record["labels"]:
             changes["labels"] = set(item.labels) - set(record["labels"])
         if record["aliases"]:
@@ -467,11 +482,16 @@ async def async_undo(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dic
         if devices.async_get(record["device_id"]) is None:
             continue
         before = record["before"]
-        devices.async_update_device(
-            record["device_id"],
-            area_id=before["area_id"],
-            name_by_user=before["name_by_user"],
-            labels=set(before["labels"]),
-        )
+        after = record.get("after")
+        device = devices.async_get(record["device_id"])
+        changes = {}
+        for key in ("area_id", "name_by_user"):
+            # only what the carrying over set, and only while it is still what it set
+            if after is None or (key in after and getattr(device, key) == after[key]):
+                changes[key] = before[key]
+        if after is None or ("labels" in after and set(device.labels) == set(after["labels"])):
+            changes["labels"] = set(before["labels"])
+        if changes:
+            devices.async_update_device(record["device_id"], **changes)
     await _store(hass, entry).async_remove()
     return {"back": back, "failed": failed}
