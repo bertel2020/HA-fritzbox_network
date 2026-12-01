@@ -65,6 +65,29 @@ from .wifi_qr import security_of, wifi_qr_png
 
 _LOGGER = logging.getLogger(__name__)
 
+_SECRET_TAG = re.compile(r"(<(New(?:WEPKey\d+|PreSharedKey|KeyPassphrase))>)[^<]*(</\2>)")
+
+
+class _RedactSecrets(logging.Filter):
+    """Keep the Wi-Fi passwords out of the debug log of fritzconnection.
+
+    The library redacts what the box answers when asked to (``redact_debug_log``), but not the
+    request it sends: ``SetSecurityKeys`` carries the new password in it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if "<New" in message:
+            record.msg = _SECRET_TAG.sub(r"\1******\3", message)
+            record.args = None
+        return True
+
+
+# the filter sits on the logger of the library, and only once however often the module is loaded
+_fritz_logger = logging.getLogger("fritzconnection")
+if not any(isinstance(f, _RedactSecrets) for f in _fritz_logger.filters):
+    _fritz_logger.addFilter(_RedactSecrets())
+
 DEVICEINFO_SERVICE = "DeviceInfo1"
 # the frequency band the box names for a WLANConfiguration service, as the key of its network
 WIFI_BANDS = {"2400": "2_4ghz", "5000": "5ghz", "6000": "6ghz"}
@@ -279,6 +302,7 @@ class FritzNetworkClient:
                 use_tls=self._use_tls,
                 timeout=REQUEST_TIMEOUT,
                 use_cache=False,  # the cache is a pickle in the home folder, outside of /config
+                redact_debug_log=True,
             )
             # fritzconnection turns the check off for its session; every request follows this
             self._fc.session.verify = self._verify_tls

@@ -1063,3 +1063,16 @@ def test_the_session_id_is_not_in_the_error_of_a_web_get():
         client._web_get("/query.lua?sid=0123456789abcdef&CPUTEMP=x")  # noqa: SLF001
     assert "0123456789abcdef" not in str(err.value)
     assert "sid=***" in str(err.value)
+
+
+def test_the_wifi_password_of_a_request_stays_out_of_the_fritzconnection_log(caplog):
+    import logging
+
+    import custom_components.fritzbox_network.api  # noqa: F401  (puts the filter on the logger)
+
+    envelope = "<s:Body><NewKeyPassphrase>hunter2hunter2</NewKeyPassphrase><NewSSID>x</NewSSID>"
+    with caplog.at_level(logging.DEBUG, logger="fritzconnection"):
+        logging.getLogger("fritzconnection").debug(envelope)
+    assert "hunter2hunter2" not in caplog.text
+    assert "<NewKeyPassphrase>******</NewKeyPassphrase>" in caplog.text
+    assert "<NewSSID>x</NewSSID>" in caplog.text
