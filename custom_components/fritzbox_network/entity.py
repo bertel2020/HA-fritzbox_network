@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
@@ -40,12 +41,13 @@ class FritzNetworkClientEntity(CoordinatorEntity[FritzNetworkCoordinator]):
         self._attr_unique_id = client_uid(coordinator.serial, host.mac, key)
         suffix = "" if key == KEY_TRACKER else f"_{key}"
         self.entity_id = f"{platform_domain}.fritz_{mac_id(host.mac)}{suffix}"
-        info = DeviceInfo(
-            connections={(CONNECTION_NETWORK_MAC, host.mac)},
-            name=host.name,
-            model=host.model,
-            via_device_id=coordinator.box_device_id,
-        )
+        # collected first: from HA 2027.12 on a DeviceInfo can only be built, not filled
+        info: dict[str, Any] = {
+            "connections": {(CONNECTION_NETWORK_MAC, host.mac)},
+            "name": host.name,
+            "model": host.model,
+            "via_device_id": coordinator.box_device_id,
+        }
         if vendor := coordinator.vendor(host.mac):
             info["manufacturer"] = vendor
         mesh = coordinator.data.mesh
@@ -54,7 +56,7 @@ class FritzNetworkClientEntity(CoordinatorEntity[FritzNetworkCoordinator]):
             info["identifiers"] = {(DOMAIN, node.mac)}
             info["model"] = node.model or host.model
             info["sw_version"] = node.firmware
-        self._attr_device_info = info
+        self._attr_device_info = DeviceInfo(**info)
 
     @property
     def host(self) -> Host | None:

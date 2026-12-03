@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Optionen: Die Schnittstelle des Ringpuffers wählst du aus einer Liste der Box (mit erkanntem WLAN-Band). Eine Kennung lässt sich weiterhin selbst eingeben.
 - Telefonseite: Gehört der Eintrag von FRITZ!Box Telefon zu einer anderen Box desselben Mesh (etwa der mit der DECT-Basis), erscheint statt der Warnung nur der Vermerk „im Mesh“.
 
+### Behoben
+
+- Home Assistant meldet im Protokoll nicht mehr, dass die Integration Gerätedaten auf veraltete Weise setzt (ab Home Assistant 2027.12 hätte das nicht mehr funktioniert).
+
 ## 1.17.3 – 2026-12-01
 
 ### Behoben
