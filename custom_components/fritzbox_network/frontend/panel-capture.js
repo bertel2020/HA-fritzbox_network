@@ -7,7 +7,22 @@ import { fill } from "./texts.js";
 export function ringDefaults(capture) {
   const o = capture?.ring_options ?? {};
   const l = capture?.limits ?? {};
-  return { interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "" };
+  return { source: "", interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "" };
+}
+
+/** What the ring buffer form starts with once a recording device is chosen: of the repeater named in the options what they say. */
+export function ringSettings(capture, source) {
+  const chosen = captureSource(capture, source);
+  const box = ringDefaults(capture);
+  if (!chosen.source) return { source: "", interface: box.interface, mb: box.mb };
+  const o = capture.ring_options ?? {};
+  const own = o.repeater === chosen.source;
+  const set = own && chosen.interfaces.some((i) => i.id === o.repeater_interface);
+  return {
+    source: chosen.source,
+    interface: set ? o.repeater_interface : defaultInterface(chosen.interfaces),
+    mb: (own ? o.repeater_mb : null) ?? capture.limits?.ring_mb ?? 100,
+  };
 }
 
 export const CAPTURE_FORMS_KEY = "fritzbox_network_capture_forms";
@@ -37,11 +52,14 @@ export function rememberedForms(storage, forms, interfaces, macs, repeaters = []
     }
     return out;
   };
-  const repeater = repeaters.find((r) => r.source === saved.capture?.source);
-  const capture = repeater ? { ...forms.capture, source: repeater.source, interface: defaultInterface(repeater.interfaces) } : forms.capture;
+  const restore = (form, kept, fields) => {
+    const repeater = repeaters.find((r) => r.source === kept?.source);
+    const base = repeater ? { ...form, source: repeater.source, interface: defaultInterface(repeater.interfaces) } : form;
+    return merge(base, kept, fields, repeater?.interfaces ?? interfaces);
+  };
   return {
-    capture: merge(capture, saved.capture, ["interface", "seconds", "mb", "mac"], repeater?.interfaces ?? interfaces),
-    ring: merge(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac"]),
+    capture: restore(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac"]),
+    ring: restore(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac"]),
   };
 }
 
@@ -57,7 +75,7 @@ export function rememberForms(storage, captureForm, ringForm) {
 /** How soon the capture page reads again: every second while one records, every 3 s with the ring buffer, else every 15 s. */
 export function captureRefreshMs(capture) {
   if ([capture?.job, ...(capture?.repeaters ?? []).map((r) => r.job)].some((job) => job?.state === "running")) return 1000;
-  if (capture?.ring?.active) return 3000;
+  if ([capture?.ring, ...(capture?.repeaters ?? []).map((r) => r.ring)].some((ring) => ring?.active)) return 3000;
   return 15000;
 }
 
@@ -70,7 +88,7 @@ export function captureDefaults(limits) {
 export function captureSource(capture, source) {
   const repeater = (capture?.repeaters ?? []).find((r) => r.source === source);
   if (repeater) return repeater;
-  return { source: "", name: "", interfaces: capture?.interfaces ?? [], job: capture?.job ?? null };
+  return { source: "", name: "", interfaces: capture?.interfaces ?? [], job: capture?.job ?? null, ring: capture?.ring ?? null };
 }
 
 /** The interface to start with: the LAN when the box has one, else the first; of a repeater the first
@@ -256,17 +274,29 @@ export function captureItems(capture) {
   return [...files, ...failures].sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
 }
 
+/** What a running ring buffer holds, with the buttons that save and end it. `name` tells whose it is, where it is not the one chosen. */
+function ringRunning(ring, source, name, t, language) {
+  const r = t.inet.capture.ring;
+  const percent = Math.min(100, Math.round((ring.seconds / (ring.minutes * 60)) * 100));
+  const from = source ? ` data-source="${escapeHtml(source)}"` : "";
+  const title = name ? `<p><span class="chip info">${escapeHtml(name)}</span></p>` : "";
+  return `<div class="ringrun">${title}<span class="meter" role="progressbar" aria-label="${escapeHtml(name ? `${r.title}: ${name}` : r.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
+      <small>${escapeHtml(fill(r.held, { seconds: Math.round(ring.seconds), minutes: ring.minutes, size: formatBytes(ring.bytes, language) }))}</small>
+      ${ring.error ? `<p class="hint">${escapeHtml(fill(source ? r.errorRepeater : r.error, { error: ring.error }))}</p>` : ""}
+      <div class="capbtns"><button class="btn p" data-act="cap-ring-save"${from}>${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop"${from}>${escapeHtml(r.stop)}</button></div></div>`;
+}
+
 /** The card of the ring buffer: what it holds, the way to start, stop and save it, and what saves it by itself. */
 function renderRing(capture, ctx) {
   const { t, language, form } = ctx;
   const clients = ctx.clients ?? [];
   const c = t.inet.capture;
   const r = c.ring;
-  const ring = capture.ring ?? { active: false };
+  const repeaters = capture.repeaters ?? [];
+  const chosen = captureSource(capture, form.source);
+  const ring = chosen.ring ?? { active: false };
   const lim = capture.limits;
-  const other = capture.job?.state === "running" || Boolean(ctx.detecting || capture.detecting);
-  const off = ring.active ? " disabled" : "";
-  const percent = ring.active ? Math.min(100, Math.round((ring.seconds / (ring.minutes * 60)) * 100)) : 0;
+  const other = chosen.job?.state === "running" || (!chosen.source && Boolean(ctx.detecting || capture.detecting));
   const o = capture.ring_options ?? {};
   let trigger = escapeHtml(r.noTrigger);
   if (o.trigger) {
@@ -276,22 +306,28 @@ function renderRing(capture, ctx) {
   const status = ring.active
     ? `<span class="chip ok">${escapeHtml(r.on)}</span>`
     : `<span class="chip">${escapeHtml(r.off)}</span>`;
-  const running = ring.active
-    ? `<span class="meter" role="progressbar" aria-label="${escapeHtml(r.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
-      <small>${escapeHtml(fill(r.held, { seconds: Math.round(ring.seconds), minutes: ring.minutes, size: formatBytes(ring.bytes, language) }))}</small>
-      ${ring.error ? `<p class="hint">${escapeHtml(fill(r.error, { error: ring.error }))}</p>` : ""}
-      <div class="capbtns"><button class="btn p" data-act="cap-ring-save">${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop">${escapeHtml(r.stop)}</button></div>`
-    : `<div class="capform">
-      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(capture.interfaces, form.interface, c, t)}</select></label>
+  const sources = repeaters.length
+    ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
+    : "";
+  const body = ring.active
+    ? `${sources ? `<div class="capform">${sources}</div>` : ""}${ringRunning(ring, chosen.source, "", t, language)}`
+    : `<div class="capform">${sources}
+      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.minutes)}</span><input type="number" id="rg-min" min="${lim.ring_min_minutes ?? 1}" max="${lim.ring_max_minutes ?? 30}" value="${escapeHtml(form.minutes)}" /></label>
       <label class="field"><span class="label">${escapeHtml(r.size)}</span><input type="number" id="rg-mb" min="1" max="${lim.ring_max_mb ?? 500}" value="${escapeHtml(form.mb)}" /></label>
       <button class="btn p" data-act="cap-ring-start"${other ? " disabled" : ""}>${escapeHtml(r.start)}</button></div>
       ${other ? `<p class="hint">${escapeHtml(r.busyHint)}</p>` : ""}`;
+  const elsewhere = [captureSource(capture, ""), ...repeaters]
+    .filter((x) => x.source !== chosen.source && x.ring?.active)
+    .map((x) => ringRunning(x.ring, x.source, x.name || c.box, t, language))
+    .join("");
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span>${status}</div>
     <p class="hint">${escapeHtml(r.lead)}</p>
-    ${running}
+    ${body}
+    ${elsewhere}
     <p class="hint">${trigger}</p>
+    ${repeaters.length ? `<p class="hint">${escapeHtml(fill(r.several, { mb: lim.ring_max_mb ?? 500 }))}</p>` : ""}
     ${noteHtml(t.diag.note, r.hint)}</section>`;
 }
 
@@ -305,9 +341,9 @@ export function renderCapture(capture, ctx) {
   const repeaters = capture.repeaters ?? [];
   const chosen = captureSource(capture, form.source);
   const job = chosen.job;
-  const ringOn = Boolean(capture.ring?.active);
+  const ringOn = Boolean(chosen.ring?.active);
   const busy = job?.state === "running";
-  const blocked = busy || (ringOn && !chosen.source);
+  const blocked = busy || ringOn;
   const detecting = Boolean(ctx.detecting || capture.detecting);
   const hasAccessPoints = !chosen.source && capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
   const sources = repeaters.length

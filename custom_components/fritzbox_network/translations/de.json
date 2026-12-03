@@ -116,12 +116,28 @@
               "ring_trigger_state": "Leer lassen, um bei jeder Änderung zu sichern.",
               "ring_after": "So lange wird nach dem Auslöser weiter aufgezeichnet, bevor gesichert wird."
             }
+          },
+          "ring_repeater_section": {
+            "name": "Ringpuffer auf einem Repeater",
+            "description": "Ein zweiter Ringpuffer, auf einem der gesteuerten Repeater. Dauer, Auslöser und Nachlaufzeit sind die des Ringpuffers oben. Um hier einen Repeater zu wählen, erst unter „Repeater steuern“ auswählen und speichern.",
+            "data": {
+              "ring_repeater": "Repeater",
+              "ring_repeater_autostart": "Mit Home Assistant starten",
+              "ring_repeater_interface": "Schnittstelle",
+              "ring_repeater_mb": "Größenlimit"
+            },
+            "data_description": {
+              "ring_repeater": "Er bekommt Schalter und Knopf seines Ringpuffers an seinem Gerät. Leer lassen für keinen.",
+              "ring_repeater_interface": "Wähle eine Schnittstelle des Repeaters oder gib ihre Kennung ein (z. B. 1-ath0). Nach einem Wechsel des Repeaters speichern und die Optionen erneut öffnen, dann steht seine Liste da.",
+              "ring_repeater_mb": "Die Obergrenze dieses Puffers. Beide Ringpuffer zusammen dürfen höchstens 500 MB halten."
+            }
           }
         }
       }
     },
     "error": {
-      "invalid_interface": "Ungültiger Schnittstellenname, z. B. 1-lan."
+      "invalid_interface": "Ungültiger Schnittstellenname, z. B. 1-lan.",
+      "ring_total": "Beide Ringpuffer zusammen dürfen höchstens 500 MB halten."
     }
   },
   "selector": {

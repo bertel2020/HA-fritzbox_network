@@ -42,10 +42,13 @@ from .capture import (
     CaptureDownloadView,
     CaptureManager,
     async_setup_ring,
+    async_start_repeater_ring,
 )
 from .connection_check import box_port
 from .const import (
     CONF_HIDDEN_MACS,
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_AUTOSTART,
     CONF_STALE_REPAIR,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
@@ -205,7 +208,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     await async_ensure_panel(hass)
     for repeater in coordinator.repeaters.values():
         entry.async_create_background_task(
-            hass, repeater.async_refresh(), f"fritzbox_network_repeater_{repeater.mac}"
+            hass,
+            _async_first_repeater_poll(hass, entry, captures, repeater),
+            f"fritzbox_network_repeater_{repeater.mac}",
         )
     # the first poll left out what the web interface of the box tells; read it now, not 30 s later
     entry.async_create_task(hass, coordinator.async_refresh(), "fritzbox_network_second_poll")
@@ -235,6 +240,22 @@ async def _async_migrate_client_unique_ids(
     await er.async_migrate_entries(hass, entry.entry_id, _renamed)
 
 
+async def _async_first_repeater_poll(
+    hass: HomeAssistant,
+    entry: FritzNetworkConfigEntry,
+    captures: CaptureManager,
+    repeater: RepeaterCoordinator,
+) -> None:
+    """Ask a repeater for the first time; its ring buffer starts then, when it can log in."""
+    await repeater.async_refresh()
+    if (
+        entry.options.get(CONF_RING_REPEATER_AUTOSTART)
+        and entry.options.get(CONF_RING_REPEATER) == repeater.mac
+        and hass.data.get(KEY_CAPTURES, {}).get(entry.entry_id) is captures  # not unloaded
+    ):
+        async_start_repeater_ring(entry, captures.repeaters[repeater.mac])
+
+
 async def _drop_capture(
     hass: HomeAssistant, entry: FritzNetworkConfigEntry, cause: str = "unload"
 ) -> None:
@@ -243,7 +264,7 @@ async def _drop_capture(
         manager.stop()
         for repeater in manager.repeaters.values():
             repeater.stop()
-        await manager.async_ring_stop(cause)
+        await manager.async_stop_rings(cause)
 
 
 def _setup_stale_check(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:

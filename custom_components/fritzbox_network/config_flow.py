@@ -32,6 +32,7 @@ from .capture import (
     DEFAULT_INTERFACES,
     INTERFACE_RE,
     KEY_CAPTURES,
+    REPEATER_FALLBACK,
     RING_MAX_MB,
     RING_MAX_MINUTES,
     RING_MIN_MINUTES,
@@ -52,6 +53,10 @@ from .const import (
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_AUTOSTART,
+    CONF_RING_REPEATER_INTERFACE,
+    CONF_RING_REPEATER_MB,
     CONF_RING_TRIGGER,
     CONF_RING_TRIGGER_STATE,
     CONF_SCAN_INTERVAL,
@@ -73,6 +78,7 @@ from .const import (
     DEFAULT_RING_INTERFACE,
     DEFAULT_RING_MB,
     DEFAULT_RING_MINUTES,
+    DEFAULT_RING_REPEATER_INTERFACE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SHOW_VENDOR,
     DEFAULT_SKIP_OFFLINE,
@@ -94,6 +100,13 @@ BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
 # the section of the options form that holds the ring buffer; its fields are stored with the others
 SECTION_RING = "ring"
+SECTION_RING_REPEATER = "ring_repeater_section"
+RING_REPEATER_OPTIONS = (
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_AUTOSTART,
+    CONF_RING_REPEATER_INTERFACE,
+    CONF_RING_REPEATER_MB,
+)
 
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
 
@@ -355,6 +368,19 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
         return FritzNetworkOptionsFlow()
 
 
+def _ring_error(data: dict[str, Any]) -> str | None:
+    """What is wrong with the ring buffer settings, as the key of the error; None if nothing."""
+    interfaces = [data.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)]
+    if data.get(CONF_RING_REPEATER):
+        interfaces.append(data.get(CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE))
+    if not all(INTERFACE_RE.match(i) for i in interfaces):
+        return "invalid_interface"
+    both = data.get(CONF_RING_AUTOSTART) and data.get(CONF_RING_REPEATER_AUTOSTART)
+    if both and data[CONF_RING_MB] + data[CONF_RING_REPEATER_MB] > RING_MAX_MB:
+        return "ring_total"
+    return None
+
+
 class FritzNetworkOptionsFlow(OptionsFlow):
     """Polling, presence, filters and hidden devices."""
 
@@ -386,33 +412,88 @@ class FritzNetworkOptionsFlow(OptionsFlow):
             key=lambda o: o["label"].lower(),
         )
 
-    async def _ring_interface_options(self, chosen: str) -> list[selector.SelectOptionDict]:
-        """The interfaces of the box for the ring buffer, and the chosen one if it is not listed.
+    async def _ring_interface_options(
+        self, chosen: str, source: str | None = None
+    ) -> list[selector.SelectOptionDict]:
+        """The interfaces for a ring buffer, and the chosen one if it is not listed.
 
-        The names are those of the box; a Wi-Fi band is added where it was detected.
+        Those of the box, or with ``source`` those of that repeater. The names are theirs; a Wi-Fi
+        band is added where it is known.
         """
         manager = self.hass.data.get(KEY_CAPTURES, {}).get(self.config_entry.entry_id)
+        if manager is not None and source is not None:
+            manager = manager.repeaters.get(source)
         if manager is None:
-            found, bands = DEFAULT_INTERFACES, {}
+            found, bands = (DEFAULT_INTERFACES if source is None else REPEATER_FALLBACK), {}
         else:
             found = await self.hass.async_add_executor_job(manager.interfaces)
             bands = manager.bands
         labels = {}
         for item in found:
-            name = ", ".join(filter(None, (item["label"], BAND_LABELS.get(bands.get(item["id"])))))
+            band = bands.get(item["id"]) or item.get("band")
+            name = ", ".join(filter(None, (item["label"], BAND_LABELS.get(band))))
             labels[item["id"]] = f"{name} ({item['id']})"
         labels.setdefault(chosen, chosen)
         return [selector.SelectOptionDict(value=key, label=label) for key, label in labels.items()]
 
+    async def _ring_repeater_schema(self, repeaters: list[str]) -> vol.Schema | None:
+        """The ring buffer of one repeater; None where none is controlled yet."""
+        if not repeaters:
+            return None
+        options = self.config_entry.options
+        chosen = options.get(CONF_RING_REPEATER)
+        if chosen not in repeaters:
+            chosen = repeaters[0] if len(repeaters) == 1 else None
+        interface = options.get(CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE)
+        return vol.Schema(
+            {
+                vol.Optional(
+                    CONF_RING_REPEATER, description={"suggested_value": chosen}
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=self._repeater_options(repeaters),
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(
+                    CONF_RING_REPEATER_AUTOSTART,
+                    default=options.get(CONF_RING_REPEATER_AUTOSTART, False),
+                ): bool,
+                vol.Optional(
+                    CONF_RING_REPEATER_INTERFACE, default=interface
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=await self._ring_interface_options(interface, chosen or ""),
+                        custom_value=True,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_RING_REPEATER_MB,
+                    default=options.get(CONF_RING_REPEATER_MB, DEFAULT_RING_MB),
+                ): _number(1, RING_MAX_MB, "MB"),
+            }
+        )
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         errors: dict[str, str] = {}
         if user_input is not None:
-            data = {**user_input, **user_input.get(SECTION_RING, {})}
+            data = {
+                **user_input,
+                **user_input.get(SECTION_RING, {}),
+                **user_input.get(SECTION_RING_REPEATER, {}),
+            }
             data.pop(SECTION_RING, None)
-            if INTERFACE_RE.match(data.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)):
-                return self.async_create_entry(title="", data=data)
+            data.pop(SECTION_RING_REPEATER, None)
+            if data.get(CONF_RING_REPEATER) not in data.get(CONF_REPEATERS, []):
+                # none chosen, or the repeater is no longer controlled: nothing of it stays
+                for key in RING_REPEATER_OPTIONS:
+                    data.pop(key, None)
             # the form shows an error of a field inside a section only for the form as a whole
-            errors["base"] = "invalid_interface"
+            if error := _ring_error(data):
+                errors["base"] = error
+            else:
+                return self.async_create_entry(title="", data=data)
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -465,6 +546,7 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 ): _number(0, 300, "s"),
             }
         )
+        ring_repeater = await self._ring_repeater_schema(repeaters)
         schema = vol.Schema(
             {
                 vol.Optional(
@@ -508,6 +590,15 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                     default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
                 ): _number(0, 60, "dB"),
                 vol.Required(SECTION_RING, default={}): section(ring, {"collapsed": True}),
+                **(
+                    {
+                        vol.Required(SECTION_RING_REPEATER, default={}): section(
+                            ring_repeater, {"collapsed": True}
+                        )
+                    }
+                    if ring_repeater
+                    else {}
+                ),
                 vol.Optional(
                     CONF_IGNORE_GUESTS,
                     default=options.get(CONF_IGNORE_GUESTS, DEFAULT_IGNORE_GUESTS),

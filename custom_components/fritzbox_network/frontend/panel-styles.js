@@ -808,6 +808,11 @@ export const PANEL_CSS = `
   ul.logrows { margin-top: 10px; max-height: 420px; overflow: auto; }
   ul.logrows .pmap { white-space: nowrap; }
   .capbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ringrun { margin: 12px 0; }
+  .ringrun + .ringrun, .capform ~ .ringrun { border-top: 1px solid var(--line); padding-top: 12px; }
+  .ringrun p { margin: 0 0 8px; }
+  .ringrun .meter { display: block; margin: 0 0 6px; }
+  .ringrun .capbtns { margin-top: 8px; }
   .subtabs { margin-bottom: var(--gap); }
   .detectrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 8px; }
   .detectrow small { color: var(--muted); flex: 1 1 260px; }
