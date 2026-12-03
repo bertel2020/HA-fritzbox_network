@@ -471,7 +471,7 @@ class CaptureManager:
         """
         self.source = source
         self.main = main
-        self.source_name: str | None = None
+        self._source_name: Callable[[], str] | None = None
         self.repeaters: dict[str, CaptureManager] = {}
         self._hass = hass
         self._entry_id = entry_id
@@ -514,14 +514,41 @@ class CaptureManager:
         return manager
 
     @callback
-    def add_repeater(self, mac: str, current: Callable[[], Any], name: str) -> CaptureManager:
-        """The captures of a repeater of this box; ``current`` gives its client of the moment."""
+    def add_repeater(
+        self, mac: str, current: Callable[[], Any], name: Callable[[], str]
+    ) -> CaptureManager:
+        """The captures of a repeater of this box.
+
+        ``current`` gives its client of the moment, ``name`` its name: at the setup the mesh may
+        not tell it yet, and it may change.
+        """
         manager = CaptureManager(
             self._hass, self._entry_id, RepeaterClient(current), source=mac, main=self
         )
-        manager.source_name = name
+        manager._source_name = name  # noqa: SLF001
         self.repeaters[mac] = manager
         return manager
+
+    @property
+    def source_name(self) -> str | None:
+        """The name of the repeater as it is known now; None for the box."""
+        return self._source_name() if self._source_name else None
+
+    def name_of(self, source: str | None, kept: str | None) -> str | None:
+        """The name of a recorder for the list: the present one, else the one kept with the entry.
+
+        A repeater whose name is not known goes by its MAC, as one that is gone does.
+        """
+        repeater = (self.main or self).repeaters.get(source) if source else None
+        current = repeater.source_name if repeater else None
+        return current if current and current != source else kept
+
+    def failure_list(self) -> list[dict[str, Any]]:
+        """The failed captures, with the present names of the repeaters."""
+        return [
+            {**f, "source_name": self.name_of(f.get("source"), f.get("source_name"))}
+            for f in list(self.failures)
+        ]
 
     @property
     def family(self) -> list[CaptureManager]:
@@ -547,6 +574,7 @@ class CaptureManager:
         device_name: str | None = None,
         ring: bool = False,
         trigger: str | None = None,
+        cause: str | None = None,
     ) -> None:
         """Keep a capture that failed or kept nothing in the list, so it does not just vanish."""
         box = self.main or self
@@ -560,6 +588,7 @@ class CaptureManager:
                 "device_name": device_name,
                 "ring": ring,
                 "trigger": trigger,
+                "cause": cause,
                 "error": error,
                 "source": self.source,
                 "source_name": self.source_name,
@@ -737,7 +766,7 @@ class CaptureManager:
         if self.ring is not None:
             self.ring.stop.set()
 
-    async def async_ring_stop(self) -> str | None:
+    async def async_ring_stop(self, cause: str = "stop") -> str | None:
         """End the ring buffer, and keep what it holds as a capture file first.
 
         Returns the name of the file, or None where nothing was held or the save failed (a failed
@@ -749,7 +778,7 @@ class CaptureManager:
         name = None
         if ring.writer.status()["bytes"]:
             try:
-                name = await self.async_ring_save()
+                name = await self.async_ring_save(cause=cause)
             except ValueError as err:
                 _LOGGER.warning("The ring buffer ended without a save: %s", err)
         ring.stop.set()  # the one that was saved, whatever became of the manager's meanwhile
@@ -808,7 +837,7 @@ class CaptureManager:
             **ring.writer.status(),
         }
 
-    def _save_ring(self, ring: Ring, trigger: str | None = None) -> str:
+    def _save_ring(self, ring: Ring, trigger: str | None, cause: str) -> str:
         stamp = dt_util.now().strftime("%Y%m%d-%H%M%S")
         suffix = f"-{ring.device.replace(':', '')}" if ring.device else ""
         name = f"{interface_slug(ring.interface)}_{stamp}{suffix}-ring.pcap"
@@ -837,23 +866,27 @@ class CaptureManager:
                 "device_name": ring.device_name,
                 "ring": True,
                 "trigger": trigger,
+                "cause": cause,
                 "reason": None,
             },
         )
         self._prune()
         return name
 
-    async def async_ring_save(self, trigger: str | None = None) -> str:
+    async def async_ring_save(self, trigger: str | None = None, cause: str = "button") -> str:
         """Keep what the ring buffer holds as a capture file; the ring goes on recording.
 
-        ``trigger`` is the entity whose change saved it. A save that fails is kept in the list
-        of failures and raises ValueError, also for an error of the disk.
+        ``trigger`` is the entity whose change saved it. Without one, ``cause`` says what did:
+        "button", "stop" (the ring buffer was ended), "unload" or "shutdown". A save that fails
+        is kept in the list of failures and raises ValueError, also for an error of the disk.
         """
         ring = self.ring
         if ring is None:
             raise ValueError("not running")
+        if trigger:
+            cause = "trigger"
         try:
-            name = await self._hass.async_add_executor_job(self._save_ring, ring, trigger)
+            name = await self._hass.async_add_executor_job(self._save_ring, ring, trigger, cause)
         except (ValueError, OSError) as err:
             self._remember_failure(
                 ring.interface,
@@ -862,6 +895,7 @@ class CaptureManager:
                 device_name=ring.device_name,
                 ring=True,
                 trigger=trigger,
+                cause=cause,
             )
             self._notify()
             raise ValueError(str(err)) from err
@@ -973,8 +1007,9 @@ class CaptureManager:
                     "device_name": meta.get("device_name"),
                     "ring": bool(parts and parts.group(3)),
                     "trigger": meta.get("trigger"),
+                    "cause": meta.get("cause"),
                     "source": meta.get("source"),
-                    "source_name": meta.get("source_name"),
+                    "source_name": self.name_of(meta.get("source"), meta.get("source_name")),
                     "reason": meta.get("reason"),
                     "packets": meta.get("packets"),
                     "seconds": meta.get("seconds"),

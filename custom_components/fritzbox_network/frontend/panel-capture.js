@@ -203,7 +203,8 @@ function fileInterface(file, interfaces) {
 /** The chips of a capture: where it came from (ring buffer, trigger) and the device it is narrowed to. */
 function originChips(item, c, clients) {
   const device = item.device ? clients.find((d) => d.id === item.device) : null;
-  const ring = item.ring ? `<span class="chip">${escapeHtml(item.trigger ? fill(c.ring.savedBy, { entity: item.trigger }) : c.ring.saved)}</span>` : "";
+  const how = item.trigger ? fill(c.ring.savedBy, { entity: item.trigger }) : (c.ring.causes[item.cause] ?? c.ring.saved);
+  const ring = item.ring ? `<span class="chip">${escapeHtml(how)}</span>` : "";
   const only = item.device ? `<span class="chip">${escapeHtml(device?.name ?? item.device_name ?? item.device)}</span>` : "";
   const from = item.source ? `<span class="chip info">${escapeHtml(item.source_name ?? item.source)}</span>` : "";
   return from + ring + only;

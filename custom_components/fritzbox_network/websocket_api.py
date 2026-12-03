@@ -1633,7 +1633,7 @@ def _capture_state(
             for mac, repeater in manager.repeaters.items()
         ],
         "files": manager.files(),
-        "failures": list(manager.failures),
+        "failures": manager.failure_list(),
         "interfaces": [
             {**i, "slug": interface_slug(i["id"]), "band": manager.bands.get(i["id"])}
             for i in manager.interfaces()

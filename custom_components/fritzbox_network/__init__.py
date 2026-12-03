@@ -168,7 +168,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
         # Home Assistant does not unload the entries when it stops: end a capture that still
         # reads from the box, or its executor thread is still running at shutdown. A shutdown job
         # runs before the background tasks are cancelled, so the ring buffer is saved whole
-        await _drop_capture(hass, entry)
+        await _drop_capture(hass, entry, "shutdown")
 
     entry.async_on_unload(
         hass.async_add_shutdown_job(HassJob(_on_shutdown, f"{DOMAIN}_end_captures"))
@@ -197,7 +197,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
         for mac in repeater_macs(entry):
             repeater = RepeaterCoordinator(hass, entry, coordinator, mac)
             coordinator.repeaters[mac] = repeater
-            captures.add_repeater(mac, partial(getattr, repeater, "client"), repeater.device_name)
+            captures.add_repeater(
+                mac, partial(getattr, repeater, "client"), partial(getattr, repeater, "device_name")
+            )
     await _async_migrate_client_unique_ids(hass, entry, serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_ensure_panel(hass)
@@ -233,13 +235,15 @@ async def _async_migrate_client_unique_ids(
     await er.async_migrate_entries(hass, entry.entry_id, _renamed)
 
 
-async def _drop_capture(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+async def _drop_capture(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry, cause: str = "unload"
+) -> None:
     """End a capture that still runs when the box is unloaded; the ring buffer is saved first."""
     if manager := hass.data.get(KEY_CAPTURES, {}).pop(entry.entry_id, None):
         manager.stop()
         for repeater in manager.repeaters.values():
             repeater.stop()
-        await manager.async_ring_stop()
+        await manager.async_ring_stop(cause)
 
 
 def _setup_stale_check(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:

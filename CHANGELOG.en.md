@@ -6,12 +6,14 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel, packet capture: every save of the ring buffer says what caused it: the entity, a button, ending the ring buffer, a reload of the integration (also on saving the options) or the stop of Home Assistant. Older saves are still listed as “ring buffer” only.
 - Actions with several boxes: `capture`, `set_route` and `set_guest_wifi_password` have a field "Box" (`config_entry_id`). Where more than one box fits, they now report an error instead of taking the first. With several boxes, add the field to your automations.
 - The FRITZ!Box device as a target: `capture` records all traffic of that box; `set_name` and `wake_on_lan` refuse it instead of acting on the box's entry in its own list of devices.
 - Fixed IP addresses: which devices always get the same address is now read for all devices with a single request instead of device by device. The address page of the panel and the "Address assignment" sensor are complete much sooner. Where the box does not answer it, or not clearly, devices are read one by one as before.
 
 ### Fixed
 
+- Panel, packet capture: a repeater whose name was not known at the start no longer stays listed by its MAC address only.
 - Dashboard cards subscribe again after the integration reloads instead of staying empty. A failed subscription is retried at growing intervals, and not at all without the rights for it.
 - Links from the cards open the panel with the box of the card.
 - Panel: switching the box leaves neither the device of a capture nor blocked buttons behind, and late answers of the old box are dropped.

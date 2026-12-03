@@ -1,15 +1,17 @@
 """The ring buffer: a capture that holds the last minutes, saved on demand or by a trigger."""
 
 from datetime import timedelta
+import json
 import struct
 import threading
 import time
 
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.fritzbox_network import pcap
-from custom_components.fritzbox_network.capture import KEY_CAPTURES, SegmentWriter
+from custom_components.fritzbox_network.capture import KEY_CAPTURES, SegmentWriter, meta_path
 from custom_components.fritzbox_network.const import DOMAIN
 
 STATUS = f"{DOMAIN}/capture/status"
@@ -233,6 +235,7 @@ async def test_a_saved_ring_buffer_names_its_trigger_and_packets(hass, fake_clie
     await manager.async_ring_save(trigger="binary_sensor.nas")
     [item] = await hass.async_add_executor_job(manager.files)
     assert (item["ring"], item["trigger"], item["packets"]) == (True, "binary_sensor.nas", 3)
+    assert item["cause"] == "trigger"
     assert item["seconds"] == 2.0
     manager.ring_stop()
     await hass.async_block_till_done()
@@ -258,13 +261,13 @@ async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
     manager.ring = ring
     saved = []
 
-    async def save(trigger=None):
-        saved.append(trigger)
+    async def save(trigger=None, cause="button"):
+        saved.append((trigger, cause))
         return "x-ring.pcap"
 
     manager.async_ring_save = save
     assert await manager.async_ring_stop() == "x-ring.pcap"
-    assert saved == [None]
+    assert saved == [(None, "stop")]
     assert ring.stop.is_set_
 
 
@@ -293,8 +296,40 @@ async def test_the_ring_buffer_is_saved_and_ended_when_home_assistant_stops(
 
     assert ring.stop.is_set()
     assert ended.wait(1)
-    assert list(directory.glob("*-ring.pcap"))
+    [saved] = directory.glob("*-ring.pcap")
+    assert json.loads(meta_path(saved).read_text())["cause"] == "shutdown"
     assert entry.entry_id not in hass.data[KEY_CAPTURES]
+
+
+@pytest.mark.parametrize(
+    ("end", "cause"), [("save", "button"), ("stop", "stop"), ("unload", "unload")]
+)
+async def test_a_saved_ring_buffer_says_what_saved_it(hass, fake_client, entry, end, cause):
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None):
+        sink(HEADER + _packet(1))
+        stop.wait(5)
+        return "stopped"
+
+    fake_client.capture = capture
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    ring = manager.ring_start("1-lan", 5, 10 * 1048576)
+    for _ in range(100):
+        if ring.writer.status()["bytes"]:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+
+    if end == "save":
+        await manager.async_ring_save()
+    elif end == "stop":
+        await manager.async_ring_stop()
+    else:
+        await hass.config_entries.async_unload(entry.entry_id)
+
+    [item] = await hass.async_add_executor_job(manager.files)
+    assert (item["ring"], item["trigger"], item["cause"]) == (True, None, cause)
+    manager.ring_stop()
+    await hass.async_block_till_done()
 
 
 def test_a_record_that_claims_too_much_is_not_a_stream(tmp_path):

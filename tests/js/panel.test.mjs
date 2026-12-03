@@ -2126,3 +2126,15 @@ test("the capture card records on a repeater and tells where a file came from", 
   const kept = capture.rememberedForms({ getItem: () => saved }, forms, status.interfaces, null, status.repeaters);
   assert.deepEqual([kept.capture.source, kept.capture.interface], [repeater.source, "1-lan"]);
 });
+
+test("a saved ring buffer tells what saved it", () => {
+  const file = (extra) => ({ name: "1lan_20261203-101500-ring.pcap", bytes: 5000, time: "2026-12-03T10:15:00Z", interface: "1lan", ring: true, ...extra });
+  const status = { job: null, ring: { active: false }, interfaces: [{ id: "1-lan", label: "lan", group: "lan", slug: "1lan" }], url: "/x/", limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 } };
+  const chip = (extra) => capture.renderCapture({ ...status, files: [file(extra)] }, { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) });
+  assert.match(chip({ cause: "trigger", trigger: "binary_sensor.nas" }), /<span class="chip">Ringpuffer, durch binary_sensor\.nas<\/span>/);
+  assert.match(chip({ cause: "button" }), /<span class="chip">Ringpuffer, per Knopf<\/span>/);
+  assert.match(chip({ cause: "stop" }), /<span class="chip">Ringpuffer, beim Beenden gesichert<\/span>/);
+  assert.match(chip({ cause: "unload" }), /<span class="chip">Ringpuffer, beim Neuladen der Integration gesichert<\/span>/);
+  assert.match(chip({ cause: "shutdown" }), /<span class="chip">Ringpuffer, beim Stopp von Home Assistant gesichert<\/span>/);
+  assert.match(chip({}), /<span class="chip">Ringpuffer<\/span>/); // kept before the reason was
+});
