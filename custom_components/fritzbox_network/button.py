@@ -28,12 +28,14 @@ from .entity import (
     FritzNetworkRingEntity,
     async_remove_entities,
     async_remove_node_client_entities,
+    async_ring_repeater,
     async_setup_client_entities,
     is_mesh_node,
     switch_areas,
 )
 from .models import Host
 from .repairs import async_hide_stale
+from .repeater import RepeaterCoordinator
 
 PARALLEL_UPDATES = 0
 
@@ -50,6 +52,8 @@ async def async_setup_entry(
             FritzNetworkRingSave(hass, entry),
         ]
     )
+    if repeater := async_ring_repeater(hass, entry, "button", KEY_RING_SAVE):
+        async_add_entities([FritzNetworkRingSave(hass, entry, repeater)])
     if not entry.runtime_data.can_write:
         return
     async_add_entities(
@@ -123,8 +127,13 @@ class FritzNetworkCleanup(ButtonEntity):
 class FritzNetworkRingSave(FritzNetworkRingEntity, ButtonEntity):
     """Keep what the ring buffer holds as a capture file (it goes on recording)."""
 
-    def __init__(self, hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-        super().__init__(hass, entry, "button", KEY_RING_SAVE)
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: FritzNetworkConfigEntry,
+        repeater: RepeaterCoordinator | None = None,
+    ) -> None:
+        super().__init__(hass, entry, "button", KEY_RING_SAVE, repeater)
 
     @property
     def available(self) -> bool:

@@ -2,15 +2,19 @@
 
 from dataclasses import replace
 from pathlib import Path
+import struct
+import time
 from unittest.mock import patch
 
 from fritzconnection.core.exceptions import FritzActionError, FritzConnectionException
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
 from custom_components.fritzbox_network.capture import (
     FILE_RE,
+    KEY_CAPTURES,
     CaptureManager,
     RepeaterClient,
     curate_repeater_interfaces,
@@ -51,6 +55,9 @@ class FakeRepeater:
 
     def read_uptime(self):
         return self.uptime
+
+    def get_capture_interfaces(self):
+        return [{"id": "1-ath0", "label": "ath0"}, {"id": "1-lan", "label": "lan"}]
 
     def get_wifi_networks(self):
         return dict(self.wifi)
@@ -408,3 +415,182 @@ async def test_a_repeater_without_a_connection_says_so(tmp_path):
 def test_a_repeater_without_access_points_of_the_known_name_offers_its_network():
     found = [{"id": "1-wl0", "label": "wl0"}, {"id": "4-1", "label": "Radio"}]
     assert [i["id"] for i in curate_repeater_interfaces(found)] == ["1-wl0"]
+
+
+def _packet_stream(interface, path, seconds, max_bytes, stop, progress, sink=None):
+    """A capture that delivers one packet and then stays open until it is told to stop."""
+    record = struct.pack("<IIII", 100, 0, 60, 60) + bytes(60)
+    sink(PCAP + record)
+    stop.wait(5)
+    return "stopped"
+
+
+def _repeater_streams(monkeypatch, repeater_client, fake_client):
+    monkeypatch.setattr(
+        repeater_client,
+        "capture",
+        lambda self, *args: _packet_stream(*args),
+        raising=False,
+    )
+    fake_client.capture = _packet_stream
+
+
+async def _holds(hass, manager):
+    for _ in range(100):
+        if manager.ring and manager.ring.writer.status()["bytes"]:
+            return
+        await hass.async_add_executor_job(time.sleep, 0.02)
+    raise AssertionError("the ring buffer holds nothing")
+
+
+async def _kept(hass, manager):
+    return await hass.async_add_executor_job(manager.files)
+
+
+async def test_box_and_repeater_run_ring_buffers_side_by_side(
+    hass, hass_ws_client, fake_client, repeater_client, entry, monkeypatch
+):
+    _repeater_streams(monkeypatch, repeater_client, fake_client)
+    _with_repeater(fake_client)
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    repeater = manager.repeaters[REPEATER]
+    client = await hass_ws_client(hass)
+
+    async def call(command, **data):
+        await client.send_json_auto_id(
+            {"type": f"{DOMAIN}/capture/{command}", "entry_id": entry.entry_id, **data}
+        )
+        return await client.receive_json()
+
+    ring = {"minutes": 5, "mb": 300}
+    first = await call("ring_start", interface="1-lan", **ring)
+    assert first["success"], first
+    over = await call("ring_start", source=REPEATER, interface="1-ath0", **ring)
+    assert over["error"]["code"] == "ring_total"
+    assert (await call("ring_start", source=REPEATER, interface="1-ath0", minutes=5, mb=200))[
+        "success"
+    ]
+    await _holds(hass, manager)
+    await _holds(hass, repeater)
+    status = (await call("status"))["result"]
+    assert status["ring"]["interface"] == "1-lan"
+    assert status["repeaters"][0]["ring"]["interface"] == "1-ath0"
+
+    assert (await call("ring_save", source=REPEATER))["success"]
+    [saved] = await _kept(hass, manager)
+    assert saved["name"].startswith("r") and saved["name"].endswith("-ring.pcap")
+    assert (saved["source"], saved["interface_id"], saved["cause"]) == (
+        REPEATER,
+        "1-ath0",
+        "button",
+    )
+
+    assert (await call("ring_stop", source=REPEATER))["success"]
+    await hass.async_block_till_done()
+    assert repeater.ring is None and manager.ring is not None
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_the_trigger_and_an_unload_save_both_ring_buffers(
+    hass, fake_client, repeater_client, entry, monkeypatch
+):
+    _repeater_streams(monkeypatch, repeater_client, fake_client)
+    _with_repeater(fake_client)
+    hass.states.async_set("binary_sensor.nas", "on")
+    options = {
+        "repeaters": [REPEATER],
+        "ring_trigger": "binary_sensor.nas",
+        "ring_after": 0,
+        "ring_autostart": True,
+        "ring_repeater": REPEATER,
+        "ring_repeater_autostart": True,
+    }
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    for _ in range(100):  # the repeater is asked first, then its ring buffer starts
+        if manager.repeaters[REPEATER].ring:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+        await hass.async_block_till_done()
+    repeater = manager.repeaters[REPEATER]
+    assert repeater.ring.interface == "1-ath0"
+    await _holds(hass, manager)
+    await _holds(hass, repeater)
+
+    await manager.async_save_rings("binary_sensor.nas")
+    saved = await _kept(hass, manager)
+    assert sorted(str(f["source"]) for f in saved) == sorted([REPEATER, "None"])
+    assert {f["cause"] for f in saved} == {"trigger"}
+
+    for item in saved:
+        assert await hass.async_add_executor_job(manager.delete, item["name"])
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    saved = await _kept(hass, manager)
+    assert sorted(str(f["source"]) for f in saved) == sorted([REPEATER, "None"])
+    assert {f["cause"] for f in saved} == {"unload"}
+
+
+async def test_the_chosen_repeater_gets_the_entities_of_its_ring_buffer(hass, fake_client, entry):
+    _with_repeater(fake_client)
+    chosen = {"repeaters": [REPEATER], "ring_repeater": REPEATER, "ring_repeater_mb": 40}
+    hass.config_entries.async_update_entry(entry, options=chosen)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    registry = er.async_get(hass)
+    switch, button = f"switch.fritz_{ID}_ring_buffer", f"button.fritz_{ID}_ring_save"
+    for entity_id in (switch, button):
+        assert registry.async_get(entity_id).disabled_by is not None
+    assert (
+        registry.async_get(switch).device_id
+        != registry.async_get("switch.fritz_network_ring_buffer").device_id
+    )
+
+    hass.config_entries.async_update_entry(entry, options={"repeaters": [REPEATER]})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get(switch) is None
+    assert registry.async_get(button) is None
+    assert registry.async_get("switch.fritz_network_ring_buffer")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_the_options_hold_a_ring_buffer_on_a_repeater(hass, fake_client, entry):
+    _with_repeater(fake_client)
+    await _setup(hass, entry)
+
+    async def submit(user_input):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        return await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+
+    both = {
+        "repeaters": [REPEATER],
+        "ring": {"ring_autostart": True, "ring_mb": 400},
+        "ring_repeater_section": {
+            "ring_repeater": REPEATER,
+            "ring_repeater_autostart": True,
+            "ring_repeater_mb": 200,
+        },
+    }
+    result = await submit(both)
+    assert result["errors"] == {"base": "ring_total"}
+
+    both["ring_repeater_section"]["ring_repeater_mb"] = 100
+    result = await hass.config_entries.options.async_configure(result["flow_id"], both)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["ring_repeater"] == REPEATER
+    assert entry.options["ring_repeater_interface"] == "1-ath0"
+    assert "ring_repeater_section" not in entry.options
+    await hass.async_block_till_done()  # not the background tasks: a ring buffer is one of them
+
+    result = await submit({"repeaters": [], "ring_repeater_section": {"ring_repeater": REPEATER}})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert not [key for key in entry.options if key.startswith("ring_repeater")]
+    await hass.async_block_till_done()
+
+    # without a controlled repeater there is nothing to choose
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "ring_repeater_section" not in [str(k) for k in result["data_schema"].schema]
+    await hass.config_entries.async_unload(entry.entry_id)

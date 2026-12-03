@@ -116,12 +116,28 @@
               "ring_trigger_state": "Leave empty to save on every change.",
               "ring_after": "How long the recording goes on after the trigger before it is saved."
             }
+          },
+          "ring_repeater_section": {
+            "name": "Ring buffer on a repeater",
+            "description": "A second ring buffer, on one of the repeaters you control. Duration, trigger and follow-up time are those of the ring buffer above. To choose a repeater here, first select it under “Control repeaters” and save.",
+            "data": {
+              "ring_repeater": "Repeater",
+              "ring_repeater_autostart": "Start with Home Assistant",
+              "ring_repeater_interface": "Interface",
+              "ring_repeater_mb": "Size limit"
+            },
+            "data_description": {
+              "ring_repeater": "It gets the switch and the button of its ring buffer on its device. Leave empty for none.",
+              "ring_repeater_interface": "Choose an interface of the repeater or enter its id yourself (e.g. 1-ath0). After changing the repeater, save and open the options again to see its list.",
+              "ring_repeater_mb": "The upper limit of this buffer. Both ring buffers together may hold at most 500 MB."
+            }
           }
         }
       }
     },
     "error": {
-      "invalid_interface": "Invalid interface name, e.g. 1-lan."
+      "invalid_interface": "Invalid interface name, e.g. 1-lan.",
+      "ring_total": "Both ring buffers together may hold at most 500 MB."
     }
   },
   "selector": {

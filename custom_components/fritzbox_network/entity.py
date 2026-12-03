@@ -14,7 +14,15 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .capture import KEY_CAPTURES, CaptureManager
-from .const import CONF_SWITCH_AREAS, DOMAIN, KEY_TRACKER, SWITCH_AREAS, vpn_identifier
+from .const import (
+    CONF_REPEATERS,
+    CONF_RING_REPEATER,
+    CONF_SWITCH_AREAS,
+    DOMAIN,
+    KEY_TRACKER,
+    SWITCH_AREAS,
+    vpn_identifier,
+)
 from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .models import Host, MeshNode, client_uid, mac_id
 from .repeater import RepeaterCoordinator
@@ -160,6 +168,25 @@ def async_remove_entities(
             registry.async_remove(entity.entity_id)
 
 
+@callback
+def async_ring_repeater(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry, domain: str, key: str
+) -> RepeaterCoordinator | None:
+    """The repeater that gets the ring buffer entity ``key``: the one chosen in the options.
+
+    The entity of a repeater chosen earlier is removed.
+    """
+    chosen = entry.options.get(CONF_RING_REPEATER)
+    if chosen not in entry.options.get(CONF_REPEATERS, []):
+        chosen = None
+    serial = entry.runtime_data.serial
+    keep = {f"{serial}_{key}"} | ({client_uid(serial, chosen, key)} if chosen else set())
+    async_remove_entities(
+        hass, entry, domain, lambda uid: uid.endswith(f"_{key}") and uid not in keep
+    )
+    return entry.runtime_data.repeaters.get(chosen) if chosen else None
+
+
 def switch_areas(entry: FritzNetworkConfigEntry) -> set[str]:
     """The areas that get switches: all, unless the options say otherwise."""
     return set(entry.options.get(CONF_SWITCH_AREAS, SWITCH_AREAS))
@@ -226,6 +253,18 @@ def async_setup_node_entities(
     entry.async_on_unload(coordinator.async_add_listener(_add_new_nodes))
 
 
+def repeater_device_info(repeater: RepeaterCoordinator) -> DeviceInfo:
+    """The device of a repeater: the one the mesh already made."""
+    node = repeater.node
+    return DeviceInfo(
+        identifiers={(DOMAIN, repeater.mac)},
+        name=repeater.device_name,
+        model=node.model if node else None,
+        sw_version=node.firmware if node else None,
+        via_device_id=repeater.main.box_device_id,
+    )
+
+
 class FritzNetworkRepeaterEntity(CoordinatorEntity[RepeaterCoordinator]):
     """An entity of a repeater the user chose to control, on the device the mesh already made."""
 
@@ -236,14 +275,7 @@ class FritzNetworkRepeaterEntity(CoordinatorEntity[RepeaterCoordinator]):
         mac = coordinator.mac
         self._attr_unique_id = client_uid(coordinator.main.serial, mac, key)
         self.entity_id = f"{platform_domain}.fritz_{mac_id(mac)}_{key}"
-        node = coordinator.node
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=coordinator.device_name,
-            model=node.model if node else None,
-            sw_version=node.firmware if node else None,
-            via_device_id=coordinator.main.box_device_id,
-        )
+        self._attr_device_info = repeater_device_info(coordinator)
 
     @property
     def available(self) -> bool:
@@ -262,15 +294,28 @@ class FritzNetworkRingEntity(Entity):
     _attr_entity_registry_enabled_default = False
 
     def __init__(
-        self, hass: HomeAssistant, entry: FritzNetworkConfigEntry, platform: str, key: str
+        self,
+        hass: HomeAssistant,
+        entry: FritzNetworkConfigEntry,
+        platform: str,
+        key: str,
+        repeater: RepeaterCoordinator | None = None,
     ) -> None:
+        """The entity of the box, or with ``repeater`` the one on the device of that repeater."""
         self._entry = entry
-        self._manager: CaptureManager = hass.data[KEY_CAPTURES][entry.entry_id]
+        manager: CaptureManager = hass.data[KEY_CAPTURES][entry.entry_id]
         serial = entry.runtime_data.serial
         self._attr_translation_key = key
-        self._attr_unique_id = f"{serial}_{key}"
-        self.entity_id = f"{platform}.fritz_network_{key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, serial)})
+        if repeater is None:
+            self._manager = manager
+            self._attr_unique_id = f"{serial}_{key}"
+            self.entity_id = f"{platform}.fritz_network_{key}"
+            self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, serial)})
+        else:
+            self._manager = manager.repeaters[repeater.mac]
+            self._attr_unique_id = client_uid(serial, repeater.mac, key)
+            self.entity_id = f"{platform}.fritz_{mac_id(repeater.mac)}_{key}"
+            self._attr_device_info = repeater_device_info(repeater)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._manager.async_add_listener(self.async_write_ha_state))

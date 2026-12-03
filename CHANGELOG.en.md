@@ -2,6 +2,22 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- Panel, packet capture: a controlled repeater can run a ring buffer too, at the same time as the one of the box. The trigger saves every ring buffer that runs; ending, reloading and stopping Home Assistant save them as well.
+- Options: section “Ring buffer on a repeater” (repeater, autostart, interface, size limit). The chosen repeater gets the switch and the button of its ring buffer on its device, disabled by default.
+
+### Changed
+
+- The size limits of all running ring buffers together are limited to 500 MB of memory.
+- The last 30 captures are kept (20 before).
+
+### Fixed
+
+- Panel, packet capture: the progress bar of the running ring buffer shows again.
+
 ## 1.19.0 – 2026-12-03
 
 ### Changed

@@ -39,7 +39,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults, ringSettings } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -977,7 +977,9 @@ class FritzboxNetworkPanel extends HTMLElement {
         state.captureForm = kept.capture;
         state.ringForm = kept.ring;
       }
-      if (!state.capture.interfaces.some((i) => i.id === state.ringForm.interface)) state.ringForm.interface = defaultInterface(state.capture.interfaces);
+      const ringSource = captureSource(state.capture, state.ringForm.source);
+      state.ringForm.source = ringSource.source;
+      if (!ringSource.interfaces.some((i) => i.id === state.ringForm.interface)) state.ringForm.interface = defaultInterface(ringSource.interfaces);
       // the box may offer other interfaces than last time, a repeater may be gone: keep what is still there
       const source = captureSource(state.capture, state.captureForm.source);
       state.captureForm.source = source.source;
@@ -1078,16 +1080,16 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._update();
       } else if (ds.act === "cap-ring-start") {
         const form = state.ringForm;
-        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}) });
+        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
         showToast(this.shadowRoot, c.ring.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
       } else if (ds.act === "cap-ring-stop") {
-        await this._ws("capture/ring_stop");
+        await this._ws("capture/ring_stop", ds.source ? { source: ds.source } : {});
         showToast(this.shadowRoot, c.ring.toastSaved);
         await this._loadCapture();
       } else if (ds.act === "cap-ring-save") {
-        state.capture = await this._ws("capture/ring_save");
+        state.capture = await this._ws("capture/ring_save", ds.source ? { source: ds.source } : {});
         showToast(this.shadowRoot, c.ring.toastSaved);
         this._update();
       } else if (ds.act === "cap-stop") {
@@ -1113,7 +1115,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       }
     } catch (err) {
       const busy = err?.code === "busy";
-      showToast(this.shadowRoot, busy ? (ds.act === "cap-ring-start" ? c.ring.toastBusy : c.toastBusy) : fill(t.toastFailed, { error: err?.message ?? err }));
+      let message = fill(t.toastFailed, { error: err?.message ?? err });
+      if (busy) message = ds.act === "cap-ring-start" ? c.ring.toastBusy : c.toastBusy;
+      else if (err?.code === "ring_total") message = fill(c.ring.toastTotal, { mb: state.capture?.limits?.ring_max_mb ?? 500 });
+      showToast(this.shadowRoot, message);
     }
   }
 
@@ -1933,6 +1938,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       else form[el.id === "cap-sec" ? "seconds" : "mb"] = Number(el.value);
       this._rememberForms();
       return;
+    }
+    if (el.id === "rg-src") {
+      this._state.ringForm = { ...this._state.ringForm, ...ringSettings(this._state.capture, el.value) };
+      this._rememberForms();
+      return this._update();
     }
     if (el.id === "rg-if" || el.id === "rg-min" || el.id === "rg-mb" || el.id === "rg-dev") {
       const form = this._state.ringForm;

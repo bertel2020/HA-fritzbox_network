@@ -2,6 +2,22 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- Panel, Mitschnitt: Auch ein gesteuerter Repeater kann einen Ringpuffer führen, gleichzeitig mit dem der Box. Der Auslöser sichert alle Ringpuffer, die laufen; beim Beenden, Neuladen und beim Stopp von Home Assistant werden sie ebenso gesichert.
+- Optionen: Abschnitt „Ringpuffer auf einem Repeater“ (Repeater, Autostart, Schnittstelle, Größenlimit). Der gewählte Repeater bekommt Schalter und Knopf seines Ringpuffers an seinem Gerät, standardmäßig ausgeschaltet.
+
+### Geändert
+
+- Die Größenlimits aller laufenden Ringpuffer zusammen sind auf 500 MB Arbeitsspeicher begrenzt.
+- Es bleiben die letzten 30 Mitschnitte erhalten (bisher 20).
+
+### Behoben
+
+- Panel, Mitschnitt: Der Fortschrittsbalken des laufenden Ringpuffers ist wieder zu sehen.
+
 ## 1.19.0 – 2026-12-03
 
 ### Geändert

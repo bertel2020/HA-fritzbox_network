@@ -31,6 +31,12 @@ CONF_RING_MB = "ring_mb"
 CONF_RING_TRIGGER = "ring_trigger"
 CONF_RING_TRIGGER_STATE = "ring_trigger_state"
 CONF_RING_AFTER = "ring_after"
+# the ring buffer of one repeater; minutes, trigger and wait are those above
+CONF_RING_REPEATER = "ring_repeater"
+CONF_RING_REPEATER_AUTOSTART = "ring_repeater_autostart"
+CONF_RING_REPEATER_INTERFACE = "ring_repeater_interface"
+CONF_RING_REPEATER_MB = "ring_repeater_mb"
+DEFAULT_RING_REPEATER_INTERFACE = "1-ath0"
 
 FILTER_ALL = "all"
 FILTER_INCLUDE = "include"

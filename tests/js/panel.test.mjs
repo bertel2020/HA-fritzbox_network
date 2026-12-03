@@ -2138,3 +2138,46 @@ test("a saved ring buffer tells what saved it", () => {
   assert.match(chip({ cause: "shutdown" }), /<span class="chip">Ringpuffer, beim Stopp von Home Assistant gesichert<\/span>/);
   assert.match(chip({}), /<span class="chip">Ringpuffer<\/span>/); // kept before the reason was
 });
+
+test("the ring buffer card runs on a repeater beside the one of the box", () => {
+  const held = { active: true, interface: "1-ath0", seconds: 30, minutes: 5, bytes: 100 };
+  const repeater = {
+    source: "aa:bb:cc:00:00:09", name: "Repeater Flur", job: null, ring: { active: false },
+    interfaces: [{ id: "1-ath0", label: "ath0", group: "wlan", slug: "1ath0", band: "2_4ghz", repeater: true }, { id: "1-lan", label: "lan", group: "lan", slug: "1lan", repeater: true }],
+  };
+  const status = {
+    job: null, repeaters: [repeater], ring: { active: false }, files: [], url: "/x/",
+    interfaces: [{ id: "1-lan", label: "lan", group: "lan", slug: "1lan" }],
+    limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50, ring_mb: 100, ring_max_mb: 500 },
+    ring_options: { interface: "1-lan", minutes: 5, mb: 100, repeater: repeater.source, repeater_interface: "1-lan", repeater_mb: 40 },
+  };
+  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
+  const on = { ...ctx, ringForm: { ...capture.ringDefaults(status), ...capture.ringSettings(status, repeater.source) } };
+  assert.deepEqual([on.ringForm.source, on.ringForm.interface, on.ringForm.mb], [repeater.source, "1-lan", 40]);
+  const other = capture.ringSettings({ ...status, ring_options: {} }, repeater.source);
+  assert.deepEqual([other.interface, other.mb], ["1-ath0", 100]);
+  assert.deepEqual(capture.ringSettings(status, ""), { source: "", interface: "1-lan", mb: 100 });
+
+  const html = capture.renderCapture(status, on);
+  assert.match(html, /<select id="rg-src">.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
+  assert.match(html, /zusammen bis 500 MB/);
+  assert.doesNotMatch(capture.renderCapture({ ...status, repeaters: [] }, ctx), /rg-src/);
+
+  // the one of the repeater runs while the box is chosen: it can be saved and ended from there
+  const running = { ...status, repeaters: [{ ...repeater, ring: held }] };
+  const beside = capture.renderCapture(running, ctx);
+  assert.match(beside, /<span class="chip info">Repeater Flur<\/span>/);
+  assert.match(beside, /data-act="cap-ring-save" data-source="aa:bb:cc:00:00:09"/);
+  assert.match(beside, /data-act="cap-ring-start">/); // the box is free for its own
+  assert.equal(capture.captureRefreshMs(running), 3000);
+
+  // a ring buffer of the box does not take the repeater
+  const boxRuns = capture.renderCapture({ ...status, ring: held }, on);
+  assert.match(boxRuns, /data-act="cap-ring-start">/);
+  assert.match(boxRuns, /data-act="cap-ring-stop">/);
+
+  const saved = JSON.stringify({ ring: { source: repeater.source, interface: "1-lan", mb: 33 } });
+  const forms = { capture: capture.captureDefaults(status.limits), ring: capture.ringDefaults(status) };
+  const kept = capture.rememberedForms({ getItem: () => saved }, forms, status.interfaces, null, status.repeaters);
+  assert.deepEqual([kept.ring.source, kept.ring.interface, kept.ring.mb], [repeater.source, "1-lan", 33]);
+});

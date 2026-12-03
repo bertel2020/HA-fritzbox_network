@@ -40,6 +40,7 @@ from .capture import (
     RING_MIN_MINUTES,
     VIEW_URL,
     CaptureManager,
+    RingTotalError,
     interface_slug,
     wifi_bands,
 )
@@ -54,6 +55,9 @@ from .const import (
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_INTERFACE,
+    CONF_RING_REPEATER_MB,
     CONF_RING_TRIGGER,
     CONF_RING_TRIGGER_STATE,
     CONF_STALE_DAYS,
@@ -63,6 +67,7 @@ from .const import (
     DEFAULT_RING_INTERFACE,
     DEFAULT_RING_MB,
     DEFAULT_RING_MINUTES,
+    DEFAULT_RING_REPEATER_INTERFACE,
     DEFAULT_STALE_DAYS,
     DOMAIN,
     FILTER_ALL,
@@ -146,6 +151,7 @@ FILTER_APPLY_COMMAND = f"{DOMAIN}/filter/apply"
 ERR_CHANGED = "changed"
 ERR_INVALID_RANGE = "invalid_range"
 ERR_BUSY = "busy"
+ERR_RING_TOTAL = "ring_total"
 ERR_INVALID = "invalid"
 
 FILTER_OPTIONS_SCHEMA = vol.Schema(
@@ -1626,6 +1632,7 @@ def _capture_state(
                 "source": mac,
                 "name": repeater.source_name,
                 "job": repeater.job.as_dict() if repeater.job else None,
+                "ring": repeater.ring_state(),
                 "interfaces": [
                     {**i, "slug": interface_slug(i["id"])} for i in repeater.interfaces()
                 ],
@@ -1666,6 +1673,15 @@ def _capture_state(
             "after": entry.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
             if entry
             else DEFAULT_RING_AFTER,
+            "repeater": entry.get(CONF_RING_REPEATER) if entry else None,
+            "repeater_interface": entry.get(
+                CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE
+            )
+            if entry
+            else DEFAULT_RING_REPEATER_INTERFACE,
+            "repeater_mb": entry.get(CONF_RING_REPEATER_MB, DEFAULT_RING_MB)
+            if entry
+            else DEFAULT_RING_MB,
         },
     }
 
@@ -1748,6 +1764,7 @@ async def ws_capture_start(
         ),
         vol.Required("mb"): vol.All(int, vol.Range(min=1, max=RING_MAX_MB)),
         vol.Optional("mac"): vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$"),
+        vol.Optional("source"): str,
     }
 )
 @websocket_api.require_admin
@@ -1758,7 +1775,8 @@ async def ws_ring_start(
     """Start the ring buffer: a capture that holds the last minutes."""
     if (found := _loaded_coordinator(hass, connection, msg)) is None:
         return
-    manager = hass.data[KEY_CAPTURES][msg["entry_id"]]
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
     mac = ips = name = None
     if msg.get("mac"):
         mac = format_mac(msg["mac"])
@@ -1769,6 +1787,9 @@ async def ws_ring_start(
         manager.ring_start(
             msg["interface"], msg["minutes"], msg["mb"] * 1048576, mac, ips or (), name
         )
+    except RingTotalError as err:
+        connection.send_error(msg["id"], ERR_RING_TOTAL, str(err))
+        return
     except ValueError as err:
         connection.send_error(msg["id"], ERR_BUSY if str(err) == "busy" else ERR_INVALID, str(err))
         return
@@ -1776,7 +1797,11 @@ async def ws_ring_start(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): RING_STOP_COMMAND, vol.Required("entry_id"): str}
+    {
+        vol.Required("type"): RING_STOP_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Optional("source"): str,
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -1786,12 +1811,18 @@ async def ws_ring_stop(
     """End the ring buffer; what it holds is saved first."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
-    await hass.data[KEY_CAPTURES][msg["entry_id"]].async_ring_stop()
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
+    await manager.async_ring_stop()
     connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): RING_SAVE_COMMAND, vol.Required("entry_id"): str}
+    {
+        vol.Required("type"): RING_SAVE_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Optional("source"): str,
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -1801,8 +1832,10 @@ async def ws_ring_save(
     """Keep what the ring buffer holds as a capture file."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
     try:
-        await hass.data[KEY_CAPTURES][msg["entry_id"]].async_ring_save()
+        await manager.async_ring_save()
     except ValueError as err:
         connection.send_error(msg["id"], ERR_INVALID, str(err))
         return
