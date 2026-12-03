@@ -186,10 +186,10 @@ async def test_options_flow_rejects_an_invalid_ring_interface(hass, fake_client,
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"ring_interface": "nonsense"}
+        result["flow_id"], {"ring": {"ring_interface": "nonsense"}}
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"ring_interface": "invalid_interface"}
+    assert result["errors"] == {"base": "invalid_interface"}
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -206,7 +206,7 @@ async def test_options_flow_offers_the_interfaces_of_the_box(hass, fake_client, 
 
     # an id that is not in the list can be entered, and stays offered afterwards
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"ring_interface": "1-eth7"}
+        result["flow_id"], {"ring": {"ring_interface": "1-eth7"}}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["ring_interface"] == "1-eth7"
@@ -232,9 +232,32 @@ async def test_options_flow_opens_when_the_box_lists_no_interfaces(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_the_ring_buffer_fields_of_the_section_are_stored_with_the_other_options(
+    hass, fake_client, entry
+):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"ring": {"ring_minutes": 12.0, "ring_trigger": "binary_sensor.nas"}},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "ring" not in entry.options
+    assert entry.options["ring_minutes"] == 12
+    assert isinstance(entry.options["ring_minutes"], int)
+    assert entry.options["ring_mb"] == 100
+    assert entry.options["ring_trigger"] == "binary_sensor.nas"
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 def _interface_labels(result) -> dict[str, str]:
     """The choices of the ring buffer interface in the options form."""
-    for key, value in result["data_schema"].schema.items():
+    ring = next(v for k, v in result["data_schema"].schema.items() if k == "ring")
+    for key, value in ring.schema.schema.items():
         if key == "ring_interface":
             return {o["value"]: o["label"] for o in value.config["options"]}
     raise AssertionError("no ring buffer interface in the form")

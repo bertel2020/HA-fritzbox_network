@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Options: the ring buffer settings have a collapsible section of their own, with short names and help texts. Duration and DSL noise margin are number fields with a unit instead of sliders that showed no value.
 - Panel, packet capture: every save of the ring buffer says what caused it: the entity, a button, ending the ring buffer, a reload of the integration (also on saving the options) or the stop of Home Assistant. Older saves are still listed as “ring buffer” only.
 - Actions with several boxes: `capture`, `set_route` and `set_guest_wifi_password` have a field "Box" (`config_entry_id`). Where more than one box fits, they now report an error instead of taking the first. With several boxes, add the field to your automations.
 - The FRITZ!Box device as a target: `capture` records all traffic of that box; `set_name` and `wake_on_lan` refuse it instead of acting on the box's entry in its own list of devices.

@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Optionen: Die Einstellungen des Ringpuffers stehen in einem eigenen, aufklappbaren Abschnitt mit kurzen Namen und Hilfetexten. Dauer und DSL-Störabstand sind Eingabefelder mit Einheit statt Regler ohne Wertanzeige.
 - Panel, Mitschnitt: Bei jeder Sicherung des Ringpuffers steht dabei, was sie ausgelöst hat: die Entität, ein Knopf, das Beenden des Ringpuffers, das Neuladen der Integration (auch beim Speichern der Optionen) oder der Stopp von Home Assistant. Ältere Sicherungen heißen weiter nur „Ringpuffer“.
 - Aktionen bei mehreren Boxen: `capture`, `set_route` und `set_guest_wifi_password` haben ein Feld „Box“ (`config_entry_id`). Kommt mehr als eine Box in Frage, melden sie jetzt einen Fehler, statt die erste zu nehmen. Wer mehrere Boxen hat, ergänzt das Feld in seinen Automationen.
 - Das Gerät der FRITZ!Box als Ziel: `capture` zeichnet den ganzen Verkehr dieser Box auf; `set_name` und `wake_on_lan` lehnen es ab, statt den Eintrag der Box in ihrer Geräteliste zu treffen.

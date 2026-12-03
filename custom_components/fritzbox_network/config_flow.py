@@ -17,6 +17,7 @@ from fritzconnection.core.exceptions import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
@@ -91,7 +92,27 @@ _LOGGER = logging.getLogger(__name__)
 # how a detected Wi-Fi band reads behind the name of an interface
 BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
+# the section of the options form that holds the ring buffer; its fields are stored with the others
+SECTION_RING = "ring"
+
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
+
+
+def _number(minimum: int, maximum: int, unit: str) -> vol.All:
+    """A whole number typed into a field with its unit; a slider would not show the value."""
+    return vol.All(
+        selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=minimum,
+                max=maximum,
+                step=1,
+                unit_of_measurement=unit,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Coerce(int),
+    )
+
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
@@ -386,9 +407,12 @@ class FritzNetworkOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if INTERFACE_RE.match(user_input.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)):
-                return self.async_create_entry(title="", data=user_input)
-            errors[CONF_RING_INTERFACE] = "invalid_interface"
+            data = {**user_input, **user_input.get(SECTION_RING, {})}
+            data.pop(SECTION_RING, None)
+            if INTERFACE_RE.match(data.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)):
+                return self.async_create_entry(title="", data=data)
+            # the form shows an error of a field inside a section only for the form as a whole
+            errors["base"] = "invalid_interface"
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -408,6 +432,38 @@ class FritzNetworkOptionsFlow(OptionsFlow):
             options=self._device_options(set(hidden)),
             multiple=True,
             mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+        ring = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_RING_AUTOSTART, default=options.get(CONF_RING_AUTOSTART, False)
+                ): bool,
+                vol.Optional(CONF_RING_INTERFACE, default=ring_interface): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=ring_interfaces,
+                        custom_value=True,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_RING_MINUTES,
+                    default=options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
+                ): _number(RING_MIN_MINUTES, RING_MAX_MINUTES, "min"),
+                vol.Required(
+                    CONF_RING_MB, default=options.get(CONF_RING_MB, DEFAULT_RING_MB)
+                ): _number(1, RING_MAX_MB, "MB"),
+                vol.Optional(
+                    CONF_RING_TRIGGER,
+                    description={"suggested_value": options.get(CONF_RING_TRIGGER)},
+                ): selector.EntitySelector(),
+                vol.Optional(
+                    CONF_RING_TRIGGER_STATE,
+                    description={"suggested_value": options.get(CONF_RING_TRIGGER_STATE)},
+                ): selector.TextSelector(),
+                vol.Required(
+                    CONF_RING_AFTER, default=options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
+                ): _number(0, 300, "s"),
+            }
         )
         schema = vol.Schema(
             {
@@ -447,38 +503,11 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                     CONF_STALE_DAYS,
                     default=options.get(CONF_STALE_DAYS, DEFAULT_STALE_DAYS),
                 ): vol.All(int, vol.Range(min=7, max=365)),
-                vol.Optional(
+                vol.Required(
                     CONF_NOISE_WARN_DB,
                     default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
-                ): vol.All(int, vol.Range(min=0, max=60)),
-                vol.Optional(
-                    CONF_RING_AUTOSTART, default=options.get(CONF_RING_AUTOSTART, False)
-                ): bool,
-                vol.Optional(CONF_RING_INTERFACE, default=ring_interface): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=ring_interfaces,
-                        custom_value=True,
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-                vol.Optional(
-                    CONF_RING_MINUTES,
-                    default=options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
-                ): vol.All(int, vol.Range(min=RING_MIN_MINUTES, max=RING_MAX_MINUTES)),
-                vol.Optional(
-                    CONF_RING_MB, default=options.get(CONF_RING_MB, DEFAULT_RING_MB)
-                ): vol.All(int, vol.Range(min=1, max=RING_MAX_MB)),
-                vol.Optional(
-                    CONF_RING_TRIGGER,
-                    description={"suggested_value": options.get(CONF_RING_TRIGGER)},
-                ): selector.EntitySelector(),
-                vol.Optional(
-                    CONF_RING_TRIGGER_STATE,
-                    description={"suggested_value": options.get(CONF_RING_TRIGGER_STATE)},
-                ): selector.TextSelector(),
-                vol.Optional(
-                    CONF_RING_AFTER, default=options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
-                ): vol.All(int, vol.Range(min=0, max=300)),
+                ): _number(0, 60, "dB"),
+                vol.Required(SECTION_RING, default={}): section(ring, {"collapsed": True}),
                 vol.Optional(
                     CONF_IGNORE_GUESTS,
                     default=options.get(CONF_IGNORE_GUESTS, DEFAULT_IGNORE_GUESTS),
