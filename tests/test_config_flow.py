@@ -1,11 +1,14 @@
 """Config flow."""
 
+import xml.etree.ElementTree as ET
+
 from fritzconnection.core.exceptions import FritzAuthorizationError
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.fritzbox_network.capture import KEY_CAPTURES
 from custom_components.fritzbox_network.const import DOMAIN
 
 USER_INPUT = {"host": "192.168.178.1", "username": "user", "password": "secret"}
@@ -188,6 +191,53 @@ async def test_options_flow_rejects_an_invalid_ring_interface(hass, fake_client,
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"ring_interface": "invalid_interface"}
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_flow_offers_the_interfaces_of_the_box(hass, fake_client, entry):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.data[KEY_CAPTURES][entry.entry_id].bands = {"1-vap0": "2_4ghz"}
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    labels = _interface_labels(result)
+    assert labels["1-lan"] == "lan (1-lan)"
+    assert labels["1-vap0"] == "vap0, 2.4 GHz (1-vap0)"
+    assert "1-traceDH0" not in labels
+
+    # an id that is not in the list can be entered, and stays offered afterwards
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"ring_interface": "1-eth7"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["ring_interface"] == "1-eth7"
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _interface_labels(result)["1-eth7"] == "1-eth7"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("error", [OSError("gone"), ET.ParseError("no XML")])
+async def test_options_flow_opens_when_the_box_lists_no_interfaces(
+    hass, fake_client, entry, monkeypatch, error
+):
+    def _raise():
+        raise error
+
+    monkeypatch.setattr(fake_client, "get_capture_interfaces", _raise)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert list(_interface_labels(result)) == ["2-1", "1-lan"]
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _interface_labels(result) -> dict[str, str]:
+    """The choices of the ring buffer interface in the options form."""
+    for key, value in result["data_schema"].schema.items():
+        if key == "ring_interface":
+            return {o["value"]: o["label"] for o in value.config["options"]}
+    raise AssertionError("no ring buffer interface in the form")
 
 
 def _ssdp(

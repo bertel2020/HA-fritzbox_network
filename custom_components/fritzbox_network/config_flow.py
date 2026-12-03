@@ -27,7 +27,14 @@ from homeassistant.helpers.service_info.ssdp import (
 import voluptuous as vol
 
 from .api import FritzNetworkClient
-from .capture import INTERFACE_RE, RING_MAX_MB, RING_MAX_MINUTES, RING_MIN_MINUTES
+from .capture import (
+    DEFAULT_INTERFACES,
+    INTERFACE_RE,
+    KEY_CAPTURES,
+    RING_MAX_MB,
+    RING_MAX_MINUTES,
+    RING_MIN_MINUTES,
+)
 from .const import (
     CONF_ADOPT_NAMES,
     CONF_CONSIDER_HOME,
@@ -80,6 +87,9 @@ from .const import (
 from .coordinator import FritzNetworkConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# how a detected Wi-Fi band reads behind the name of an interface
+BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
 
@@ -355,6 +365,24 @@ class FritzNetworkOptionsFlow(OptionsFlow):
             key=lambda o: o["label"].lower(),
         )
 
+    async def _ring_interface_options(self, chosen: str) -> list[selector.SelectOptionDict]:
+        """The interfaces of the box for the ring buffer, and the chosen one if it is not listed.
+
+        The names are those of the box; a Wi-Fi band is added where it was detected.
+        """
+        manager = self.hass.data.get(KEY_CAPTURES, {}).get(self.config_entry.entry_id)
+        if manager is None:
+            found, bands = DEFAULT_INTERFACES, {}
+        else:
+            found = await self.hass.async_add_executor_job(manager.interfaces)
+            bands = manager.bands
+        labels = {}
+        for item in found:
+            name = ", ".join(filter(None, (item["label"], BAND_LABELS.get(bands.get(item["id"])))))
+            labels[item["id"]] = f"{name} ({item['id']})"
+        labels.setdefault(chosen, chosen)
+        return [selector.SelectOptionDict(value=key, label=label) for key, label in labels.items()]
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -369,6 +397,8 @@ class FritzNetworkOptionsFlow(OptionsFlow):
         selected = list(options.get(CONF_FILTER_DEVICES, []))
         hidden = list(options.get(CONF_HIDDEN_MACS, []))
         repeaters = list(options.get(CONF_REPEATERS, []))
+        ring_interface = options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)
+        ring_interfaces = await self._ring_interface_options(ring_interface)
         multi = selector.SelectSelectorConfig(
             options=self._device_options(known | set(selected)),
             multiple=True,
@@ -424,10 +454,13 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_RING_AUTOSTART, default=options.get(CONF_RING_AUTOSTART, False)
                 ): bool,
-                vol.Optional(
-                    CONF_RING_INTERFACE,
-                    default=options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
-                ): selector.TextSelector(),
+                vol.Optional(CONF_RING_INTERFACE, default=ring_interface): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=ring_interfaces,
+                        custom_value=True,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Optional(
                     CONF_RING_MINUTES,
                     default=options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),

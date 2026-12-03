@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any
 import uuid
+import xml.etree.ElementTree as ET
 
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
@@ -552,7 +553,13 @@ class CaptureManager:
         if self._interfaces is None or now - self._interfaces_at > INTERFACES_MAX_AGE:
             try:
                 listed = curate_interfaces(self._client.get_capture_interfaces())
-            except (OSError, ValueError, PermissionError, http.client.HTTPException) as err:
+            except (
+                OSError,
+                ValueError,
+                PermissionError,
+                http.client.HTTPException,
+                ET.ParseError,
+            ) as err:
                 _LOGGER.debug("The box did not list its capture interfaces: %s", err)
                 listed = []
             self._interfaces = listed or [dict(i) for i in DEFAULT_INTERFACES]

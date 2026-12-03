@@ -10,6 +10,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Options: choose the interface of the ring buffer from a list of the box (with the detected Wi-Fi band). You can still enter an id yourself.
 - Phone page: when the entry of FRITZ!Box Telefon belongs to another box of the same mesh (say the one with the DECT base), only the mark "in the mesh" shows instead of the warning.
 
 ## 1.17.3 – 2026-12-01

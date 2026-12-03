@@ -81,7 +81,7 @@
           "stale_days": "Days offline before a device counts as gone",
           "noise_warn_db": "Warn when the DSL noise margin stays below (dB, 0 = never)",
           "ring_autostart": "Start the ring buffer with Home Assistant (a packet capture that always holds the last minutes)",
-          "ring_interface": "Ring buffer: interface (id of the box, e.g. 1-lan)",
+          "ring_interface": "Ring buffer: interface",
           "ring_minutes": "Ring buffer: minutes to hold",
           "ring_mb": "Ring buffer: size limit (MB)",
           "ring_trigger": "Ring buffer: entity that saves it when it changes",
@@ -99,6 +99,7 @@
           "hidden_macs": "Devices removed by hand are listed here. Deselect one to show it again.",
           "skip_offline": "The box remembers every device it ever saw. A host that is offline and has no device yet gets one when it first comes online. Existing devices are kept.",
           "stale_repair": "With this on, a repair lists the devices that have been offline longer than the days below and offers to hide them. Nothing is hidden without your choice. Devices without a time on record are left out.",
+          "ring_interface": "Where the ring buffer records when it starts with Home Assistant or by its switch. Choose an interface of the box or enter its id yourself (e.g. 1-lan).",
           "repeaters": "The repeaters you choose get a restart button, the last restart, the CPU temperature, Wi-Fi switches and the firmware update, on their device. They are asked every 5 minutes with the login of this box; the repeater has to accept it. Needs the right to change settings.",
           "switch_areas": "Per area, whether entities that change something are created. Turning an area off removes its switches. Clients: internet access, priority and Wake on LAN of each device. Wi-Fi: the Wi-Fi networks and the guest network of the box and the repeaters, with the QR code. Ports: port forwardings. VPN: WireGuard connections. Routes: static routes."
         }
