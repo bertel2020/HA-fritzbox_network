@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Panel, Mitschnitt: Statt auf der FRITZ!Box lässt sich auf einem zum Steuern ausgewählten Repeater aufnehmen (WLAN-Zugangspunkte und Netzwerk), auch während die Box aufnimmt oder ihr Ringpuffer läuft. Die Dateiliste zeigt, woher ein Mitschnitt stammt. Erprobt mit dem FRITZ!Repeater 1200 AX. Ringpuffer und Aktion bleiben bei der Box.
 - Telefonseite: Der Hinweis, dass der Eintrag von FRITZ!Box Telefon vielleicht zu einer anderen Box gehört, lässt sich ausblenden (gemerkt im Browser).
 
 ### Geändert

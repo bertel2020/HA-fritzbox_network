@@ -39,6 +39,7 @@ from .capture import (
     RING_MAX_MINUTES,
     RING_MIN_MINUTES,
     VIEW_URL,
+    CaptureManager,
     interface_slug,
     wifi_bands,
 )
@@ -1620,6 +1621,17 @@ def _capture_state(
     entry = options
     return {
         "job": manager.job.as_dict() if manager.job else None,
+        "repeaters": [
+            {
+                "source": mac,
+                "name": repeater.source_name,
+                "job": repeater.job.as_dict() if repeater.job else None,
+                "interfaces": [
+                    {**i, "slug": interface_slug(i["id"])} for i in repeater.interfaces()
+                ],
+            }
+            for mac, repeater in manager.repeaters.items()
+        ],
         "files": manager.files(),
         "failures": list(manager.failures),
         "interfaces": [
@@ -1664,6 +1676,18 @@ async def _async_capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, 
     return await hass.async_add_executor_job(_capture_state, hass, entry_id, options)
 
 
+def _capture_source(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> CaptureManager | None:
+    """The captures of the box, or of the repeater the message names; None after an error."""
+    manager = hass.data[KEY_CAPTURES][msg["entry_id"]]
+    if not msg.get("source"):
+        return manager
+    if (repeater := manager.repeaters.get(msg["source"])) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such repeater")
+    return repeater
+
+
 @websocket_api.websocket_command(
     {vol.Required("type"): CAPTURE_STATUS_COMMAND, vol.Required("entry_id"): str}
 )
@@ -1687,6 +1711,7 @@ async def ws_capture_status(
         vol.Required("seconds"): vol.All(int, vol.Range(min=MIN_SECONDS, max=MAX_SECONDS)),
         vol.Required("mb"): vol.All(int, vol.Range(min=1, max=MAX_BYTES // 1048576)),
         vol.Optional("mac"): vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$"),
+        vol.Optional("source"): str,
     }
 )
 @websocket_api.require_admin
@@ -1694,10 +1719,11 @@ async def ws_capture_status(
 async def ws_capture_start(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Start recording on an interface of the box."""
+    """Start recording on an interface of the box, or of a repeater named by ``source``."""
     if (found := _loaded_coordinator(hass, connection, msg)) is None:
         return
-    manager = hass.data[KEY_CAPTURES][msg["entry_id"]]
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
     mac = ips = name = None
     if msg.get("mac"):
         mac = format_mac(msg["mac"])
@@ -1865,7 +1891,11 @@ async def ws_capture_summary(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): CAPTURE_STOP_COMMAND, vol.Required("entry_id"): str}
+    {
+        vol.Required("type"): CAPTURE_STOP_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Optional("source"): str,
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -1875,7 +1905,9 @@ async def ws_capture_stop(
     """End the running capture; what was recorded so far is kept."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
-    hass.data[KEY_CAPTURES][msg["entry_id"]].stop()
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
+    manager.stop()
     connection.send_result(msg["id"], {})
 
 

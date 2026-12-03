@@ -192,7 +192,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     if can_write:
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own
         for mac in repeater_macs(entry):
-            coordinator.repeaters[mac] = RepeaterCoordinator(hass, entry, coordinator, mac)
+            repeater = RepeaterCoordinator(hass, entry, coordinator, mac)
+            coordinator.repeaters[mac] = repeater
+            captures.add_repeater(mac, partial(getattr, repeater, "client"), repeater.device_name)
     await _async_migrate_client_unique_ids(hass, entry, serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_ensure_panel(hass)
@@ -232,6 +234,8 @@ async def _drop_capture(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     """End a capture that still runs when the box is unloaded; the ring buffer is saved first."""
     if manager := hass.data.get(KEY_CAPTURES, {}).pop(entry.entry_id, None):
         manager.stop()
+        for repeater in manager.repeaters.values():
+            repeater.stop()
         await manager.async_ring_stop()
 
 

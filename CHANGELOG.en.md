@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Panel, packet capture: record on a repeater chosen for control instead of the FRITZ!Box (its Wi-Fi access points and network), also while the box records or its ring buffer runs. The list of files shows where a capture came from. Tried with the FRITZ!Repeater 1200 AX. Ring buffer and action stay with the box.
 - Phone page: the note that the entry of FRITZ!Box Telefon may belong to another box can be dismissed (remembered in the browser).
 
 ### Changed

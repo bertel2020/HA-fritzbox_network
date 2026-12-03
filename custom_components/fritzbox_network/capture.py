@@ -132,6 +132,67 @@ def curate_interfaces(found: list[dict[str, str]]) -> list[dict[str, str]]:
     return offered
 
 
+# the interfaces of a repeater worth offering: its access points ("1-ath0") and its network
+REPEATER_AP_RE = re.compile(r"^1-ath\d+$")
+REPEATER_LAN_RE = re.compile(r"^1-(lan|eth\d+)$")
+# the rows of the raw radio interfaces name the band of an access point: "AP (2.4 GHz, ath0) - ..."
+REPEATER_BAND_RE = re.compile(r"\((2\.4|5|6) GHz, (\w+)\)")
+REPEATER_BANDS = {"2.4": "2_4ghz", "5": "5ghz", "6": "6ghz"}
+REPEATER_FALLBACK = [{"id": "1-lan", "label": "lan", "group": "lan", "repeater": True}]
+
+
+def curate_repeater_interfaces(found: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """The interfaces of a repeater worth offering: the access points with their band, the network.
+
+    The names were seen on a FRITZ!Repeater 1200 AX. A repeater without access points of that
+    name gets everything of the home network it lists.
+    """
+    bands = {}
+    for item in found:
+        if match := REPEATER_BAND_RE.search(item.get("label", "")):
+            bands[f"1-{match.group(2)}"] = REPEATER_BANDS[match.group(1)]
+    named = any(REPEATER_AP_RE.match(item["id"]) for item in found)
+    offered = []
+    for item in found:
+        interface = item["id"]
+        if REPEATER_AP_RE.match(interface):
+            group = "wlan"
+        elif REPEATER_LAN_RE.match(interface):
+            group = "lan"
+        elif not named and interface.startswith("1-"):
+            group = "wlan"
+        else:
+            continue
+        offered.append({**item, "group": group, "band": bands.get(interface), "repeater": True})
+    offered.sort(key=lambda i: (i["group"] != "wlan", _natural(i["id"])))
+    return offered
+
+
+class RepeaterClient:
+    """The capture calls of a repeater. Its client is made anew after an error, so it is looked
+    up at every call."""
+
+    def __init__(self, current: Callable[[], Any]) -> None:
+        self._current = current
+
+    def _client(self) -> Any:
+        client = self._current()
+        if client is None:
+            raise ValueError("the repeater is not connected")
+        return client
+
+    def get_capture_interfaces(self) -> list[dict[str, str]]:
+        return self._client().get_capture_interfaces()
+
+    def capture(self, *args: Any) -> str:
+        return self._client().capture(*args)
+
+
+def source_prefix(source: str | None) -> str:
+    """What a file of a repeater starts with, so two sources never write the same name."""
+    return f"r{source.replace(':', '').lower()[-6:]}x" if source else ""
+
+
 # a Wi-Fi interface is named after a band when this share of the devices seen on it are on it
 BAND_SHARE = 0.8
 BAND_MIN_DEVICES = 2
@@ -395,7 +456,23 @@ class Job:
 class CaptureManager:
     """Starts, stops and lists the captures of one box."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str, client: Any) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        client: Any,
+        *,
+        source: str | None = None,
+        main: CaptureManager | None = None,
+    ) -> None:
+        """The captures of the box, or with ``source`` (its MAC) and ``main`` of a repeater.
+
+        All of them keep their files in the directory of the box and their failures in its list.
+        """
+        self.source = source
+        self.main = main
+        self.source_name: str | None = None
+        self.repeaters: dict[str, CaptureManager] = {}
         self._hass = hass
         self._entry_id = entry_id
         self._client = client
@@ -436,6 +513,22 @@ class CaptureManager:
             ]
         return manager
 
+    @callback
+    def add_repeater(self, mac: str, current: Callable[[], Any], name: str) -> CaptureManager:
+        """The captures of a repeater of this box; ``current`` gives its client of the moment."""
+        manager = CaptureManager(
+            self._hass, self._entry_id, RepeaterClient(current), source=mac, main=self
+        )
+        manager.source_name = name
+        self.repeaters[mac] = manager
+        return manager
+
+    @property
+    def family(self) -> list[CaptureManager]:
+        """The box and its repeaters."""
+        box = self.main or self
+        return [box, *box.repeaters.values()]
+
     def _stored(self) -> dict[str, Any]:
         return {"bands": self.bands, "failures": self.failures}
 
@@ -456,7 +549,8 @@ class CaptureManager:
         trigger: str | None = None,
     ) -> None:
         """Keep a capture that failed or kept nothing in the list, so it does not just vanish."""
-        self.failures.insert(
+        box = self.main or self
+        box.failures.insert(
             0,
             {
                 "id": uuid.uuid4().hex[:12],
@@ -467,10 +561,12 @@ class CaptureManager:
                 "ring": ring,
                 "trigger": trigger,
                 "error": error,
+                "source": self.source,
+                "source_name": self.source_name,
             },
         )
-        del self.failures[KEEP_FAILURES:]
-        self.save_bands()
+        del box.failures[KEEP_FAILURES:]
+        box.save_bands()
 
     @callback
     def dismiss_failure(self, failure_id: str) -> bool:
@@ -549,10 +645,12 @@ class CaptureManager:
 
         Asked of the box at most every few minutes; a box that does not tell gets a short list.
         """
+        curate = curate_repeater_interfaces if self.source else curate_interfaces
+        fallback = REPEATER_FALLBACK if self.source else DEFAULT_INTERFACES
         now = time.monotonic()
         if self._interfaces is None or now - self._interfaces_at > INTERFACES_MAX_AGE:
             try:
-                listed = curate_interfaces(self._client.get_capture_interfaces())
+                listed = curate(self._client.get_capture_interfaces())
             except (
                 OSError,
                 ValueError,
@@ -562,7 +660,7 @@ class CaptureManager:
             ) as err:
                 _LOGGER.debug("The box did not list its capture interfaces: %s", err)
                 listed = []
-            self._interfaces = listed or [dict(i) for i in DEFAULT_INTERFACES]
+            self._interfaces = listed or [dict(i) for i in fallback]
             self._interfaces_at = now if listed else now - INTERFACES_MAX_AGE + 30
         return self._interfaces
 
@@ -584,7 +682,7 @@ class CaptureManager:
         max_bytes = max(1024 * 1024, min(MAX_BYTES, max_bytes))
         stamp = dt_util.now().strftime("%Y%m%d-%H%M%S")
         suffix = f"-{device.replace(':', '')}" if device else ""
-        name = f"{interface_slug(interface)}_{stamp}{suffix}.pcap"
+        name = f"{source_prefix(self.source)}{interface_slug(interface)}_{stamp}{suffix}.pcap"
         if not FILE_RE.match(name):
             raise ValueError("invalid device")
         job = Job(
@@ -798,6 +896,8 @@ class CaptureManager:
                     "device_name": job.device_name,
                     "ring": False,
                     "trigger": None,
+                    "source": self.source,
+                    "source_name": self.source_name,
                     "reason": reason,
                     "limit_seconds": job.seconds,
                 },
@@ -838,11 +938,12 @@ class CaptureManager:
         """The capture files with their stat, newest first."""
         if not self.directory.is_dir():
             return []
-        found = [
-            (path, path.stat())
-            for path in self.directory.iterdir()
-            if FILE_RE.match(path.name) and path.is_file()
-        ]
+        found = []
+        for path in self.directory.iterdir():
+            if FILE_RE.match(path.name) and path.is_file():
+                # another source may prune the same directory at this moment
+                with contextlib.suppress(FileNotFoundError):
+                    found.append((path, path.stat()))
         found.sort(key=lambda item: item[1].st_mtime, reverse=True)
         return found
 
@@ -857,6 +958,9 @@ class CaptureManager:
             parts = FILE_PARTS_RE.match(path.name)
             recording = self.is_recording(path.name)
             meta = {} if recording else read_meta(path, stat.st_size)
+            if recording:
+                owner = next(m for m in self.family if m._writes(path.name))  # noqa: SLF001
+                meta = {"source": owner.source, "source_name": owner.source_name}
             listed.append(
                 {
                     "name": path.name,
@@ -868,6 +972,8 @@ class CaptureManager:
                     "device_name": meta.get("device_name"),
                     "ring": bool(parts and parts.group(3)),
                     "trigger": meta.get("trigger"),
+                    "source": meta.get("source"),
+                    "source_name": meta.get("source_name"),
                     "reason": meta.get("reason"),
                     "packets": meta.get("packets"),
                     "seconds": meta.get("seconds"),
@@ -887,7 +993,10 @@ class CaptureManager:
             return None
 
     def is_recording(self, name: str) -> bool:
-        """Whether the file is the one a running capture writes."""
+        """Whether the file is the one a running capture writes, of the box or of a repeater."""
+        return any(m._writes(name) for m in self.family)  # noqa: SLF001
+
+    def _writes(self, name: str) -> bool:
         return bool(self.running and self.job and self.job.name == name)
 
     def delete(self, name: str) -> bool:

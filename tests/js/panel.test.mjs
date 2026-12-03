@@ -2084,3 +2084,45 @@ test("the list of entities names the type where an entity is named like its ID",
   assert.match(html, /<div class="en"><b>Priorisierung<\/b><small>Schalter<\/small><\/div>/);
   assert.match(html, /class="mono">device_tracker\.fritz_x</);
 });
+
+test("the capture card records on a repeater and tells where a file came from", () => {
+  const repeater = {
+    source: "aa:bb:cc:00:00:09", name: "Repeater Flur", job: null,
+    interfaces: [
+      { id: "1-ath0", label: "ath0", group: "wlan", slug: "1ath0", band: "2_4ghz", repeater: true },
+      { id: "1-lan", label: "lan", group: "lan", slug: "1lan", band: null, repeater: true },
+    ],
+  };
+  const status = {
+    job: null,
+    repeaters: [repeater],
+    ring: { active: true, seconds: 5, minutes: 5, bytes: 1 },
+    files: [{ name: "r000009x1ath0_20261203-101500.pcap", bytes: 5000, time: "2026-12-03T10:15:00Z", interface: "r000009x1ath0", interface_id: "1-ath0", source: repeater.source, source_name: "Repeater Flur" }],
+    interfaces: [{ id: "1-lan", label: "lan", group: "lan", slug: "1lan" }, { id: "1-vap0", label: "vap0", group: "wlan", slug: "1vap0" }],
+    url: "/x/",
+    limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 },
+  };
+  const ctx = { t, language: "de", canWrite: true, clients: [] };
+  const form = { ...capture.captureDefaults(status.limits), source: repeater.source, interface: "1-ath0" };
+  const html = capture.renderCapture(status, { ...ctx, form });
+  assert.match(html, /<select id="cap-src">.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
+  assert.match(html, /<option value="1-ath0" selected>WLAN 2,4 GHz \(1-ath0\)/);
+  assert.match(html, /Netzwerk des Repeaters \(1-lan\)/);
+  assert.match(html, /data-act="cap-start">/); // the ring buffer of the box does not block a repeater
+  assert.doesNotMatch(html, /cap-detect/);
+  assert.match(html, /<span class="chip info">Repeater Flur<\/span>/);
+  assert.equal(capture.defaultInterface(repeater.interfaces), "1-ath0");
+
+  // while the box is chosen, a recording of the repeater is shown and can be stopped
+  const running = { ...status, repeaters: [{ ...repeater, job: { state: "running", seconds: 60, elapsed: 3, bytes: 1 } }] };
+  const other = capture.renderCapture(running, { ...ctx, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
+  assert.match(other, /data-act="cap-stop" data-source="aa:bb:cc:00:00:09"/);
+  assert.equal(capture.captureRefreshMs(running), 1000);
+  assert.equal(capture.captureSource(status, "gone").source, "");
+  assert.doesNotMatch(capture.renderCapture({ ...status, repeaters: [] }, { ...ctx, form }), /cap-src/);
+
+  const saved = JSON.stringify({ capture: { source: repeater.source, interface: "1-lan" } });
+  const forms = { capture: capture.captureDefaults(status.limits), ring: capture.ringDefaults(status) };
+  const kept = capture.rememberedForms({ getItem: () => saved }, forms, status.interfaces, null, status.repeaters);
+  assert.deepEqual([kept.capture.source, kept.capture.interface], [repeater.source, "1-lan"]);
+});

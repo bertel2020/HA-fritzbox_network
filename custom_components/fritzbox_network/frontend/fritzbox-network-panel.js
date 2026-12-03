@@ -39,7 +39,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -926,16 +926,18 @@ class FritzboxNetworkPanel extends HTMLElement {
       // what was chosen last in this browser comes before the defaults
       if (first) {
         const clients = state.data?.clients;
-        const kept = rememberedForms(this._storage(), { capture: state.captureForm, ring: state.ringForm }, state.capture.interfaces, clients ? clients.map((d) => d.mac) : null);
+        const kept = rememberedForms(this._storage(), { capture: state.captureForm, ring: state.ringForm }, state.capture.interfaces, clients ? clients.map((d) => d.mac) : null, state.capture.repeaters);
         state.captureForm = kept.capture;
         state.ringForm = kept.ring;
       }
       if (!state.capture.interfaces.some((i) => i.id === state.ringForm.interface)) state.ringForm.interface = defaultInterface(state.capture.interfaces);
-      // the box may offer other interfaces than last time: keep the choice only if it is still there
-      if (!state.capture.interfaces.some((i) => i.id === state.captureForm.interface)) {
-        state.captureForm.interface = defaultInterface(state.capture.interfaces);
+      // the box may offer other interfaces than last time, a repeater may be gone: keep what is still there
+      const source = captureSource(state.capture, state.captureForm.source);
+      state.captureForm.source = source.source;
+      if (!source.interfaces.some((i) => i.id === state.captureForm.interface)) {
+        state.captureForm.interface = defaultInterface(source.interfaces);
       }
-      if (first && state.captureForm.mac) state.captureForm = captureForDevice(state.captureForm, state.captureForm.mac, state.capture.interfaces);
+      if (first && state.captureForm.mac) state.captureForm = captureForDevice(state.captureForm, state.captureForm.mac, source.interfaces);
     } catch {
       this._state.capture = "failed";
     }
@@ -1001,7 +1003,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       if (ds.act === "cap-start") {
         const form = state.captureForm;
-        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(form.mac ? { mac: form.mac } : {}) });
+        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(form.mac ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
         showToast(this.shadowRoot, c.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 1000);
@@ -1040,7 +1042,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         showToast(this.shadowRoot, c.ring.toastSaved);
         this._update();
       } else if (ds.act === "cap-stop") {
-        await this._ws("capture/stop");
+        await this._ws("capture/stop", ds.source ? { source: ds.source } : {});
         await this._loadCapture();
       } else if (ds.act === "cap-dismiss") {
         await this._ws("capture/dismiss", { failure: ds.id });
@@ -1856,6 +1858,13 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (el.name === "kind" && el.closest("#a-entryform")) return this._onEntryInput(el);
     if (el.dataset?.aopt) {
       this._state.addr.exportOpts = { ...this._state.addr.exportOpts, [el.dataset.aopt]: el.checked };
+      return this._update();
+    }
+    if (el.id === "cap-src") {
+      const form = this._state.captureForm;
+      form.source = el.value;
+      form.interface = defaultInterface(captureSource(this._state.capture, el.value).interfaces);
+      this._rememberForms();
       return this._update();
     }
     if (el.id === "cap-if" || el.id === "cap-sec" || el.id === "cap-mb" || el.id === "cap-dev") {
@@ -2719,7 +2728,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _applyParams(tab, params) {
     const state = this._state;
     if (tab === "capture" && params.mac) {
-      const interfaces = state.capture && typeof state.capture === "object" ? state.capture.interfaces : null;
+      const interfaces = state.capture && typeof state.capture === "object" ? captureSource(state.capture, state.captureForm.source).interfaces : null;
       state.captureForm = captureForDevice(state.captureForm, params.mac, interfaces);
     }
     if (tab === "net") {

@@ -16,28 +16,31 @@ export const CAPTURE_FORMS_KEY = "fritzbox_network_capture_forms";
  * The settings chosen last in this browser, over the defaults: the form of a capture and of the ring
  * buffer. `interfaces` are the ones the box offers and `macs` the known devices (null = not known yet);
  * what is no longer there falls back to the default. A device already chosen (a link, the palette) stays.
+ * `repeaters` are those that can record; the interface of a capture is one of the source chosen.
  */
-export function rememberedForms(storage, forms, interfaces, macs) {
+export function rememberedForms(storage, forms, interfaces, macs, repeaters = []) {
   let saved = {};
   try {
     saved = JSON.parse(storage?.getItem(CAPTURE_FORMS_KEY) ?? "{}") ?? {};
   } catch {
     saved = {};
   }
-  const merge = (form, kept, fields) => {
+  const merge = (form, kept, fields, offered = interfaces) => {
     const out = { ...form };
     if (!kept || typeof kept !== "object") return out;
     for (const field of fields) {
       if (field === "mac") {
         if (!form.mac && typeof kept.mac === "string" && (!macs || macs.includes(kept.mac))) out.mac = kept.mac;
       } else if (field === "interface") {
-        if (typeof kept.interface === "string" && interfaces.some((i) => i.id === kept.interface)) out.interface = kept.interface;
+        if (typeof kept.interface === "string" && offered.some((i) => i.id === kept.interface)) out.interface = kept.interface;
       } else if (Number.isFinite(kept[field]) && kept[field] > 0) out[field] = kept[field];
     }
     return out;
   };
+  const repeater = repeaters.find((r) => r.source === saved.capture?.source);
+  const capture = repeater ? { ...forms.capture, source: repeater.source, interface: defaultInterface(repeater.interfaces) } : forms.capture;
   return {
-    capture: merge(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac"]),
+    capture: merge(capture, saved.capture, ["interface", "seconds", "mb", "mac"], repeater?.interfaces ?? interfaces),
     ring: merge(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac"]),
   };
 }
@@ -53,18 +56,27 @@ export function rememberForms(storage, captureForm, ringForm) {
 
 /** How soon the capture page reads again: every second while one records, every 3 s with the ring buffer, else every 15 s. */
 export function captureRefreshMs(capture) {
-  if (capture?.job?.state === "running") return 1000;
+  if ([capture?.job, ...(capture?.repeaters ?? []).map((r) => r.job)].some((job) => job?.state === "running")) return 1000;
   if (capture?.ring?.active) return 3000;
   return 15000;
 }
 
 /** The form values to start with. */
 export function captureDefaults(limits) {
-  return { interface: "", seconds: limits?.seconds ?? 60, mb: limits?.mb ?? 50, mac: "" };
+  return { source: "", interface: "", seconds: limits?.seconds ?? 60, mb: limits?.mb ?? 50, mac: "" };
 }
 
-/** The interface to start with: the LAN when the box has one, else the first. */
+/** What records a capture: the box (`source` ""), or the repeater the form names while it is there. */
+export function captureSource(capture, source) {
+  const repeater = (capture?.repeaters ?? []).find((r) => r.source === source);
+  if (repeater) return repeater;
+  return { source: "", name: "", interfaces: capture?.interfaces ?? [], job: capture?.job ?? null };
+}
+
+/** The interface to start with: the LAN when the box has one, else the first; of a repeater the first
+ * (its access points come first). */
 export function defaultInterface(interfaces) {
+  if (interfaces[0]?.repeater) return interfaces[0].id;
   return (interfaces.find((i) => i.id === "1-lan") ?? interfaces[0])?.id ?? "";
 }
 
@@ -92,7 +104,9 @@ export function interfaceName(i, t) {
   const band = known || usual ? (t.bandGroups[known ?? usual] ?? known ?? usual) : "";
   let match;
   let name = i.label;
-  if (i.id === "1-lan") name = n.lan;
+  if (i.repeater && i.id === "1-lan") name = n.repeaterLan;
+  else if (i.id === "1-lan") name = n.lan;
+  else if (/^1-ath\d+$/.test(i.id)) name = band ? fill(n.apBand, { band }) : i.label;
   else if ((match = /^1-eth(\d+)$/.exec(i.id))) name = fill(n.eth, { n: Number(match[1]) + 1 });
   else if ((match = /^1-vap(\d+)$/.exec(i.id))) name = band ? fill(usual ? n.apUsual : n.apBand, { band }) : fill(n.ap, { n: Number(match[1]) + 1 });
   else if ((match = /^1-guest(\d?)$/.exec(i.id)))
@@ -132,12 +146,12 @@ function option(value, label, chosen) {
   return `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label)}</option>`;
 }
 
-function running(job, t, language) {
+function running(job, t, language, source = "", name = "") {
   const c = t.inet.capture;
   const percent = Math.min(100, Math.round(((job.elapsed ?? 0) / job.seconds) * 100));
-  return `<div class="caprun"><span class="meter" role="progressbar" aria-label="${escapeHtml(c.running)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
+  return `<div class="caprun">${name ? `<span class="label">${escapeHtml(name)}</span><span></span>` : ""}<span class="meter" role="progressbar" aria-label="${escapeHtml(c.running)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
     <small>${escapeHtml(fill(c.progress, { elapsed: Math.round(job.elapsed ?? 0), seconds: job.seconds, size: formatBytes(job.bytes, language) }))}</small>
-    <button class="btn" data-act="cap-stop">${escapeHtml(c.stop)}</button></div>`;
+    <button class="btn" data-act="cap-stop" data-source="${escapeHtml(source)}">${escapeHtml(c.stop)}</button></div>`;
 }
 
 function result(job, t, language) {
@@ -175,6 +189,12 @@ export function captureSpan(seconds, c) {
   return whole < 60 ? fill(c.span.s, { s: whole }) : fill(c.span.ms, { m: Math.floor(whole / 60), s: whole % 60 });
 }
 
+/** The interfaces of what recorded a kept or failed capture; none for a repeater that is gone. */
+function interfacesOf(item, capture) {
+  if (!item.source) return capture.interfaces;
+  return (capture.repeaters ?? []).find((r) => r.source === item.source)?.interfaces ?? [];
+}
+
 /** The interface of a kept capture: by the id of the box where the file tells it, else by the part of its name. */
 function fileInterface(file, interfaces) {
   return (file.interface_id && interfaces.find((i) => i.id === file.interface_id)) || interfaces.find((i) => i.slug === file.interface) || null;
@@ -185,7 +205,8 @@ function originChips(item, c, clients) {
   const device = item.device ? clients.find((d) => d.id === item.device) : null;
   const ring = item.ring ? `<span class="chip">${escapeHtml(item.trigger ? fill(c.ring.savedBy, { entity: item.trigger }) : c.ring.saved)}</span>` : "";
   const only = item.device ? `<span class="chip">${escapeHtml(device?.name ?? item.device_name ?? item.device)}</span>` : "";
-  return ring + only;
+  const from = item.source ? `<span class="chip info">${escapeHtml(item.source_name ?? item.source)}</span>` : "";
+  return from + ring + only;
 }
 
 function when(time, language) {
@@ -280,31 +301,40 @@ export function renderCapture(capture, ctx) {
   const c = t.inet.capture;
   if (capture === "failed") return errorCard(t, c.unavailable, { retry: "cap-retry" });
   if (!capture) return loadingCard(t);
-  const job = capture.job;
+  const repeaters = capture.repeaters ?? [];
+  const chosen = captureSource(capture, form.source);
+  const job = chosen.job;
   const ringOn = Boolean(capture.ring?.active);
   const busy = job?.state === "running";
-  const blocked = busy || ringOn;
+  const blocked = busy || (ringOn && !chosen.source);
   const detecting = Boolean(ctx.detecting || capture.detecting);
-  const hasAccessPoints = capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
+  const hasAccessPoints = !chosen.source && capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
+  const sources = repeaters.length
+    ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
+    : "";
   const lim = capture.limits;
   const off = blocked ? " disabled" : "";
-  const controls = `<div class="capstart"><div class="capform">
-      <label class="field"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(capture.interfaces, form.interface, c, t)}</select></label>
+  const controls = `<div class="capstart"><div class="capform">${sources}
+      <label class="field"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
-      <button class="btn p" data-act="cap-start"${blocked || detecting ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>
+      <button class="btn p" data-act="cap-start"${blocked || (detecting && !chosen.source) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>
     ${hasAccessPoints ? `<div class="detectrow"><button class="btn sm" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button><small>${escapeHtml(c.detectHint)}</small></div>` : ""}`;
   const items = captureItems(capture);
   const list = items.length
     ? `<ul class="capfiles">${items
-        .map(({ kind, item }) => (kind === "file" ? fileLine(item, t, language, clients, capture.interfaces) : failureLine(item, t, language, clients, capture.interfaces)))
+        .map(({ kind, item }) => (kind === "file" ? fileLine(item, t, language, clients, interfacesOf(item, capture)) : failureLine(item, t, language, clients, interfacesOf(item, capture))))
         .join("")}</ul>`
     : `<p class="hint">${escapeHtml(c.none)}</p>`;
   const files = `<div class="capexisting"><span class="label">${escapeHtml(fill(c.existing, { n: capture.files.length }))}</span>${list}</div>`;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(c.title)}</span></div>
     ${controls}
-    ${busy ? running(job, t, language) : result(job, t, language)}
+    ${busy ? running(job, t, language, chosen.source) : result(job, t, language)}
+    ${[captureSource(capture, ""), ...repeaters]
+      .filter((other) => other.source !== chosen.source && other.job?.state === "running")
+      .map((other) => running(other.job, t, language, other.source, other.name || c.box))
+      .join("")}
     ${files}
     ${ctx.summary ? summaryBlock(ctx.summary, t, language) : ""}
     ${noteHtml(t.diag.note, c.hint)}${form.mac ? `${hintNote(c.deviceHint, t)}` : ""}</section>

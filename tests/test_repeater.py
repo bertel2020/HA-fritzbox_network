@@ -1,6 +1,7 @@
 """Repeaters the user chose to control: their own login, slow poll and entities on their device."""
 
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 from fritzconnection.core.exceptions import FritzActionError, FritzConnectionException
@@ -8,12 +9,19 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
+from custom_components.fritzbox_network.capture import (
+    FILE_RE,
+    RepeaterClient,
+    curate_repeater_interfaces,
+)
 from custom_components.fritzbox_network.const import DOMAIN
 from custom_components.fritzbox_network.models import WifiNetwork
 
 from .conftest import REPEATER
 
 ID = REPEATER.replace(":", "")
+# the header of an empty capture of Ethernet frames
+PCAP = b"\xd4\xc3\xb2\xa1\x02\x00\x04\x00" + b"\0" * 8 + b"\xff\xff\0\0\x01\0\0\0"
 
 
 class FakeRepeater:
@@ -314,3 +322,71 @@ async def test_a_repeater_without_a_guest_network_gets_neither(hass, fake_client
     _with_repeater(fake_client)
     await _setup(hass, entry)
     assert hass.states.get(f"switch.fritz_{ID}_guest_wifi") is None
+
+
+async def test_a_capture_is_recorded_on_a_repeater(
+    hass, hass_ws_client, fake_client, repeater_client, entry, monkeypatch
+):
+    def interfaces(self):
+        return [
+            {"id": "1-ath0", "label": "ath0"},
+            {"id": "1-ath1", "label": "ath1"},
+            {"id": "1-lan", "label": "lan"},
+            {"id": "1-wifi0", "label": "wifi0"},
+            {"id": "4-131", "label": "AP (2.4 GHz, ath0) - Schnittstelle 0"},
+        ]
+
+    def capture(self, interface, path, seconds, max_bytes, stop, progress, sink=None):
+        Path(path).write_bytes(PCAP)
+        progress(len(PCAP))
+        return "time"
+
+    monkeypatch.setattr(repeater_client, "get_capture_interfaces", interfaces, raising=False)
+    monkeypatch.setattr(repeater_client, "capture", capture, raising=False)
+    _with_repeater(fake_client)
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    async def call(command, **data):
+        await client.send_json_auto_id(
+            {"type": f"{DOMAIN}/capture/{command}", "entry_id": entry.entry_id, **data}
+        )
+        return await client.receive_json()
+
+    status = (await call("status"))["result"]
+    [source] = status["repeaters"]
+    assert source["source"] == REPEATER
+    assert [(i["id"], i["band"]) for i in source["interfaces"]] == [
+        ("1-ath0", "2_4ghz"),
+        ("1-ath1", None),
+        ("1-lan", None),
+    ]
+
+    started = await call("start", source=REPEATER, interface="1-ath0", seconds=30, mb=10)
+    assert started["success"]
+    await hass.async_block_till_done()
+
+    status = (await call("status"))["result"]
+    assert status["job"] is None  # the box recorded nothing
+    assert status["repeaters"][0]["job"]["state"] == "done"
+    [kept] = status["files"]
+    assert kept["source"] == REPEATER
+    assert kept["interface_id"] == "1-ath0"
+    assert FILE_RE.match(kept["name"]) and kept["name"].startswith("r")
+    assert not [c for c in fake_client.calls if c[0] == "capture"]
+
+    assert (await call("delete", name=kept["name"]))["success"]
+    unknown = await call("start", source="00:00:00:00:00:00", interface="1-lan", seconds=30, mb=10)
+    assert unknown["error"]["code"] == "not_found"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_repeater_without_a_connection_says_so(tmp_path):
+    source = RepeaterClient(lambda: None)
+    with pytest.raises(ValueError, match="not connected"):
+        source.get_capture_interfaces()
+
+
+def test_a_repeater_without_access_points_of_the_known_name_offers_its_network():
+    found = [{"id": "1-wl0", "label": "wl0"}, {"id": "4-1", "label": "Radio"}]
+    assert [i["id"] for i in curate_repeater_interfaces(found)] == ["1-wl0"]
