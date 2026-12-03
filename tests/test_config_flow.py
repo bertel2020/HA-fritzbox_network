@@ -4,9 +4,11 @@ import xml.etree.ElementTree as ET
 
 from fritzconnection.core.exceptions import FritzAuthorizationError
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous_serialize
 
 from custom_components.fritzbox_network.capture import KEY_CAPTURES
 from custom_components.fritzbox_network.const import DOMAIN
@@ -159,7 +161,7 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 60, "filter_mode": "all"}
+        result["flow_id"], {"scan_interval": 60, "filter_mode": "all", "ring": {}}
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -169,9 +171,6 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
 
 
 async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client, entry):
-    from homeassistant.helpers import config_validation as cv
-    import voluptuous_serialize
-
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -250,6 +249,54 @@ async def test_the_ring_buffer_fields_of_the_section_are_stored_with_the_other_o
     assert isinstance(entry.options["ring_minutes"], int)
     assert entry.options["ring_mb"] == 100
     assert entry.options["ring_trigger"] == "binary_sensor.nas"
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _initial_data(schema: list[dict]) -> dict:
+    """What the form of the frontend starts with (compute-initial-ha-form-data.ts)."""
+    data = {}
+    for field in schema:
+        suggested = field.get("description", {}).get("suggested_value")
+        if suggested is not None:
+            data[field["name"]] = suggested
+        elif "default" in field:
+            data[field["name"]] = field["default"]
+        elif field.get("type") == "expandable":
+            data[field["name"]] = _initial_data(field["schema"])
+    return data
+
+
+async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
+    hass, fake_client, entry
+):
+    stored = {
+        "ring_interface": "1-eth7",
+        "ring_minutes": 12,
+        "ring_mb": 40,
+        "ring_trigger": "binary_sensor.nas",
+        "ring_trigger_state": "off",
+        "ring_after": 7,
+        "ring_save_on_end": False,
+        "repeaters": ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"],
+        "ring_repeater": "aa:bb:cc:dd:ee:02",
+        "ring_repeater_interface": "1-ath1",
+        "ring_repeater_mb": 30,
+    }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **stored})
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    form = voluptuous_serialize.convert(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _initial_data(form)
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert {key: entry.options.get(key) for key in stored} == stored
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(entry.entry_id)
 

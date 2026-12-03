@@ -2,6 +2,16 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- Options, section “Ring buffer”: “Save on reload and stop” (on by default). Switched off, reloading the integration and stopping or restarting Home Assistant no longer store captures from the ring buffers; what they hold is dropped then. The trigger, the buttons and ending a ring buffer still save.
+
+### Fixed
+
+- Options: the ring buffer sections show the stored settings again. Before, they appeared empty when reopened, and saving once more removed the trigger, its state and the chosen repeater. Please check these settings once.
+
 ## 1.20.0 – 2026-12-03
 
 ### New

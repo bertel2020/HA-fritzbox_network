@@ -2,6 +2,16 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- Optionen, Abschnitt „Ringpuffer“: „Beim Neuladen und Stopp sichern“ (vorbelegt an). Ausgeschaltet werden beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant keine Mitschnitte mehr aus den Ringpuffern gespeichert; ihr Inhalt wird dann verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
+
+### Behoben
+
+- Optionen: Die Abschnitte der Ringpuffer zeigen wieder die gespeicherten Einstellungen. Vorher erschienen sie beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Bitte prüfe diese Einstellungen einmal.
+
 ## 1.20.0 – 2026-12-03
 
 ### Neu

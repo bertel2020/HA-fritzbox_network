@@ -57,6 +57,7 @@ from .const import (
     CONF_RING_REPEATER_AUTOSTART,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
+    CONF_RING_SAVE_ON_END,
     CONF_RING_TRIGGER,
     CONF_RING_TRIGGER_STATE,
     CONF_SCAN_INTERVAL,
@@ -544,6 +545,9 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_RING_AFTER, default=options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
                 ): _number(0, 300, "s"),
+                vol.Optional(
+                    CONF_RING_SAVE_ON_END, default=options.get(CONF_RING_SAVE_ON_END, True)
+                ): bool,
             }
         )
         ring_repeater = await self._ring_repeater_schema(repeaters)
@@ -589,10 +593,12 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                     CONF_NOISE_WARN_DB,
                     default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
                 ): _number(0, 60, "dB"),
-                vol.Required(SECTION_RING, default={}): section(ring, {"collapsed": True}),
+                # a section must not have a default: the frontend would start it with that, and not
+                # with the defaults and suggested values of its fields
+                vol.Required(SECTION_RING): section(ring, {"collapsed": True}),
                 **(
                     {
-                        vol.Required(SECTION_RING_REPEATER, default={}): section(
+                        vol.Required(SECTION_RING_REPEATER): section(
                             ring_repeater, {"collapsed": True}
                         )
                     }

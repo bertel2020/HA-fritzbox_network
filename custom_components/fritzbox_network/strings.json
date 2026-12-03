@@ -106,7 +106,8 @@
               "ring_mb": "Size limit",
               "ring_trigger": "Trigger",
               "ring_trigger_state": "Only on this state",
-              "ring_after": "Follow-up time"
+              "ring_after": "Follow-up time",
+              "ring_save_on_end": "Save on reload and stop"
             },
             "data_description": {
               "ring_interface": "Where the ring buffer records when it starts with Home Assistant or by its switch. Choose an interface of the box or enter its id yourself (e.g. 1-lan).",
@@ -114,12 +115,13 @@
               "ring_mb": "The upper limit of the buffer.",
               "ring_trigger": "When this entity changes, the buffer is saved.",
               "ring_trigger_state": "Leave empty to save on every change.",
-              "ring_after": "How long the recording goes on after the trigger before it is saved."
+              "ring_after": "How long the recording goes on after the trigger before it is saved.",
+              "ring_save_on_end": "Also saves the buffer when the integration is reloaded (saving the options does that too) or Home Assistant stops or restarts. Switched off, what it holds is dropped then. Applies to the ring buffer of a repeater as well. The trigger, the buttons and ending the ring buffer still save."
             }
           },
           "ring_repeater_section": {
             "name": "Ring buffer on a repeater",
-            "description": "A second ring buffer, on one of the repeaters you control. Duration, trigger and follow-up time are those of the ring buffer above. To choose a repeater here, first select it under “Control repeaters” and save.",
+            "description": "A second ring buffer, on one of the repeaters you control. Duration, trigger, follow-up time and saving on reload and stop are those of the ring buffer above. To choose a repeater here, first select it under “Control repeaters” and save.",
             "data": {
               "ring_repeater": "Repeater",
               "ring_repeater_autostart": "Start with Home Assistant",

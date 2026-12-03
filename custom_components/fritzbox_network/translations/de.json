@@ -106,7 +106,8 @@
               "ring_mb": "Größenlimit",
               "ring_trigger": "Auslöser",
               "ring_trigger_state": "Nur bei diesem Zustand",
-              "ring_after": "Nachlauf"
+              "ring_after": "Nachlauf",
+              "ring_save_on_end": "Beim Neuladen und Stopp sichern"
             },
             "data_description": {
               "ring_interface": "Wo der Ringpuffer mitschneidet, wenn er mit Home Assistant oder über seinen Schalter startet. Wähle eine Schnittstelle der Box oder gib ihre Kennung selbst ein (z. B. 1-lan).",
@@ -114,12 +115,13 @@
               "ring_mb": "Obergrenze für den Puffer.",
               "ring_trigger": "Ändert sich diese Entität, wird der Puffer gesichert.",
               "ring_trigger_state": "Leer lassen, um bei jeder Änderung zu sichern.",
-              "ring_after": "So lange wird nach dem Auslöser weiter aufgezeichnet, bevor gesichert wird."
+              "ring_after": "So lange wird nach dem Auslöser weiter aufgezeichnet, bevor gesichert wird.",
+              "ring_save_on_end": "Sichert den Puffer auch, wenn die Integration neu geladen wird (auch beim Speichern der Optionen) oder Home Assistant stoppt oder neu startet. Ausgeschaltet wird sein Inhalt dann verworfen. Gilt auch für den Ringpuffer eines Repeaters. Der Auslöser, die Knöpfe und das Beenden sichern weiterhin."
             }
           },
           "ring_repeater_section": {
             "name": "Ringpuffer auf einem Repeater",
-            "description": "Ein zweiter Ringpuffer, auf einem der gesteuerten Repeater. Dauer, Auslöser und Nachlaufzeit sind die des Ringpuffers oben. Um hier einen Repeater zu wählen, erst unter „Repeater steuern“ auswählen und speichern.",
+            "description": "Ein zweiter Ringpuffer, auf einem der gesteuerten Repeater. Dauer, Auslöser, Nachlauf und das Sichern beim Neuladen und Stopp sind die des Ringpuffers oben. Um hier einen Repeater zu wählen, erst unter „Repeater steuern“ auswählen und speichern.",
             "data": {
               "ring_repeater": "Repeater",
               "ring_repeater_autostart": "Mit Home Assistant starten",

@@ -585,7 +585,9 @@ async def test_the_options_hold_a_ring_buffer_on_a_repeater(hass, fake_client, e
     assert "ring_repeater_section" not in entry.options
     await hass.async_block_till_done()  # not the background tasks: a ring buffer is one of them
 
-    result = await submit({"repeaters": [], "ring_repeater_section": {"ring_repeater": REPEATER}})
+    result = await submit(
+        {"repeaters": [], "ring": {}, "ring_repeater_section": {"ring_repeater": REPEATER}}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert not [key for key in entry.options if key.startswith("ring_repeater")]
     await hass.async_block_till_done()

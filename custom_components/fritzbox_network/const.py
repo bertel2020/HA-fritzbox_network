@@ -31,6 +31,8 @@ CONF_RING_MB = "ring_mb"
 CONF_RING_TRIGGER = "ring_trigger"
 CONF_RING_TRIGGER_STATE = "ring_trigger_state"
 CONF_RING_AFTER = "ring_after"
+# keep what the ring buffers hold when the integration is reloaded or Home Assistant stops
+CONF_RING_SAVE_ON_END = "ring_save_on_end"
 # the ring buffer of one repeater; minutes, trigger and wait are those above
 CONF_RING_REPEATER = "ring_repeater"
 CONF_RING_REPEATER_AUTOSTART = "ring_repeater_autostart"

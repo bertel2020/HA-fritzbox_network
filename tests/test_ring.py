@@ -339,3 +339,37 @@ def test_a_record_that_claims_too_much_is_not_a_stream(tmp_path):
     bad = struct.pack("<IIII", 100, 0, 10**9, 10**9)
     with pytest.raises(ValueError):
         writer.feed(HEADER + bad + b"x" * 100)
+
+
+@pytest.mark.parametrize("end", ["unload", "shutdown"])
+async def test_nothing_is_saved_on_reload_or_stop_when_switched_off(hass, fake_client, entry, end):
+    ended = threading.Event()
+
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None):
+        sink(HEADER + _packet(1))
+        if stop.wait(5):
+            ended.set()
+        return "stopped"
+
+    fake_client.capture = capture
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_save_on_end": False}
+    )
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    ring = manager.ring_start("1-lan", 5, 10 * 1048576)
+    for _ in range(100):
+        if ring.writer.status()["bytes"]:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+    directory = manager.directory
+
+    if end == "shutdown":
+        await hass.async_stop(force=True)
+    else:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert ring.stop.is_set()
+    assert ended.wait(1)
+    assert list(directory.glob("*.pcap")) == []

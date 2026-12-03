@@ -49,6 +49,7 @@ from .const import (
     CONF_HIDDEN_MACS,
     CONF_RING_REPEATER,
     CONF_RING_REPEATER_AUTOSTART,
+    CONF_RING_SAVE_ON_END,
     CONF_STALE_REPAIR,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
@@ -170,7 +171,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     async def _on_shutdown() -> None:
         # Home Assistant does not unload the entries when it stops: end a capture that still
         # reads from the box, or its executor thread is still running at shutdown. A shutdown job
-        # runs before the background tasks are cancelled, so the ring buffer is saved whole
+        # runs before the background tasks are cancelled, so a ring buffer can be saved whole
         await _drop_capture(hass, entry, "shutdown")
 
     entry.async_on_unload(
@@ -259,12 +260,19 @@ async def _async_first_repeater_poll(
 async def _drop_capture(
     hass: HomeAssistant, entry: FritzNetworkConfigEntry, cause: str = "unload"
 ) -> None:
-    """End a capture that still runs when the box is unloaded; the ring buffer is saved first."""
+    """End a capture that still runs when the box is unloaded or Home Assistant stops.
+
+    The ring buffers are saved first, unless the options say to drop them.
+    """
     if manager := hass.data.get(KEY_CAPTURES, {}).pop(entry.entry_id, None):
         manager.stop()
         for repeater in manager.repeaters.values():
             repeater.stop()
-        await manager.async_stop_rings(cause)
+        if entry.options.get(CONF_RING_SAVE_ON_END, True):
+            await manager.async_stop_rings(cause)
+        else:
+            for member in manager.family:
+                member.ring_stop()
 
 
 def _setup_stale_check(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:

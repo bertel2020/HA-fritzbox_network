@@ -695,8 +695,15 @@ class CaptureManager:
                 http.client.HTTPException,
                 ET.ParseError,
             ) as err:
-                _LOGGER.debug("The box did not list its capture interfaces: %s", err)
+                _LOGGER.debug(
+                    "%s did not list its capture interfaces: %s", self.source or "The box", err
+                )
                 listed = []
+            else:
+                if not listed:
+                    _LOGGER.debug(
+                        "%s listed no capture interface to offer", self.source or "The box"
+                    )
             self._interfaces = listed or [dict(i) for i in fallback]
             self._interfaces_at = now if listed else now - INTERFACES_MAX_AGE + 30
         return self._interfaces
