@@ -469,6 +469,12 @@
     },
     "no_guest_wifi": {
       "message": "The box has no guest Wi-Fi."
+    },
+    "box_ambiguous": {
+      "message": "More than one box fits. Name the box in the action."
+    },
+    "box_unknown": {
+      "message": "The named box is not set up or not loaded."
     }
   },
   "issues": {
@@ -529,6 +535,10 @@
       "name": "Start packet capture",
       "description": "Records the traffic of the box as a pcap. With a device as target only its traffic is kept. The file is in /config/fritzbox_captures and can be downloaded in the panel under Diagnosis.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Which box. Needed only with more than one."
+        },
         "interface": {
           "name": "Interface",
           "description": "Name of the interface in the box, as on its packet capture page: 1-lan (LAN), 2-1 (1st internet connection), 1-vap0 and 1-vap1 (Wi-Fi). The panel lists them under Diagnosis. For a device choose LAN or Wi-Fi."
@@ -551,6 +561,10 @@
       "name": "Switch route",
       "description": "Switches a static IPv4 route of the box on or off, for example the route to a second router only while someone is home. The panel lists the routes under Network > Routes.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Which box. Needed only with more than one."
+        },
         "network": {
           "name": "Network",
           "description": "Destination network of the route as the panel shows it, for example 10.8.0.0/24"
@@ -565,6 +579,10 @@
       "name": "Set guest Wi-Fi password",
       "description": "Sets the password of the guest Wi-Fi. Without a password a random one is made and returned as the response of the action. This integration does not log the password, but the request to the box shows in the log if debug logging is on for fritzconnection, and the password is part of the data of the action and shows in traces and the event log of Home Assistant if you give one. Devices on the guest network have to log in again.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Which box. Needed only with more than one."
+        },
         "password": {
           "name": "Password",
           "description": "8 to 63 characters. Leave empty for a random password."

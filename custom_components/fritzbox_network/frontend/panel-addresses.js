@@ -52,7 +52,7 @@ export { emptyOwn };
 /**
  * Everything the page shows, worked out from what the box says: the 256 addresses of the /24 around
  * the gateway with their state, the numbers for the tiles, the zones and the hints.
- * `fixed` is {mac: {fixed, editable} | null}, filled while the page reads the edit forms.
+ * `fixed` is {mac: {fixed} | null}, filled while the page reads the reservations.
  * Returns null where the box does not tell its network.
  */
 export function addressModel({ network, clients, nodes, fixed, own }) {

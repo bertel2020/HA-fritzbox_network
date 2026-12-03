@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.fritzbox_network.capture import (
     FILE_RE,
+    CaptureManager,
     RepeaterClient,
     curate_repeater_interfaces,
 )
@@ -379,6 +380,23 @@ async def test_a_capture_is_recorded_on_a_repeater(
     unknown = await call("start", source="00:00:00:00:00:00", interface="1-lan", seconds=30, mb=10)
     assert unknown["error"]["code"] == "not_found"
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_repeater_is_listed_by_the_name_it_has_now(hass, tmp_path):
+    """At the setup the mesh may not tell the name yet: it must not stay the MAC."""
+    known = [REPEATER]
+    box = CaptureManager(hass, "entry", None)
+    repeater = box.add_repeater(REPEATER, lambda: None, lambda: known[0])
+    assert repeater.source_name == REPEATER
+    assert box.name_of(REPEATER, "Kept") == "Kept"  # not known now: what the entry kept
+
+    known[0] = "Repeater Flur"
+    box._remember_failure("1-lan", "x")
+    repeater._remember_failure("1-ath0", "y")
+    assert repeater.source_name == "Repeater Flur"
+    assert box.name_of(REPEATER, REPEATER) == "Repeater Flur"
+    assert box.name_of("00:00:00:00:00:00", "Gone") == "Gone"
+    assert [f["source_name"] for f in box.failure_list()] == ["Repeater Flur", None]
 
 
 async def test_a_repeater_without_a_connection_says_so(tmp_path):

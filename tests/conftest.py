@@ -173,7 +173,7 @@ class FakeClient:
             raise FritzActionError("refused")
         self.network = {**self.network, "pool_from": first, "pool_to": last}
 
-    def get_ip_reservations(self, macs: list[str], max_age: float = 600) -> dict:
+    def get_ip_reservations(self, macs: list[str], max_age: float = 600, limit=None) -> dict:
         return {mac: {"fixed": mac == BOX, "editable": True} for mac in macs}
 
     def capture(self, interface, path, seconds, max_bytes, stop, progress, sink=None) -> str:

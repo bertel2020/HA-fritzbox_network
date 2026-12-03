@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.fritzbox_network import async_remove_config_entry_device
-from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS
+from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS, MESH_KEEP_POLLS
 from custom_components.fritzbox_network.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import BOX, LAN, OFFLINE, REPEATER, WLAN
@@ -661,7 +661,7 @@ async def test_the_address_assignment_follows_what_the_box_tells_a_few_devices_p
 
 
 async def test_no_address_assignment_where_the_box_does_not_tell(hass, fake_client, entry):
-    fake_client.get_ip_reservations = lambda macs, max_age=600: {m: None for m in macs}
+    fake_client.get_ip_reservations = lambda macs, **_: dict.fromkeys(macs)
     coordinator = await _setup(hass, entry)
     for _ in range(6):
         await coordinator.async_refresh()
@@ -758,3 +758,53 @@ def test_a_tracker_is_on_by_default_whatever_home_assistant_does_for_scanner_ent
 
     # Home Assistant 2026.11 turns scanner entities off by default; ours must not be
     assert FritzNetworkTracker.entity_registry_enabled_default.fget(object()) is True
+
+
+async def test_a_failed_mesh_read_keeps_the_box_and_the_repeaters_apart(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    devices = set(coordinator.data.hosts)
+
+    def failing_mesh():
+        raise ConnectionError("mesh download failed")
+
+    fake_client.get_mesh = failing_mesh
+    for _ in range(MESH_KEEP_POLLS + 2):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    assert set(coordinator.data.hosts) == devices
+    assert {node.mac for node in coordinator.data.mesh.nodes.values()} >= {BOX, REPEATER}
+    assert not coordinator.data.mesh.links
+
+
+async def test_a_restart_with_a_failing_mesh_knows_the_nodes_from_before(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    devices = set(coordinator.data.hosts)
+
+    def failing_mesh():
+        raise ConnectionError("mesh download failed")
+
+    fake_client.get_mesh = failing_mesh
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = entry.runtime_data
+    assert set(coordinator.data.hosts) == devices
+    assert {node.mac for node in coordinator.data.mesh.nodes.values()} >= {BOX, REPEATER}
+
+
+async def test_a_single_failed_mesh_read_at_the_first_setup_is_asked_again(
+    hass, fake_client, entry
+):
+    answers = [ConnectionError("busy")]
+    mesh = fake_client.mesh
+
+    def flaky_mesh():
+        if answers:
+            raise answers.pop()
+        return mesh
+
+    fake_client.get_mesh = flaky_mesh
+    coordinator = await _setup(hass, entry)
+
+    assert coordinator.data.mesh is mesh

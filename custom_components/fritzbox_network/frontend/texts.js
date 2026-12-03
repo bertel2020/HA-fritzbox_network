@@ -530,6 +530,7 @@ const en = {
         noTrigger: "No trigger entity set. Choose one in the options of the integration, or use the button and the switch of the box.",
         saved: "ring buffer",
         savedBy: "ring buffer, by {entity}",
+        causes: { button: "ring buffer, by button", stop: "ring buffer, saved on ending it", unload: "ring buffer, saved on reload of the integration", shutdown: "ring buffer, saved on stop of Home Assistant" },
         hint: "Stopping saves what is held first. A running ring buffer is held in the memory of Home Assistant (up to the size limit) and writes to the disk only when it is saved; it loads the box a little. Off by default; the switch and the button are off by default too.",
       },
       hint: "The file is a pcap and opens in Wireshark. A recording shows what passes through the box and may contain passwords and other private data: keep it safe. Only one runs at a time; the last 20 are kept.",
@@ -938,7 +939,7 @@ const en = {
     issuesTitle: "What stands out",
     allGood: "All is well",
     quickTitle: "Quick actions",
-    quick: { check: "Check the connection", rescan: "Read the devices again", rescanned: "The box was asked again.", reconnect: "Reconnect", reboot: "Restart the box", guest: "Guest Wi-Fi", guestOn: "on", guestOff: "off" },
+    quick: { check: "Check the connection", rescan: "Read the devices again", rescanned: "The box was asked again.", rescanFailed: "the box did not answer", reconnect: "Reconnect", reboot: "Restart the box", guest: "Guest Wi-Fi", guestOn: "on", guestOff: "off" },
     issues: {
       down: "Internet is down",
       noiseVeryLow: "Very low noise margin",
@@ -2313,6 +2314,7 @@ const de = {
         noTrigger: "Keine Auslöser-Entität eingestellt. Wähle eine in den Optionen der Integration oder nutze Schalter und Knopf der Box.",
         saved: "Ringpuffer",
         savedBy: "Ringpuffer, durch {entity}",
+        causes: { button: "Ringpuffer, per Knopf", stop: "Ringpuffer, beim Beenden gesichert", unload: "Ringpuffer, beim Neuladen der Integration gesichert", shutdown: "Ringpuffer, beim Stopp von Home Assistant gesichert" },
         hint: "Beenden sichert vorher, was gehalten wird. Ein laufender Ringpuffer liegt im Arbeitsspeicher von Home Assistant (bis zum Größenlimit) und schreibt nur beim Sichern auf den Datenträger; er belastet die Box etwas. Standardmäßig aus; auch Schalter und Knopf sind standardmäßig aus.",
       },
       hint: "Die Datei ist ein pcap und öffnet sich in Wireshark. Ein Mitschnitt zeigt, was durch die Box läuft, und kann Passwörter und andere private Daten enthalten: Bewahre ihn sicher auf. Es läuft immer nur einer; die letzten 20 bleiben erhalten.",
@@ -2721,7 +2723,7 @@ const de = {
     issuesTitle: "Auffälligkeiten",
     allGood: "Alles in Ordnung",
     quickTitle: "Schnellaktionen",
-    quick: { check: "Verbindung prüfen", rescan: "Geräte neu einlesen", rescanned: "Die Box wurde neu abgefragt.", reconnect: "Neu verbinden", reboot: "Box neu starten", guest: "Gast-WLAN", guestOn: "an", guestOff: "aus" },
+    quick: { check: "Verbindung prüfen", rescan: "Geräte neu einlesen", rescanned: "Die Box wurde neu abgefragt.", rescanFailed: "die Box hat nicht geantwortet", reconnect: "Neu verbinden", reboot: "Box neu starten", guest: "Gast-WLAN", guestOn: "an", guestOff: "aus" },
     issues: {
       down: "Internet getrennt",
       noiseVeryLow: "Störabstand sehr niedrig",

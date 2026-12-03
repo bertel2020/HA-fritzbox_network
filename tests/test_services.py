@@ -1,17 +1,21 @@
 """The actions: rename a device in the box, wake a device up."""
 
 from dataclasses import replace
+from unittest.mock import patch
 
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous as vol
 
+from custom_components.fritzbox_network.capture import KEY_CAPTURES
 from custom_components.fritzbox_network.const import DOMAIN
 
-from .conftest import LAN, WLAN
+from .conftest import LAN, WLAN, FakeClient
+from .test_routes import _route
 
 
 async def _setup(hass, entry):
@@ -229,3 +233,61 @@ async def test_the_guest_password_must_be_printable_ascii_like_in_the_panel(
             return_response=True,
         )
     assert not any(call[0] == "guest_password" for call in fake_client.calls)
+
+
+async def test_the_box_device_is_no_client_of_itself(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    box = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, coordinator.serial), entry.entry_id
+    )
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_name", {"name": "XYZ", "device_id": box.id}, blocking=True
+        )
+    assert not [c for c in fake_client.calls if c[0] == "name"]
+
+    await hass.services.async_call(DOMAIN, "capture", {"device_id": box.id}, blocking=True)
+    job = hass.data[KEY_CAPTURES][entry.entry_id].job
+    assert job.device is None
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("set_guest_wifi_password", {}),
+        ("capture", {}),
+        ("set_route", {"network": "10.8.0.0/24", "enabled": True}),
+    ],
+)
+async def test_with_two_boxes_an_action_wants_to_know_which(
+    hass, fake_client, entry, service, data
+):
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="SERIAL2",
+        title="Box B",
+        data={"host": "192.168.2.1", "username": "u", "password": "p"},
+    )
+    second.add_to_hass(hass)
+    other = FakeClient()
+    other.serial_number = "SERIAL2"
+    for box in (fake_client, other):
+        box.routes = [_route("10.8.0.0/24", "10.8.0.0", "255.255.255.0", "192.0.2.5", False)]
+    with patch(
+        "custom_components.fritzbox_network.FritzNetworkClient",
+        side_effect=lambda **kw: other if kw["host"] == "192.168.2.1" else fake_client,
+    ):
+        await _setup(hass, entry)
+    before = len(fake_client.calls), len(other.calls)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, service, data, blocking=True)
+    assert err.value.translation_key == "box_ambiguous"
+    assert (len(fake_client.calls), len(other.calls)) == before
+
+    await hass.services.async_call(
+        DOMAIN, service, {**data, "config_entry_id": second.entry_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert len(fake_client.calls) == before[0]

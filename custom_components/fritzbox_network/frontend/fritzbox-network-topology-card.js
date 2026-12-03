@@ -277,6 +277,9 @@ const SHARED_CSS = `
   }
 `;
 
+/** How long a card waits before it subscribes again after a failure or a reload of the integration. */
+const RETRY_MS = [1500, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
+
 /** Gets the topology from the integration and keeps it; the cards only draw it. */
 class FritzboxNetworkCardBase extends HTMLElement {
   constructor() {
@@ -294,6 +297,11 @@ class FritzboxNetworkCardBase extends HTMLElement {
     this._data = null;
     this._error = null;
     this._unsub = null;
+    // counts the subscriptions: an answer or a message of an earlier one is of no use
+    this._epoch = 0;
+    this._attempt = 0;
+    this._retry = null;
+    this._denied = false;
   }
 
   set hass(hass) {
@@ -302,53 +310,102 @@ class FritzboxNetworkCardBase extends HTMLElement {
       this._language = hass.language;
       if (this._config) this._build();
     }
-    if (!this._unsub && !this._subscribing) this._subscribe();
+    this._ensureSubscribed();
     this._onHass();
   }
 
   connectedCallback() {
-    if (this._hass && !this._unsub && !this._subscribing) this._subscribe();
+    this._ensureSubscribed();
   }
 
   disconnectedCallback() {
-    if (this._unsub) {
-      this._unsub();
-      this._unsub = null;
-    }
+    this._drop();
   }
 
   get _t() {
     return textFor(this._hass?.language);
   }
 
+  /** Subscribes unless that is done, under way, waiting for its next try or refused. */
+  _ensureSubscribed() {
+    if (this._hass && !this._unsub && !this._subscribing && !this._retry && !this._denied) this._subscribe();
+  }
+
+  /** Ends the subscription, also one that is still on its way, and a try that is waiting. */
+  _drop() {
+    this._epoch += 1;
+    this._subscribing = false;
+    clearTimeout(this._retry);
+    this._retry = null;
+    if (this._unsub) {
+      this._unsub();
+      this._unsub = null;
+    }
+  }
+
+  /** The next try, later after every failure. */
+  _retryLater() {
+    const wait = RETRY_MS[Math.min(this._attempt, RETRY_MS.length - 1)];
+    this._attempt += 1;
+    clearTimeout(this._retry);
+    this._retry = setTimeout(() => {
+      this._retry = null;
+      this._ensureSubscribed();
+    }, wait);
+    this._retry?.unref?.(); // in the tests: a waiting card does not keep node running
+  }
+
   async _subscribe() {
     if (!this._hass?.connection) return;
+    const epoch = this._epoch;
     this._subscribing = true;
     try {
       const message = { type: `${INTEGRATION}/subscribe_topology` };
       if (this._config?.entry_id) message.entry_id = this._config.entry_id;
-      this._unsub = await this._hass.connection.subscribeMessage((data) => {
+      const unsub = await this._hass.connection.subscribeMessage((data) => {
+        if (epoch !== this._epoch) return;
+        if (data.reload) {
+          // the integration reloads: this subscription is gone with it, what is shown stays until the new one
+          this._drop();
+          this._attempt = 0;
+          this._onReload();
+          this._retryLater();
+          return;
+        }
+        this._attempt = 0;
         this._data = data;
         this._error = null;
         this._onData();
       }, message);
+      if (epoch !== this._epoch) {
+        unsub();
+        return;
+      }
+      this._unsub = unsub;
     } catch (err) {
-      this._error = err?.code === "unauthorized" ? "admin" : "failed";
+      if (epoch !== this._epoch) return;
+      this._denied = err?.code === "unauthorized";
+      if (!this._denied) this._retryLater();
+      // while a reload is still under way the old picture is better than a note
+      if (this._data && !this._denied && this._attempt < RETRY_MS.length) return;
+      this._error = this._denied ? "admin" : "failed";
       this._onError();
     } finally {
-      this._subscribing = false;
+      if (epoch === this._epoch) this._subscribing = false;
     }
   }
 
   /** Another box was chosen: start over with its data. */
   _resubscribe() {
-    if (this._unsub) {
-      this._unsub();
-      this._unsub = null;
-    }
+    this._drop();
+    this._attempt = 0;
+    this._denied = false;
     this._data = null;
-    if (this._hass) this._subscribe();
+    this._error = null;
+    this._ensureSubscribed();
   }
+
+  _onReload() {}
 
   _onHass() {}
 
@@ -360,7 +417,10 @@ class FritzboxNetworkCardBase extends HTMLElement {
 
   /** Leaves the dashboard for the side panel, on the page of a device when one is given. */
   _openPanel(deviceId, page) {
-    const hash = deviceId ? `#/device/${deviceId}` : page ? `#/${page}` : "";
+    const route = deviceId ? `#/device/${deviceId}` : page ? `#/${page}` : "";
+    // which box the card shows: with more than one the panel would otherwise open the one chosen last
+    const box = this._data?.entry_id ?? this._config?.entry_id;
+    const hash = box ? `${route || "#/"}?box=${encodeURIComponent(box)}` : route;
     globalThis.history.pushState(null, "", `${PANEL_PATH}${hash}`);
     globalThis.dispatchEvent(new CustomEvent("location-changed"));
   }
@@ -1055,6 +1115,11 @@ class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
       <style>${SHARED_CSS}${SWITCH_CSS}</style>
       <ha-card header="${escapeHtml(this._config.title ?? this._t.routesTitle)}"><div class="list"></div></ha-card>`;
     this._render();
+  }
+
+  /** After a reload of the integration the routes are read again. */
+  _onReload() {
+    this._loadedFor = null;
   }
 
   /** The routes are read from the box once, when the first data tells which box it is. */

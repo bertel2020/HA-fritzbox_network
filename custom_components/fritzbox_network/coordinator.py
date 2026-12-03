@@ -26,6 +26,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 import requests
@@ -61,6 +62,7 @@ from .const import (
     INTERNET_EVENTS,
     INTERNET_HISTORY,
     MAX_BACKOFF_SECONDS,
+    MESH_KEEP_POLLS,
     RESERVATION_PER_POLL,
     RESERVATION_REFRESH_SECONDS,
     ROAM_CONFIRM_POLLS,
@@ -158,6 +160,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # id -> name of the access profiles of the box, read now and then
         self.filter_profiles: dict[str, str] = {}
         self._polls = 0
+        self._mesh_failures = 0  # reads of the mesh that failed in a row
+        # the nodes of the mesh read last, kept over restarts for a setup whose read fails
+        self._node_store: Store[list[dict[str, Any]]] = Store(
+            hass, 1, f"{DOMAIN}.mesh.{entry.entry_id}"
+        )
+        self._stored_nodes: list[dict[str, Any]] = []
         # when the box started, as far as known; moved only if it differs by more than a minute
         # (the uptime is read now and then, and each read is a little different)
         self.box_boot: datetime | None = None
@@ -416,10 +424,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self.network = network
 
     def _fetch_reservations(self, hosts: list[Host]) -> None:
-        """Read the fixed-address state of a few devices, the ones never read or read longest ago.
+        """Read the fixed-address state of the devices never read or read longer ago than an hour.
 
-        The box tells it only in its web interface, one request per device, so a poll does not read
-        more than ``RESERVATION_PER_POLL`` of them. A device the box does not answer for is asked
+        The box tells it only in its web interface. One request answers for all devices; those it
+        leaves open take a request each, so a poll reads no more than ``RESERVATION_PER_POLL`` of
+        them, the ones never read and online first. A device the box does not answer for is asked
         again after the same time as the others.
         """
         now = time.monotonic()
@@ -431,17 +440,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 or now - read[0] > RESERVATION_REFRESH_SECONDS
             ),
             key=lambda h: (h.mac in self.ip_reservations, not h.active),
-        )[:RESERVATION_PER_POLL]
+        )
         if not due:
             return
         macs = [h.mac for h in due]
         try:
-            found = self.client.get_ip_reservations(macs, max_age=0)
+            found = self.client.get_ip_reservations(macs, max_age=0, limit=RESERVATION_PER_POLL)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("Fixed addresses unavailable: %s", err)
-            found = {}
-        for mac in macs:
-            reservation = found.get(mac)
+            found = dict.fromkeys(macs[:RESERVATION_PER_POLL])
+        for mac, reservation in found.items():
             self.ip_reservations[mac] = (
                 now,
                 reservation["fixed"] if isinstance(reservation, dict) else None,
@@ -595,6 +603,58 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             _LOGGER.debug("Guest Wi-Fi unavailable: %s", err)
             return None
 
+    async def async_load_nodes(self) -> None:
+        """Read the nodes of the mesh as they were last; before the first refresh."""
+        self._stored_nodes = await self._node_store.async_load() or []
+
+    async def _async_store_nodes(self, mesh: MeshTopology | None) -> None:
+        """Keep who the box and the repeaters are; written only when that changed."""
+        if mesh is None or not mesh.nodes:
+            return
+        nodes = [
+            {
+                "uid": node.uid,
+                "mac": node.mac,
+                "name": node.name,
+                "model": node.model,
+                "firmware": node.firmware,
+                "role": node.role,
+                "macs": sorted(node.macs),
+            }
+            for node in mesh.nodes.values()
+        ]
+        if nodes != self._stored_nodes:
+            self._stored_nodes = nodes
+            await self._node_store.async_save(nodes)
+
+    def _mesh_after_failure(self, err: Exception) -> MeshTopology | None:
+        """The mesh to go on with after a read that failed (a box without a mesh answers None).
+
+        Without it the box and the repeaters would pass for ordinary devices, with switches that
+        block them. So the mesh read last stays for some polls, then only its nodes. At the setup
+        the nodes kept from before the restart stand in; with none, the box is asked once more.
+        """
+        if self.data is None:
+            if self._stored_nodes:
+                nodes = (
+                    MeshNode(**{**node, "macs": frozenset(node["macs"])})
+                    for node in self._stored_nodes
+                )
+                return MeshTopology(nodes={node.uid: node for node in nodes})
+            try:
+                return self.client.get_mesh()
+            except _FETCH_ERRORS:
+                return None
+        known = self.data.mesh
+        if known is None:
+            return None
+        self._mesh_failures += 1
+        if self._mesh_failures <= MESH_KEEP_POLLS:
+            return known
+        return MeshTopology(
+            nodes={uid: replace(node, radios={}) for uid, node in known.nodes.items()}
+        )
+
     def _fetch(
         self,
     ) -> tuple[
@@ -613,7 +673,9 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             raise
         except _FETCH_ERRORS as err:
             _LOGGER.debug("Mesh topology unavailable: %s", err)
-            mesh = None
+            mesh = self._mesh_after_failure(err)
+        else:
+            self._mesh_failures = 0
         if self.can_write and self._polls % FILTER_PROFILE_REFRESH_POLLS == 0:
             try:
                 self.filter_profiles = self.client.get_filter_profiles()
@@ -685,6 +747,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self._remove_filtered_devices(selected)
         self._sync_names(selected)
         self._sync_box_version(mesh)
+        await self._async_store_nodes(mesh)
         return NetworkData(
             hosts=selected,
             mesh=mesh,

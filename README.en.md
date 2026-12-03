@@ -29,7 +29,7 @@
 
 > The integration used to be called "FRITZ!Box Network". The technical name `fritzbox_network` and the name of the repository stay, so existing installations, entities and automations keep working unchanged.
 
-The integration works locally with the FRITZ!Box (TR-064) and makes no connections to the internet. It is an alternative to the device tracking of the core integration "AVM FRITZ!Box Tools", built from the ground up around MAC addresses.
+The integration works locally with the FRITZ!Box (TR-064). It connects to the internet only for the connection test (see [privacy](#privacy-in-short)). It is an alternative to the device tracking of the core integration "AVM FRITZ!Box Tools", built from the ground up around MAC addresses.
 
 ## Screenshots
 
@@ -120,7 +120,7 @@ Both can run side by side, but then every device exists twice; to switch, let th
 
 ## Privacy in short
 
-- Communication with the FRITZ!Box stays on your local network. There is no connection to the internet.
+- Communication with the FRITZ!Box stays on your local network. Only the connection test (Box › Connection test) reaches the internet: at the press of its button it connects to `1.1.1.1`, the IPv6 address of the same service and `example.org`, and every 5 minutes if you switch on its history.
 - MAC and IP addresses and device names appear as entity attributes in Home Assistant; whoever has access there can see them.
 - The diagnostics remove MAC and IP addresses, names, credentials and the address of the box.
 

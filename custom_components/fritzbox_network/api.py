@@ -44,7 +44,7 @@ from homeassistant.helpers.device_registry import format_mac
 import requests
 
 from . import pcap
-from .const import HOST_FILTER_SERVICE_PREFIX, HOSTS_SERVICE
+from .const import HOST_FILTER_SERVICE_PREFIX, HOSTS_SERVICE, RESERVATION_BULK_RETRY_SECONDS
 from .models import (
     Host,
     MeshTopology,
@@ -58,6 +58,7 @@ from .models import (
     parse_mesh,
     parse_network,
     parse_port_rules,
+    parse_reservation_list,
     parse_rights,
     port_rule_key,
 )
@@ -68,17 +69,25 @@ _LOGGER = logging.getLogger(__name__)
 _SECRET_TAG = re.compile(r"(<(New(?:WEPKey\d+|PreSharedKey|KeyPassphrase))>)[^<]*(</\2>)")
 
 
+_SID = re.compile(r"sid=[0-9a-fA-F]+")
+
+
+def _mask_sid(text: str) -> str:
+    return _SID.sub("sid=***", text)
+
+
 class _RedactSecrets(logging.Filter):
-    """Keep the Wi-Fi passwords out of the debug log of fritzconnection.
+    """Keep the Wi-Fi passwords and session IDs out of the debug log of fritzconnection.
 
     The library redacts what the box answers when asked to (``redact_debug_log``), but not the
-    request it sends: ``SetSecurityKeys`` carries the new password in it.
+    request it sends: ``SetSecurityKeys`` carries the new password in it. The paths the box
+    answers with carry a session ID.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        if "<New" in message:
-            record.msg = _SECRET_TAG.sub(r"\1******\3", message)
+        if "<New" in message or "sid=" in message:
+            record.msg = _mask_sid(_SECRET_TAG.sub(r"\1******\3", message))
             record.args = None
         return True
 
@@ -290,6 +299,8 @@ class FritzNetworkClient:
         self._web_uids: dict[str, str] = {}
         # what the edit forms said, per MAC: (when, answer); the address page reads many
         self._reservations: dict[str, tuple[float, dict[str, Any] | None]] = {}
+        # what the one request for all devices said last: (when, {MAC: fixed}), empty if it failed
+        self._reservation_list: tuple[float, dict[str, bool]] | None = None
 
     def connect(self) -> None:
         """Open the connection; raises fritzconnection exceptions on failure."""
@@ -348,9 +359,15 @@ class FritzNetworkClient:
 
     def _download(self, path: str) -> str:
         fc = self._connection
-        with fc.session.get(f"{fc.address}:{fc.port}{path}", timeout=REQUEST_TIMEOUT) as response:
-            response.raise_for_status()
-            return response.text
+        try:
+            with fc.session.get(
+                f"{fc.address}:{fc.port}{path}", timeout=REQUEST_TIMEOUT
+            ) as response:
+                response.raise_for_status()
+                return response.text
+        except requests.RequestException as err:
+            # the paths the box hands out carry a session ID, and the error text names the URL
+            raise type(err)(_mask_sid(str(err))) from None
 
     def _web_base(self) -> str:
         return f"{'https' if self._use_tls else 'http'}://{self._host}"
@@ -377,7 +394,7 @@ class FritzNetworkClient:
             response.raise_for_status()
         except requests.RequestException as err:
             # the session ID is part of the URL of a GET, and the error text names the URL
-            raise type(err)(re.sub(r"sid=[0-9a-fA-F]+", "sid=***", str(err))) from None
+            raise type(err)(_mask_sid(str(err))) from None
         return response.text
 
     def _old_login_firmware(self) -> bool:
@@ -444,18 +461,35 @@ class FritzNetworkClient:
         return http.client.HTTPConnection(self._host, timeout=REQUEST_TIMEOUT)
 
     def get_capture_interfaces(self) -> list[dict[str, str]]:
-        """The interfaces the capture page of the box lists for a packet capture."""
-        with self._lock:
-            sid = self._web_sid or self._web_login()
-        connection = self._new_connection()
-        try:
-            connection.request("GET", f"/capture.lua?{urlencode({'sid': sid})}")
-            response = connection.getresponse()
-            if response.status != 200:
-                raise ValueError(f"the box answered {response.status} {response.reason}")
-            return parse_capture_interfaces(response.read().decode("utf-8", "replace"))
-        finally:
-            connection.close()
+        """The interfaces the capture page of the box lists for a packet capture.
+
+        A session the box has dropped answers with a refusal or with the login page, which lists
+        nothing: the login is renewed once before that is believed.
+        """
+        problem: ValueError | None = None
+        for _attempt in range(2):
+            with self._lock:
+                sid = self._web_sid or self._web_login()
+            connection = self._new_connection()
+            try:
+                connection.request("GET", f"/capture.lua?{urlencode({'sid': sid})}")
+                response = connection.getresponse()
+                if response.status == 200:
+                    problem = None
+                    if found := parse_capture_interfaces(
+                        response.read().decode("utf-8", "replace")
+                    ):
+                        return found
+                else:
+                    problem = ValueError(f"the box answered {response.status} {response.reason}")
+            finally:
+                connection.close()
+            with self._lock:
+                if self._web_sid == sid:
+                    self._web_sid = None
+        if problem:
+            raise problem
+        return []
 
     def stop_captures(self, sid: str | None = None) -> None:
         """Ask the box to end every capture that still runs (the page of the box does the same).
@@ -647,25 +681,87 @@ class FritzNetworkClient:
                 NewMaxAddress=last,
             )
 
-    def get_ip_reservations(self, macs: list[str], max_age: float = 600) -> dict[str, Any]:
-        """The fixed-address state of several devices; one read per device, kept for a while."""
+    def get_ip_reservations(
+        self, macs: list[str], max_age: float = 600, limit: int | None = None
+    ) -> dict[str, Any]:
+        """The fixed-address state of several devices, {MAC: {"fixed", ...} or None}.
+
+        One request tells all devices; a device it leaves open is read from its edit form, which
+        takes a request each. Both are kept for ``max_age`` seconds. With ``limit`` no more edit
+        forms than that are read, and the devices beyond it are missing in the answer.
+        """
+        listed = self._read_reservation_list(max_age)
         now = time.monotonic()
         result: dict[str, Any] = {}
+        forms = 0
         for mac in macs:
+            if mac in listed:
+                result[mac] = {"fixed": listed[mac]}
+                continue
             cached = self._reservations.get(mac)
             if cached and now - cached[0] < max_age:
                 result[mac] = cached[1]
                 continue
-            result[mac] = self.get_ip_reservation(mac)
+            if limit is not None and forms >= limit:
+                continue
+            forms += 1
+            result[mac] = self._read_edit_form(mac)
             self._reservations[mac] = (now, result[mac])
         return result
 
     def get_ip_reservation(self, mac: str) -> dict[str, Any] | None:
-        """Whether the box gives a device always the same IP address: {"fixed", "editable"}.
+        """Whether the box gives a device always the same IP address, read now: {"fixed", ...}.
 
-        Read from the web interface, which has no counterpart in TR-064, so it is read on demand
-        and only; None where the box does not tell (another firmware, no right for the interface).
+        Read from the web interface, which has no counterpart in TR-064; None where the box does
+        not tell (another firmware, no right for the interface).
         """
+        return self.get_ip_reservations([mac], max_age=0)[mac]
+
+    def _read_reservation_list(self, max_age: float) -> dict[str, bool]:
+        """The reservations of all devices in one request to query.lua, as {MAC: fixed}.
+
+        ``query.lua`` is not a public interface: where it does not answer, the result is empty and
+        it is left alone for ``RESERVATION_BULK_RETRY_SECONDS``. A session the box dropped gets
+        the login page instead of an answer, so it is renewed once before that is believed.
+        """
+        with self._lock:
+            if self._reservation_list is not None:
+                when, listed = self._reservation_list
+                if time.monotonic() - when < (
+                    max_age if listed else RESERVATION_BULK_RETRY_SECONDS
+                ):
+                    return listed
+            listed = {}
+            try:
+                for _ in range(2):
+                    sid = self._web_sid or self._web_login()
+                    try:
+                        listed = parse_reservation_list(
+                            json.loads(
+                                self._web_get(
+                                    f"/query.lua?sid={sid}"
+                                    "&network=landevice:settings/landevice/list(mac,static_dhcp)"
+                                )
+                            )
+                        )
+                    except (requests.RequestException, ValueError) as err:
+                        _LOGGER.debug("The list of fixed IPs could not be read: %s", err)
+                    if listed:
+                        break
+                    self._web_sid = None
+            except (
+                requests.RequestException,
+                ValueError,
+                PermissionError,
+                TypeError,
+                ET.ParseError,
+            ) as err:
+                _LOGGER.debug("No login for the list of fixed IPs: %s", err)
+            self._reservation_list = (time.monotonic(), listed)
+            return listed
+
+    def _read_edit_form(self, mac: str) -> dict[str, Any] | None:
+        """What the edit form of one device says: {"fixed", "editable"}, or None."""
         with self._lock:
             try:
                 uid = self._web_uids.get(mac)

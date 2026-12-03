@@ -767,6 +767,23 @@ def parse_ip_form(form: Any) -> dict[str, Any] | None:
     return {"fixed": fixed, "editable": ipv4.get("editable") is True}
 
 
+def parse_reservation_list(data: Any) -> dict[str, bool]:
+    """The answer of query.lua for the reservations of all devices, as {MAC: fixed}.
+
+    A device without a clear answer is left out: a value other than 0 or 1, or several rows of one
+    MAC that disagree.
+    """
+    rows = data.get("network") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return {}
+    values: dict[str, set[str]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("mac"):
+            continue
+        values.setdefault(format_mac(str(row["mac"])), set()).add(str(row.get("static_dhcp")))
+    return {mac: told == {"1"} for mac, told in values.items() if told in ({"0"}, {"1"})}
+
+
 # The built-in profiles come without a name; the box derives it from the type.
 _FILTER_PROFILE_TYPES = {"standard": "Standard", "guest": "Guest", "unrestricted": "Unrestricted"}
 

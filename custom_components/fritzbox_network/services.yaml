@@ -16,6 +16,11 @@ wake_on_lan:
 
 set_route:
   fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: fritzbox_network
     network:
       required: true
       example: 10.8.0.0/24
@@ -31,6 +36,11 @@ capture:
     entity:
       integration: fritzbox_network
   fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: fritzbox_network
     interface:
       default: 1-lan
       example: 1-lan
@@ -55,6 +65,11 @@ remove_unavailable_vpn:
 
 set_guest_wifi_password:
   fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: fritzbox_network
     password:
       required: false
       selector:

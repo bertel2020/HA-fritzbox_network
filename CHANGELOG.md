@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## 1.19.0 – 2026-12-03
+
+### Geändert
+
+- Panel, Mitschnitt: Bei jeder Sicherung des Ringpuffers steht dabei, was sie ausgelöst hat: die Entität, ein Knopf, das Beenden des Ringpuffers, das Neuladen der Integration (auch beim Speichern der Optionen) oder der Stopp von Home Assistant. Ältere Sicherungen heißen weiter nur „Ringpuffer“.
+- Aktionen bei mehreren Boxen: `capture`, `set_route` und `set_guest_wifi_password` haben ein Feld „Box“ (`config_entry_id`). Kommt mehr als eine Box in Frage, melden sie jetzt einen Fehler, statt die erste zu nehmen. Wer mehrere Boxen hat, ergänzt das Feld in seinen Automationen.
+- Das Gerät der FRITZ!Box als Ziel: `capture` zeichnet den ganzen Verkehr dieser Box auf; `set_name` und `wake_on_lan` lehnen es ab, statt den Eintrag der Box in ihrer Geräteliste zu treffen.
+- Feste IP-Adressen: Welche Geräte immer dieselbe Adresse bekommen, liest die Integration jetzt für alle Geräte mit einer einzigen Abfrage, statt Gerät für Gerät. Die Adressseite des Panels und der Sensor „Adresszuweisung“ sind dadurch viel schneller vollständig. Wo die Box darauf nicht oder nicht eindeutig antwortet, wird wie bisher einzeln gelesen.
+
+### Behoben
+
+- Panel, Mitschnitt: Ein Repeater, dessen Name beim Start noch nicht bekannt war, erscheint nicht mehr dauerhaft nur mit seiner MAC-Adresse.
+- Dashboard-Karten abonnieren nach einem Neuladen der Integration neu, statt leer zu bleiben. Ein fehlgeschlagenes Abo wird mit wachsendem Abstand wiederholt, bei fehlenden Rechten gar nicht.
+- Links aus den Karten öffnen das Panel mit der Box der Karte.
+- Panel: Beim Wechsel der Box bleiben weder das Gerät eines Mitschnitts noch gesperrte Knöpfe zurück, und Antworten der alten Box werden verworfen.
+- Panel: „Geräte neu einlesen“ meldet einen Fehler, wenn die Box nicht antwortet.
+- Schlägt das Lesen des Mesh fehl, werden Box und Repeater nicht mehr zu gewöhnlichen Geräten mit Sperr-Schaltern.
+- Der Ringpuffer wird beim Stoppen von Home Assistant gespeichert und beendet.
+- Die Schnittstellen eines Repeaters werden auch nach Ablauf seiner Web-Sitzung gelesen.
+- Die Sitzungs-ID der Box steht nicht mehr in Fehlermeldungen beim Abruf von Listen und nicht im Debug-Log von `fritzconnection`.
+- README: Der Verbindungstest verbindet sich ins Internet; das steht jetzt dort.
+
 ## 1.18.0 – 2026-12-03
 
 ### Neu

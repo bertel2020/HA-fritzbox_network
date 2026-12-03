@@ -403,6 +403,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._phoneWs = { entries: [], data: null };
     this._error = null;
     this._unsub = null;
+    // counts the subscriptions and the changes of box: what an earlier one still delivers is of no use
+    this._epoch = 0;
+    this._boxRun = 0;
     this._updatedAt = 0;
     this._onHash = () => {
       // an address outside the panel (the settings of the integration, a logbook) is not ours to draw
@@ -410,6 +413,20 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._path = globalThis.location.pathname;
       const state = this._state;
       const next = routeFromHash(globalThis.location.hash);
+      const params = hashParams(globalThis.location.hash);
+      const box = this._takeBox();
+      if (box && box !== this._entryId && this._started) {
+        // a link to another box: start over with it, then show what the link asks for
+        state.tab = next.tab;
+        state.menu = false;
+        this._openedHere = false;
+        this._switchBox(box, () => {
+          state.sel = next.device;
+          this._applyParams(next.tab, params);
+        });
+        this._renderBox();
+        return;
+      }
       const entered = next.tab !== state.tab;
       const was = state.sel;
       if (entered && state.tab === "wlan") this._dropSecret();
@@ -418,7 +435,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.sel = next.device;
       state.menu = false;
       if (!next.device) this._openedHere = false;
-      this._applyParams(next.tab, hashParams(globalThis.location.hash));
+      this._applyParams(next.tab, params);
       if (entered) this._enterTab();
       this._update();
       if (state.sel && state.sel !== was) this._showDevicePage();
@@ -566,7 +583,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._update();
       return;
     }
-    const saved = remembered();
+    const asked = this._takeBox();
+    if (asked) remember(asked);
+    const saved = asked ?? remembered();
     this._entryId = this._entries.some((e) => e.entry_id === saved)
       ? saved
       : this._entries[0].entry_id;
@@ -577,15 +596,37 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
   }
 
+  /**
+   * The box a link names ("#/vpn?box=<entry>", from a card), or null. It is taken out of the address,
+   * so that a box chosen in the panel afterwards stands.
+   */
+  _takeBox() {
+    const hash = globalThis.location?.hash ?? "";
+    const { box, ...rest } = hashParams(hash);
+    if (!box || !this._entries.some((e) => e.entry_id === box)) return null;
+    const query = new URLSearchParams(rest).toString();
+    const address = `${globalThis.location.pathname ?? ""}${hash.split("?")[0]}${query ? `?${query}` : ""}`;
+    globalThis.history?.replaceState?.(globalThis.history.state, "", address);
+    return box;
+  }
+
+  /** Ends the subscription, also one that is still on its way. */
+  _dropSubscription() {
+    this._epoch += 1;
+    if (this._unsub) {
+      this._unsub();
+      this._unsub = null;
+    }
+  }
+
   /** Subscribes to the topology of the chosen box; quiet: a failure is the caller's to handle. */
   async _subscribe({ quiet = false } = {}) {
+    this._dropSubscription();
+    const epoch = this._epoch;
     try {
-      if (this._unsub) {
-        this._unsub();
-        this._unsub = null;
-      }
-      this._unsub = await this._hass.connection.subscribeMessage(
+      const unsub = await this._hass.connection.subscribeMessage(
         (data) => {
+          if (epoch !== this._epoch) return;
           if (data.reload) {
             // the options changed somewhere else and the box reloads: this subscription is gone with it
             this._onBoxReload();
@@ -603,8 +644,14 @@ class FritzboxNetworkPanel extends HTMLElement {
         },
         { type: `${DOMAIN}/subscribe_topology`, entry_id: this._entryId }
       );
+      if (epoch !== this._epoch) {
+        unsub();
+        return false;
+      }
+      this._unsub = unsub;
       return true;
     } catch (err) {
+      if (epoch !== this._epoch) return false;
       if (!quiet) this._fail(err);
       return false;
     }
@@ -615,20 +662,20 @@ class FritzboxNetworkPanel extends HTMLElement {
    * the subscription belongs to the coordinator that is gone: take it up again once the box is back.
    */
   async _resubscribeAfterReload() {
+    const run = this._boxRun;
     this._resubscribing = true;
     try {
-      if (this._unsub) {
-        this._unsub();
-        this._unsub = null;
-      }
+      this._dropSubscription();
       for (let attempt = 0; attempt < 8; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
+        // another box was chosen or the panel was left meanwhile
+        if (run !== this._boxRun) return false;
         if (await this._subscribe({ quiet: true })) return true;
       }
-      this._fail({});
+      if (run === this._boxRun) this._fail({});
       return false;
     } finally {
-      this._resubscribing = false;
+      if (run === this._boxRun) this._resubscribing = false;
     }
   }
 
@@ -1000,10 +1047,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     const t = this._t;
     const c = t.inet.capture;
     const state = this._state;
+    // a device this box does not know (remembered from another one) is not shown as chosen: no filter
+    const known = (mac) => mac && (!state.data?.clients || state.data.clients.some((d) => d.mac === mac));
     try {
       if (ds.act === "cap-start") {
         const form = state.captureForm;
-        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(form.mac ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
+        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
         showToast(this.shadowRoot, c.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 1000);
@@ -1029,7 +1078,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._update();
       } else if (ds.act === "cap-ring-start") {
         const form = state.ringForm;
-        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(form.mac ? { mac: form.mac } : {}) });
+        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}) });
         showToast(this.shadowRoot, c.ring.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
@@ -1103,10 +1152,9 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   _stop() {
-    if (this._unsub) {
-      this._unsub();
-      this._unsub = null;
-    }
+    this._boxRun += 1;
+    this._resubscribing = false;
+    this._dropSubscription();
     this._started = false;
   }
 
@@ -1131,13 +1179,14 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Another box was chosen: start over with its data. */
-  async _switchBox(entryId) {
+  async _switchBox(entryId, choose = null) {
     this._entryId = entryId;
     remember(entryId);
-    if (this._unsub) {
-      this._unsub();
-      this._unsub = null;
-    }
+    this._boxRun += 1;
+    this._resubscribing = false;
+    this._dropSubscription();
+    clearTimeout(this._captureTimer);
+    clearTimeout(this._latencyTimer);
     this._state.data = null;
     this._state.sel = null;
     // everything read from the old box, and the marks of reads still on their way
@@ -1146,7 +1195,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       vpnHistory: null, addr: addrState(), capture: null, captureSummary: null,
       check: null, latency: null, boxHistory: null, boxSpark: null, log: null, routesSel: null, routesFixed: {}, wlanError: "",
     });
-    for (const busy of ["_historyBusy", "_boxSparkBusy", "_rescanBusy", "_trafficYearBusy", "_vpnHistoryBusy", "_trendBusy", "_ipBusy", "_fixedBusy"]) this[busy] = false;
+    // a device chosen for a capture belongs to the old box, and so does every mark of a running action
+    Object.assign(this._state, {
+      captureForm: captureDefaults(null), ringForm: ringDefaults(null), captureDetecting: false,
+      routesAdding: false, routesBusy: new Set(), vpnBusy: new Set(), phoneRinging: false,
+    });
+    for (const busy of ["_overviewBusy", "_historyBusy", "_boxSparkBusy", "_rescanBusy", "_trafficYearBusy", "_vpnHistoryBusy", "_trendBusy", "_ipBusy", "_fixedBusy"]) this[busy] = false;
     this._historyAt = null;
     this._boxSparkAt = null;
     this._vpnHistoryAt = null;
@@ -1168,6 +1222,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._phoneClearTimers();
     this._state.phone = phoneUi();
     this._readPhone();
+    choose?.();
     this._update();
     if (await this._subscribe()) {
       this._enterTab();
@@ -2784,7 +2839,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._rescanBusy = true;
     this._renderOverview();
     try {
-      await this._ws("refresh");
+      const result = await this._ws("refresh");
+      if (result?.ok === false) throw new Error(this._t.overview.quick.rescanFailed);
       await this._loadOverview({ force: true });
       showToast(this.shadowRoot, this._t.overview.quick.rescanned);
     } catch (err) {
