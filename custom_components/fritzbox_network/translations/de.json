@@ -469,6 +469,12 @@
     },
     "no_guest_wifi": {
       "message": "Die Box hat kein Gast-WLAN."
+    },
+    "box_ambiguous": {
+      "message": "Mehrere Boxen kommen in Frage. Nenne die Box in der Aktion."
+    },
+    "box_unknown": {
+      "message": "Die genannte Box ist nicht eingerichtet oder nicht geladen."
     }
   },
   "issues": {
@@ -529,6 +535,10 @@
       "name": "Paketmitschnitt starten",
       "description": "Zeichnet den Verkehr der Box als pcap auf. Mit einem Gerät als Ziel bleibt nur dessen Verkehr. Die Datei liegt unter /config/fritzbox_captures und ist im Panel unter Diagnose zu laden.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Welche Box. Nur bei mehreren nötig."
+        },
         "interface": {
           "name": "Schnittstelle",
           "description": "Name der Schnittstelle in der Box, wie im Paketmitschnitt der Box: 1-lan (LAN), 2-1 (1. Internetverbindung), 1-vap0 und 1-vap1 (WLAN). Die Liste zeigt das Panel unter Diagnose. Für ein Gerät LAN oder WLAN wählen."
@@ -551,6 +561,10 @@
       "name": "Route schalten",
       "description": "Schaltet eine statische IPv4-Route der Box ein oder aus, zum Beispiel die Route zu einem zweiten Router nur, solange jemand zu Hause ist. Das Panel listet die Routen unter Netzwerk > Routen.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Welche Box. Nur bei mehreren nötig."
+        },
         "network": {
           "name": "Netz",
           "description": "Ziel-Netz der Route, wie es das Panel zeigt, zum Beispiel 10.8.0.0/24"
@@ -565,6 +579,10 @@
       "name": "Gast-WLAN-Passwort setzen",
       "description": "Setzt das Passwort des Gast-WLANs. Ohne Passwort wird ein zufälliges erzeugt und als Antwort der Aktion zurückgegeben. Diese Integration schreibt das Passwort nicht ins Log, aber die Anfrage an die Box erscheint dort, wenn das Debug-Logging für fritzconnection an ist, und das Passwort gehört zu den Daten der Aktion und erscheint in Traces und im Ereignisprotokoll von Home Assistant, wenn du eines angibst. Geräte im Gastnetz müssen sich neu anmelden.",
       "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Welche Box. Nur bei mehreren nötig."
+        },
         "password": {
           "name": "Passwort",
           "description": "8 bis 63 Zeichen. Leer lassen für ein zufälliges Passwort."

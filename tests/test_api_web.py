@@ -72,10 +72,42 @@ def test_capture_interfaces_fail_on_a_refusal():
     connection = MagicMock()
     connection.getresponse.return_value.status = 403
     client._new_connection = lambda: connection
+    client._web_login = MagicMock(return_value="new")
 
     with pytest.raises(ValueError):
         client.get_capture_interfaces()
-    connection.close.assert_called_once()
+    client._web_login.assert_called_once()
+    assert connection.close.call_count == 2
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_a_dropped_session_is_renewed_for_the_capture_interfaces(status):
+    client = _client()
+    client._web_sid = "old"
+    client._web_login = MagicMock(return_value="new")
+    connection = MagicMock()
+    stale, fresh = MagicMock(status=status), MagicMock(status=200)
+    connection.getresponse.side_effect = [stale, fresh]
+    client._new_connection = lambda: connection
+
+    with patch(
+        "custom_components.fritzbox_network.api.parse_capture_interfaces",
+        side_effect=[[], [{"a": "b"}]] if status == 200 else [[{"a": "b"}]],
+    ):
+        assert client.get_capture_interfaces() == [{"a": "b"}]
+    assert "sid=new" in connection.request.call_args.args[1]
+
+
+def test_a_failed_download_does_not_name_the_session():
+    client = _client()
+    client._fc.session.get.side_effect = requests.ConnectionError(
+        "no answer for /devicehostlist.lua?sid=0123456789abcdef"
+    )
+
+    with pytest.raises(requests.ConnectionError) as err:
+        client._download("/devicehostlist.lua?sid=0123456789abcdef")
+
+    assert "0123456789abcdef" not in str(err.value)
 
 
 def test_stopping_captures_asks_the_box_and_swallows_errors():

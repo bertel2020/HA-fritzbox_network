@@ -29,7 +29,7 @@
 
 > Früher hieß die Integration „FRITZ!Box Netzwerk“. Der technische Name `fritzbox_network` und der Name des Repositorys bleiben, damit bestehende Installationen, Entitäten und Automationen unverändert weiterlaufen.
 
-Die Integration arbeitet lokal mit der FRITZ!Box (TR-064) und baut keine Internetverbindungen auf. Sie ist eine Alternative zum Gerätetracking der Core-Integration „AVM FRITZ!Box Tools“ und wird dafür von Grund auf nach MAC-Adressen geführt.
+Die Integration arbeitet lokal mit der FRITZ!Box (TR-064). Ins Internet verbindet sie sich nur für den Verbindungstest (siehe [Datenschutz](#datenschutz-in-kürze)). Sie ist eine Alternative zum Gerätetracking der Core-Integration „AVM FRITZ!Box Tools“ und wird dafür von Grund auf nach MAC-Adressen geführt.
 
 ## Screenshots
 
@@ -120,7 +120,7 @@ Voraussetzung ist **Home Assistant 2026.8 oder neuer**. Alles Weitere (Installat
 
 ## Datenschutz in Kürze
 
-- Die Kommunikation mit der FRITZ!Box bleibt im lokalen Netz. Es gibt keine Verbindung ins Internet.
+- Die Kommunikation mit der FRITZ!Box bleibt im lokalen Netz. Ins Internet geht nur der Verbindungstest (Box › Verbindungstest): Er verbindet sich auf Knopfdruck mit `1.1.1.1`, der IPv6-Adresse desselben Dienstes und `example.org`, und wenn du seinen Verlauf einschaltest, alle 5 Minuten.
 - MAC- und IP-Adressen sowie Gerätenamen stehen als Entitätsattribute in Home Assistant. Wer dort Zugriff hat, sieht sie.
 - Die Diagnosedaten entfernen MAC- und IP-Adressen, Namen, Zugangsdaten und die Adresse der Box.
 

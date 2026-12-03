@@ -752,7 +752,7 @@ class CaptureManager:
                 name = await self.async_ring_save()
             except ValueError as err:
                 _LOGGER.warning("The ring buffer ended without a save: %s", err)
-        self.ring_stop()
+        ring.stop.set()  # the one that was saved, whatever became of the manager's meanwhile
         return name
 
     async def _ring_run(self, ring: Ring) -> None:
@@ -788,6 +788,7 @@ class CaptureManager:
         except Exception:  # noqa: BLE001 - the thread must not take the loop with it
             _LOGGER.exception("The ring buffer on %s stopped", ring.interface)
         finally:
+            ring.stop.set()  # a cancelled task must not leave its thread reading from the box
             await self._hass.async_add_executor_job(ring.writer.close)
             if self.ring is ring:
                 self.ring = None

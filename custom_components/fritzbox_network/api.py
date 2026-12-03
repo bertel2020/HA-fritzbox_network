@@ -69,17 +69,25 @@ _LOGGER = logging.getLogger(__name__)
 _SECRET_TAG = re.compile(r"(<(New(?:WEPKey\d+|PreSharedKey|KeyPassphrase))>)[^<]*(</\2>)")
 
 
+_SID = re.compile(r"sid=[0-9a-fA-F]+")
+
+
+def _mask_sid(text: str) -> str:
+    return _SID.sub("sid=***", text)
+
+
 class _RedactSecrets(logging.Filter):
-    """Keep the Wi-Fi passwords out of the debug log of fritzconnection.
+    """Keep the Wi-Fi passwords and session IDs out of the debug log of fritzconnection.
 
     The library redacts what the box answers when asked to (``redact_debug_log``), but not the
-    request it sends: ``SetSecurityKeys`` carries the new password in it.
+    request it sends: ``SetSecurityKeys`` carries the new password in it. The paths the box
+    answers with carry a session ID.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        if "<New" in message:
-            record.msg = _SECRET_TAG.sub(r"\1******\3", message)
+        if "<New" in message or "sid=" in message:
+            record.msg = _mask_sid(_SECRET_TAG.sub(r"\1******\3", message))
             record.args = None
         return True
 
@@ -351,9 +359,15 @@ class FritzNetworkClient:
 
     def _download(self, path: str) -> str:
         fc = self._connection
-        with fc.session.get(f"{fc.address}:{fc.port}{path}", timeout=REQUEST_TIMEOUT) as response:
-            response.raise_for_status()
-            return response.text
+        try:
+            with fc.session.get(
+                f"{fc.address}:{fc.port}{path}", timeout=REQUEST_TIMEOUT
+            ) as response:
+                response.raise_for_status()
+                return response.text
+        except requests.RequestException as err:
+            # the paths the box hands out carry a session ID, and the error text names the URL
+            raise type(err)(_mask_sid(str(err))) from None
 
     def _web_base(self) -> str:
         return f"{'https' if self._use_tls else 'http'}://{self._host}"
@@ -380,7 +394,7 @@ class FritzNetworkClient:
             response.raise_for_status()
         except requests.RequestException as err:
             # the session ID is part of the URL of a GET, and the error text names the URL
-            raise type(err)(re.sub(r"sid=[0-9a-fA-F]+", "sid=***", str(err))) from None
+            raise type(err)(_mask_sid(str(err))) from None
         return response.text
 
     def _old_login_firmware(self) -> bool:
@@ -447,18 +461,35 @@ class FritzNetworkClient:
         return http.client.HTTPConnection(self._host, timeout=REQUEST_TIMEOUT)
 
     def get_capture_interfaces(self) -> list[dict[str, str]]:
-        """The interfaces the capture page of the box lists for a packet capture."""
-        with self._lock:
-            sid = self._web_sid or self._web_login()
-        connection = self._new_connection()
-        try:
-            connection.request("GET", f"/capture.lua?{urlencode({'sid': sid})}")
-            response = connection.getresponse()
-            if response.status != 200:
-                raise ValueError(f"the box answered {response.status} {response.reason}")
-            return parse_capture_interfaces(response.read().decode("utf-8", "replace"))
-        finally:
-            connection.close()
+        """The interfaces the capture page of the box lists for a packet capture.
+
+        A session the box has dropped answers with a refusal or with the login page, which lists
+        nothing: the login is renewed once before that is believed.
+        """
+        problem: ValueError | None = None
+        for _attempt in range(2):
+            with self._lock:
+                sid = self._web_sid or self._web_login()
+            connection = self._new_connection()
+            try:
+                connection.request("GET", f"/capture.lua?{urlencode({'sid': sid})}")
+                response = connection.getresponse()
+                if response.status == 200:
+                    problem = None
+                    if found := parse_capture_interfaces(
+                        response.read().decode("utf-8", "replace")
+                    ):
+                        return found
+                else:
+                    problem = ValueError(f"the box answered {response.status} {response.reason}")
+            finally:
+                connection.close()
+            with self._lock:
+                if self._web_sid == sid:
+                    self._web_sid = None
+        if problem:
+            raise problem
+        return []
 
     def stop_captures(self, sid: str | None = None) -> None:
         """Ask the box to end every capture that still runs (the page of the box does the same).

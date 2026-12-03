@@ -506,3 +506,89 @@ test("the routes card switches through the websocket and takes the answer as the
   assert.match(list.innerHTML, /switched off/);
   assert.equal(element._busy.size, 0);
 });
+
+// ---------- the subscription of the cards ----------
+
+/** A card without a DOM, with a connection whose subscriptions the test answers. */
+function subscribingCard(subscribe) {
+  const element = Object.create(card.FritzboxNetworkRoutesCard.prototype);
+  Object.assign(element, { _config: {}, _data: null, _error: null, _unsub: null, _epoch: 0, _attempt: 0, _retry: null, _denied: false, _subscribing: false, _loadedFor: null });
+  element._onData = () => {};
+  element._onError = () => {};
+  element._hass = { connection: { subscribeMessage: subscribe } };
+  return element;
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("after a reload of the integration a card keeps its picture and subscribes again", async () => {
+  const subs = [];
+  const element = subscribingCard(async (callback) => {
+    const sub = { callback, ended: false };
+    subs.push(sub);
+    return () => (sub.ended = true);
+  });
+  element._ensureSubscribed();
+  await settle();
+  subs[0].callback({ entry_id: "e1", clients: [] });
+  element._loadedFor = "e1";
+
+  subs[0].callback({ reload: true });
+
+  assert.equal(subs[0].ended, true);
+  assert.equal(element._data.entry_id, "e1");
+  assert.equal(element._loadedFor, null);
+  assert.ok(element._retry);
+  clearTimeout(element._retry);
+  element._retry = null;
+  element._ensureSubscribed();
+  await settle();
+  assert.equal(subs.length, 2);
+});
+
+test("a card that is refused does not ask again, one that failed waits before it does", async () => {
+  for (const [code, retries] of [["unauthorized", false], ["not_found", true]]) {
+    let asked = 0;
+    const element = subscribingCard(async () => {
+      asked += 1;
+      throw Object.assign(new Error(code), { code });
+    });
+    for (let i = 0; i < 20; i += 1) {
+      element._ensureSubscribed();
+      await settle();
+    }
+    assert.equal(asked, 1);
+    assert.equal(Boolean(element._retry), retries);
+    element._drop();
+  }
+});
+
+test("a subscription that arrives after the card was removed is ended at once", async () => {
+  let answer;
+  let ended = false;
+  const element = subscribingCard(() => new Promise((resolve) => (answer = resolve)));
+  element._ensureSubscribed();
+  element.disconnectedCallback();
+  answer(() => (ended = true));
+  await settle();
+  assert.equal(ended, true);
+  assert.equal(element._unsub, null);
+});
+
+test("a card opens the panel with its own box", () => {
+  const pushed = [];
+  const before = { history: globalThis.history, dispatch: globalThis.dispatchEvent };
+  globalThis.history = { pushState: (_s, _t, url) => pushed.push(url) };
+  globalThis.dispatchEvent = () => true;
+  try {
+    const element = subscribingCard(async () => () => {});
+    element._data = { entry_id: "e2" };
+    element._openPanel(null, "vpn");
+    element._openPanel("3c2af4a1b2c3");
+    assert.match(pushed[0], /#\/vpn\?box=e2$/);
+    assert.match(pushed[1], /#\/device\/3c2af4a1b2c3\?box=e2$/);
+  } finally {
+    globalThis.history = before.history;
+    globalThis.dispatchEvent = before.dispatch;
+  }
+});

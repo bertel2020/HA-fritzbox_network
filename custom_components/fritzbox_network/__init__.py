@@ -18,10 +18,9 @@ from homeassistant.const import (
     CONF_PASSWORD,
     CONF_PORT,
     CONF_USERNAME,
-    EVENT_HOMEASSISTANT_STOP,
     Platform,
 )
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HassJob, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
@@ -150,6 +149,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
 
     history = await DeviceHistory.async_load(hass, entry.entry_id)
     coordinator = FritzNetworkCoordinator(hass, entry, client, serial, can_write, box.id, history)
+    await coordinator.async_load_nodes()
     await coordinator.async_config_entry_first_refresh()
     coordinator.addresses = await AddressNotes.async_load(hass, entry.entry_id)
     coordinator.latency = await LatencyMonitor.async_load(
@@ -164,12 +164,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     entry.async_on_unload(captures.async_flush)
     entry.async_on_unload(partial(_drop_capture, hass, entry))
 
-    async def _on_stop(_event: Event) -> None:
+    async def _on_shutdown() -> None:
         # Home Assistant does not unload the entries when it stops: end a capture that still
-        # reads from the box, or its executor thread is still running at shutdown
+        # reads from the box, or its executor thread is still running at shutdown. A shutdown job
+        # runs before the background tasks are cancelled, so the ring buffer is saved whole
         await _drop_capture(hass, entry)
 
-    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_stop))
+    entry.async_on_unload(
+        hass.async_add_shutdown_job(HassJob(_on_shutdown, f"{DOMAIN}_end_captures"))
+    )
 
     async_setup_ring(hass, entry, captures)
     entry.async_on_unload(history.async_flush)
@@ -307,7 +310,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
     """Delete what the integration kept for the box: histories, address notes and captures."""
-    for name in ("history", "latency", "utilization", "addresses", "capture", "core_migration"):
+    for name in (
+        "history",
+        "latency",
+        "utilization",
+        "addresses",
+        "capture",
+        "core_migration",
+        "mesh",
+    ):
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
     await hass.async_add_executor_job(shutil.rmtree, captures, True)

@@ -63,6 +63,8 @@ DEFAULT_NOISE_WARN_DB = 10
 
 # After repeated failures the poll interval doubles, never beyond this.
 MAX_BACKOFF_SECONDS = 300
+# After a failed read the mesh read last stays for this many polls, then only its nodes.
+MESH_KEEP_POLLS = 10
 # The box takes a while to show a changed internet access in its host list;
 # until then the switch shows what was just asked for.
 WAN_OVERRIDE_SECONDS = 120

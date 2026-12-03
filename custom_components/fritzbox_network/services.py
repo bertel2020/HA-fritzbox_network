@@ -30,7 +30,7 @@ from .const import (
     KEY_VPN_UID,
     vpn_identifier,
 )
-from .coordinator import ACTION_ERRORS, FritzNetworkCoordinator
+from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .models import Host, split_client_uid
 
 NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
@@ -45,6 +45,9 @@ SERVICE_SET_GUEST_PASSWORD = "set_guest_wifi_password"
 ATTR_NAME = "name"
 ATTR_NETWORK = "network"
 ATTR_ENABLED = "enabled"
+# which box an action is for; needed only with more than one box
+ATTR_BOX = "config_entry_id"
+BOX_FIELD = {vol.Optional(ATTR_BOX): cv.string}
 
 SET_NAME_SCHEMA = vol.Schema(
     {
@@ -58,6 +61,7 @@ SET_ROUTE_SCHEMA = vol.Schema(
         # the network as the panel names it, "10.8.0.0/24"
         vol.Required(ATTR_NETWORK): vol.All(cv.string, vol.Strip, vol.Match(NETWORK_RE)),
         vol.Required(ATTR_ENABLED): cv.boolean,
+        **BOX_FIELD,
     }
 )
 SET_GUEST_PASSWORD_SCHEMA = vol.Schema(
@@ -67,6 +71,7 @@ SET_GUEST_PASSWORD_SCHEMA = vol.Schema(
             cv.string, vol.Length(min=8, max=63), vol.Match(r"^[\x20-\x7e]+$")
         ),
         vol.Optional("length", default=12): vol.All(int, vol.Range(min=8, max=63)),
+        **BOX_FIELD,
     }
 )
 CAPTURE_SCHEMA = vol.Schema(
@@ -78,15 +83,54 @@ CAPTURE_SCHEMA = vol.Schema(
         vol.Optional("size", default=DEFAULT_BYTES // 1048576): vol.All(
             int, vol.Range(min=1, max=MAX_BYTES // 1048576)
         ),
+        **BOX_FIELD,
         **cv.TARGET_FIELDS,
     }
 )
 
 
+def _boxes(hass: HomeAssistant, call: ServiceCall) -> list[FritzNetworkConfigEntry]:
+    """The loaded boxes a call may mean: the one it names, else all of them."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if (wanted := call.data.get(ATTR_BOX)) is None:
+        return entries
+    if not (named := [entry for entry in entries if entry.entry_id == wanted]):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="box_unknown")
+    return named
+
+
+def _only_one(boxes: list) -> None:
+    """Better an error than an action on a box nobody chose."""
+    if len(boxes) > 1:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="box_ambiguous")
+
+
+def _targeted_boxes(hass: HomeAssistant, call: ServiceCall) -> list[FritzNetworkConfigEntry]:
+    """The boxes whose own device a call names as its target."""
+    devices = dr.async_get(hass)
+    named = set(cv.ensure_list(call.data.get("device_id")))
+    return [
+        entry
+        for entry in _boxes(hass, call)
+        if (
+            device := devices.async_get_device_by_identifier(
+                (DOMAIN, entry.runtime_data.serial), entry.entry_id
+            )
+        )
+        and device.id in named
+    ]
+
+
+def _is_box(coordinator: FritzNetworkCoordinator, host: Host) -> bool:
+    """Whether this host entry is the box itself: the box device is not one of its clients."""
+    mesh = coordinator.data.mesh
+    return bool(mesh) and mesh.master is not None and mesh.node_of(host) is mesh.master
+
+
 async def _async_targets(
     hass: HomeAssistant, call: ServiceCall
 ) -> list[tuple[FritzNetworkCoordinator, Host]]:
-    """The devices of this integration a call aims at, by device, area or entity."""
+    """The devices of this integration a call aims at, by device, area or entity; never a box."""
     registry = er.async_get(hass)
     # (box, MAC): an entity belongs to one box, and only that box is asked about its device
     wanted: set[tuple[str, str]] = set()
@@ -106,6 +150,7 @@ async def _async_targets(
         for config_entry in hass.config_entries.async_loaded_entries(DOMAIN)
         for host in config_entry.runtime_data.all_hosts.values()
         if (config_entry.entry_id, host.mac) in wanted
+        and not _is_box(config_entry.runtime_data, host)
     ]
     if not targets:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_target")
@@ -152,17 +197,27 @@ async def _async_wake_on_lan(call: ServiceCall) -> None:
 
 
 async def _async_set_route(call: ServiceCall) -> None:
-    """Switch a static route of the box on or off, found by its network."""
+    """Switch a static route of a box on or off, found by its network."""
     await _require_admin(call)
+    boxes = _boxes(call.hass, call)
+    network = call.data[ATTR_NETWORK]
+    _only_one(
+        [
+            entry
+            for entry in boxes
+            if entry.runtime_data.can_write
+            and any(r["network"] == network for r in entry.runtime_data.data.routes or [])
+        ]
+    )
     unknown = None
     read_only = False
-    for config_entry in call.hass.config_entries.async_loaded_entries(DOMAIN):
+    for config_entry in boxes:
         coordinator = config_entry.runtime_data
         if not coordinator.can_write:
             read_only = True  # another box may carry the route and may be changed
             continue
         try:
-            await coordinator.async_set_route(call.data[ATTR_NETWORK], call.data[ATTR_ENABLED])
+            await coordinator.async_set_route(network, call.data[ATTR_ENABLED])
         except ServiceValidationError as err:
             if err.translation_key != "route_unknown":
                 raise
@@ -179,42 +234,59 @@ async def _async_set_route(call: ServiceCall) -> None:
 async def _async_set_guest_password(call: ServiceCall) -> dict[str, str]:
     """Set the password of the guest Wi-Fi and answer with it; nothing here logs it."""
     await _require_admin(call)
-    read_only = False
-    for config_entry in call.hass.config_entries.async_loaded_entries(DOMAIN):
-        coordinator = config_entry.runtime_data
-        if coordinator.data.guest_wifi is None:
-            continue
-        if not coordinator.can_write:
-            read_only = True  # another box may have a guest network and may be changed
-            continue
-        password = await _async_failing(
-            coordinator.async_set_guest_wifi_password(
-                call.data.get("password"), call.data["length"]
-            )
+    with_guest = [
+        entry for entry in _boxes(call.hass, call) if entry.runtime_data.data.guest_wifi is not None
+    ]
+    writable = [entry for entry in with_guest if entry.runtime_data.can_write]
+    if not writable:
+        if with_guest:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_write_rights")
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_guest_wifi")
+    _only_one(writable)
+    password = await _async_failing(
+        writable[0].runtime_data.async_set_guest_wifi_password(
+            call.data.get("password"), call.data["length"]
         )
-        return {"password": password}
-    if read_only:
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_write_rights")
-    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_guest_wifi")
+    )
+    return {"password": password}
 
 
 async def _async_capture(call: ServiceCall) -> None:
-    """Record the traffic of the box, of one device if the call names one; it runs on its own."""
+    """Record the traffic of a box, of one device if the call names one; it runs on its own."""
     await _require_admin(call)
     hass = call.hass
     has_target = any(
         call.data.get(key) for key in ("entity_id", "device_id", "area_id", "label_id")
     )
+    host = None
     if has_target:
-        pairs = await _async_targets(hass, call)
+        boxes = _targeted_boxes(hass, call)
+        chosen = {entry.entry_id for entry in _boxes(hass, call)}
+        try:
+            pairs = [
+                (coordinator, found)
+                for coordinator, found in await _async_targets(hass, call)
+                if coordinator.config_entry.entry_id in chosen
+            ]
+        except ServiceValidationError:
+            if not boxes:
+                raise
+            pairs = []
+        if pairs:
+            # one recording at a time per box; the first device is the one narrowed to
+            coordinator, host = pairs[0]
+        elif boxes:
+            # the box itself as the target: all of its traffic
+            _only_one(boxes)
+            coordinator = boxes[0].runtime_data
+        else:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_target")
     else:
-        pairs = [
-            (entry.runtime_data, None) for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-        ][:1]
-    if not pairs:
-        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_target")
-    # one recording at a time per box; the first device is the one narrowed to
-    coordinator, host = pairs[0]
+        boxes = _boxes(hass, call)
+        if not boxes:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_target")
+        _only_one(boxes)
+        coordinator = boxes[0].runtime_data
     manager = hass.data[KEY_CAPTURES][coordinator.config_entry.entry_id]
     try:
         manager.start(

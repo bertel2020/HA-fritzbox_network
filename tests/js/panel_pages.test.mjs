@@ -627,6 +627,73 @@ test("an answer that comes after another box was chosen is dropped, and nothing 
   assert.equal(calls.at(-1).entry_id, "e2");
 });
 
+test("another box starts without the capture device and the busy marks of the old one", async () => {
+  const { p, calls } = makePanel({ "capture/start": { interfaces: [] } }, "capture");
+  p._subscribe = async () => false;
+  p._update = () => {};
+  p._state.captureForm = { ...p._state.captureForm, mac: "aa:bb" };
+  p._state.routesAdding = true;
+  p._state.captureDetecting = true;
+  p._state.vpnBusy = new Set(["k"]);
+  p._overviewBusy = true;
+
+  await p._switchBox("e2");
+
+  assert.equal(p._state.captureForm.mac, "");
+  assert.equal(p._state.routesAdding, false);
+  assert.equal(p._state.captureDetecting, false);
+  assert.equal(p._state.vpnBusy.size, 0);
+  assert.equal(p._overviewBusy, false);
+
+  // a device the box does not list is not sent as the filter of a capture
+  p._state.data = { clients: [{ mac: "cc:dd" }] };
+  p._state.captureForm.mac = "aa:bb";
+  await p._onCapture({ act: "cap-start" });
+  clearTimeout(p._captureTimer);
+  assert.equal("mac" in calls.find((c) => c.type.endsWith("capture/start")), false);
+});
+
+test("a subscription of the old box that arrives late is ended and shows nothing", async () => {
+  const { p } = makePanel({}, "net");
+  p._update = () => {};
+  p._maybeLoadHistory = () => {};
+  p._maybeLoadBoxSpark = () => {};
+  const subs = [];
+  p._hass.connection = {
+    subscribeMessage: (callback, message) =>
+      new Promise((resolve) => {
+        const sub = { callback, entry: message.entry_id, ended: false };
+        sub.answer = () => resolve(() => (sub.ended = true));
+        subs.push(sub);
+      }),
+  };
+  const first = p._subscribe();
+  p._entryId = "e2";
+  const second = p._subscribe();
+  subs[1].answer();
+  subs[0].answer();
+  await Promise.all([first, second]);
+  subs[0].callback({ entry_id: "e1", clients: [] });
+
+  assert.equal(subs[0].ended, true);
+  assert.equal(subs[1].ended, false);
+  assert.notEqual(p._state.data?.entry_id, "e1");
+  p._stop();
+  assert.equal(subs[1].ended, true);
+});
+
+test("reading the devices again says so when the box does not answer", async () => {
+  const { p, calls } = makePanel({ refresh: { ok: false } }, "overview");
+  p._renderOverview = () => {};
+  let read = false;
+  p._loadOverview = async () => (read = true);
+
+  await p._rescan();
+
+  assert.equal(calls.length, 1);
+  assert.equal(read, false);
+});
+
 test("the notes of an address page that is not read yet are not sent to a box", async () => {
   const { p, calls } = makePanel({});
   p._state.addr.status = "loading";

@@ -167,6 +167,8 @@ The box device also has three diagnostic, off by default: **Last update** (the l
 
 ### Actions
 
+With several boxes, `config_entry_id` (the field "Box" in the editor) names the one meant by `capture`, `set_route` and `set_guest_wifi_password`; where more than one fits, the action reports an error instead of choosing. The FRITZ!Box device as the target of `capture` records all traffic of that box.
+
 `set_name` and `wake_on_lan` need the right "FRITZ!Box settings" and take a device, an entity or an area as the target. `capture` needs access to the web interface of the box (it is tested with the right "FRITZ!Box settings") and takes a device as the target only if the recording is to be narrowed to it.
 
 | Action | What it does |
@@ -460,7 +462,7 @@ The integration logs in to the repeater itself for this, with the **user and pas
 
 ## Privacy and security
 
-- Communication with the FRITZ!Box stays on your local network (HTTP or, if chosen, HTTPS). The integration makes no connection to the internet, except for the **connection test** under Box › Connection test: it connects to `1.1.1.1` and `example.org` when you press the button, and every 5 minutes if you switch the course on. Likewise the **recording** of the Box page (only if you switch it on) asks the box itself every 5 minutes for CPU load, temperature and RAM; it stays on the local network.
+- Communication with the FRITZ!Box stays on your local network (HTTP or, if chosen, HTTPS). The integration makes no connection to the internet, except for the **connection test** under Box › Connection test: it connects to `1.1.1.1`, the IPv6 address of the same service and `example.org` when you press the button, and every 5 minutes if you switch the course on. Likewise the **recording** of the Box page (only if you switch it on) asks the box itself every 5 minutes for CPU load, temperature and RAM; it stays on the local network.
 - The credentials are stored in the entry in Home Assistant. Create a dedicated user for the integration with only the necessary right, without access from the internet.
 - MAC and IP addresses and device names appear as entity attributes in Home Assistant; whoever has access there can see them.
 - The **diagnostics** (⋮ on the entry → Download diagnostics) remove credentials, the address of the box and the MAC and IP addresses and names of the devices. They also show how long the last and the slowest poll took, and the internet connection (state, rates, DSL values, kind of the last events) without the external addresses, DNS servers and the line spectrum, plus guest Wi-Fi and firmware offer. Look through the file before you share it anyway.

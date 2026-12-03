@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 import struct
+import threading
+import time
 
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -266,20 +268,32 @@ async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
     assert ring.stop.is_set_
 
 
-async def test_a_capture_is_ended_when_home_assistant_stops(hass, fake_client, entry):
-    from unittest.mock import AsyncMock, MagicMock
+async def test_the_ring_buffer_is_saved_and_ended_when_home_assistant_stops(
+    hass, fake_client, entry
+):
+    ended = threading.Event()
 
-    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None):
+        sink(HEADER + _packet(1))
+        if stop.wait(5):
+            ended.set()
+        return "stopped"
 
+    fake_client.capture = capture
     await _setup(hass, entry)
-    manager = MagicMock(async_ring_stop=AsyncMock())
-    hass.data[KEY_CAPTURES][entry.entry_id] = manager
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    ring = manager.ring_start("1-lan", 5, 10 * 1048576)
+    for _ in range(100):
+        if ring.writer.status()["bytes"]:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+    directory = manager.directory
 
-    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
-    await hass.async_block_till_done()
+    await hass.async_stop(force=True)
 
-    manager.stop.assert_called_once()
-    manager.async_ring_stop.assert_awaited_once()
+    assert ring.stop.is_set()
+    assert ended.wait(1)
+    assert list(directory.glob("*-ring.pcap"))
     assert entry.entry_id not in hass.data[KEY_CAPTURES]
 
 

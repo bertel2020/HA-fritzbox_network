@@ -167,6 +167,8 @@ Das Gerät der FRITZ!Box hat außerdem drei Diagnose-Sensoren, standardmäßig a
 
 ### Aktionen
 
+Bei mehreren Boxen nennt `config_entry_id` (im Editor das Feld „Box“) bei `capture`, `set_route` und `set_guest_wifi_password` die gemeinte Box; kommt mehr als eine in Frage, meldet die Aktion einen Fehler, statt eine auszuwählen. Das Gerät der FRITZ!Box als Ziel von `capture` zeichnet den ganzen Verkehr dieser Box auf.
+
 `set_name` und `wake_on_lan` brauchen das Recht „FRITZ!Box Einstellungen“ und nehmen ein Gerät, eine Entität oder einen Bereich als Ziel. `capture` braucht den Zugriff auf die Weboberfläche der Box (geprüft ist es mit dem Recht „FRITZ!Box Einstellungen“) und nimmt ein Gerät nur als Ziel, wenn der Mitschnitt auf dieses beschränkt sein soll.
 
 | Aktion | Was sie tut |
@@ -460,7 +462,7 @@ Die Integration meldet sich dafür am Repeater selbst an, mit **Benutzer und Ken
 
 ## Datenschutz und Sicherheit
 
-- Die Kommunikation mit der FRITZ!Box bleibt im lokalen Netz (HTTP oder, wenn gewählt, HTTPS). Die Integration baut keine Verbindung ins Internet auf, außer für den **Verbindungstest** unter Box › Verbindungstest: Er verbindet sich auf Knopfdruck mit `1.1.1.1` und `example.org`, und wenn du den Verlauf einschaltest, alle 5 Minuten. Ebenso fragt die **Aufzeichnung** der Box-Seite (nur wenn du sie einschaltest) alle 5 Minuten die Box selbst nach CPU-Auslastung, Temperatur und RAM; sie bleibt im lokalen Netz.
+- Die Kommunikation mit der FRITZ!Box bleibt im lokalen Netz (HTTP oder, wenn gewählt, HTTPS). Die Integration baut keine Verbindung ins Internet auf, außer für den **Verbindungstest** unter Box › Verbindungstest: Er verbindet sich auf Knopfdruck mit `1.1.1.1`, der IPv6-Adresse desselben Dienstes und `example.org`, und wenn du den Verlauf einschaltest, alle 5 Minuten. Ebenso fragt die **Aufzeichnung** der Box-Seite (nur wenn du sie einschaltest) alle 5 Minuten die Box selbst nach CPU-Auslastung, Temperatur und RAM; sie bleibt im lokalen Netz.
 - Die Zugangsdaten liegen im Eintrag von Home Assistant. Lege der Integration einen eigenen Benutzer mit nur dem nötigen Recht an, ohne Zugriff aus dem Internet.
 - MAC- und IP-Adressen und Gerätenamen stehen als Entitätsattribute in Home Assistant. Wer dort Zugriff hat, sieht sie.
 - Die **Diagnosedaten** (⋮ am Eintrag → Diagnose herunterladen) entfernen Zugangsdaten, die Adresse der Box sowie MAC- und IP-Adressen und Namen der Geräte. Sie zeigen außerdem, wie lange die letzte und die langsamste Abfrage dauerte, und die Internetverbindung (Zustand, Raten, DSL-Werte, Art der letzten Ereignisse) ohne die externen Adressen, DNS-Server und das Leitungsspektrum, dazu Gast-WLAN und Firmware-Angebot. Sieh die Datei vor dem Teilen trotzdem durch.
