@@ -2,6 +2,12 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Changed
+
+- Fixed IP addresses: which devices always get the same address is now read for all devices with a single request instead of device by device. The address page of the panel and the "Address assignment" sensor are complete much sooner. Where the box does not answer it, or not clearly, devices are read one by one as before.
+
 ## 1.18.0 – 2026-12-03
 
 ### New

@@ -416,10 +416,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self.network = network
 
     def _fetch_reservations(self, hosts: list[Host]) -> None:
-        """Read the fixed-address state of a few devices, the ones never read or read longest ago.
+        """Read the fixed-address state of the devices never read or read longer ago than an hour.
 
-        The box tells it only in its web interface, one request per device, so a poll does not read
-        more than ``RESERVATION_PER_POLL`` of them. A device the box does not answer for is asked
+        The box tells it only in its web interface. One request answers for all devices; those it
+        leaves open take a request each, so a poll reads no more than ``RESERVATION_PER_POLL`` of
+        them, the ones never read and online first. A device the box does not answer for is asked
         again after the same time as the others.
         """
         now = time.monotonic()
@@ -431,17 +432,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 or now - read[0] > RESERVATION_REFRESH_SECONDS
             ),
             key=lambda h: (h.mac in self.ip_reservations, not h.active),
-        )[:RESERVATION_PER_POLL]
+        )
         if not due:
             return
         macs = [h.mac for h in due]
         try:
-            found = self.client.get_ip_reservations(macs, max_age=0)
+            found = self.client.get_ip_reservations(macs, max_age=0, limit=RESERVATION_PER_POLL)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("Fixed addresses unavailable: %s", err)
-            found = {}
-        for mac in macs:
-            reservation = found.get(mac)
+            found = dict.fromkeys(macs[:RESERVATION_PER_POLL])
+        for mac, reservation in found.items():
             self.ip_reservations[mac] = (
                 now,
                 reservation["fixed"] if isinstance(reservation, dict) else None,

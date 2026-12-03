@@ -94,8 +94,75 @@ def test_stopping_captures_asks_the_box_and_swallows_errors():
     client.stop_captures()
 
 
+def _reservation_list(*rows: tuple[str, str]) -> str:
+    return json.dumps({"network": [{"mac": mac, "static_dhcp": value} for mac, value in rows]})
+
+
+def test_the_fixed_addresses_of_all_devices_are_read_in_one_request():
+    client = _client()
+    client._web_sid = "sid"
+    client._web_get = MagicMock(
+        return_value=_reservation_list(("AA:BB:CC:DD:EE:01", "1"), ("AA:BB:CC:DD:EE:02", "0"))
+    )
+    client._read_edit_form = MagicMock()
+
+    result = client.get_ip_reservations(["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"])
+    client.get_ip_reservations(["aa:bb:cc:dd:ee:02"])
+
+    assert result == {"aa:bb:cc:dd:ee:01": {"fixed": True}, "aa:bb:cc:dd:ee:02": {"fixed": False}}
+    assert client._web_get.call_count == 1
+    assert "static_dhcp" in client._web_get.call_args.args[0]
+    client._read_edit_form.assert_not_called()
+
+
+def test_devices_without_a_clear_row_are_read_one_by_one_up_to_the_limit():
+    client = _client()
+    client._web_sid = "sid"
+    client._web_get = MagicMock(
+        return_value=_reservation_list(
+            ("AA:BB:CC:DD:EE:01", "1"),
+            ("AA:BB:CC:DD:EE:02", "0"),
+            ("AA:BB:CC:DD:EE:02", "1"),
+            ("AA:BB:CC:DD:EE:03", ""),
+        )
+    )
+    client._read_edit_form = MagicMock(return_value={"fixed": False, "editable": True})
+    macs = [f"aa:bb:cc:dd:ee:0{n}" for n in (1, 2, 3, 4)]
+
+    result = client.get_ip_reservations(macs, max_age=0, limit=2)
+
+    assert list(result) == macs[:3]
+    assert [c.args[0] for c in client._read_edit_form.call_args_list] == macs[1:3]
+
+
+def test_a_dropped_session_is_renewed_for_the_list_of_fixed_addresses():
+    client = _client()
+    client._web_sid = "old"
+    client._web_login = MagicMock(return_value="new")
+    client._web_get = MagicMock(
+        side_effect=["<!DOCTYPE html>", _reservation_list(("AA:BB:CC:DD:EE:01", "1"))]
+    )
+
+    assert client.get_ip_reservation("aa:bb:cc:dd:ee:01") == {"fixed": True}
+    assert "sid=new" in client._web_get.call_args.args[0]
+
+
+def test_a_box_without_the_list_is_not_asked_for_it_again_at_once():
+    client = _client()
+    client._web_login = MagicMock(return_value="sid")
+    client._web_get = MagicMock(return_value="{}")
+    client._read_edit_form = MagicMock(return_value=None)
+
+    client.get_ip_reservations(["m1"], max_age=0)
+    client.get_ip_reservations(["m1"], max_age=0)
+
+    assert client._web_get.call_count == 2
+    assert client._read_edit_form.call_count == 2
+
+
 def test_the_fixed_address_is_read_through_the_device_list():
     client = _client()
+    client._read_reservation_list = lambda max_age: {}
     pages = [
         {"data": {"active": [{"mac": "AA:BB:CC:DD:EE:01", "UID": "landevice1"}], "passive": []}},
         {"data": {"vars": {"dev": {"ipv4": {"dhcp": {"alwaysSameIp": True}}}}}},
@@ -111,19 +178,21 @@ def test_the_fixed_address_is_read_through_the_device_list():
 
 def test_the_fixed_address_is_none_when_the_box_fails():
     client = _client()
+    client._web_get = MagicMock(side_effect=requests.ConnectionError("x"))
     client._web_data = MagicMock(side_effect=requests.ConnectionError("x"))
 
     assert client.get_ip_reservation("AA:BB:CC:DD:EE:01") is None
 
 
-def test_reservations_are_kept_for_a_while():
+def test_edit_forms_are_kept_for_a_while():
     client = _client()
-    client.get_ip_reservation = MagicMock(return_value={"fixed": False})
+    client._read_reservation_list = lambda max_age: {}
+    client._read_edit_form = MagicMock(return_value={"fixed": False})
 
     client.get_ip_reservations(["m1"])
     client.get_ip_reservations(["m1"])
 
-    assert client.get_ip_reservation.call_count == 1
+    assert client._read_edit_form.call_count == 1
 
 
 def test_the_vpn_page_without_the_wanted_shape_is_none():

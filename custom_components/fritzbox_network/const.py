@@ -70,10 +70,13 @@ WAN_OVERRIDE_SECONDS = 120
 FILTER_PROFILE_REFRESH_POLLS = 20
 # A new firmware is not urgent to the minute: ask for it every n-th poll (about an hour).
 FIRMWARE_REFRESH_POLLS = 120
-# the fixed-address state of a device comes from the web interface, one request per device:
-# a few devices per poll, each read again after this many seconds
+# the fixed-address state comes from the web interface, for all devices in one request; a device
+# that answer leaves open takes a request of its own, a few of them per poll. Each is read again
+# after this many seconds
 RESERVATION_PER_POLL = 3
 RESERVATION_REFRESH_SECONDS = 3600
+# how long the one request for all devices rests after the box did not answer it
+RESERVATION_BULK_RETRY_SECONDS = 600
 BACKOFF_AFTER_FAILURES = 3
 # The addresses, link rates and DSL line change rarely: read them every n-th poll, and at once
 # after the box reconnected.

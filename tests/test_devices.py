@@ -661,7 +661,7 @@ async def test_the_address_assignment_follows_what_the_box_tells_a_few_devices_p
 
 
 async def test_no_address_assignment_where_the_box_does_not_tell(hass, fake_client, entry):
-    fake_client.get_ip_reservations = lambda macs, max_age=600: {m: None for m in macs}
+    fake_client.get_ip_reservations = lambda macs, **_: dict.fromkeys(macs)
     coordinator = await _setup(hass, entry)
     for _ in range(6):
         await coordinator.async_refresh()

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Geändert
+
+- Feste IP-Adressen: Welche Geräte immer dieselbe Adresse bekommen, liest die Integration jetzt für alle Geräte mit einer einzigen Abfrage, statt Gerät für Gerät. Die Adressseite des Panels und der Sensor „Adresszuweisung“ sind dadurch viel schneller vollständig. Wo die Box darauf nicht oder nicht eindeutig antwortet, wird wie bisher einzeln gelesen.
+
 ## 1.18.0 – 2026-12-03
 
 ### Neu
