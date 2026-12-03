@@ -6,10 +6,34 @@
  */
 import { openDialog, openFormDialog, showToast } from "./panel-dialogs.js";
 import { dialSuggestions, liveBand, lookupBody, mmss, renderPhone } from "./panel-phone.js";
-import { HISTORY_PERIODS, PERIODS, PERIOD_DAYS, PHONE_DOMAIN, REVEAL_MS, SIGN_EXPIRES_S, SIGN_REUSE_MS, WS_PARTS, contactIssue, dialable, fetchPhoneWs, dialChoices, lineSummary, localStore, minutesUntilMorning, TIMER_CHOICES, TIMER_MAX, writeTimers, parseWsEntries, phoneLoaded, phoneTrigger, readPhoneModel, wsCode } from "./phone-model.js";
+import { HISTORY_PERIODS, PERIODS, PERIOD_DAYS, PHONE_DOMAIN, REVEAL_MS, SIGN_EXPIRES_S, SIGN_REUSE_MS, WS_PARTS, contactIssue, dialable, fetchPhoneWs, dialChoices, lineSummary, localStore, meshSerials, minutesUntilMorning, TIMER_CHOICES, TIMER_MAX, writeTimers, parseWsEntries, phoneLoaded, phoneTrigger, readPhoneModel, wsCode } from "./phone-model.js";
 import { ic } from "./icons.js";
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
+
+const OTHER_BOX_KEY = "fritzbox_network_phone_other_box";
+
+/** The pairs of box and entry whose note "another box?" was dismissed in this browser. */
+function dismissedOtherBoxes() {
+  try {
+    const list = JSON.parse(localStore()?.getItem(OTHER_BOX_KEY) ?? "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberedOtherBox(key) {
+  return Boolean(key) && dismissedOtherBoxes().includes(key);
+}
+
+function rememberOtherBox(key) {
+  try {
+    localStore()?.setItem(OTHER_BOX_KEY, JSON.stringify([...new Set([...dismissedOtherBoxes(), key])]));
+  } catch {
+    // without storage the note is there again next time
+  }
+}
 
 export class PhoneMethods {
   // ---------- the phone page (Box › Phone, from FRITZ!Box Telefon) ----------
@@ -38,10 +62,11 @@ export class PhoneMethods {
     const hass = this._hass;
     if (!hass) return false;
     const ui = this._state.phone;
-    const key = [hass.entities, hass.devices, hass.config, this._entryId, ui.chosen, this._phoneApi, this._phoneWs];
+    const mesh = meshSerials(this._state.data?.nodes);
+    const key = [hass.entities, hass.devices, hass.config, this._entryId, ui.chosen, this._phoneApi, this._phoneWs, [...mesh].sort().join()];
     const ids = this._phoneIds ?? [];
     if (this._phoneKey && key.every((v, i) => v === this._phoneKey[i]) && ids.every((id, i) => hass.states?.[id] === this._phoneRefs[i])) return false;
-    const model = readPhoneModel(hass, this._entryId, { api: this._phoneApi, legacy: this._phoneLegacy, ws: this._phoneWs, chosen: ui.chosen, cache: ui.cache });
+    const model = readPhoneModel(hass, this._entryId, { api: this._phoneApi, legacy: this._phoneLegacy, ws: this._phoneWs, chosen: ui.chosen, cache: ui.cache, mesh });
     this._phone = model;
     this._phoneKey = key;
     this._phoneIds = model.entry ? Object.values(model.entry.entities).flat().filter(Boolean) : [];
@@ -159,7 +184,13 @@ export class PhoneMethods {
     const view = this.shadowRoot.querySelector("#phone-view");
     const width = view?.clientWidth || this._phoneWidth || 640;
     this._phoneWidth = width;
-    this._set("phone-view", renderPhone(this._phone, { t: this._t, language: this._hass?.language, now: new Date(), ui: this._state.phone, width, installed: this._phoneInstalled ?? null, hidden: this._state.phoneHidden }));
+    this._set("phone-view", renderPhone(this._phone, { t: this._t, language: this._hass?.language, now: new Date(), ui: this._state.phone, width, installed: this._phoneInstalled ?? null, hidden: this._state.phoneHidden, otherHidden: rememberedOtherBox(this._otherBoxKey()) }));
+  }
+
+  /** What a dismissed note about another box counts for: this box together with that entry of FRITZ!Box Telefon. */
+  _otherBoxKey() {
+    const entry = this._phone?.entry;
+    return entry ? `${this._entryId}:${entry.serial || entry.key}` : "";
   }
 
   /** Whether Home Assistant knows the integration FRITZ!Box Telefon at all: true (installed, not set up), false, or null where it does not say. */
@@ -299,6 +330,11 @@ export class PhoneMethods {
       this._renderPhone();
       if (k) this._phoneFocus(k);
     };
+    if (act === "ph-other-hide") {
+      rememberOtherBox(this._otherBoxKey());
+      redraw();
+      return showToast(this.shadowRoot, this._t.phone.otherBoxDismissed);
+    }
     if (act === "ph-view") {
       ui.view = ds.phVal === "stats" ? "stats" : "list";
       redraw(`ph-v-${ui.view}`);

@@ -2,6 +2,16 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- Phone page: the note that the entry of FRITZ!Box Telefon may belong to another box can be dismissed (remembered in the browser).
+
+### Changed
+
+- Phone page: when the entry of FRITZ!Box Telefon belongs to another box of the same mesh (say the one with the DECT base), only the mark "in the mesh" shows instead of the warning.
+
 ## 1.17.3 – 2026-12-01
 
 ### Fixed

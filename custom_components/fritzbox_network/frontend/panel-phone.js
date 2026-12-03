@@ -43,6 +43,14 @@ const off = (model, extra = false) => (model.offline || extra ? " disabled" : ""
 
 // ---------- head, notices, live band ----------
 
+/** The chip behind the entry shown: a box of this mesh, or maybe another one (until that note is dismissed). */
+function boxChip(pick, ctx) {
+  const p = ctx.t.phone;
+  if (pick.how === "mesh") return ` <span class="chip" title="${esc(p.meshBoxHint)}">${esc(p.meshBox)}</span>`;
+  if (pick.how === "only" && !ctx.otherHidden) return ` <span class="chip warn" title="${esc(p.otherBoxHint)}">${esc(p.otherBox)}</span>`;
+  return "";
+}
+
 function sourceLine(model, ctx) {
   const { t } = ctx;
   const p = t.phone;
@@ -52,7 +60,7 @@ function sourceLine(model, ctx) {
       ? `<label class="sr" for="ph-entry">${esc(p.chooseEntry)}</label><select id="ph-entry" class="ph-entry" data-k="ph-entry">${pick.entries
           .map((e) => `<option value="${esc(e.key)}"${e.key === entry.key ? " selected" : ""}>${esc(e.title || e.key)}</option>`)
           .join("")}</select>`
-      : `${esc(fill(p.entry, { title: entry.title || "–" }))}${pick.how === "only" ? ` <span class="chip warn" title="${esc(p.otherBoxHint)}">${esc(p.otherBox)}</span>` : ""}`;
+      : `${esc(fill(p.entry, { title: entry.title || "–" }))}${boxChip(pick, ctx)}`;
   const mon = !monitor.present
     ? `<span class="chip">${esc(p.monitorNone)}</span>`
     : monitor.connected
@@ -227,10 +235,10 @@ function notices(model, ctx) {
   const out = [];
   if (model.privacy) out.push(["info", "eye", p.privacy.notice]);
   if (ui.rights) out.push(["warn", "alert", `${fill(p.rights.refused, { error: ui.rights })} ${p.rights.needed}`]);
-  if (model.pick.how === "only") out.push(["info", "help", p.otherBoxHint]);
+  if (model.pick.how === "only" && !ctx.otherHidden) out.push(["info", "help", p.otherBoxHint, `<button class="btn sm" data-act="ph-other-hide" data-k="ph-other-hide">${esc(p.otherBoxDismiss)}</button>`]);
   if (model.pick.how === "choose") out.push(["info", "help", p.chooseHint]);
   if (!out.length) return "";
-  return `<section class="card sec ph-notes">${out.map(([l, icon, text]) => `<p class="hintline ${l}"><span aria-hidden="true">${ic(icon)}</span><span>${esc(text)}</span></p>`).join("")}</section>`;
+  return `<section class="card sec ph-notes">${out.map(([l, icon, text, action = ""]) => `<p class="hintline ${l}"><span aria-hidden="true">${ic(icon)}</span><span>${esc(text)}</span>${action}</p>`).join("")}</section>`;
 }
 
 /**

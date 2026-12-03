@@ -1433,6 +1433,9 @@ export const PANEL_CSS = `
   .ph-seg button .n { font-size: 12px; opacity: .8; margin-left: 5px; font-variant-numeric: tabular-nums; }
   .ph-col { display: grid; gap: var(--gap); min-width: 0; }
   .ph-notes .hintline { align-items: flex-start; }
+  .ph-notes .hintline:has(.btn) { flex-wrap: wrap; align-items: center; }
+  .ph-notes .hintline:has(.btn) > span:nth-child(2) { flex: 1 1 240px; min-width: 0; }
+  .ph-notes .hintline .btn { flex: none; margin-left: auto; }
   .ph-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
   .ph-search { flex: 1 1 200px; min-width: 0; }
   .ph-fold { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; padding: 4px 6px; margin: -4px -6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }

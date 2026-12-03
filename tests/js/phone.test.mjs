@@ -260,6 +260,38 @@ test("with several boxes the entry with the serial number of this box is used, e
   assert.deepEqual(p._phoneTarget(), { device_id: "dph1" });
 });
 
+test("the only entry belongs to another box of this mesh: said so, without the note", () => {
+  const mesh = model.meshSerials([{ mac: "aa:bb:cc:00:11:22" }, { mac: null }]);
+  assert.deepEqual([...mesh], ["AABBCC001122"]);
+  const entry = { key: "k", serial: "aabbcc001122" };
+  assert.equal(model.pickEntry([entry], new Set(["X"]), null, mesh).how, "mesh");
+  assert.equal(model.pickEntry([entry], new Set(["X"]), null, new Set()).how, "only");
+  // several entries and none of this box: the one of the mesh comes first, a choice of the user wins
+  const two = [{ key: "a", serial: "FFFFFFFFFFFF" }, entry];
+  assert.equal(model.pickEntry(two, new Set(["X"]), null, mesh).entry.key, "k");
+  assert.equal(model.pickEntry(two, new Set(["X"]), "a", mesh).entry.key, "a");
+});
+
+test("the note about another box can be dismissed and stays so in this browser", () => {
+  const stored = new Map();
+  globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) };
+  try {
+    const { p } = makePanel();
+    p._entryId = "zz";
+    p._phoneKey = null;
+    p._readPhone();
+    p._renderPhone();
+    const html = () => p.shadowRoot.querySelector("#phone-view").innerHTML;
+    assert.equal(p._phone.pick.how, "only");
+    assert.match(html(), /data-act="ph-other-hide"/);
+    p._onPhoneClick({ act: "ph-other-hide" });
+    assert.doesNotMatch(html(), /ph-other-hide|andere Box\?/);
+    assert.equal(stored.size, 1);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 // ---------- parsing ----------
 
 test("dates and durations of the box: DD.MM.YY HH:MM local, h:mm in minutes", () => {

@@ -78,16 +78,26 @@ export function ownSerials(hass, entryId) {
 }
 
 /**
- * The entry of fritzbox_phone for this box: the one with the same serial number; the only one
- * when none matches ("other": maybe another box); with several and no match the chosen one or the
- * first, and the page offers the choice. how: "match" | "only" | "choose".
+ * The serial numbers the mesh of this box may stand for: the serial number of a FRITZ!Box is its
+ * MAC address, so these are the MAC addresses of the mesh nodes without separators, in capitals.
  */
-export function pickEntry(entries, serials, chosen = null) {
+export function meshSerials(nodes) {
+  return new Set((nodes ?? []).map((n) => str(n?.mac).replace(/[^0-9a-f]/gi, "").toUpperCase()).filter(Boolean));
+}
+
+/**
+ * The entry of fritzbox_phone for this box: the one with the same serial number; the only one
+ * when none matches, either a box of this mesh (say the one with the DECT base) or maybe another
+ * box; with several and no match the chosen one, else one of this mesh, else the first, and the
+ * page offers the choice. how: "match" | "mesh" | "only" | "choose".
+ */
+export function pickEntry(entries, serials, chosen = null, mesh = null) {
   if (!entries?.length) return { entry: null, how: "none", entries: [] };
   const match = entries.filter((e) => e.serial && serials?.has(e.serial));
   if (match.length) return { entry: match.find((e) => e.key === chosen) ?? match[0], how: match.length > 1 ? "choose" : "match", entries: match.length > 1 ? match : entries };
-  if (entries.length === 1) return { entry: entries[0], how: "only", entries };
-  return { entry: entries.find((e) => e.key === chosen) ?? entries[0], how: "choose", entries };
+  const inMesh = (e) => Boolean(e.serial && mesh?.has(e.serial.toUpperCase()));
+  if (entries.length === 1) return { entry: entries[0], how: inMesh(entries[0]) ? "mesh" : "only", entries };
+  return { entry: entries.find((e) => e.key === chosen) ?? entries.find(inMesh) ?? entries[0], how: "choose", entries };
 }
 
 // ---------- formats of the box ----------
@@ -455,10 +465,10 @@ function sensorParts(hass, ids, tams) {
  * machines, phone books and the call monitor. ownEntryId is the entry of this panel, chosen the
  * entry key the user picked, cache keeps the last good states (see lastGood).
  */
-export function readPhone(hass, ownEntryId, { chosen = null, cache = null } = {}) {
+export function readPhone(hass, ownEntryId, { chosen = null, cache = null, mesh = null } = {}) {
   const found = phoneLoaded(hass);
   const entries = found ? phoneEntries(hass) : [];
-  const pick = pickEntry(entries, ownSerials(hass, ownEntryId), chosen);
+  const pick = pickEntry(entries, ownSerials(hass, ownEntryId), chosen, mesh);
   const entry = pick.entry;
   if (!found || !entry) return { found: false, api: "entities", pick, entry: null };
   const ids = entry.entities;
@@ -826,9 +836,9 @@ export const onBlocklist = (blocked, number) => Boolean(blocked?.ok && blocked.s
  * The live band, today's numbers, the badge and the targets of the services still come from the
  * entities of the same entry (plain states; there is no command for them).
  */
-export function readPhoneWs(hass, ownEntryId, ws, { chosen = null } = {}) {
+export function readPhoneWs(hass, ownEntryId, ws, { chosen = null, mesh = null } = {}) {
   const entries = (ws?.entries ?? []).map((e) => ({ ...e, deviceId: null, entities: LIST_EMPTY() }));
-  const pick = pickEntry(entries, ownSerials(hass, ownEntryId), chosen);
+  const pick = pickEntry(entries, ownSerials(hass, ownEntryId), chosen, mesh);
   const entry = pick.entry;
   if (!phoneLoaded(hass) || !entry) return { found: false, api: "ws", pick, entry: null };
   const group = phoneEntries(hass).find((g) => g.entryId === entry.entryId);
@@ -875,9 +885,9 @@ export function readPhoneWs(hass, ownEntryId, ws, { chosen = null } = {}) {
  * entities (api "entities", legacy: an older version without the commands). api null: not known
  * yet, the page waits (loading) but the tabs already know from the entities whether it is there.
  */
-export function readPhoneModel(hass, ownEntryId, { api = null, legacy = false, ws = null, chosen = null, cache = null } = {}) {
-  if (api === "ws") return readPhoneWs(hass, ownEntryId, ws, { chosen });
-  const model = readPhone(hass, ownEntryId, { chosen, cache });
+export function readPhoneModel(hass, ownEntryId, { api = null, legacy = false, ws = null, chosen = null, cache = null, mesh = null } = {}) {
+  if (api === "ws") return readPhoneWs(hass, ownEntryId, ws, { chosen, mesh });
+  const model = readPhone(hass, ownEntryId, { chosen, cache, mesh });
   if (model.found && api === null) model.loading = true;
   model.legacy = legacy;
   return model;
