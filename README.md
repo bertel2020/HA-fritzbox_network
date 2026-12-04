@@ -82,12 +82,14 @@ Die Integration arbeitet lokal mit der FRITZ!Box (TR-064). Ins Internet verbinde
 - **Anwesenheit**: Device Tracker mit einstellbarer Wartezeit, bevor ein Gerät als abwesend gilt.
 - **Verbindungsdaten pro Gerät**: IP-Adresse, LAN oder WLAN, Access Point, „Online seit“ und „Zuletzt online“. Optional (standardmäßig aus): Signalstärke, Link-Rate (Download/Upload), WLAN-Band, Netzwerkname und ein Gastnetz-Hinweis.
 - **Aktionen**: Internetzugang pro Gerät sperren und freigeben, Wake on LAN.
+- **Mitschnitt und Ringpuffer**: Den Verkehr der Box oder eines gesteuerten Repeaters aufzeichnen und im Panel auswerten. Der [Ringpuffer](docs/RINGPUFFER.de.md) behält wie eine Dashcam nur die letzten Minuten und sichert sie per Klick oder Auslöser; ein Paketfilter (Syntax wie bei tcpdump) lässt nur das Passende durch.
+- **Automationen**: Aktionen wie `fritzbox_network.capture` (Mitschnitt starten) und `fritzbox_network.ring_save` (Ringpuffer sichern) und drei Blueprints (neues Gerät, Zeitplan fürs Internet, Ringpuffer bei einem Ereignis sichern).
 - **Die Box selbst**: Neustart und Neu verbinden, Betriebszeit, CPU-Temperatur, CPU- und RAM-Auslastung (mit Verlauf für Tag, Woche und Monat im Panel), Firmware installieren, WLAN-Netze und Gast-WLAN schalten (mit QR-Code und Passwort setzen), Portfreigaben schalten, Entdeckung im Netz. Das meiste davon ist standardmäßig aus und kostet keine zusätzliche Abfrage. Repeater lassen sich in den Optionen zum Steuern auswählen (auch mit Gast-WLAN und QR-Code); welche Bereiche Schalter bekommen, stellst du dort ein. Ersetzt die Core-Integration „FRITZ!Box Tools“ bis auf Telefonie; Einzelheiten stehen in der Anleitung.
 - **Seitenpanel** (nur Administratoren): Das ganze Netz in der Seitenleiste, als Liste oder Netzkarte, mit Statusfiltern, Suche, Gruppierung nach Access Point, Funkdaten, einer Detailseite pro Gerät mit Verbindungsweg und allen Aktionen, Gruppen über Labels, einer Internet-Seite (Verbindung, Auslastung, DSL-Leitungsqualität, Portfreigaben), einer VPN-Seite (WireGuard-Verbindungen ein- und ausschalten), den statischen Routen der Box (ansehen, schalten, anlegen, löschen), dem Aufräumen langer Offline-Geräte in einem Zug und dem Gerätefilter mit Vorschau.
 - **Dashboard-Karten**: Die Topologie-Karte (Geräte nach Access Point auf einen Blick, ein Tipp öffnet das Seitenpanel), eine Funk-Karte (Kanal, Auslastung und Rauschen pro Funkmodul), eine Geräte-Karte (ausgewählte Geräte mit Internet sperren und freigeben), eine VPN-Karte (WireGuard-Verbindungen mit Schalter) und eine Routen-Karte (statische Routen mit Gateway und Schalter).
 - **Mesh**: Die FRITZ!Box und ihre Repeater sind eigene Geräte mit Modell, Firmware und der Anzahl der verbundenen Geräte.
-- **Aufgeräumt**: Offline-Geräte lassen sich von Hand löschen und bleiben ausgeblendet. Dazu Filter für Gastnetz, private MAC-Adressen und einzelne Geräte, und eine Option, für Offline-Geräte keine Geräte anzulegen.
-- **Schonend**: Pro Abfrage nur zwei Anfragen an die FRITZ!Box (Geräteliste und Mesh), nie eine pro Gerät.
+- **Aufgeräumt**: Offline-Geräte lassen sich von Hand löschen und bleiben ausgeblendet; im Panel kannst du ein einzelnes auf Wunsch auch in der FRITZ!Box löschen. Dazu Filter für Gastnetz, private MAC-Adressen und einzelne Geräte, und eine Option, für Offline-Geräte keine Geräte anzulegen.
+- **Schonend**: Die Geräte kommen aus zwei Anfragen je Abfrage (Geräteliste und Mesh), nicht aus einer pro Gerät; vieles Weitere wird seltener oder nur bei Bedarf gelesen.
 - **Einfache Einrichtung**: Neue Adresse oder neues Kennwort ohne Neueinrichtung, Diagnosedaten zum Weitergeben.
 
 ## Unterschied zu „AVM FRITZ!Box Tools“
@@ -122,6 +124,7 @@ Voraussetzung ist **Home Assistant 2026.8 oder neuer**. Alles Weitere (Installat
 
 - Die Kommunikation mit der FRITZ!Box bleibt im lokalen Netz. Ins Internet geht nur der Verbindungstest (Box › Verbindungstest): Er verbindet sich auf Knopfdruck mit `1.1.1.1`, der IPv6-Adresse desselben Dienstes und `example.org`, und wenn du seinen Verlauf einschaltest, alle 5 Minuten.
 - MAC- und IP-Adressen sowie Gerätenamen stehen als Entitätsattribute in Home Assistant. Wer dort Zugriff hat, sieht sie.
+- Paketmitschnitte können Passwörter und andere private Daten enthalten; sie liegen im Konfigurationsordner und damit in Backups.
 - Die Diagnosedaten entfernen MAC- und IP-Adressen, Namen, Zugangsdaten und die Adresse der Box.
 
 ## Ausblick

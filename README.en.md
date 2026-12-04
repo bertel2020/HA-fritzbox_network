@@ -82,12 +82,14 @@ The integration works locally with the FRITZ!Box (TR-064). It connects to the in
 - **Presence**: Device tracker with an adjustable wait before a device counts as away.
 - **Connection data per device**: IP address, LAN or Wi-Fi, access point, "online since" and "last online". Optional (off by default): signal strength, link rate (download/upload), Wi-Fi band, network name and a guest network flag.
 - **Actions**: Block and allow the internet access per device, Wake on LAN.
+- **Capture and ring buffer**: Record the traffic of the box or a controlled repeater and analyse it in the panel. The [ring buffer](docs/RINGBUFFER.md) keeps only the last minutes, like a dashcam, and saves them on a click or a trigger; a packet filter (syntax of tcpdump) lets only what matches through.
+- **Automations**: Actions such as `fritzbox_network.capture` (start a capture) and `fritzbox_network.ring_save` (save the ring buffer), and three blueprints (new device, internet schedule, save the ring buffer on an event).
 - **The box itself**: Restart and reconnect, uptime, CPU temperature, CPU and RAM load (with a course for day, week and month in the panel), install firmware, switch Wi-Fi networks and the guest Wi-Fi (with QR code and setting the password), switch port forwardings, discovery on the network. Most of it is off by default and costs no extra request. Repeaters can be chosen for control in the options (with guest Wi-Fi and QR code too); which areas get switches is set there as well. It replaces the core integration "FRITZ!Box Tools" except for telephony; the guide has the details.
 - **Side panel** (administrators only): The whole network in the sidebar, as a list or a network map, with status filters, search, grouping by access point, radio data, a detail page per device with its connection path and all actions, groups through labels, an internet page (connection, load, DSL line quality, port forwardings), a VPN page (switch WireGuard connections on and off), the static routes of the box (view, switch, add, delete), bulk clean-up of long-offline devices and the device filter with a preview.
-- **Dashboard cards**: The topology card (devices by access point at a glance, a tap opens the side panel), a Wi-Fi card (channel, load and noise per radio) a devices card (chosen devices with block/allow internet), a VPN card (WireGuard connections with a switch) and a routes card (static routes with gateway and a switch).
+- **Dashboard cards**: The topology card (devices by access point at a glance, a tap opens the side panel), a Wi-Fi card (channel, load and noise per radio), a devices card (chosen devices with block/allow internet), a VPN card (WireGuard connections with a switch) and a routes card (static routes with gateway and a switch).
 - **Mesh**: The FRITZ!Box and its repeaters are devices of their own with model, firmware and the number of connected devices.
-- **Tidy**: Offline devices can be deleted by hand and stay hidden. Plus filters for the guest network, private MAC addresses and single devices, and an option not to create devices for offline hosts.
-- **Gentle**: Only two requests to the FRITZ!Box per poll (host list and mesh), never one per device.
+- **Tidy**: Offline devices can be deleted by hand and stay hidden; in the panel a single one can be deleted in the FRITZ!Box as well, if you wish. Plus filters for the guest network, private MAC addresses and single devices, and an option not to create devices for offline hosts.
+- **Gentle**: The devices come from two requests per poll (host list and mesh), not from one per device; much else is read less often or only when needed.
 - **Easy setup**: A new address or a new password without setting up again, diagnostics to share.
 
 ## How it differs from "AVM FRITZ!Box Tools"
@@ -122,6 +124,7 @@ Both can run side by side, but then every device exists twice; to switch, let th
 
 - Communication with the FRITZ!Box stays on your local network. Only the connection test (Box › Connection test) reaches the internet: at the press of its button it connects to `1.1.1.1`, the IPv6 address of the same service and `example.org`, and every 5 minutes if you switch on its history.
 - MAC and IP addresses and device names appear as entity attributes in Home Assistant; whoever has access there can see them.
+- Packet captures can contain passwords and other private data; they are in the configuration folder and so in backups.
 - The diagnostics remove MAC and IP addresses, names, credentials and the address of the box.
 
 ## Roadmap
