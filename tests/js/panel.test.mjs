@@ -2301,3 +2301,16 @@ test("the states a trigger offers follow the kind of the entity", () => {
   assert.equal(capture.triggerLimit({ ring_config: { minutes: 1 } }).max, 50);
   assert.equal(capture.triggerLimit({ ring_config: { minutes: 30 } }).max, 300);
 });
+
+test("a repeater that refuses the login says so and starts nothing", () => {
+  const repeater = { source: "aa", name: "Flur", login_refused: true, interfaces: [{ id: "1-lan", label: "lan", group: "lan", repeater: true }], job: null, ring: { active: false } };
+  const status = { job: null, interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], repeaters: [repeater], ring: { active: false }, files: [], url: "/x/", limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50, ring_min_minutes: 1, ring_max_minutes: 30, ring_minutes: 5, ring_max_mb: 500, ring_mb: 100 } };
+  const form = { ...capture.captureDefaults(status.limits), source: "aa", interface: "1-lan" };
+  const ctx = { t, language: "de", canWrite: true, form, ringForm: capture.ringDefaults(status, "aa") };
+  const html = capture.renderCapture(status, ctx);
+  assert.equal(html.split("Der Repeater lehnt die Anmeldung ab").length - 1, 2);
+  assert.match(html, /data-act="cap-start"[^>]*disabled/);
+  assert.match(html, /data-act="cap-ring-start"[^>]*disabled/);
+  const fine = capture.renderCapture({ ...status, repeaters: [{ ...repeater, login_refused: false }] }, ctx);
+  assert.doesNotMatch(fine, /lehnt die Anmeldung ab/);
+});

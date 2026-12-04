@@ -544,12 +544,13 @@ function renderRing(capture, ctx) {
   // a setting made elsewhere may name an interface the list does not have: it stays chosen
   const interfaces = !form.interface || chosen.interfaces.some((i) => i.id === form.interface) ? chosen.interfaces : [...chosen.interfaces, { id: form.interface, label: form.interface, group: "lan" }];
   const wrong = settingsError(form, lim, c);
+  const refused = Boolean(chosen.login_refused);
   const maxMb = lim.ring_max_mb ?? 500;
   const number = (id, label, value, hint) => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" inputmode="numeric" id="${id}" data-k="${id}" value="${escapeHtml(value)}" /><small>${escapeHtml(hint)}</small></label>`;
   const button = (act, words, cls = "", off = false) => `<button class="btn${cls}" data-k="${act}" data-act="${act}"${off ? " disabled" : ""}>${escapeHtml(words)}</button>`;
   const buttons = [
-    ring.active ? "" : button("cap-ring-start", r.start, " p", other || Boolean(wrong)),
-    ring.active && form.dirty ? button("cap-ring-save-restart", r.saveRestart, " p", Boolean(wrong)) : "",
+    ring.active ? "" : button("cap-ring-start", r.start, " p", other || refused || Boolean(wrong)),
+    ring.active && form.dirty ? button("cap-ring-save-restart", r.saveRestart, " p", refused || Boolean(wrong)) : "",
     button("cap-ring-config", r.saveSettings, "", !form.dirty || Boolean(wrong)),
     form.dirty ? button("cap-ring-discard", r.discard) : "",
   ].join("");
@@ -561,6 +562,7 @@ function renderRing(capture, ctx) {
       ${filterField("rg", form, clients, c, t, false)}
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
+      ${refused ? `<p class="bad" role="alert">${escapeHtml(c.ring.loginRefused)}</p>` : ""}
       ${!ring.active && other ? `<small>${escapeHtml(r.busyHint)}</small>` : ""}
       <div class="capbtns">${buttons}</div></div>`;
   const pending = ctx.saveOnEnd;
@@ -588,6 +590,7 @@ export function renderCapture(capture, ctx) {
   const busy = job?.state === "running";
   const blocked = busy || ringOn;
   const detecting = Boolean(ctx.detecting || capture.detecting);
+  const refused = Boolean(chosen.login_refused);
   const hasAccessPoints = !chosen.source && capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
   const sources = repeaters.length
     ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
@@ -599,8 +602,9 @@ export function renderCapture(capture, ctx) {
       <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
-      <button class="btn p" data-act="cap-start"${blocked || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div>
+      <button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div>
       ${filterField("cap", form, clients, c, t, blocked)}
+      ${refused ? `<p class="bad" role="alert">${escapeHtml(c.ring.loginRefused)}</p>` : ""}
       ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}</div>
     ${hasAccessPoints ? `<div class="detectrow"><button class="btn sm" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button><small>${escapeHtml(c.detectHint)}</small></div>` : ""}`;
   const items = captureItems(capture);

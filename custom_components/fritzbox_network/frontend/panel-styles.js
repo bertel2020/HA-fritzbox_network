@@ -858,6 +858,7 @@ export const PANEL_CSS = `
   .capsum ul.ports { margin-bottom: 10px; }
   .capstart { background: var(--soft); border-radius: 14px; padding: 14px 16px; margin: 10px 0 6px; }
   .capstart .capform { margin: 0; }
+  .capstart p.bad { color: var(--danger, #b3261e); margin: 8px 0 0; }
   .detectrow { padding: 0 4px; }
   ul.capfiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
   li.capfile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }

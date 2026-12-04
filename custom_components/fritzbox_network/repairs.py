@@ -1,11 +1,14 @@
-"""A repair that offers to hide the devices that have been offline for long."""
+"""Repairs: hide the devices that have been offline for long, and give a repeater its login."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import logging
 
+from fritzconnection.core.exceptions import FritzAuthorizationError, FritzSecurityError
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import (
@@ -19,17 +22,22 @@ import voluptuous as vol
 from .const import (
     CONF_HIDDEN_MACS,
     CONF_NOISE_WARN_DB,
+    CONF_REPEATER_LOGINS,
     CONF_STALE_DAYS,
     DEFAULT_NOISE_WARN_DB,
     DEFAULT_STALE_DAYS,
     DOMAIN,
     INTERNET_LOW_MARGIN_SECONDS,
     INTERNET_RECONNECTS_WARN,
+    ISSUE_REPEATER_LOGIN,
     KEY_LAST_ONLINE,
     MESH_REPEATER_LOST_SECONDS,
 )
 from .coordinator import FritzNetworkConfigEntry
 from .models import Host, client_uid
+from .repeater import try_repeater_login
+
+_LOGGER = logging.getLogger(__name__)
 
 ISSUE_STALE_DEVICES = "stale_devices"
 ISSUE_INTERNET_LINE = "internet_line"
@@ -241,7 +249,8 @@ class StaleDevicesFlow(RepairsFlow):
         if entry is None or entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="not_loaded")
         stale = stale_hosts(self.hass, entry)
-        if user_input is not None:
+        # Home Assistant starts the step with {"issue_id": ...} as its input: that is no answer
+        if user_input is not None and "macs" in user_input:
             # only what is still gone: a device that came back while the form was open stays
             still_stale = {host.mac for host, _ in stale}
             hidden = set(entry.options.get(CONF_HIDDEN_MACS, []))
@@ -279,7 +288,68 @@ class StaleDevicesFlow(RepairsFlow):
         )
 
 
+class RepeaterLoginFlow(RepairsFlow):
+    """The login of a repeater that does not take the one of the box."""
+
+    def __init__(self, entry_id: str, mac: str) -> None:
+        self._entry_id = entry_id
+        self._mac = mac
+
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> FlowResult:
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        if (repeater := entry.runtime_data.repeaters.get(self._mac)) is None:
+            return self.async_abort(reason="not_controlled")
+        errors: dict[str, str] = {}
+        # Home Assistant starts the step with {"issue_id": ...} as its input: that is no answer
+        if user_input is not None and CONF_PASSWORD in user_input:
+            password = user_input[CONF_PASSWORD]
+            username = user_input.get(CONF_USERNAME, "").strip()
+            if (host := repeater.host) is None:
+                errors["base"] = "cannot_connect"
+            else:
+                try:
+                    username = await self.hass.async_add_executor_job(
+                        try_repeater_login, entry.data, host, username, password
+                    )
+                except (FritzAuthorizationError, FritzSecurityError):
+                    errors["base"] = "invalid_auth"
+                except Exception as err:  # noqa: BLE001 - whatever else: it did not answer
+                    _LOGGER.debug("Login test of %s failed: %s", self._mac, type(err).__name__)
+                    errors["base"] = "cannot_connect"
+                else:
+                    logins = {
+                        **entry.data.get(CONF_REPEATER_LOGINS, {}),
+                        self._mac: {CONF_USERNAME: username, CONF_PASSWORD: password},
+                    }
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_REPEATER_LOGINS: logins}
+                    )
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                    return self.async_create_entry(data={})
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(CONF_USERNAME): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {CONF_USERNAME: (user_input or {}).get(CONF_USERNAME, "")}
+            ),
+            errors=errors,
+            description_placeholders={"name": repeater.device_name},
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, str | int | float | None] | None
 ) -> RepairsFlow:
-    return StaleDevicesFlow(str((data or {})["entry_id"]))
+    info = data or {}
+    if issue_id.startswith(f"{ISSUE_REPEATER_LOGIN}_"):
+        return RepeaterLoginFlow(str(info["entry_id"]), str(info["mac"]))
+    return StaleDevicesFlow(str(info["entry_id"]))

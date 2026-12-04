@@ -9,6 +9,9 @@ CONF_VERIFY_TLS = "verify_tls"
 
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_REPEATERS = "repeaters"
+# in the data of the entry, not in the options: {mac: {username, password}} of repeaters that do
+# not take the login of the box
+CONF_REPEATER_LOGINS = "repeater_logins"
 CONF_SWITCH_AREAS = "switch_areas"
 CONF_CONSIDER_HOME = "consider_home"
 CONF_DEVICE_TRACKING = "device_tracking"
@@ -121,6 +124,11 @@ INTERNET_RECONNECTS_WARN = 5
 MESH_REPEATER_LOST_SECONDS = 600
 # how often a repeater that is controlled from here is asked: it is slow, and little changes
 REPEATER_INTERVAL_SECONDS = 300
+# a login the repeater refused this often in a row is a repair, and is tried rarely from then on:
+# every attempt is an entry in the log of the repeater and can block it for a while
+REPEATER_REFUSALS = 2
+REPEATER_REFUSED_INTERVAL_SECONDS = 6 * 3600
+ISSUE_REPEATER_LOGIN = "repeater_login"
 
 EVENT_DEVICE_RENAMED = f"{DOMAIN}_device_renamed"
 EVENT_NEW_DEVICE = f"{DOMAIN}_new_device"

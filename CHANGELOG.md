@@ -2,6 +2,17 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- **Eigenes Kennwort je Repeater:** Lehnt ein gesteuerter Repeater die Anmeldung der Box ab, erscheint eine Reparatur, in der du sein Kennwort (und, falls dort eingeschaltet, seinen Benutzer) einträgst. Das Panel und der Sensor „Ringpuffer-Problem“ nennen die abgelehnte Anmeldung.
+
+### Behoben
+
+- Ein Repeater mit anderem Kennwort wurde alle 5 Minuten mit der Anmeldung der Box abgefragt und füllte so sein Protokoll. Nach zwei Ablehnungen geschieht das nur noch alle 6 Stunden.
+- Reparatur „Lange offline Geräte“: Ihr Formular ließ sich in Home Assistant nicht öffnen.
+
 ## 1.21.0 – 2026-12-04
 
 ### Neu

@@ -8,12 +8,13 @@ first. The address comes from the host list of the box, so a new address is foll
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+import xml.etree.ElementTree as ET
 
 from fritzconnection.core.exceptions import (
     FritzAuthorizationError,
@@ -22,17 +23,22 @@ from fritzconnection.core.exceptions import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 import requests
 
 from .api import FritzNetworkClient
 from .const import (
+    CONF_REPEATER_LOGINS,
     CONF_REPEATERS,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
     DOMAIN,
+    ISSUE_REPEATER_LOGIN,
     REPEATER_INTERVAL_SECONDS,
+    REPEATER_REFUSALS,
+    REPEATER_REFUSED_INTERVAL_SECONDS,
     WAN_OVERRIDE_SECONDS,
 )
 from .models import FirmwareInfo, MeshNode, WifiNetwork, parse_firmware
@@ -43,6 +49,77 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _ERRORS = (FritzConnectionException, OSError, requests.RequestException, ValueError, KeyError)
+_REFUSED = (FritzAuthorizationError, FritzSecurityError)
+# the longest wait for a repeater that blocks logins after a failed one
+_MAX_BLOCK_SECONDS = 30
+
+
+def _client(
+    data: Mapping[str, Any], host: str, username: str | None, password: str
+) -> FritzNetworkClient:
+    """A client for a repeater, with the TLS choice of the box; not connected yet."""
+    return FritzNetworkClient(
+        host=host,
+        port=None,
+        username=username,
+        password=password,
+        use_tls=data.get(CONF_USE_TLS, False),
+        verify_tls=data.get(CONF_VERIFY_TLS, False),
+        optional_wifi=True,
+    )
+
+
+def try_repeater_login(data: Mapping[str, Any], host: str, username: str, password: str) -> str:
+    """Log in to a repeater and read it once; returns the user it worked with. Blocking.
+
+    A user that is given is the only one tried. Without one: the user the repeater lists, the one
+    of the box, and none, which lets fritzconnection choose. Raises the refusal of the last
+    attempt, or at once whatever else goes wrong.
+    """
+    names: list[str | None] = [username]
+    probe = _client(data, host, data[CONF_USERNAME], password)
+    probe.connect()  # reads the descriptions, no login yet
+    if not username:
+        try:
+            listed = probe.login_page()[0]
+        except (*_ERRORS, ET.ParseError):
+            listed = None
+        names = list(dict.fromkeys([listed or data[CONF_USERNAME], data[CONF_USERNAME], None]))
+    refusal: Exception | None = None
+    for name in names:
+        if refusal is not None:
+            try:
+                blocked = probe.login_page()[1]
+            except (*_ERRORS, ET.ParseError):
+                blocked = 0
+            if blocked > 0:
+                time.sleep(min(blocked, _MAX_BLOCK_SECONDS))
+        client = _client(data, host, name, password)
+        client.connect()
+        try:
+            client.read_uptime()
+        except _REFUSED as err:
+            refusal = err
+            continue
+        return name if name is not None else client.tr064_user
+    assert refusal is not None  # noqa: S101 - there is at least one name
+    raise refusal
+
+
+def repeater_issue_id(entry_id: str, mac: str) -> str:
+    return f"{ISSUE_REPEATER_LOGIN}_{entry_id}_{mac}"
+
+
+@callback
+def async_remove_repeater_issues(
+    hass: HomeAssistant, entry_id: str, keep: Iterable[str] = ()
+) -> None:
+    """Take away the repairs about the login of repeaters, but for those in ``keep``."""
+    kept = {repeater_issue_id(entry_id, mac) for mac in keep}
+    prefix = repeater_issue_id(entry_id, "")
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefix) and issue_id not in kept:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @dataclass(frozen=True)
@@ -84,6 +161,44 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
         self.cpu_supported: bool | None = None
         self._cpu_demand = 0
         self._wifi_overrides: dict[str, tuple[bool, float]] = {}
+        # logins refused in a row, and who is told when ``login_refused`` changes
+        self.refusals = 0
+        self.on_login_change: Callable[[], None] | None = None
+
+    @property
+    def login_refused(self) -> bool:
+        """Whether the repeater keeps refusing the login."""
+        return self.refusals >= REPEATER_REFUSALS
+
+    @callback
+    def _note_login(self, *, refused: bool, answered: bool = False) -> None:
+        """Count refusals: from the second one on, ask rarely and raise a repair.
+
+        Another failure ends the row but leaves the repair; only an answer takes it away.
+        """
+        was = self.login_refused
+        self.refusals = self.refusals + 1 if refused else 0
+        self.update_interval = timedelta(
+            seconds=REPEATER_REFUSED_INTERVAL_SECONDS
+            if self.login_refused
+            else REPEATER_INTERVAL_SECONDS
+        )
+        issue_id = repeater_issue_id(self._entry.entry_id, self.mac)
+        if self.login_refused:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_REPEATER_LOGIN,
+                translation_placeholders={"name": self.device_name},
+                data={"entry_id": self._entry.entry_id, "mac": self.mac},
+            )
+        elif answered:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        if was != self.login_refused and self.on_login_change is not None:
+            self.on_login_change()
 
     @property
     def node(self) -> MeshNode | None:
@@ -120,15 +235,8 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
 
     def _connect(self, host: str) -> FritzNetworkClient:
         data = self._entry.data
-        client = FritzNetworkClient(
-            host=host,
-            port=None,
-            username=data[CONF_USERNAME],
-            password=data[CONF_PASSWORD],
-            use_tls=data.get(CONF_USE_TLS, False),
-            verify_tls=data.get(CONF_VERIFY_TLS, False),
-            optional_wifi=True,
-        )
+        login = data.get(CONF_REPEATER_LOGINS, {}).get(self.mac) or data
+        client = _client(data, host, login[CONF_USERNAME], login[CONF_PASSWORD])
         client.connect()
         return client
 
@@ -175,12 +283,15 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
                 self.client = await self.hass.async_add_executor_job(self._connect, host)
                 self._host = host
             data = await self.hass.async_add_executor_job(self._fetch)
-        except (FritzAuthorizationError, FritzSecurityError) as err:
+        except _REFUSED as err:
             self.client = None
+            self._note_login(refused=True)
             raise UpdateFailed(f"The repeater did not accept the login: {err}") from err
         except (*_ERRORS, PermissionError, TypeError) as err:
             self.client = None  # connect again at the next poll
+            self._note_login(refused=False)
             raise UpdateFailed(f"Error talking to the repeater: {err}") from err
+        self._note_login(refused=False, answered=True)
         return self._apply_wifi_overrides(data)
 
     def _apply_wifi_overrides(self, data: RepeaterData) -> RepeaterData:

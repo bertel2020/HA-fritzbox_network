@@ -145,3 +145,24 @@ async def test_the_cleanup_button_hides_the_stale_devices(hass, fake_client, ent
     )
     await hass.async_block_till_done()
     assert OFFLINE in entry.options["hidden_macs"]
+
+
+async def test_the_fix_opens_with_a_form_as_home_assistant_starts_it(hass, fake_client, entry):
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "repairs", {})
+    await _setup(hass, entry, stale_repair=True, stale_days=30)
+    hass.states.async_set(OFFLINE_SENSOR, _ago(40))
+    await async_update_stale_issue(hass, entry)
+    issue_id = f"stale_devices_{entry.entry_id}"
+    manager = repairs_flow_manager(hass)
+
+    # the first step gets {"issue_id": ...} as its input, not None
+    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    assert form["type"].value == "form"
+
+    result = await manager.async_configure(form["flow_id"], {"macs": [OFFLINE]})
+    await hass.async_block_till_done()
+    assert result["type"].value == "create_entry"
+    assert OFFLINE in entry.options["hidden_macs"]

@@ -10,9 +10,10 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from .capture import KEY_CAPTURES
+from .const import CONF_REPEATER_LOGINS
 from .coordinator import FritzNetworkConfigEntry
 
-TO_REDACT_ENTRY = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD}
+TO_REDACT_ENTRY = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_REPEATER_LOGINS}
 # the addresses of the connection and the servers behind it say who and where the user is
 TO_REDACT_INTERNET = {"external_ipv4", "external_ipv6", "ipv6_prefix", "dns", "dyndns"}
 TO_REDACT_HOST = {"mac", "name", "ip", "hostname", "friendly_name", "mac_list", "model"}
@@ -79,6 +80,8 @@ async def async_get_config_entry_diagnostics(
             "repeaters": [
                 {
                     "answered": repeater.last_update_success,
+                    "login_refused": repeater.login_refused,
+                    "own_login": repeater.mac in entry.data.get(CONF_REPEATER_LOGINS, {}),
                     "cpu_temperature_supported": repeater.cpu_supported,
                     "wifi_networks": sorted(repeater.data.wifi) if repeater.data else [],
                 }

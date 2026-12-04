@@ -424,7 +424,8 @@
               "filter_refused": "Filter abgelehnt",
               "stopped": "Unerwartet beendet",
               "start_failed": "Konnte nicht starten",
-              "trigger_without_ring": "Auslöser gesetzt, kein Ringpuffer läuft"
+              "trigger_without_ring": "Auslöser gesetzt, kein Ringpuffer läuft",
+              "login_refused": "Anmeldung abgelehnt"
             }
           },
           "error": {
@@ -637,6 +638,32 @@
     "upnp_disabled": {
       "title": "Die Box überträgt keine Statusinformationen über UPnP",
       "description": "Bei der FRITZ!Box ist \"Statusinformationen über UPnP übertragen\" ausgeschaltet. Die Werte der Internetverbindung kommen von dort, deshalb fehlen die Internet-Karte und einige Sensoren oder sind unvollständig. Schalte es unter Heimnetz > Netzwerk > Netzwerkeinstellungen > Weitere Einstellungen > \"Statusinformationen über UPnP übertragen\" ein."
+    },
+    "repeater_login": {
+      "title": "Ein Repeater nimmt die Anmeldung nicht an",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Anmeldung am Repeater {name}",
+            "description": "Der Repeater {name} lehnt Benutzer und Kennwort der Box ab. Deshalb wird er nur noch alle 6 Stunden abgefragt und zeichnet nichts auf. Gib das Kennwort seiner Oberfläche ein. Die Integration probiert es einmal und merkt es sich nur für diesen Repeater.",
+            "data": {
+              "password": "Kennwort des Repeaters",
+              "username": "Benutzer des Repeaters (optional)"
+            },
+            "data_description": {
+              "username": "Nur wenn am Repeater die Anmeldung mit Benutzer eingeschaltet ist. Bleibt das Feld leer, wird der Benutzer gesucht."
+            }
+          }
+        },
+        "error": {
+          "invalid_auth": "Der Repeater hat diese Anmeldung abgelehnt. Prüfe das Kennwort und gib den Benutzer an, falls der Repeater einen verlangt. Nach Fehlversuchen sperrt er kurz.",
+          "cannot_connect": "Der Repeater hat nicht geantwortet."
+        },
+        "abort": {
+          "not_loaded": "Die Integration läuft nicht.",
+          "not_controlled": "Dieser Repeater wird nicht mehr von hier gesteuert."
+        }
+      }
     }
   },
   "services": {

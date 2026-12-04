@@ -49,6 +49,7 @@ from .capture import (
 from .connection_check import box_port
 from .const import (
     CONF_HIDDEN_MACS,
+    CONF_REPEATER_LOGINS,
     CONF_STALE_REPAIR,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
@@ -74,7 +75,7 @@ from .repairs import (
     async_update_stale_issue,
     async_update_upnp_issue,
 )
-from .repeater import RepeaterCoordinator, repeater_macs
+from .repeater import RepeaterCoordinator, async_remove_repeater_issues, repeater_macs
 from .services import async_register as async_register_services
 from .utilization import UtilizationMonitor
 from .vendor import async_load as async_load_vendors
@@ -226,14 +227,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     )
     entry.async_on_unload(lambda: async_remove_upnp_issue(hass, entry))
     captures.forget_other_repeaters(set(repeater_macs(entry)))
+    _async_forget_repeater_logins(hass, entry)
+    async_remove_repeater_issues(hass, entry.entry_id, repeater_macs(entry) if can_write else ())
     if can_write:
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own
         for mac in repeater_macs(entry):
             repeater = RepeaterCoordinator(hass, entry, coordinator, mac)
             coordinator.repeaters[mac] = repeater
-            captures.add_repeater(
-                mac, partial(getattr, repeater, "client"), partial(getattr, repeater, "device_name")
+            recorder = captures.add_repeater(
+                mac,
+                partial(getattr, repeater, "client"),
+                partial(getattr, repeater, "device_name"),
+                partial(getattr, repeater, "login_refused"),
             )
+            repeater.on_login_change = recorder.login_changed
             captures.pending.add(mac)
     await _async_migrate_client_unique_ids(hass, entry, serial)
     _async_enable_ring_entities(hass, entry, serial)
@@ -249,6 +256,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     entry.async_create_task(hass, coordinator.async_refresh(), "fritzbox_network_second_poll")
     _setup_stale_check(hass, entry)
     return True
+
+
+@callback
+def _async_forget_repeater_logins(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+    """Drop the stored logins of repeaters that are not controlled from here any more."""
+    logins = entry.data.get(CONF_REPEATER_LOGINS, {})
+    kept = {mac: login for mac, login in logins.items() if mac in repeater_macs(entry)}
+    if kept != logins:
+        data = {**entry.data, CONF_REPEATER_LOGINS: kept}
+        hass.config_entries.async_update_entry(entry, data=data)
 
 
 @callback
@@ -385,6 +402,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
     """Delete what the integration kept for the box: histories, address notes and captures."""
+    async_remove_repeater_issues(hass, entry.entry_id)
     for name in (
         "history",
         "latency",

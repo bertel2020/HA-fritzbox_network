@@ -424,7 +424,8 @@
               "filter_refused": "Filter refused",
               "stopped": "Stopped unexpectedly",
               "start_failed": "Could not start",
-              "trigger_without_ring": "Trigger set, no ring buffer runs"
+              "trigger_without_ring": "Trigger set, no ring buffer runs",
+              "login_refused": "Login refused"
             }
           },
           "error": {
@@ -637,6 +638,32 @@
     "upnp_disabled": {
       "title": "The box does not pass status information over UPnP",
       "description": "The FRITZ!Box has \"Transmit status information over UPnP\" switched off. The values of the internet connection come from there, so the internet card and some sensors are missing or incomplete. Switch it on under Home Network > Network > Network Settings > Further settings > \"Transmit status information over UPnP\"."
+    },
+    "repeater_login": {
+      "title": "A repeater does not accept the login",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Login of the repeater {name}",
+            "description": "The repeater {name} refuses the user and password of the box, so it is asked only every 6 hours now and records nothing. Enter the password of its web interface. The integration tries it once and keeps it for this repeater only.",
+            "data": {
+              "password": "Password of the repeater",
+              "username": "User of the repeater (optional)"
+            },
+            "data_description": {
+              "username": "Only where the login with a user is switched on at the repeater. Left empty, the user is looked for."
+            }
+          }
+        },
+        "error": {
+          "invalid_auth": "The repeater refused this login. Check the password, and enter the user if the repeater asks for one. After failed attempts it blocks for a while.",
+          "cannot_connect": "The repeater did not answer."
+        },
+        "abort": {
+          "not_loaded": "The integration is not running.",
+          "not_controlled": "This repeater is not controlled from here any more."
+        }
+      }
     }
   },
   "services": {

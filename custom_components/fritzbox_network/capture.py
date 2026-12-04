@@ -557,6 +557,7 @@ class CaptureManager:
         self.source = source
         self.main = main
         self._source_name: Callable[[], str] | None = None
+        self._login_refused: Callable[[], bool] | None = None
         self.repeaters: dict[str, CaptureManager] = {}
         self._hass = hass
         self._entry_id = entry_id
@@ -608,11 +609,18 @@ class CaptureManager:
         return (self.main or self).last_saves.get(self._key)
 
     @property
+    def login_refused(self) -> bool:
+        """Whether this is a repeater that keeps refusing the login."""
+        return self._login_refused is not None and self._login_refused()
+
+    @property
     def ring_problem(self) -> tuple[str, str | None] | None:
         """Why the ring buffer needs a look, as (reason, text); None if all is well.
 
         The box also says when a trigger entity is set while no ring buffer runs at all.
         """
+        if self.login_refused and (self.ring is not None or self.problem):
+            return ("login_refused", None)
         if self.ring is not None and self.ring.error:
             return ("error", self.ring.error)
         if self.problem:
@@ -625,6 +633,11 @@ class CaptureManager:
         ):
             return ("trigger_without_ring", None)
         return None
+
+    @callback
+    def login_changed(self) -> None:
+        """The repeater began or stopped refusing the login."""
+        self._notify()
 
     @callback
     def set_problem(self, reason: str, text: str | None) -> None:
@@ -850,17 +863,22 @@ class CaptureManager:
 
     @callback
     def add_repeater(
-        self, mac: str, current: Callable[[], Any], name: Callable[[], str]
+        self,
+        mac: str,
+        current: Callable[[], Any],
+        name: Callable[[], str],
+        refused: Callable[[], bool] | None = None,
     ) -> CaptureManager:
         """The captures of a repeater of this box.
 
         ``current`` gives its client of the moment, ``name`` its name: at the setup the mesh may
-        not tell it yet, and it may change.
+        not tell it yet, and it may change. ``refused`` says whether it keeps refusing the login.
         """
         manager = CaptureManager(
             self._hass, self._entry_id, RepeaterClient(current), source=mac, main=self
         )
         manager._source_name = name  # noqa: SLF001
+        manager._login_refused = refused  # noqa: SLF001
         self.repeaters[mac] = manager
         return manager
 

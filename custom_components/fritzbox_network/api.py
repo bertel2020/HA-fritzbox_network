@@ -428,6 +428,21 @@ class FritzNetworkClient:
             raise type(err)(_mask_sid(str(err))) from None
         return response.text
 
+    def login_page(self) -> tuple[str | None, int]:
+        """The user the login page lists (the one logged in last) and the seconds it blocks.
+
+        Asked without a login; None where users are not listed.
+        """
+        root = ET.fromstring(self._web_get("/login_sid.lua?version=2"))
+        users = root.findall("Users/User")
+        user = next((u for u in users if u.get("last") == "1"), users[0] if users else None)
+        return (user.text if user is not None else None), int(root.findtext("BlockTime") or 0)
+
+    @property
+    def tr064_user(self) -> str:
+        """The user TR-064 logs in with: where none was given, the one fritzconnection chose."""
+        return getattr(self._connection.soaper, "user", None) or ""
+
     def _old_login_firmware(self) -> bool:
         """Whether the firmware is older than FRITZ!OS 7.24, the first with the PBKDF2 login.
 

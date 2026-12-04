@@ -24,7 +24,7 @@ Der Ringpuffer ist ein Dauer-Mitschnitt, der nur die letzten Minuten behält, wi
 
 ![Prinzip des Ringpuffers](images/ringpuffer/de-prinzip.svg)
 
-Voraussetzungen wie beim [Mitschnitt](USER-GUIDE.de.md#seitenpanel): Der Box-Benutzer muss die Weboberfläche nutzen dürfen. Ein Repeater muss in den Optionen unter „Repeater steuern“ ausgewählt sein.
+Voraussetzungen wie beim [Mitschnitt](USER-GUIDE.de.md#seitenpanel): Der Box-Benutzer muss die Weboberfläche nutzen dürfen. Ein Repeater muss in den Optionen unter „Repeater steuern“ ausgewählt sein. Hat er ein anderes Kennwort als die Box, gibst du es in der Reparatur ein, siehe [Repeater steuern](USER-GUIDE.de.md#repeater-steuern).
 
 ## Schnellstart
 

@@ -1701,6 +1701,7 @@ def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
             {
                 "source": mac,
                 "name": repeater.source_name,
+                "login_refused": repeater.login_refused,
                 "job": repeater.job.as_dict() if repeater.job else None,
                 "ring": repeater.ring_state(),
                 "ring_config": repeater.ring_config,

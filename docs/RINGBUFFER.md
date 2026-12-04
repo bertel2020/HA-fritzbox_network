@@ -24,7 +24,7 @@ The ring buffer is a continuous capture that keeps only the last minutes, like a
 
 ![How the ring buffer works](images/ringpuffer/en-prinzip.svg)
 
-The same requirements as for a [capture](USER-GUIDE.md#side-panel): the box user must be allowed to use the web interface. A repeater must be chosen under “Repeaters to control” in the options.
+The same requirements as for a [capture](USER-GUIDE.md#side-panel): the box user must be allowed to use the web interface. A repeater must be chosen under “Repeaters to control” in the options. If its password differs from that of the box, enter it in the repair, see [Controlling repeaters](USER-GUIDE.md#controlling-repeaters).
 
 ## Quick start
 
