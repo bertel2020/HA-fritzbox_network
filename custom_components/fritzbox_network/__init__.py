@@ -228,6 +228,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     entry.async_on_unload(lambda: async_remove_upnp_issue(hass, entry))
     captures.forget_other_repeaters(set(repeater_macs(entry)))
     _async_forget_repeater_logins(hass, entry)
+    coordinator.logins_snapshot = dict(entry.data.get(CONF_REPEATER_LOGINS, {}))
     async_remove_repeater_issues(hass, entry.entry_id, repeater_macs(entry) if can_write else ())
     if can_write:
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own
@@ -370,7 +371,7 @@ def _update_rights_issue(
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """Reload the entry when its options change.
+    """Reload the entry when its options or the logins of its repeaters change.
 
     Deleting a device by hand only adds it to the hidden list. That needs no
     reload, and a reload racing with the removal in the device registry would
@@ -381,7 +382,8 @@ async def _async_update_listener(hass: HomeAssistant, entry: FritzNetworkConfigE
     old_hidden, new_hidden = set(old.get(CONF_HIDDEN_MACS, [])), set(new.get(CONF_HIDDEN_MACS, []))
     old.pop(CONF_HIDDEN_MACS, None)
     new_without_hidden = {k: v for k, v in new.items() if k != CONF_HIDDEN_MACS}
-    if old == new_without_hidden and old_hidden <= new_hidden:
+    same_logins = coordinator.logins_snapshot == entry.data.get(CONF_REPEATER_LOGINS, {})
+    if old == new_without_hidden and old_hidden <= new_hidden and same_logins:
         coordinator.options_snapshot = new
         return
     await hass.config_entries.async_reload(entry.entry_id)

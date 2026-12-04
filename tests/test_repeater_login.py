@@ -249,3 +249,88 @@ async def test_the_repair_works_as_home_assistant_starts_it(
     assert result["type"].value == "create_entry"
     assert entry.data["repeater_logins"][REPEATER]["password"] == "own"
     assert _issue(hass, entry) is None
+
+
+async def _options(hass, entry, **user_input):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    return await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+
+
+async def _finish(hass, result, **user_input):
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+async def test_choosing_a_repeater_with_another_password_asks_for_it(
+    hass, fake_client, repeater_client, entry
+):
+    _with_repeater(fake_client)
+    await _setup(hass, entry, chosen=())
+
+    step = await _options(hass, entry, repeaters=[REPEATER])
+    assert step["step_id"] == "repeater_login"
+
+    wrong = await _finish(hass, step, password="wrong")
+    assert wrong["errors"] == {"base": "invalid_auth"}
+    empty = await _finish(hass, wrong)
+    assert empty["errors"] == {"base": "password_missing"}
+    result = await _finish(hass, empty, password="own")
+
+    assert result["type"].value == "create_entry"
+    assert entry.options["repeaters"] == [REPEATER]
+    assert "repeater_login_edit" not in entry.options and "password" not in entry.options
+    assert entry.data["repeater_logins"] == {REPEATER: {"username": "user", "password": "own"}}
+    repeater = entry.runtime_data.repeaters[REPEATER]
+    assert repeater.last_update_success and repeater.client.args[3] == "own"
+    assert _issue(hass, entry) is None
+
+
+async def test_the_login_of_a_new_repeater_can_be_left_for_later(
+    hass, fake_client, repeater_client, entry
+):
+    _with_repeater(fake_client)
+    await _setup(hass, entry, chosen=())
+
+    result = await _finish(hass, await _options(hass, entry, repeaters=[REPEATER]), login_skip=True)
+
+    assert result["type"].value == "create_entry"
+    assert entry.options["repeaters"] == [REPEATER] and "repeater_logins" not in entry.data
+
+
+async def test_a_repeater_that_takes_the_box_login_or_does_not_answer_is_not_asked_about(
+    hass, fake_client, repeater_client, entry
+):
+    _with_repeater(fake_client)
+    await _setup(hass, entry, chosen=())
+    OwnPassword.accepts = (None, "secret")
+    result = await _options(hass, entry, repeaters=[REPEATER])
+    assert result["type"].value == "create_entry"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    hass.config_entries.async_update_entry(entry, options={"repeaters": []})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with patch.object(OwnPassword, "connect", side_effect=FritzConnectionException("down")):
+        result = await _options(hass, entry, repeaters=[REPEATER])
+        # the reload and its first poll end while the stand-in is in place: left running, they
+        # would reach for the network after the test
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"].value == "create_entry"
+
+
+async def test_the_login_of_a_chosen_repeater_is_changed_and_removed_in_the_options(
+    hass, fake_client, repeater_client, entry
+):
+    await _refused_twice(hass, fake_client, entry)
+
+    step = await _options(hass, entry, repeaters=[REPEATER], repeater_login_edit=REPEATER)
+    assert step["step_id"] == "repeater_edit"
+    assert "login_remove" not in [str(k) for k in step["data_schema"].schema]
+    await _finish(hass, step, password="own", username="anna")
+    # only the login changed: the entry is loaded again all the same
+    assert entry.runtime_data.repeaters[REPEATER].client.args[2:4] == ("anna", "own")
+
+    step = await _options(hass, entry, repeaters=[REPEATER], repeater_login_edit=REPEATER)
+    await _finish(hass, step, login_remove=True)
+    assert entry.data["repeater_logins"] == {}
+    assert entry.runtime_data.repeaters[REPEATER].refusals == 1

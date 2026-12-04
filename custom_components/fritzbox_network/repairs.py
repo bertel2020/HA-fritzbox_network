@@ -323,10 +323,11 @@ class RepeaterLoginFlow(RepairsFlow):
                         **entry.data.get(CONF_REPEATER_LOGINS, {}),
                         self._mac: {CONF_USERNAME: username, CONF_PASSWORD: password},
                     }
-                    self.hass.config_entries.async_update_entry(
+                    # a changed login reloads the entry by itself; the same one again does not
+                    if not self.hass.config_entries.async_update_entry(
                         entry, data={**entry.data, CONF_REPEATER_LOGINS: logins}
-                    )
-                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                    ):
+                        self.hass.config_entries.async_schedule_reload(entry.entry_id)
                     return self.async_create_entry(data={})
         schema = vol.Schema(
             {

@@ -106,6 +106,34 @@ def try_repeater_login(data: Mapping[str, Any], host: str, username: str, passwo
     raise refusal
 
 
+def box_login_refused(data: Mapping[str, Any], host: str) -> bool:
+    """Whether a repeater refuses the login of the box. Blocking.
+
+    False also where it cannot be told, for example because it does not answer.
+    """
+    try:
+        client = _client(data, host, data[CONF_USERNAME], data[CONF_PASSWORD])
+        client.connect()
+        client.read_uptime()
+    except _REFUSED:
+        return True
+    except (*_ERRORS, PermissionError, TypeError) as err:
+        _LOGGER.debug("The login of a repeater could not be tried: %s", type(err).__name__)
+    return False
+
+
+def repeater_host(main: FritzNetworkCoordinator, mac: str) -> str | None:
+    """The address of a repeater now: the one its host entry has in the list of the box."""
+    mesh = main.data.mesh if main.data else None
+    node = mesh.node_by_mac(mac) if mesh else None
+    if node is None:
+        return None
+    for host in main.all_hosts.values():
+        if {host.mac, *host.mac_list} & node.macs and host.ip:
+            return host.ip
+    return None
+
+
 def repeater_issue_id(entry_id: str, mac: str) -> str:
     return f"{ISSUE_REPEATER_LOGIN}_{entry_id}_{mac}"
 
@@ -213,14 +241,8 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
 
     @property
     def host(self) -> str | None:
-        """The address of the repeater now: the one its host entry has in the list of the box."""
-        node = self.node
-        if node is None:
-            return None
-        for host in self.main.all_hosts.values():
-            if {host.mac, *host.mac_list} & node.macs and host.ip:
-                return host.ip
-        return None
+        """The address of the repeater now."""
+        return repeater_host(self.main, self.mac)
 
     @callback
     def async_want_cpu_temperature(self) -> Callable[[], None]:

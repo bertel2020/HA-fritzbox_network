@@ -12,6 +12,10 @@ CONF_REPEATERS = "repeaters"
 # in the data of the entry, not in the options: {mac: {username, password}} of repeaters that do
 # not take the login of the box
 CONF_REPEATER_LOGINS = "repeater_logins"
+# fields of the options flow only, never stored
+CONF_REPEATER_EDIT = "repeater_login_edit"
+CONF_LOGIN_SKIP = "login_skip"
+CONF_LOGIN_REMOVE = "login_remove"
 CONF_SWITCH_AREAS = "switch_areas"
 CONF_CONSIDER_HOME = "consider_home"
 CONF_DEVICE_TRACKING = "device_tracking"

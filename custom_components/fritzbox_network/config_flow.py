@@ -16,7 +16,7 @@ from fritzconnection.core.exceptions import (
 )
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
@@ -36,7 +36,11 @@ from .const import (
     CONF_HIDDEN_MACS,
     CONF_IGNORE_GUESTS,
     CONF_IGNORE_PRIVATE_MACS,
+    CONF_LOGIN_REMOVE,
+    CONF_LOGIN_SKIP,
     CONF_NOISE_WARN_DB,
+    CONF_REPEATER_EDIT,
+    CONF_REPEATER_LOGINS,
     CONF_REPEATERS,
     CONF_SCAN_INTERVAL,
     CONF_SHOW_VENDOR,
@@ -66,6 +70,7 @@ from .const import (
     SWITCH_AREAS,
 )
 from .coordinator import FritzNetworkConfigEntry
+from .repeater import box_login_refused, repeater_host, try_repeater_login
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -334,7 +339,19 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class FritzNetworkOptionsFlow(OptionsFlow):
-    """Polling, presence, filters and hidden devices."""
+    """Polling, presence, filters and hidden devices.
+
+    A repeater that is chosen anew and refuses the login of the box is asked for its own in a
+    further step, and the login of a chosen one can be changed there. The logins are kept in the
+    data of the entry, not in the options.
+    """
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
+        # the repeaters still to be asked about, as (MAC, asked for by the user)
+        self._ask: list[tuple[str, bool]] = []
+        # what the steps decided: {MAC: login}, None to drop the stored one
+        self._logins: dict[str, dict[str, str] | None] = {}
 
     def _device_options(self, macs: set[str]) -> list[selector.SelectOptionDict]:
         hosts = {}
@@ -366,7 +383,7 @@ class FritzNetworkOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return await self._async_took_options(dict(user_input))
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -467,4 +484,132 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                 ),
             }
         )
+        if repeaters:
+            schema = schema.extend(
+                {
+                    vol.Optional(CONF_REPEATER_EDIT): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=self._repeater_options(repeaters),
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def _async_took_options(self, options: dict[str, Any]) -> ConfigFlowResult:
+        """The options are filled in: see which repeaters have to be asked about, then save."""
+        edit = options.pop(CONF_REPEATER_EDIT, None)
+        self._options = options
+        chosen = options.get(CONF_REPEATERS, [])
+        if edit in chosen:
+            self._ask.append((edit, True))
+        before = set(self.config_entry.options.get(CONF_REPEATERS, []))
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        if coordinator is not None and coordinator.can_write:
+            for mac in chosen:
+                if (
+                    mac in before
+                    or mac == edit
+                    or (host := repeater_host(coordinator, mac)) is None
+                ):
+                    continue
+                if await self.hass.async_add_executor_job(
+                    box_login_refused, self.config_entry.data, host
+                ):
+                    self._ask.append((mac, False))
+        return await self._async_next_repeater()
+
+    async def _async_next_repeater(self) -> ConfigFlowResult:
+        if not self._ask:
+            return self._async_save()
+        if self._ask[0][1]:
+            return await self.async_step_repeater_edit()
+        return await self.async_step_repeater_login()
+
+    async def async_step_repeater_login(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """A repeater chosen just now refuses the login of the box."""
+        return await self._async_repeater_form("repeater_login", user_input)
+
+    async def async_step_repeater_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The user wants to change the login of a repeater."""
+        return await self._async_repeater_form("repeater_edit", user_input)
+
+    async def _async_repeater_form(
+        self, step: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        mac = self._ask[0][0]
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        stored = self.config_entry.data.get(CONF_REPEATER_LOGINS, {}).get(mac)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            password = user_input.get(CONF_PASSWORD, "")
+            username = user_input.get(CONF_USERNAME, "").strip()
+            done = False
+            if user_input.get(CONF_LOGIN_REMOVE):
+                self._logins[mac] = None
+                done = True
+            elif user_input.get(CONF_LOGIN_SKIP):
+                done = True
+            elif not password:
+                errors["base"] = "password_missing"
+            elif coordinator is None or (host := repeater_host(coordinator, mac)) is None:
+                errors["base"] = "cannot_connect"
+            else:
+                try:
+                    username = await self.hass.async_add_executor_job(
+                        try_repeater_login, self.config_entry.data, host, username, password
+                    )
+                except (FritzAuthorizationError, FritzSecurityError):
+                    errors["base"] = "invalid_auth"
+                except Exception as err:  # noqa: BLE001 - whatever else: it did not answer
+                    _LOGGER.debug("Login test of a repeater failed: %s", type(err).__name__)
+                    errors["base"] = "cannot_connect"
+                else:
+                    self._logins[mac] = {CONF_USERNAME: username, CONF_PASSWORD: password}
+                    done = True
+            if done:
+                self._ask.pop(0)
+                return await self._async_next_repeater()
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_PASSWORD): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
+            vol.Optional(CONF_USERNAME): str,
+            vol.Optional(CONF_LOGIN_SKIP, default=False): bool,
+        }
+        if step == "repeater_edit" and stored:
+            fields[vol.Optional(CONF_LOGIN_REMOVE, default=False)] = bool
+        suggested = {CONF_USERNAME: (user_input or stored or {}).get(CONF_USERNAME, "")}
+        node = (
+            coordinator.data.mesh.node_by_mac(mac)
+            if coordinator and coordinator.data.mesh
+            else None
+        )
+        return self.async_show_form(
+            step_id=step,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested),
+            errors=errors,
+            description_placeholders={"name": coordinator.node_name(node) if node else mac},
+        )
+
+    @callback
+    def _async_save(self) -> ConfigFlowResult:
+        """Store the logins in the data together with the options, so the entry reloads once."""
+        data = dict(self.config_entry.data)
+        if self._logins:
+            logins = {**data.get(CONF_REPEATER_LOGINS, {})}
+            for mac, login in self._logins.items():
+                if login is None:
+                    logins.pop(mac, None)
+                else:
+                    logins[mac] = login
+            data[CONF_REPEATER_LOGINS] = logins
+            self.hass.config_entries.async_update_entry(
+                self.config_entry, data=data, options=self._options
+            )
+        return self.async_create_entry(title="", data=self._options)

@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
-- **Eigenes Kennwort je Repeater:** Lehnt ein gesteuerter Repeater die Anmeldung der Box ab, erscheint eine Reparatur, in der du sein Kennwort (und, falls dort eingeschaltet, seinen Benutzer) einträgst. Das Panel und der Sensor „Ringpuffer-Problem“ nennen die abgelehnte Anmeldung.
+- **Eigenes Kennwort je Repeater:** Nimmt ein neu ausgewählter Repeater die Anmeldung der Box nicht an, fragen die Optionen gleich nach seinem Kennwort (und, falls dort eingeschaltet, seinem Benutzer); ändern und entfernen lässt es sich dort mit „Anmeldung eines Repeaters ändern“. Wird die Anmeldung später abgelehnt, erscheint eine Reparatur mit denselben Feldern. Das Panel und der Sensor „Ringpuffer-Problem“ nennen die abgelehnte Anmeldung.
 
 ### Geändert
 

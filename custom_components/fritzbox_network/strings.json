@@ -81,7 +81,8 @@
           "stale_days": "Days offline before a device counts as gone",
           "noise_warn_db": "Warn when the DSL noise margin stays below (0 = never)",
           "repeaters": "Repeaters to control",
-          "switch_areas": "Create switches for"
+          "switch_areas": "Create switches for",
+          "repeater_login_edit": "Change the login of a repeater"
         },
         "data_description": {
           "consider_home": "How long an offline device still counts as home.",
@@ -93,9 +94,40 @@
           "skip_offline": "The box remembers every device it ever saw. A host that is offline and has no device yet gets one when it first comes online. Existing devices are kept.",
           "stale_repair": "With this on, a repair lists the devices that have been offline longer than the days below and offers to hide them. Nothing is hidden without your choice. Devices without a time on record are left out.",
           "repeaters": "The repeaters you choose get a restart button, the last restart, the CPU temperature, Wi-Fi switches and the firmware update, on their device. They are asked every 5 minutes with the login of this box; the repeater has to accept it. Needs the right to change settings.",
-          "switch_areas": "Per area, whether entities that change something are created. Turning an area off removes its switches. Clients: internet access, priority and Wake on LAN of each device. Wi-Fi: the Wi-Fi networks and the guest network of the box and the repeaters, with the QR code. Ports: port forwardings. VPN: WireGuard connections. Routes: static routes."
+          "switch_areas": "Per area, whether entities that change something are created. Turning an area off removes its switches. Clients: internet access, priority and Wake on LAN of each device. Wi-Fi: the Wi-Fi networks and the guest network of the box and the repeaters, with the QR code. Ports: port forwardings. VPN: WireGuard connections. Routes: static routes.",
+          "repeater_login_edit": "Choose a repeater to enter, change or remove a login of its own in a next step."
+        }
+      },
+      "repeater_login": {
+        "title": "Login at the repeater {name}",
+        "description": "The repeater {name} does not accept the user and password of the box. Enter the password of its web interface. With “Enter nothing” it is saved without; a repair asks for it later.",
+        "data": {
+          "password": "Password of the repeater",
+          "username": "User of the repeater (optional)",
+          "login_skip": "Enter nothing"
+        },
+        "data_description": {
+          "username": "Only where the login with a user is switched on at the repeater. Left empty, the user is looked for."
+        }
+      },
+      "repeater_edit": {
+        "title": "Login of the repeater {name}",
+        "description": "Enter the password of the web interface of {name}. It is tried once and kept for this repeater only. With “Enter nothing” the login stays as it is.",
+        "data": {
+          "password": "Password of the repeater",
+          "username": "User of the repeater (optional)",
+          "login_skip": "Enter nothing",
+          "login_remove": "Remove the login of its own"
+        },
+        "data_description": {
+          "username": "Only where the login with a user is switched on at the repeater. Left empty, the user is looked for."
         }
       }
+    },
+    "error": {
+      "password_missing": "Enter the password, or tick the box below.",
+      "invalid_auth": "The repeater refused this login. Check the password, and enter the user if the repeater asks for one. After failed attempts it blocks for a while.",
+      "cannot_connect": "The repeater did not answer."
     }
   },
   "selector": {

@@ -6,7 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
-- **A password per repeater:** where a controlled repeater refuses the login of the box, a repair appears in which you enter its password (and its user, if switched on there). The panel and the sensor “Ring buffer problem” name the refused login.
+- **A password per repeater:** where a newly chosen repeater does not accept the login of the box, the options ask for its password right away (and its user, if switched on there); it is changed and removed there with “Change the login of a repeater”. Where the login is refused later, a repair with the same fields appears. The panel and the sensor “Ring buffer problem” name the refused login.
 
 ### Changed
 

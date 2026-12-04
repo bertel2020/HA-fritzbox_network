@@ -244,6 +244,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # Options at setup: removing a device only adds to the hidden list and
         # needs no reload (see __init__._async_update_listener).
         self.options_snapshot = dict(entry.options)
+        # the logins of repeaters kept in the data, as set at the setup
+        self.logins_snapshot: dict[str, dict[str, str]] = {}
 
     @property
     def _options(self):
