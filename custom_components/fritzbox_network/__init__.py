@@ -41,14 +41,12 @@ from .capture import (
     KEY_CAPTURES,
     CaptureDownloadView,
     CaptureManager,
+    async_resume_ring,
     async_setup_ring,
-    async_start_repeater_ring,
 )
 from .connection_check import box_port
 from .const import (
     CONF_HIDDEN_MACS,
-    CONF_RING_REPEATER,
-    CONF_RING_REPEATER_AUTOSTART,
     CONF_RING_SAVE_ON_END,
     CONF_STALE_REPAIR,
     CONF_USE_TLS,
@@ -196,6 +194,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
         coordinator.async_add_listener(lambda: async_update_upnp_issue(hass, entry))
     )
     entry.async_on_unload(lambda: async_remove_upnp_issue(hass, entry))
+    captures.forget_other_repeaters(set(repeater_macs(entry)))
     if can_write:
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own
         for mac in repeater_macs(entry):
@@ -204,6 +203,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
             captures.add_repeater(
                 mac, partial(getattr, repeater, "client"), partial(getattr, repeater, "device_name")
             )
+            captures.pending.add(mac)
     await _async_migrate_client_unique_ids(hass, entry, serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_ensure_panel(hass)
@@ -247,14 +247,11 @@ async def _async_first_repeater_poll(
     captures: CaptureManager,
     repeater: RepeaterCoordinator,
 ) -> None:
-    """Ask a repeater for the first time; its ring buffer starts then, when it can log in."""
+    """Ask a repeater for the first time; its ring buffer comes up then, when it can log in."""
     await repeater.async_refresh()
-    if (
-        entry.options.get(CONF_RING_REPEATER_AUTOSTART)
-        and entry.options.get(CONF_RING_REPEATER) == repeater.mac
-        and hass.data.get(KEY_CAPTURES, {}).get(entry.entry_id) is captures  # not unloaded
-    ):
-        async_start_repeater_ring(entry, captures.repeaters[repeater.mac])
+    if hass.data.get(KEY_CAPTURES, {}).get(entry.entry_id) is captures:  # not unloaded
+        async_resume_ring(entry, captures.repeaters[repeater.mac])
+        captures.repeater_ring_settled(repeater.mac)
 
 
 async def _drop_capture(

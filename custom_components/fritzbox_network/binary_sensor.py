@@ -16,17 +16,21 @@ from .const import (
     KEY_INTERNET_CONNECTED,
     KEY_INTERNET_LINKED,
     KEY_MESH_CONNECTED,
+    KEY_RING_PROBLEM,
     KEY_VPN,
 )
 from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import (
     FritzNetworkClientEntity,
     FritzNetworkNodeEntity,
+    FritzNetworkRingEntity,
+    async_ring_repeater,
     async_setup_client_entities,
     async_setup_node_entities,
     vpn_device_info,
 )
 from .models import Host, MeshNode, VpnConnection
+from .repeater import RepeaterCoordinator
 
 PARALLEL_UPDATES = 0
 
@@ -51,6 +55,11 @@ async def async_setup_entry(
     )
     _async_setup_internet(entry, async_add_entities)
     _async_setup_vpn(entry, async_add_entities)
+    repeater = async_ring_repeater(hass, entry, "binary_sensor", KEY_RING_PROBLEM)
+    async_add_entities(
+        FritzNetworkRingProblem(hass, entry, source)
+        for source in (None, *([repeater] if repeater else []))
+    )
 
 
 @callback
@@ -253,3 +262,29 @@ class FritzNetworkVpn(CoordinatorEntity[FritzNetworkCoordinator], BinarySensorEn
             "connected_since": since,
             "remote_network": connection.remote_net,
         }
+
+
+class FritzNetworkRingProblem(FritzNetworkRingEntity, BinarySensorEntity):
+    """On when the ring buffer needs a look: it gets nothing, a save failed, it ended by itself
+    or could not start, or a trigger entity is set while no ring buffer runs."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: FritzNetworkConfigEntry,
+        repeater: RepeaterCoordinator | None = None,
+    ) -> None:
+        super().__init__(hass, entry, "binary_sensor", KEY_RING_PROBLEM, repeater)
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.ring_problem is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        reason, text = self._manager.ring_problem or (None, None)
+        return {"reason": reason, "error": text}

@@ -80,6 +80,7 @@ from .const import (
     KEY_RADIO_NOISE,
     KEY_RADIO_UTILIZATION,
     KEY_RAM_USAGE,
+    KEY_RING_LAST_SAVE,
     KEY_SIGNAL_STRENGTH,
     KEY_SSID,
     KEY_UPLINK,
@@ -94,7 +95,9 @@ from .entity import (
     FritzNetworkClientEntity,
     FritzNetworkNodeEntity,
     FritzNetworkRepeaterEntity,
+    FritzNetworkRingEntity,
     async_remove_node_client_entities,
+    async_ring_repeater,
     async_setup_client_entities,
     async_setup_node_entities,
     is_mesh_node,
@@ -121,6 +124,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_remove_node_client_entities(hass, entry, "sensor", (KEY_ACCESS_POINT, KEY_LAST_ONLINE))
+    repeater = async_ring_repeater(hass, entry, "sensor", KEY_RING_LAST_SAVE)
+    async_add_entities(
+        FritzNetworkRingLastSave(hass, entry, source)
+        for source in (None, *([repeater] if repeater else []))
+    )
     async_setup_client_entities(
         entry,
         async_add_entities,
@@ -1348,3 +1356,29 @@ class FritzNetworkVpnSensor(CoordinatorEntity[FritzNetworkCoordinator], SensorEn
     def native_value(self) -> str | datetime | None:
         connection = self.connection
         return self.entity_description.value(connection) if connection else None
+
+
+class FritzNetworkRingLastSave(FritzNetworkRingEntity, SensorEntity):
+    """When something was last saved from the ring buffer, and what."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: FritzNetworkConfigEntry,
+        repeater: RepeaterCoordinator | None = None,
+    ) -> None:
+        super().__init__(hass, entry, "sensor", KEY_RING_LAST_SAVE, repeater)
+
+    @property
+    def native_value(self) -> datetime | None:
+        saved = self._manager.last_save
+        return dt_util.parse_datetime(str(saved.get("time"))) if saved else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        saved = self._manager.last_save or {}
+        return {key: saved.get(key) for key in ("file", "cause", "trigger", "bytes", "packets")}

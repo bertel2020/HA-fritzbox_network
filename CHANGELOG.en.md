@@ -6,11 +6,17 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- A running ring buffer comes back after the integration is reloaded (also by saving the options) and after Home Assistant restarts, until you end it. Autostart and switch take the present options then, one started in the panel its settings.
+- New entities for the box and the chosen repeater, enabled: “Ring buffer problem” (gets nothing, saving failed, filter refused, could not start, or a trigger is set and no ring buffer runs) and “Last ring buffer save” (time, file, cause). The diagnostics download tells the state of the ring buffers.
+- Switch and button of the ring buffer are enabled for newly created entities when autostart or a trigger is set. Ones already disabled stay so. The button is always available and reports an error when nothing runs.
+- “Start with Home Assistant” is now “Start automatically (at start and after every reload)”; options and panel say more clearly when something is saved.
 - Packet filter for captures (syntax of tcpdump, e.g. `host 192.168.178.21 and tcp port 443`): in the panel for a capture and for the ring buffer, with “Add a device”; in the options one field each for the ring buffer of the box and of the repeater; the field `filter` in the action `capture`. The box applies it itself, on home network and Wi-Fi interfaces (`1-…`) only; on the internet connection it ignores it, so it is locked there. Tried with one box and one repeater.
 - Options, section “Ring buffer”: “Save on reload and stop” (on by default). Switched off, reloading the integration and stopping or restarting Home Assistant no longer store captures from the ring buffers; what they hold is dropped then. The trigger, the buttons and ending a ring buffer still save.
 
 ### Fixed
 
+- Ring buffer trigger: the entity being unavailable or unknown for a while saves nothing any more; a change that happens across it (such as on, unavailable, off) still counts.
+- Ring buffer: off and on again at once no longer fails; “Save and stop” says “saved” only when a file was written; a ring buffer that gets nothing is a warning in the log; refusals at the switch tell the reason plainly.
 - Options: the ring buffer sections show the stored settings again. Before, they appeared empty when reopened, and saving once more removed the trigger, its state and the chosen repeater. Please check these settings once.
 
 ## 1.20.0 – 2026-12-03

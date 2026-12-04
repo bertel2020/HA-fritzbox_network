@@ -596,3 +596,55 @@ async def test_the_options_hold_a_ring_buffer_on_a_repeater(hass, fake_client, e
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert "ring_repeater_section" not in [str(k) for k in result["data_schema"].schema]
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_ring_buffer_on_a_repeater_comes_back_and_has_its_own_entities(
+    hass, fake_client, repeater_client, entry, monkeypatch
+):
+    _repeater_streams(monkeypatch, repeater_client, fake_client)
+    _with_repeater(fake_client)
+    options = {
+        "repeaters": [REPEATER],
+        "ring_repeater": REPEATER,
+        "ring_trigger": "binary_sensor.nas",
+        # a save on reload and one right after would share a name (both within a second)
+        "ring_save_on_end": False,
+    }
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    problem = f"binary_sensor.fritz_{ID}_ring_problem"
+    assert hass.states.get(problem).state == "off"
+    box_problem = "binary_sensor.fritz_network_ring_problem"
+    assert hass.states.get(box_problem).state == "on"  # a trigger and nothing records
+
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.repeaters[REPEATER].ring_start("1-lan", 7, 10 * 1048576)
+    await _holds(hass, manager.repeaters[REPEATER])
+    await hass.async_block_till_done()
+    assert hass.states.get(box_problem).state == "off"  # the box hears of its repeaters
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    for _ in range(100):  # the repeater is asked first, then its ring buffer comes back
+        if manager.repeaters[REPEATER].ring:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+        await hass.async_block_till_done()
+    assert manager.repeaters[REPEATER].ring.minutes == 7
+    assert manager.ring is None
+
+    await _holds(hass, manager.repeaters[REPEATER])
+    await manager.repeaters[REPEATER].async_ring_stop()
+    assert hass.states.get(f"sensor.fritz_{ID}_ring_last_save").state != "unknown"
+
+    # a repeater that is no longer controlled takes its ring buffer along for good
+    manager.repeaters[REPEATER].ring_start("1-lan", 7, 10 * 1048576)
+    hass.config_entries.async_update_entry(
+        entry, options={"repeaters": [], "ring_save_on_end": False}
+    )
+    await hass.async_block_till_done()
+    assert REPEATER not in hass.data[KEY_CAPTURES][entry.entry_id].wanted
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

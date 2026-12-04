@@ -385,6 +385,7 @@ function renderRing(capture, ctx) {
   if (o.trigger) {
     const state = o.trigger_state ? fill(r.triggerTo, { state: o.trigger_state }) : r.triggerAny;
     trigger = escapeHtml(fill(r.trigger, { entity: o.trigger, state, after: o.after }));
+    if (![capture, ...repeaters].some((x) => x.ring?.active)) trigger += ` <b>${escapeHtml(r.triggerIdle)}</b>`;
   }
   const status = ring.active
     ? `<span class="chip ok">${escapeHtml(r.on)}</span>`

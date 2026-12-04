@@ -16,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, UpdateFailed
 
-from .capture import repeater_ring_settings
+from .capture import ORIGIN_SWITCH, InvalidFilter, RingTotalError, repeater_ring_settings
 from .const import (
     AREA_CLIENTS,
     AREA_PORTS,
@@ -608,6 +608,7 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
         repeater: RepeaterCoordinator | None = None,
     ) -> None:
         super().__init__(hass, entry, "switch", KEY_RING_BUFFER, repeater)
+        self._enable_if_configured()
 
     def _settings(self) -> tuple[str, int, int]:
         """Interface, minutes and bytes to start with."""
@@ -628,11 +629,18 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
-            self._manager.ring_start(*self._settings(), bpf=self._filter())
+            self._manager.ring_start(*self._settings(), bpf=self._filter(), origin=ORIGIN_SWITCH)
         except ValueError as err:
+            # Home Assistant refuses here, not the box: say what is in the way
+            if isinstance(err, RingTotalError):
+                key = "ring_total"
+            elif isinstance(err, InvalidFilter):
+                key = "capture_filter_invalid"
+            else:
+                key = "ring_busy" if str(err) == "busy" else "capture_invalid"
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="action_failed",
+                translation_key=key,
                 translation_placeholders={"error": str(err)},
             ) from err
 

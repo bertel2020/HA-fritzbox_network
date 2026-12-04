@@ -9,6 +9,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
+from .capture import KEY_CAPTURES
 from .const import CONF_RING_FILTER, CONF_RING_REPEATER_FILTER
 from .coordinator import FritzNetworkConfigEntry
 
@@ -20,6 +21,26 @@ TO_REDACT_HOST = {"mac", "name", "ip", "hostname", "friendly_name", "mac_list", 
 
 # the packet filters name devices by their addresses
 PACKET_FILTERS = (CONF_RING_FILTER, CONF_RING_REPEATER_FILTER)
+
+
+def _ring_buffers(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dict[str, Any] | None:
+    """The state of the ring buffers, without addresses, file names, filters and error texts."""
+    box = hass.data.get(KEY_CAPTURES, {}).get(entry.entry_id)
+    if box is None:
+        return None
+    sources = {}
+    for number, manager in enumerate(box.family):
+        ring = manager.ring
+        problem = manager.ring_problem
+        sources["box" if manager.source is None else f"repeater_{number}"] = {
+            "active": ring is not None,
+            "minutes": ring.minutes if ring else None,
+            "max_mb": ring.max_bytes // 1048576 if ring else None,
+            "filtered": bool(ring and ring.bpf),
+            "problem": problem[0] if problem else None,
+            "last_save_cause": (manager.last_save or {}).get("cause"),
+        }
+    return {"sources": sources, "failed_captures": [f.get("cause") for f in box.failures]}
 
 
 async def async_get_config_entry_diagnostics(
@@ -34,6 +55,7 @@ async def async_get_config_entry_diagnostics(
             for k, v in entry.options.items()
             if k not in ("hidden_macs", "filter_devices", "repeaters", *PACKET_FILTERS)
         },
+        "ring_buffer": _ring_buffers(hass, entry),
         "can_write": coordinator.can_write,
         "poll": {
             "interval_seconds": coordinator.update_interval.total_seconds()

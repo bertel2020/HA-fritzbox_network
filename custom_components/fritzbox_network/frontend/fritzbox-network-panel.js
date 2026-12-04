@@ -1089,8 +1089,8 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._rememberForms();
         this._update();
       } else if (ds.act === "cap-ring-stop") {
-        await this._ws("capture/ring_stop", ds.source ? { source: ds.source } : {});
-        showToast(this.shadowRoot, c.ring.toastSaved);
+        const ended = await this._ws("capture/ring_stop", ds.source ? { source: ds.source } : {});
+        showToast(this.shadowRoot, ended?.saved ? c.ring.toastSaved : ended?.held ? c.ring.toastNotSaved : c.ring.toastNothing);
         await this._loadCapture();
       } else if (ds.act === "cap-ring-save") {
         state.capture = await this._ws("capture/ring_save", ds.source ? { source: ds.source } : {});

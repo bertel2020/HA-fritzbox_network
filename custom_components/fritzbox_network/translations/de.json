@@ -98,9 +98,9 @@
         "sections": {
           "ring": {
             "name": "Ringpuffer",
-            "description": "Ein Mitschnitt, der immer die letzten Minuten hält, damit du ihn sichern kannst, wenn etwas schiefging.",
+            "description": "Ein Mitschnitt, der immer die letzten Minuten hält, damit du sie sichern kannst, wenn etwas schiefging. Ob er läuft, zeigt das Panel (Box › Mitschnitt). Speichern der Optionen lädt die Integration neu; ein laufender Ringpuffer startet danach wieder.",
             "data": {
-              "ring_autostart": "Mit Home Assistant starten",
+              "ring_autostart": "Automatisch starten (beim Start und nach jedem Neuladen)",
               "ring_interface": "Schnittstelle",
               "ring_filter": "Paketfilter",
               "ring_minutes": "Dauer",
@@ -111,12 +111,12 @@
               "ring_save_on_end": "Beim Neuladen und Stopp sichern"
             },
             "data_description": {
-              "ring_interface": "Wo der Ringpuffer mitschneidet, wenn er mit Home Assistant oder über seinen Schalter startet. Wähle eine Schnittstelle der Box oder gib ihre Kennung selbst ein (z. B. 1-lan).",
+              "ring_interface": "Wo der Ringpuffer mitschneidet, wenn er von selbst oder über seinen Schalter startet. Wähle eine Schnittstelle der Box oder gib ihre Kennung selbst ein (z. B. 1-lan).",
               "ring_filter": "Optional. Nur passende Pakete kommen in den Ringpuffer, Syntax wie bei tcpdump. Die Box wendet ihn an; leer zeichnet alles auf. Nur für Heimnetz- und WLAN-Schnittstellen (1-…). Beispiele: host 192.168.178.21, tcp port 443, udp port 53, host 192.168.178.21 and tcp port 443.",
               "ring_minutes": "So viele Minuten hält der Puffer.",
               "ring_mb": "Obergrenze für den Puffer.",
-              "ring_trigger": "Ändert sich diese Entität, wird der Puffer gesichert.",
-              "ring_trigger_state": "Leer lassen, um bei jeder Änderung zu sichern.",
+              "ring_trigger": "Ändert sich diese Entität, wird der Puffer gesichert. Sie startet nichts: Gesichert wird nur, während ein Ringpuffer läuft. Kurz nicht verfügbar oder unbekannt zählt nicht als Änderung.",
+              "ring_trigger_state": "Leer lassen, um bei jeder Änderung zu sichern. Gib den internen Wert an, etwa on, off oder home, nicht das übersetzte Wort.",
               "ring_after": "So lange wird nach dem Auslöser weiter aufgezeichnet, bevor gesichert wird.",
               "ring_save_on_end": "Sichert den Puffer auch, wenn die Integration neu geladen wird (auch beim Speichern der Optionen) oder Home Assistant stoppt oder neu startet. Ausgeschaltet wird sein Inhalt dann verworfen. Gilt auch für den Ringpuffer eines Repeaters. Der Auslöser, die Knöpfe und das Beenden sichern weiterhin."
             }
@@ -126,7 +126,7 @@
             "description": "Ein zweiter Ringpuffer, auf einem der gesteuerten Repeater. Dauer, Auslöser, Nachlauf und das Sichern beim Neuladen und Stopp sind die des Ringpuffers oben. Um hier einen Repeater zu wählen, erst unter „Repeater steuern“ auswählen und speichern.",
             "data": {
               "ring_repeater": "Repeater",
-              "ring_repeater_autostart": "Mit Home Assistant starten",
+              "ring_repeater_autostart": "Automatisch starten (beim Start und nach jedem Neuladen)",
               "ring_repeater_interface": "Schnittstelle",
               "ring_repeater_filter": "Paketfilter",
               "ring_repeater_mb": "Größenlimit"
@@ -342,6 +342,33 @@
       },
       "ram_usage": {
         "name": "RAM-Auslastung"
+      },
+      "ring_last_save": {
+        "name": "Letzte Ringpuffer-Sicherung",
+        "state_attributes": {
+          "file": {
+            "name": "Datei"
+          },
+          "cause": {
+            "name": "Anlass",
+            "state": {
+              "button": "Knopf",
+              "trigger": "Auslöser",
+              "stop": "Beendet",
+              "unload": "Neuladen",
+              "shutdown": "Stopp von Home Assistant"
+            }
+          },
+          "trigger": {
+            "name": "Auslöser"
+          },
+          "bytes": {
+            "name": "Größe"
+          },
+          "packets": {
+            "name": "Pakete"
+          }
+        }
       }
     },
     "select": {
@@ -422,6 +449,25 @@
       },
       "internet_linked": {
         "name": "Leitung"
+      },
+      "ring_problem": {
+        "name": "Ringpuffer-Problem",
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "error": "Bekommt nichts",
+              "save_failed": "Sichern fehlgeschlagen",
+              "filter_refused": "Filter abgelehnt",
+              "stopped": "Unerwartet beendet",
+              "start_failed": "Konnte nicht starten",
+              "trigger_without_ring": "Auslöser gesetzt, kein Ringpuffer läuft"
+            }
+          },
+          "error": {
+            "name": "Fehler"
+          }
+        }
       }
     },
     "update": {
@@ -516,6 +562,15 @@
     },
     "box_unknown": {
       "message": "Die genannte Box ist nicht eingerichtet oder nicht geladen."
+    },
+    "ring_busy": {
+      "message": "Der Ringpuffer kann nicht starten: Auf diesem Gerät läuft schon ein Mitschnitt, die WLAN-Band-Erkennung oder der Ringpuffer selbst."
+    },
+    "ring_total": {
+      "message": "Der Ringpuffer kann nicht starten: Alle Ringpuffer zusammen dürfen höchstens 500 MB halten."
+    },
+    "ring_not_running": {
+      "message": "Nichts zu sichern: Der Ringpuffer läuft nicht."
     }
   },
   "issues": {

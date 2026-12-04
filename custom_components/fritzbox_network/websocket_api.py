@@ -1841,8 +1841,9 @@ async def ws_ring_stop(
         return
     if (manager := _capture_source(hass, connection, msg)) is None:
         return
-    await manager.async_ring_stop()
-    connection.send_result(msg["id"], {})
+    held = manager.ring is not None and manager.ring.writer.status()["bytes"] > 0
+    saved = await manager.async_ring_stop()
+    connection.send_result(msg["id"], {"saved": saved, "held": held})
 
 
 @websocket_api.websocket_command(

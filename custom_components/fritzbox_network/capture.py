@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
@@ -41,6 +42,8 @@ from .const import (
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_AUTOSTART,
     CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
@@ -104,6 +107,15 @@ RING_MAX_MINUTES = 30
 RING_MAX_MB = 500
 RING_RETRY_SECONDS = (5, 15, 60)
 RING_STOP_WAIT = 10
+# seconds until a change of what is kept about the ring buffers is written
+RING_STORE_DELAY = 1
+# who started a ring buffer; it decides with which settings it comes back after a reload
+ORIGIN_AUTOSTART = "autostart"
+ORIGIN_SWITCH = "switch"
+ORIGIN_PANEL = "panel"
+# states that say nothing about what the trigger entity watches
+NO_STATE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
+SAVED_JUST_NOW = "the ring buffer was saved a moment ago"
 VIEW_URL = f"/api/{DOMAIN}/capture/{{entry_id}}/{{name}}"
 
 
@@ -554,6 +566,15 @@ class CaptureManager:
         self._task: asyncio.Task[None] | None = None
         self.ring: Ring | None = None
         self._ring_task: asyncio.Task[None] | None = None
+        # what went wrong with the ring buffer last, (reason, text); a new start clears it
+        self.problem: tuple[str, str | None] | None = None
+        # kept by the box for itself and its repeaters, by the MAC of the repeater ("" the box):
+        # the ring buffers that are to run (they come back after a reload or restart) and what
+        # was saved from one last
+        self.wanted: dict[str, dict[str, Any]] = {}
+        self.last_saves: dict[str, dict[str, Any]] = {}
+        self.pending: set[str] = set()  # repeaters whose ring buffer may still come at the setup
+        self.trigger: str | None = None  # the entity that saves the ring buffers
         self._listeners: list[Callable[[], None]] = []
 
     @callback
@@ -564,8 +585,65 @@ class CaptureManager:
 
     @callback
     def _notify(self) -> None:
-        for listener in list(self._listeners):
+        """Tell the listeners; those of the box also hear of its repeaters."""
+        box = self.main
+        for listener in [*self._listeners, *(box._listeners if box else ())]:  # noqa: SLF001
             listener()
+
+    @property
+    def _key(self) -> str:
+        return self.source or ""
+
+    @property
+    def last_save(self) -> dict[str, Any] | None:
+        """What was saved from the ring buffer last: time, file, cause, trigger, size."""
+        return (self.main or self).last_saves.get(self._key)
+
+    @property
+    def ring_problem(self) -> tuple[str, str | None] | None:
+        """Why the ring buffer needs a look, as (reason, text); None if all is well.
+
+        The box also says when a trigger entity is set while no ring buffer runs at all.
+        """
+        if self.ring is not None and self.ring.error:
+            return ("error", self.ring.error)
+        if self.problem:
+            return self.problem
+        if (
+            self.main is None
+            and self.trigger
+            and not self.pending
+            and not any(m.ring_active for m in self.family)
+        ):
+            return ("trigger_without_ring", None)
+        return None
+
+    @callback
+    def set_problem(self, reason: str, text: str | None) -> None:
+        self.problem = (reason, text)
+        self._notify()
+
+    @callback
+    def repeater_ring_settled(self, mac: str) -> None:
+        """The ring buffer of a repeater has had its chance to start at the setup."""
+        self.pending.discard(mac)
+        self._notify()
+
+    @callback
+    def forget_other_repeaters(self, controlled: set[str]) -> None:
+        """Nothing is to come back on a repeater that is no longer controlled."""
+        gone = [mac for mac in self.wanted if mac and mac not in controlled]
+        for mac in gone:
+            del self.wanted[mac]
+        if gone:
+            self.keep()
+
+    @callback
+    def forget_ring(self) -> None:
+        """The ring buffer is not to come back: it was ended on purpose, or cannot run."""
+        box = self.main or self
+        if box.wanted.pop(self._key, None) is not None:
+            box.keep()
 
     @classmethod
     async def async_load(cls, hass: HomeAssistant, entry_id: str, client: Any) -> CaptureManager:
@@ -575,6 +653,12 @@ class CaptureManager:
         stored = await manager._store.async_load()  # noqa: SLF001
         if isinstance(stored, dict) and isinstance(stored.get("bands"), dict):
             manager.bands = {k: v for k, v in stored["bands"].items() if INTERFACE_RE.match(k)}
+        if isinstance(stored, dict):
+            for attribute in ("wanted", "last_saves"):
+                if isinstance(kept := stored.get(attribute), dict):
+                    setattr(
+                        manager, attribute, {k: v for k, v in kept.items() if isinstance(v, dict)}
+                    )
         if isinstance(stored, dict) and isinstance(stored.get("failures"), list):
             manager.failures = [f for f in stored["failures"] if isinstance(f, dict)][
                 :KEEP_FAILURES
@@ -625,7 +709,18 @@ class CaptureManager:
         return [box, *box.repeaters.values()]
 
     def _stored(self) -> dict[str, Any]:
-        return {"bands": self.bands, "failures": self.failures}
+        return {
+            "bands": self.bands,
+            "failures": self.failures,
+            "wanted": self.wanted,
+            "last_saves": self.last_saves,
+        }
+
+    @callback
+    def keep(self) -> None:
+        """Write what is kept about the ring buffers soon: it matters after a restart."""
+        if self._store is not None:
+            self._store.async_delay_save(self._stored, RING_STORE_DELAY)
 
     def save_bands(self) -> None:
         """Keep the bands found; in the event loop, the thread that found them may not save."""
@@ -823,6 +918,7 @@ class CaptureManager:
         ips: tuple[str, ...] = (),
         device_name: str | None = None,
         bpf: str = "",
+        origin: str = ORIGIN_PANEL,
     ) -> Ring:
         """Begin the ring buffer; raises ValueError for a bad request or when the box is busy."""
         if not INTERFACE_RE.match(interface):
@@ -842,6 +938,19 @@ class CaptureManager:
             interface, minutes, max_bytes, writer, device, ips, device_name=device_name, bpf=bpf
         )
         self.ring = ring
+        self.problem = None
+        box = self.main or self
+        box.wanted[self._key] = {
+            "origin": origin,
+            "interface": interface,
+            "minutes": minutes,
+            "max_bytes": max_bytes,
+            "device": device,
+            "ips": list(ips),
+            "device_name": device_name,
+            "bpf": bpf,
+        }
+        box.keep()
         # a background task: it runs for as long as the ring buffer does, and nothing waits for it
         self._ring_task = self._hass.async_create_background_task(
             self._ring_run(ring), f"{DOMAIN}_ring_buffer"
@@ -857,6 +966,9 @@ class CaptureManager:
     async def async_ring_stop(self, cause: str = "stop") -> str | None:
         """End the ring buffer, and keep what it holds as a capture file first.
 
+        With the cause "stop" it was ended on purpose and does not come back; after a reload or
+        restart it does. Waits until the box is free again, so it can be started anew at once.
+
         Returns the name of the file, or None where nothing was held or the save failed (a failed
         save is in the list of failures; the ring buffer ends all the same).
         """
@@ -869,7 +981,13 @@ class CaptureManager:
                 name = await self.async_ring_save(cause=cause)
             except ValueError as err:
                 _LOGGER.warning("The ring buffer ended without a save: %s", err)
+        if cause == "stop":
+            self.forget_ring()
         ring.stop.set()  # the one that was saved, whatever became of the manager's meanwhile
+        task = self._ring_task
+        if self.ring is ring and task is not None and not task.done():
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(task), RING_STOP_WAIT)
         return name
 
     async def async_stop_rings(self, cause: str = "stop") -> None:
@@ -903,6 +1021,28 @@ class CaptureManager:
                 self.directory / RING_DIR, ignore_errors=True
             )  # segments of versions that wrote them to the disk
             failures = 0
+
+            def failed(error: str) -> None:
+                if ring.error is None:
+                    _LOGGER.warning(
+                        "The ring buffer on %s gets nothing, it keeps trying: %s",
+                        ring.interface,
+                        error,
+                    )
+                    ring.error = error
+                    self._hass.loop.call_soon_threadsafe(self._notify)
+                ring.error = error
+
+            def works() -> None:
+                if ring.error is not None:
+                    _LOGGER.info("The ring buffer on %s records again", ring.interface)
+                    ring.error = None
+                    self._hass.loop.call_soon_threadsafe(self._notify)
+
+            def received(chunk: bytes) -> None:
+                ring.writer.feed(chunk)
+                works()
+
             while not ring.stop.is_set():
                 ring.writer.new_stream()
                 try:
@@ -913,22 +1053,23 @@ class CaptureManager:
                         10**12,
                         ring.stop,
                         lambda _: None,
-                        ring.writer.feed,
+                        received,
                         **({"bpf": ring.bpf} if ring.bpf else {}),
                     )
                 except FilterRejected as err:
                     return str(err)  # asking again would get the same answer
                 except NoMatch:
-                    ring.error = None  # a quiet filtered capture: simply record on
+                    works()  # a quiet filtered capture: simply record on
                     failures = 0
                     ring.stop.wait(2)
                 except (OSError, ValueError, PermissionError, http.client.HTTPException) as err:
-                    ring.error = str(err)
+                    if not ring.stop.is_set():
+                        failed(str(err))
                     delay = RING_RETRY_SECONDS[min(failures, len(RING_RETRY_SECONDS) - 1)]
                     failures += 1
                     ring.stop.wait(delay)
                 else:
-                    ring.error = None
+                    works()
                     failures = 0
                     ring.stop.wait(2)  # the box ends one recording before it starts the next
             return None
@@ -945,8 +1086,12 @@ class CaptureManager:
                     cause="filter",
                     bpf=ring.bpf,
                 )
-        except Exception:  # noqa: BLE001 - the thread must not take the loop with it
+                self.problem = ("filter_refused", refused)
+                self.forget_ring()
+        except Exception as err:  # noqa: BLE001 - the thread must not take the loop with it
             _LOGGER.exception("The ring buffer on %s stopped", ring.interface)
+            self.problem = ("stopped", str(err))
+            self.forget_ring()
         finally:
             ring.stop.set()  # a cancelled task must not leave its thread reading from the box
             await self._hass.async_add_executor_job(ring.writer.close)
@@ -969,7 +1114,7 @@ class CaptureManager:
             **ring.writer.status(),
         }
 
-    def _save_ring(self, ring: Ring, trigger: str | None, cause: str) -> str:
+    def _save_ring(self, ring: Ring, trigger: str | None, cause: str) -> tuple[str, dict[str, Any]]:
         stamp = dt_util.now().strftime("%Y%m%d-%H%M%S")
         suffix = f"-{ring.device.replace(':', '')}" if ring.device else ""
         slug = f"{source_prefix(self.source)}{interface_slug(ring.interface)}"
@@ -977,7 +1122,7 @@ class CaptureManager:
         path = self.directory / name
         if path.exists():
             # a second save in the same second (the button and a trigger): do not overwrite
-            raise ValueError("the ring buffer was saved a moment ago")
+            raise ValueError(SAVED_JUST_NOW)
         self.directory.mkdir(parents=True, exist_ok=True)
         if ring.device:
             joined = path.with_suffix(".tmp")
@@ -991,7 +1136,7 @@ class CaptureManager:
                 raise ValueError("the device sent or received nothing in that time")
         else:
             ring.writer.save(path)
-        write_meta(
+        meta = write_meta(
             path,
             {
                 "interface": ring.interface,
@@ -1007,7 +1152,7 @@ class CaptureManager:
             },
         )
         self._prune()
-        return name
+        return name, meta
 
     async def async_ring_save(self, trigger: str | None = None, cause: str = "button") -> str:
         """Keep what the ring buffer holds as a capture file; the ring goes on recording.
@@ -1022,7 +1167,9 @@ class CaptureManager:
         if trigger:
             cause = "trigger"
         try:
-            name = await self._hass.async_add_executor_job(self._save_ring, ring, trigger, cause)
+            name, meta = await self._hass.async_add_executor_job(
+                self._save_ring, ring, trigger, cause
+            )
         except (ValueError, OSError) as err:
             self._remember_failure(
                 ring.interface,
@@ -1034,8 +1181,22 @@ class CaptureManager:
                 cause=cause,
                 bpf=ring.bpf,
             )
+            if str(err) != SAVED_JUST_NOW:
+                self.problem = ("save_failed", str(err))
             self._notify()
             raise ValueError(str(err)) from err
+        if self.problem and self.problem[0] == "save_failed":
+            self.problem = None
+        box = self.main or self
+        box.last_saves[self._key] = {
+            "time": dt_util.utcnow().isoformat(),
+            "file": name,
+            "cause": cause,
+            "trigger": trigger,
+            "bytes": meta.get("bytes"),
+            "packets": meta.get("packets"),
+        }
+        box.keep()
         self._notify()
         return name
 
@@ -1273,38 +1434,99 @@ def repeater_ring_settings(options: Mapping[str, Any]) -> tuple[str, int, int]:
 
 
 @callback
+def _async_start(manager: CaptureManager, *settings: Any, **more: Any) -> None:
+    """Start a ring buffer nobody waits for: what stops it is logged and shown as a problem."""
+    try:
+        manager.ring_start(*settings, **more)
+    except (ValueError, TypeError) as err:
+        _LOGGER.warning(
+            "The ring buffer of %s did not start: %s", manager.source_name or "the box", err
+        )
+        manager.set_problem("start_failed", str(err))
+
+
+def _box_ring_settings(options: Mapping[str, Any]) -> tuple[str, int, int]:
+    return (
+        options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
+        options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
+        options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
+    )
+
+
+def _autostart(options: Mapping[str, Any], source: str | None) -> bool:
+    """Whether the options start the ring buffer of the box, or of the repeater, by itself."""
+    if source is None:
+        return bool(options.get(CONF_RING_AUTOSTART))
+    return bool(
+        options.get(CONF_RING_REPEATER_AUTOSTART) and options.get(CONF_RING_REPEATER) == source
+    )
+
+
+@callback
 def async_start_repeater_ring(entry: ConfigEntry, manager: CaptureManager) -> None:
     """Start the ring buffer of a repeater by the options, unless one runs already."""
     if manager.ring_active:
         return
-    try:
-        manager.ring_start(
-            *repeater_ring_settings(entry.options),
-            bpf=entry.options.get(CONF_RING_REPEATER_FILTER, ""),
-        )
-    except ValueError as err:
-        _LOGGER.warning("The ring buffer of %s did not start: %s", manager.source_name, err)
+    _async_start(
+        manager,
+        *repeater_ring_settings(entry.options),
+        bpf=entry.options.get(CONF_RING_REPEATER_FILTER, ""),
+        origin=ORIGIN_AUTOSTART,
+    )
+
+
+@callback
+def async_resume_ring(entry: ConfigEntry, manager: CaptureManager) -> None:
+    """Bring a ring buffer up at the setup: the one that ran before, else by the autostart.
+
+    One started by the options (autostart, switch) gets the present options; one started in the
+    panel gets what it had. One of the autostart does not come back once that is switched off.
+    """
+    options = entry.options
+    box = manager.main or manager
+    wanted = box.wanted.get(manager.source or "")
+    autostart = _autostart(options, manager.source)
+    if wanted and wanted.get("origin") == ORIGIN_AUTOSTART and not autostart:
+        manager.forget_ring()
+        wanted = None
+    if manager.ring_active or not (wanted or autostart):
+        return
+    origin = wanted.get("origin") if wanted else ORIGIN_AUTOSTART
+    of_options = manager.source is None or options.get(CONF_RING_REPEATER) == manager.source
+    if origin != ORIGIN_PANEL and of_options:
+        if manager.source is None:
+            settings = _box_ring_settings(options)
+            bpf = options.get(CONF_RING_FILTER, "")
+        else:
+            settings = repeater_ring_settings(options)
+            bpf = options.get(CONF_RING_REPEATER_FILTER, "")
+        _async_start(manager, *settings, bpf=bpf, origin=origin)
+        return
+    _async_start(
+        manager,
+        wanted.get("interface", ""),
+        wanted.get("minutes", DEFAULT_RING_MINUTES),
+        wanted.get("max_bytes", DEFAULT_RING_MB * 1048576),
+        wanted.get("device"),
+        tuple(wanted.get("ips") or ()),
+        wanted.get("device_name"),
+        bpf=wanted.get("bpf", ""),
+        origin=origin,
+    )
 
 
 @callback
 def async_setup_ring(hass: HomeAssistant, entry: ConfigEntry, manager: CaptureManager) -> None:
-    """Start the ring buffer of the box if the options say so, and watch the trigger entity.
+    """Bring up the ring buffer of the box and watch the trigger entity.
 
     A change of it (to the chosen state, or any) saves what the ring buffers of the box and of
     its repeaters hold after the wait set in the options; a second change in the meantime does
-    not add one. The ring buffer of a repeater is started by async_start_repeater_ring.
+    not add one. That the entity is unavailable or unknown for a while is no change. The ring
+    buffer of a repeater is brought up once the repeater has answered.
     """
     options = entry.options
-    if options.get(CONF_RING_AUTOSTART):
-        try:
-            manager.ring_start(
-                options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
-                options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
-                options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
-                bpf=options.get(CONF_RING_FILTER, ""),
-            )
-        except ValueError as err:
-            _LOGGER.warning("The ring buffer did not start: %s", err)
+    manager.trigger = options.get(CONF_RING_TRIGGER) or None
+    async_resume_ring(entry, manager)
     entity = options.get(CONF_RING_TRIGGER)
     if not entity:
         return
@@ -1316,13 +1538,27 @@ def async_setup_ring(hass: HomeAssistant, entry: ConfigEntry, manager: CaptureMa
         pending.clear()
         await manager.async_save_rings(entity)
 
+    present = hass.states.get(entity)
+    # the last state that said something
+    last = present.state if present and present.state not in NO_STATE else None
+
     @callback
     def changed(event: Event) -> None:
+        nonlocal last
         old, new = event.data.get("old_state"), event.data.get("new_state")
-        if old is None or new is None or old.state == new.state:
-            return  # only a change of the state counts, not of an attribute
-        if wanted and new.state != wanted:
+        if new is None:
             return
+        if wanted in NO_STATE:  # asked for on purpose
+            if old is None or old.state == new.state or new.state != wanted:
+                return
+        else:
+            if new.state in NO_STATE:
+                return
+            previous, last = last, new.state
+            if previous is None or previous == new.state:
+                return  # only a change of the state counts, not of an attribute
+            if wanted and new.state != wanted:
+                return
         if any(m.ring_active for m in manager.family) and not pending:
             pending.append(async_call_later(hass, after, save))
 

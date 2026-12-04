@@ -98,9 +98,9 @@
         "sections": {
           "ring": {
             "name": "Ring buffer",
-            "description": "A recording that always holds the last minutes, so that you can save it when something went wrong.",
+            "description": "A capture that always holds the last minutes, so you can save them when something went wrong. Whether it runs shows the panel (Box › Capture). Saving these options reloads the integration; a running ring buffer comes back afterwards.",
             "data": {
-              "ring_autostart": "Start with Home Assistant",
+              "ring_autostart": "Start automatically (at start and after every reload)",
               "ring_interface": "Interface",
               "ring_filter": "Packet filter",
               "ring_minutes": "Duration",
@@ -111,12 +111,12 @@
               "ring_save_on_end": "Save on reload and stop"
             },
             "data_description": {
-              "ring_interface": "Where the ring buffer records when it starts with Home Assistant or by its switch. Choose an interface of the box or enter its id yourself (e.g. 1-lan).",
+              "ring_interface": "Where the ring buffer records when it starts by itself or by its switch. Choose an interface of the box or enter its id yourself (e.g. 1-lan).",
               "ring_filter": "Optional. Only matching packets get into the ring buffer, in the syntax of tcpdump. The box applies it; empty records everything. Home network and Wi-Fi interfaces (1-…) only. Examples: host 192.168.178.21, tcp port 443, udp port 53, host 192.168.178.21 and tcp port 443.",
               "ring_minutes": "How many minutes the buffer holds.",
               "ring_mb": "The upper limit of the buffer.",
-              "ring_trigger": "When this entity changes, the buffer is saved.",
-              "ring_trigger_state": "Leave empty to save on every change.",
+              "ring_trigger": "A change of this entity saves the buffer. It starts nothing: it saves only while a ring buffer runs. Unavailable or unknown for a while is no change.",
+              "ring_trigger_state": "Leave empty to save on every change. Enter the internal value such as on, off or home, not the translated word.",
               "ring_after": "How long the recording goes on after the trigger before it is saved.",
               "ring_save_on_end": "Also saves the buffer when the integration is reloaded (saving the options does that too) or Home Assistant stops or restarts. Switched off, what it holds is dropped then. Applies to the ring buffer of a repeater as well. The trigger, the buttons and ending the ring buffer still save."
             }
@@ -126,7 +126,7 @@
             "description": "A second ring buffer, on one of the repeaters you control. Duration, trigger, follow-up time and saving on reload and stop are those of the ring buffer above. To choose a repeater here, first select it under “Control repeaters” and save.",
             "data": {
               "ring_repeater": "Repeater",
-              "ring_repeater_autostart": "Start with Home Assistant",
+              "ring_repeater_autostart": "Start automatically (at start and after every reload)",
               "ring_repeater_interface": "Interface",
               "ring_repeater_filter": "Packet filter",
               "ring_repeater_mb": "Size limit"
@@ -342,6 +342,33 @@
       },
       "ram_usage": {
         "name": "RAM usage"
+      },
+      "ring_last_save": {
+        "name": "Last ring buffer save",
+        "state_attributes": {
+          "file": {
+            "name": "File"
+          },
+          "cause": {
+            "name": "Cause",
+            "state": {
+              "button": "Button",
+              "trigger": "Trigger",
+              "stop": "Ended",
+              "unload": "Reload",
+              "shutdown": "Home Assistant stopped"
+            }
+          },
+          "trigger": {
+            "name": "Trigger"
+          },
+          "bytes": {
+            "name": "Size"
+          },
+          "packets": {
+            "name": "Packets"
+          }
+        }
       }
     },
     "select": {
@@ -422,6 +449,25 @@
       },
       "internet_linked": {
         "name": "Line"
+      },
+      "ring_problem": {
+        "name": "Ring buffer problem",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "error": "Gets nothing",
+              "save_failed": "Saving failed",
+              "filter_refused": "Filter refused",
+              "stopped": "Stopped unexpectedly",
+              "start_failed": "Could not start",
+              "trigger_without_ring": "Trigger set, no ring buffer runs"
+            }
+          },
+          "error": {
+            "name": "Error"
+          }
+        }
       }
     },
     "update": {
@@ -516,6 +562,15 @@
     },
     "box_unknown": {
       "message": "The named box is not set up or not loaded."
+    },
+    "ring_busy": {
+      "message": "The ring buffer cannot start: a capture, the Wi-Fi band detection or the ring buffer itself already runs on this device."
+    },
+    "ring_total": {
+      "message": "The ring buffer cannot start: all ring buffers together may hold at most 500 MB."
+    },
+    "ring_not_running": {
+      "message": "Nothing to save: the ring buffer is not running."
     }
   },
   "issues": {

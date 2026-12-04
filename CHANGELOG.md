@@ -6,11 +6,17 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Ein laufender Ringpuffer kommt nach dem Neuladen der Integration (auch beim Speichern der Optionen) und nach einem Neustart von Home Assistant wieder, bis du ihn beendest. Autostart und Schalter nehmen dann die aktuellen Optionen, ein im Panel gestarteter seine Einstellungen.
+- Neue Entitäten für Box und gewählten Repeater, aktiv: „Ringpuffer-Problem“ (bekommt nichts, Sichern fehlgeschlagen, Filter abgelehnt, Start nicht möglich, oder Auslöser gesetzt und kein Ringpuffer läuft) und „Letzte Ringpuffer-Sicherung“ (Zeitpunkt, Datei, Anlass). Der Diagnose-Download nennt den Zustand der Ringpuffer.
+- Schalter und Knopf des Ringpuffers sind bei neu angelegten Entitäten aktiv, wenn Autostart oder ein Auslöser eingestellt ist. Bereits deaktivierte bleiben deaktiviert. Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
+- „Mit Home Assistant starten“ heißt jetzt „Automatisch starten (beim Start und nach jedem Neuladen)“; Optionen und Panel sagen deutlicher, wann gesichert wird.
 - Paketfilter für Mitschnitte (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel beim Mitschnitt und beim Ringpuffer, mit „Gerät hinzufügen“; in den Optionen je ein Feld für den Ringpuffer der Box und des Repeaters; in der Aktion `capture` das Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
 - Optionen, Abschnitt „Ringpuffer“: „Beim Neuladen und Stopp sichern“ (vorbelegt an). Ausgeschaltet werden beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant keine Mitschnitte mehr aus den Ringpuffern gespeichert; ihr Inhalt wird dann verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
 
 ### Behoben
 
+- Ringpuffer-Auslöser: Dass die Entität kurz nicht verfügbar oder unbekannt ist, sichert nichts mehr; ein Wechsel, der darüber hinweg geschieht (etwa an, nicht verfügbar, aus), zählt weiterhin.
+- Ringpuffer: Aus und sofort wieder an scheitert nicht mehr; „Sichern und beenden“ meldet nur dann „gesichert“, wenn eine Datei entstand; ein Ringpuffer, der nichts bekommt, steht als Warnung im Log; Ablehnungen am Schalter nennen den Grund verständlich.
 - Optionen: Die Abschnitte der Ringpuffer zeigen wieder die gespeicherten Einstellungen. Vorher erschienen sie beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Bitte prüfe diese Einstellungen einmal.
 
 ## 1.20.0 – 2026-12-03

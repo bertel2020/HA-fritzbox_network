@@ -6,6 +6,7 @@ import struct
 import threading
 import time
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -266,6 +267,9 @@ async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
     manager = CaptureManager.__new__(CaptureManager)
     ring = type("R", (), {"writer": Writer(), "stop": Stop()})()
     manager.ring = ring
+    manager.main = manager.source = manager._ring_task = None
+    manager.wanted = {}
+    manager._store = None
     saved = []
 
     async def save(trigger=None, cause="button"):
@@ -453,3 +457,231 @@ async def test_the_ring_buffer_of_the_options_starts_with_its_filter(hass, fake_
     assert item["bpf"] == "udp port 53"
     manager.ring_stop()
     await hass.async_block_till_done()
+
+
+def _holding(fake_client) -> list:
+    """A box that streams a packet and waits; remembers what each capture was asked for."""
+    asked = []
+
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None, bpf=""):
+        asked.append((interface, bpf))
+        sink(HEADER + _packet(1))
+        stop.wait(5)
+        return "stopped"
+
+    fake_client.capture = capture
+    return asked
+
+
+async def _until(hass, condition):
+    for _ in range(150):
+        if condition():
+            return
+        await hass.async_add_executor_job(time.sleep, 0.02)
+    raise AssertionError("not reached")
+
+
+def _holds(hass, entry) -> bool:
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    return bool(manager.ring and manager.ring.writer.status()["bytes"])
+
+
+async def _end(hass, entry):
+    await hass.data[KEY_CAPTURES][entry.entry_id].async_ring_stop()
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("states", "saves"),
+    [
+        (("unavailable", "on"), 0),
+        (("unknown", "on"), 0),
+        (("unavailable", "off"), 1),
+        (("off",), 1),
+    ],
+)
+async def test_being_unavailable_for_a_while_is_no_change(hass, fake_client, entry, states, saves):
+    _holding(fake_client)
+    hass.states.async_set("binary_sensor.nas", "on")
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "ring_trigger": "binary_sensor.nas", "ring_after": 0},
+    )
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    for state in states:
+        hass.states.async_set("binary_sensor.nas", state)
+        await hass.async_block_till_done()
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+        await hass.async_block_till_done(wait_background_tasks=False)
+
+    assert len(manager.files()) == saves
+    await _end(hass, entry)
+
+
+async def test_the_ring_buffer_can_be_started_again_at_once(hass, fake_client, entry):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    await manager.async_ring_stop()
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+
+    assert manager.ring_active
+    await _end(hass, entry)
+
+
+async def test_a_ring_buffer_that_gets_nothing_is_logged_once_and_shown(
+    hass, fake_client, entry, caplog, monkeypatch
+):
+    from custom_components.fritzbox_network import capture as module
+
+    monkeypatch.setattr(module, "RING_RETRY_SECONDS", (0.02,))
+    tries = []
+
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None):
+        tries.append(1)
+        if len(tries) < 4:
+            raise OSError("unreachable")
+        sink(HEADER + _packet(1))
+        stop.wait(5)
+        return "stopped"
+
+    fake_client.capture = capture
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry) and manager.ring.error is None)
+
+    assert caplog.text.count("gets nothing, it keeps trying") == 1
+    assert "records again" in caplog.text
+    assert manager.ring_problem is None
+    await _end(hass, entry)
+
+
+@pytest.mark.parametrize("save_on_end", [True, False])
+async def test_a_running_ring_buffer_comes_back_after_a_reload(
+    hass, fake_client, entry, save_on_end
+):
+    asked = _holding(fake_client)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_save_on_end": save_on_end}
+    )
+    await _setup(hass, entry)
+    hass.data[KEY_CAPTURES][entry.entry_id].ring_start("1-eth1", 7, 20 * 1048576, bpf="arp")
+    await _until(hass, lambda: _holds(hass, entry))
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ring = hass.data[KEY_CAPTURES][entry.entry_id].ring
+    assert (ring.interface, ring.minutes, ring.max_bytes, ring.bpf) == (
+        "1-eth1",
+        7,
+        20 * 1048576,
+        "arp",
+    )
+    await _until(hass, lambda: len(asked) == 2)
+
+    # ended on purpose it stays ended
+    await _end(hass, entry)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.data[KEY_CAPTURES][entry.entry_id].ring_active
+
+
+async def test_a_switch_started_ring_buffer_comes_back_with_the_present_options(
+    hass, fake_client, entry
+):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576, origin="switch")
+    await _until(hass, lambda: _holds(hass, entry))
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "ring_minutes": 9})
+    await hass.async_block_till_done()
+
+    assert hass.data[KEY_CAPTURES][entry.entry_id].ring.minutes == 9
+    await _end(hass, entry)
+
+
+async def test_switching_the_autostart_off_ends_the_ring_buffer_it_started(
+    hass, fake_client, entry
+):
+    _holding(fake_client)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "ring_autostart": True})
+    await _setup(hass, entry)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_autostart": False}
+    )
+    await hass.async_block_till_done()
+
+    assert not hass.data[KEY_CAPTURES][entry.entry_id].ring_active
+
+
+async def test_ending_a_ring_buffer_tells_whether_it_was_saved(
+    hass, hass_ws_client, fake_client, entry
+):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    # narrowed to a device that sends nothing: nothing can be kept
+    manager.ring_start("1-lan", 5, 10 * 1048576, "aa:bb:cc:dd:ee:99")
+    await _until(hass, lambda: _holds(hass, entry))
+
+    reply = await _call(client, RING_STOP, entry_id=entry.entry_id)
+
+    assert reply["result"] == {"saved": None, "held": True}
+    assert manager.ring_problem[0] == "save_failed"
+
+
+async def test_the_entities_tell_about_the_ring_buffer(hass, fake_client, entry):
+    _holding(fake_client)
+    hass.states.async_set("binary_sensor.nas", "on")
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_trigger": "binary_sensor.nas"}
+    )
+    await _setup(hass, entry)
+    problem = "binary_sensor.fritz_network_ring_problem"
+    last = "sensor.fritz_network_ring_last_save"
+    switch = "switch.fritz_network_ring_buffer"
+    button = "button.fritz_network_ring_save"
+
+    # a trigger and no ring buffer: nothing would be saved
+    assert hass.states.get(problem).state == "on"
+    assert hass.states.get(problem).attributes["reason"] == "trigger_without_ring"
+    assert hass.states.get(last).state == "unknown"
+    # with a trigger set, switch and button are there from the start
+    with pytest.raises(HomeAssistantError) as refused:
+        await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert refused.value.translation_key == "ring_not_running"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await _until(hass, lambda: _holds(hass, entry))
+    await hass.async_block_till_done()
+    assert hass.states.get(problem).state == "off"
+    with pytest.raises(HomeAssistantError) as busy:
+        await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert busy.value.translation_key == "ring_busy"
+
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await hass.async_block_till_done()
+    saved = hass.states.get(last)
+    assert saved.state != "unknown"
+    assert saved.attributes["cause"] == "button"
+    assert saved.attributes["file"].endswith("-ring.pcap")
+    await _end(hass, entry)
+    # what was saved last is kept over a reload
+    kept = hass.states.get(last)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(last).attributes == kept.attributes

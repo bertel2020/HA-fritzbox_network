@@ -134,12 +134,12 @@ class FritzNetworkRingSave(FritzNetworkRingEntity, ButtonEntity):
         repeater: RepeaterCoordinator | None = None,
     ) -> None:
         super().__init__(hass, entry, "button", KEY_RING_SAVE, repeater)
-
-    @property
-    def available(self) -> bool:
-        return self._manager.ring_active
+        self._enable_if_configured()
 
     async def async_press(self) -> None:
+        # always available: a press while nothing records must be heard of, not skipped
+        if not self._manager.ring_active:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ring_not_running")
         try:
             await self._manager.async_ring_save()
         except ValueError as err:

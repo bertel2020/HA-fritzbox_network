@@ -2230,3 +2230,11 @@ test("a packet filter is checked, goes along on home network interfaces only and
   const kept = capture.rememberedForms({ getItem: () => JSON.stringify({ capture: { bpf: "arp" }, ring: { bpf: "" } }) }, { capture: form, ring: capture.ringDefaults(status) }, status.interfaces, null);
   assert.deepEqual([kept.capture.bpf, kept.ring.bpf], ["arp", ""]);
 });
+
+test("the ring buffer card says that a trigger saves nothing while no ring buffer runs", () => {
+  const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {}, ring_options: { trigger: "binary_sensor.nas", after: 5 } };
+  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
+  assert.match(capture.renderCapture(status, ctx), /Gerade läuft kein Ringpuffer: Der Auslöser sichert nichts\./);
+  const running = { ...status, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1 } };
+  assert.doesNotMatch(capture.renderCapture(running, ctx), /Der Auslöser sichert nichts/);
+});

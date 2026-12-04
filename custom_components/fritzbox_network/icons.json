@@ -162,6 +162,9 @@
       },
       "cpu_temperature": {
         "default": "mdi:cpu-64-bit"
+      },
+      "ring_last_save": {
+        "default": "mdi:content-save-clock-outline"
       }
     },
     "switch": {
@@ -272,6 +275,12 @@
         "default": "mdi:ethernet-cable",
         "state": {
           "off": "mdi:ethernet-cable-off"
+        }
+      },
+      "ring_problem": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "on": "mdi:alert-circle-outline"
         }
       }
     },
