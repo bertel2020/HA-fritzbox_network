@@ -2,31 +2,34 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
-## Unveröffentlicht
+## 1.21.0 – 2026-12-04
 
 ### Neu
 
-- **Ringpuffer neu geordnet:** Eingerichtet wird er im Panel (Box → Mitschnitt) oder über neue Entitäten am Gerät der Box und jedes gesteuerten Repeaters: Schnittstelle, Dauer, Größenlimit und Paketfilter (am Gerät höchstens 255 Zeichen). Beide zeigen dieselben Werte; Änderungen gelten ab dem nächsten Start, ohne die Integration neu zu laden. Auch der Auslöser steht jetzt im Panel und wirkt sofort. Die Entität des Auslösers wählst du dort durch Suchen nach Name oder ID. In den Optionen der Integration steht nichts mehr zum Ringpuffer. Die Schnittstelle am Gerät zeigt Namen mit Kennung (die Kennung allein im Attribut `interface`), in der Sprache von Home Assistant.
-- **Bitte beachten:** Die bisherigen Ringpuffer-Optionen werden beim ersten Start einmal übernommen, ein Autostart wird zu „eingeschaltet“. Ein eingeschalteter Ringpuffer kommt nach dem Neuladen und einem Neustart wieder, bis du ihn beendest. Danach stehen sie nicht mehr in den Optionen: Gehst du auf eine frühere Version zurück, sind die Ringpuffer-Einstellungen dort weg und müssen neu eingetragen werden. Notiere sie dir bei Bedarf vor dem Update.
-- Schalter, Knopf, Sensoren und Einstellungs-Entitäten gibt es für die Box (aktiv, auch Schalter und Knopf, die frühere Versionen deaktiviert angelegt haben) und für jeden gesteuerten Repeater (Schalter, Knopf und Einstellungen dort anfangs deaktiviert). Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
+- **Paketfilter** für Mitschnitt und Ringpuffer (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel mit „Gerät hinzufügen“, am Gerät als Entität, in der Aktion `capture` als Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
+- **Ringpuffer am Gerät einstellen:** Schnittstelle, Dauer, Größenlimit und Paketfilter (höchstens 255 Zeichen) gibt es als Entitäten an der Box und an jedem gesteuerten Repeater. Die Schnittstelle zeigt Namen mit Kennung in der Sprache von Home Assistant (die Kennung allein im Attribut `interface`).
 - Neue Sensoren „Ringpuffer läuft“ (mit Details als Attribute), „Ringpuffer-Problem“ und „Letzte Ringpuffer-Sicherung“. Der Diagnose-Download nennt den Zustand der Ringpuffer.
 - Aktion `fritzbox_network.ring_save`: sichert den Ringpuffer der Box, eines Repeaters oder alle, auf Wunsch nach einer Wartezeit. Dazu ein Blueprint „Ringpuffer bei einem Ereignis sichern“.
+- „Beim Neuladen und Stopp sichern“ (vorbelegt an) für alle Ringpuffer, als Schalter am Gerät der Box und als Häkchen im Panel. Ausgeschaltet wird ihr Inhalt beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
 - Panel: Beim Entfernen eines einzelnen Offline-Geräts lässt es sich mit „Auch in der FRITZ!Box löschen“ zusätzlich aus der Geräteliste der Box löschen. Das lässt sich nicht rückgängig machen.
-- Paketfilter für Mitschnitte (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel beim Mitschnitt und beim Ringpuffer, mit „Gerät hinzufügen“; auch als Entität am Gerät; in der Aktion `capture` das Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
-- „Beim Neuladen und Stopp sichern“ (vorbelegt an), als Schalter am Gerät der Box und als Häkchen im Panel, für alle Ringpuffer. Ausgeschaltet werden beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant keine Mitschnitte mehr aus den Ringpuffern gespeichert; ihr Inhalt wird dann verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
 
-- Ringpuffer-Karte überarbeitet: Abschnitte „Aufzeichnung“ und „Automatisch sichern“. Beim Auslöser wählst du den Zustand aus einer Liste passend zur Entität, siehst ihren aktuellen Zustand, leerst das Feld mit × und entfernst den Auslöser mit einem Knopf. „Danach noch aufzeichnen“ zeigt, wie viel die Datei davor und danach enthält, und muss kürzer als der Zeitraum sein. Bei laufendem Puffer gibt es „Speichern und neu starten“.
+### Geändert
+
+- **Bitte vor dem Update beachten:** Die Ringpuffer-Optionen der Integration gibt es nicht mehr. Ihre Werte werden beim ersten Start einmal übernommen, ein Autostart wird zu „eingeschaltet“. Gehst du danach auf eine frühere Version zurück, sind die Ringpuffer-Einstellungen dort weg und müssen neu eingetragen werden; notiere sie dir bei Bedarf.
+- Der Ringpuffer wird im Panel (Box → Mitschnitt) oder am Gerät eingerichtet; beide zeigen dieselben Werte. Änderungen gelten ab dem nächsten Start, ohne die Integration neu zu laden. Ein eingeschalteter Ringpuffer kommt nach dem Neuladen und einem Neustart wieder, bis du ihn beendest.
+- Die Ringpuffer-Karte ist neu aufgebaut, mit den Abschnitten „Aufzeichnung“ und „Automatisch sichern“. Bei laufendem Puffer gibt es „Speichern und neu starten“.
+- Der Auslöser steht in dieser Karte und wirkt sofort: Entität nach Name oder ID suchen, ihren aktuellen Zustand sehen, den auslösenden Zustand aus einer passenden Liste wählen, Feld mit × leeren, Auslöser mit einem Knopf entfernen. „Danach noch aufzeichnen“ zeigt, wie viel die Datei davor und danach enthält, und muss kürzer als der Zeitraum sein.
+- Schalter und Knopf des Ringpuffers sind an der Box aktiv (auch die von früheren Versionen deaktiviert angelegten) und gibt es für jeden gesteuerten Repeater, dort samt den Einstellungen anfangs deaktiviert. Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
 
 ### Behoben
 
 - Gesteuerte Repeater: Lehnt ein Repeater das Lesen eines WLANs mit dem UPnP-Fehler 401 oder 504 ab, bleiben Firmware, Betriebszeit und die übrigen WLANs verfügbar. Ein nicht lesbares Gast-WLAN gilt als unbekannt, nicht als aus.
-- Verbindungstest: Die Ansicht über 3 Tage rechnete mit 9 Tagen, jeder Balken stand für 2 ¼ Stunden statt für 45 Minuten, und der Verlauf drängte sich im rechten Drittel.
-- Seite Mitschnitt: Das regelmäßige Neulesen schließt keine offene Auswahlliste mehr und verschluckt keine Klicks.
-
-- Schalten von WireGuard-Verbindungen: Die Anmeldung an der Weboberfläche wird nicht mehr durch die TR-064-Anmeldung ersetzt.
 - Ringpuffer-Auslöser: Dass die Entität kurz nicht verfügbar oder unbekannt ist, sichert nichts mehr; ein Wechsel, der darüber hinweg geschieht (etwa an, nicht verfügbar, aus), zählt weiterhin.
 - Ringpuffer: Aus und sofort wieder an scheitert nicht mehr; „Sichern und beenden“ meldet nur dann „gesichert“, wenn eine Datei entstand; ein Ringpuffer, der nichts bekommt, steht als Warnung im Log; Ablehnungen am Schalter nennen den Grund verständlich.
 - Optionen: Die Abschnitte der Ringpuffer erschienen beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Ist dir das passiert, richte sie im Panel neu ein.
+- Seite Mitschnitt: Das regelmäßige Neulesen schließt keine offene Auswahlliste mehr und verschluckt keine Klicks.
+- Schalten von WireGuard-Verbindungen: Die Anmeldung an der Weboberfläche wird nicht mehr durch die TR-064-Anmeldung ersetzt.
+- Verbindungstest: Die Ansicht über 3 Tage rechnete mit 9 Tagen. Jeder Balken stand für 2 ¼ Stunden statt für 45 Minuten, und der Verlauf drängte sich im rechten Drittel.
 
 ## 1.20.0 – 2026-12-03
 

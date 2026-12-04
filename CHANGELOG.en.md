@@ -2,31 +2,34 @@
 
 All notable changes to this integration are recorded here.
 
-## Unreleased
+## 1.21.0 – 2026-12-04
 
 ### New
 
-- **The ring buffer rearranged:** it is set up in the panel (Box › Capture) or by new entities on the device of the box and of every controlled repeater: interface, duration, size limit and packet filter (at most 255 characters on the device). Both show the same values; changes count from the next start, without reloading the integration. The trigger is in the panel too and counts at once. The entity of the trigger is searched there by name or id. The options of the integration hold nothing about the ring buffer any more. The interface on the device shows names with the id (the id alone in the attribute `interface`), in the language of Home Assistant.
-- **Please note:** the former ring buffer options are taken over once at the first start, an autostart becomes “on”. A ring buffer that is on comes back after a reload and a restart until you end it. They are no longer in the options afterwards: going back to an earlier version, the ring buffer settings are gone there and have to be entered again. Note them before the update if you need them.
-- Switch, button, sensors and setting entities exist for the box (enabled, also switch and button that earlier versions created disabled) and for every controlled repeater (switch, button and settings disabled at first there). The button is always available and reports an error when nothing runs.
+- **Packet filter** for captures and ring buffers (syntax of tcpdump, e.g. `host 192.168.178.21 and tcp port 443`): in the panel with “Add a device”, on the device as an entity, in the action `capture` as the field `filter`. The box applies it itself, on home network and Wi-Fi interfaces (`1-…`) only; on the internet connection it ignores it, so it is locked there. Tried with one box and one repeater.
+- **Set up the ring buffer on the device:** interface, duration, size limit and packet filter (at most 255 characters) are entities on the box and on every controlled repeater. The interface shows names with the id in the language of Home Assistant (the id alone in the attribute `interface`).
 - New sensors “Ring buffer running” (with details as attributes), “Ring buffer problem” and “Last ring buffer save”. The diagnostics download tells the state of the ring buffers.
 - Action `fritzbox_network.ring_save`: saves the ring buffer of the box, of a repeater or all of them, after a wait if wished. With it a blueprint “Save the ring buffer on an event”.
-- Panel: when removing a single offline device, "Also delete in the FRITZ!Box" deletes it from the device list of the box as well. This cannot be undone.
-- Packet filter for captures (syntax of tcpdump, e.g. `host 192.168.178.21 and tcp port 443`): in the panel for a capture and for the ring buffer, with “Add a device”; also as an entity on the device; the field `filter` in the action `capture`. The box applies it itself, on home network and Wi-Fi interfaces (`1-…`) only; on the internet connection it ignores it, so it is locked there. Tried with one box and one repeater.
-- “Save on reload and stop” (on by default), a switch on the device of the box and a checkbox in the panel, for all ring buffers. Switched off, reloading the integration and stopping or restarting Home Assistant no longer store captures from the ring buffers; what they hold is dropped then. The trigger, the buttons and ending a ring buffer still save.
+- “Save on reload and stop” (on by default) for all ring buffers, a switch on the device of the box and a checkbox in the panel. Switched off, what they hold is dropped when the integration is reloaded or Home Assistant stops or restarts. The trigger, the buttons and ending a ring buffer still save.
+- Panel: when removing a single offline device, “Also delete in the FRITZ!Box” deletes it from the device list of the box as well. This cannot be undone.
 
-- The ring buffer card revised: sections “Recording” and “Save automatically”. For the trigger you choose the state from a list that fits the entity, see its current state, empty the field with × and remove the trigger with a button. “Keep recording” shows how much the file holds before and after, and has to be shorter than the time span. While a buffer runs there is “Save and restart”.
+### Changed
+
+- **Please note before updating:** the ring buffer options of the integration are gone. Their values are taken over once at the first start, an autostart becomes “on”. If you go back to an earlier version afterwards, the ring buffer settings are gone there and have to be entered again; note them if you need them.
+- The ring buffer is set up in the panel (Box › Capture) or on the device; both show the same values. Changes count from the next start, without reloading the integration. A ring buffer that is on comes back after a reload and a restart until you end it.
+- The ring buffer card is rebuilt, with the sections “Recording” and “Save automatically”. While a buffer runs there is “Save and restart”.
+- The trigger is in that card and counts at once: search the entity by name or id, see its current state, choose the triggering state from a list that fits it, empty the field with ×, remove the trigger with a button. “Keep recording” shows how much the file holds before and after, and has to be shorter than the time span.
+- Switch and button of the ring buffer are enabled on the box (also those earlier versions created disabled) and exist for every controlled repeater, disabled at first there together with the settings. The button is always available and reports an error when nothing runs.
 
 ### Fixed
 
 - Controlled repeaters: when a repeater refuses to read a Wi-Fi network with the UPnP error 401 or 504, firmware, uptime and the other networks stay available. A guest network that cannot be read counts as unknown, not as off.
-- Connection test: the 3 day view reckoned with 9 days, each bar stood for 2 ¼ hours instead of 45 minutes, and the course was crowded into the right third.
-- Capture page: the regular reading no longer closes an open choice or swallows clicks.
-
-- Switching WireGuard connections: the login to the web interface is no longer replaced by the TR-064 login.
 - Ring buffer trigger: the entity being unavailable or unknown for a while saves nothing any more; a change that happens across it (such as on, unavailable, off) still counts.
 - Ring buffer: off and on again at once no longer fails; “Save and stop” says “saved” only when a file was written; a ring buffer that gets nothing is a warning in the log; refusals at the switch tell the reason plainly.
 - Options: the ring buffer sections appeared empty when reopened, and saving once more removed the trigger, its state and the chosen repeater. If that happened to you, set them up anew in the panel.
+- Capture page: the regular reading no longer closes an open choice or swallows clicks.
+- Switching WireGuard connections: the login to the web interface is no longer replaced by the TR-064 login.
+- Connection test: the 3 day view reckoned with 9 days. Each bar stood for 2 ¼ hours instead of 45 minutes, and the course was crowded into the right third.
 
 ## 1.20.0 – 2026-12-03
 
