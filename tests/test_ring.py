@@ -712,3 +712,74 @@ async def test_the_running_sensor_tells_how_the_ring_buffer_runs(hass, fake_clie
     state = hass.states.get(running)
     assert state.state == "off"
     assert "interface" not in state.attributes
+
+
+async def test_the_switch_and_button_of_the_box_are_there_also_after_an_earlier_version(
+    hass, fake_client, entry
+):
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    await _setup(hass, entry)
+    switch, button = "switch.fritz_network_ring_buffer", "button.fritz_network_ring_save"
+    for entity_id in (switch, button):
+        assert registry.async_get(entity_id).disabled_by is None
+    assert hass.states.get(switch).state == "off"
+
+    # as an earlier version left them, and one the user switched off themself
+    registry.async_update_entity(switch, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+    registry.async_update_entity(button, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get(switch).disabled_by is None
+    assert registry.async_get(button).disabled_by is er.RegistryEntryDisabler.USER
+
+
+async def _save_action(hass, **data):
+    await hass.services.async_call(DOMAIN, "ring_save", data, blocking=True)
+    await hass.async_block_till_done()
+
+
+async def test_the_action_saves_the_ring_buffer_at_once(hass, fake_client, entry):
+    from homeassistant.exceptions import ServiceValidationError
+
+    _holding(fake_client)
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    for data in ({}, {"all": True}):
+        with pytest.raises(ServiceValidationError) as refused:
+            await _save_action(hass, **data)
+        assert refused.value.translation_key == "ring_not_running"
+
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+    await _save_action(hass, entity_id="switch.fritz_network_ring_buffer")
+
+    [item] = await hass.async_add_executor_job(manager.files)
+    assert item["cause"] == "action"
+    with pytest.raises(ServiceValidationError) as nothing:
+        await _save_action(hass, entity_id="sensor.fritz_network_failed_polls")
+    assert nothing.value.translation_key == "no_ring_target"
+    await _end(hass, entry)
+
+
+async def test_the_action_can_wait_before_it_saves(hass, fake_client, entry):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    await _save_action(hass, delay=30)
+    await _save_action(hass, delay=30)  # while one waits, none is added
+    assert manager.files() == []
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done(wait_background_tasks=False)
+
+    assert [f["cause"] for f in manager.files()] == ["action"]
+
+    # a ring buffer that ends while a save waits drops the wait: ending saves
+    await _save_action(hass, delay=30)
+    await _end(hass, entry)
+    assert manager._cancel_later is None

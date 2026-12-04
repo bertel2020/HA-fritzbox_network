@@ -6,10 +6,12 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Action `fritzbox_network.ring_save`: saves the ring buffer of the box, of a repeater or all of them, after a wait if wished. With it a blueprint “Save the ring buffer on an event”.
+- Switch and button of the ring buffer of the box are always enabled, also those earlier versions created disabled (ones you disabled stay so). After the first start Home Assistant reloads the integration once for this.
 - Panel: when removing a single offline device, "Also delete in the FRITZ!Box" deletes it from the device list of the box as well. This cannot be undone.
 - A running ring buffer comes back after the integration is reloaded (also by saving the options) and after Home Assistant restarts, until you end it. Autostart and switch take the present options then, one started in the panel its settings.
 - New entities for the box and the chosen repeater, enabled: “Ring buffer running” (on while it runs; attributes tell who started it, since when, interface, minutes, size limit, filter, device, held seconds and MB – renewed every minute and left out of the history – and the error), “Ring buffer problem” (gets nothing, saving failed, filter refused, could not start, or a trigger is set and no ring buffer runs) and “Last ring buffer save” (time, file, cause). The diagnostics download tells the state of the ring buffers.
-- Switch and button of the ring buffer are enabled for newly created entities when autostart or a trigger is set. Ones already disabled stay so. The button is always available and reports an error when nothing runs.
+- Switch and button of a repeater are enabled for newly created entities when its autostart or a trigger is set. The button is always available and reports an error when nothing runs.
 - “Start with Home Assistant” is now “Start automatically (at start and after every reload)”; options and panel say more clearly when something is saved.
 - Packet filter for captures (syntax of tcpdump, e.g. `host 192.168.178.21 and tcp port 443`): in the panel for a capture and for the ring buffer, with “Add a device”; in the options one field each for the ring buffer of the box and of the repeater; the field `filter` in the action `capture`. The box applies it itself, on home network and Wi-Fi interfaces (`1-…`) only; on the internet connection it ignores it, so it is locked there. Tried with one box and one repeater.
 - Options, section “Ring buffer”: “Save on reload and stop” (on by default). Switched off, reloading the integration and stopping or restarting Home Assistant no longer store captures from the ring buffers; what they hold is dropped then. The trigger, the buttons and ending a ring buffer still save.

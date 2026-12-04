@@ -53,6 +53,8 @@ from .const import (
     CONF_VERIFY_TLS,
     DEFAULT_STALE_REPAIR,
     DOMAIN,
+    KEY_RING_BUFFER,
+    KEY_RING_SAVE,
     options_reload_signal,
     vpn_identifier,
 )
@@ -205,6 +207,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
             )
             captures.pending.add(mac)
     await _async_migrate_client_unique_ids(hass, entry, serial)
+    _async_enable_ring_entities(hass, entry, serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_ensure_panel(hass)
     for repeater in coordinator.repeaters.values():
@@ -217,6 +220,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     entry.async_create_task(hass, coordinator.async_refresh(), "fritzbox_network_second_poll")
     _setup_stale_check(hass, entry)
     return True
+
+
+@callback
+def _async_enable_ring_entities(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry, serial: str
+) -> None:
+    """Enable the switch and the button of the ring buffer of the box where earlier versions
+    created them disabled. What the user disabled stays disabled."""
+    registry = er.async_get(hass)
+    wanted = {f"{serial}_{KEY_RING_BUFFER}", f"{serial}_{KEY_RING_SAVE}"}
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.unique_id in wanted and item.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            registry.async_update_entity(item.entity_id, disabled_by=None)
 
 
 async def _async_migrate_client_unique_ids(

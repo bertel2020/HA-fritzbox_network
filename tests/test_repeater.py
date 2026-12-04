@@ -648,3 +648,34 @@ async def test_a_ring_buffer_on_a_repeater_comes_back_and_has_its_own_entities(
     assert REPEATER not in hass.data[KEY_CAPTURES][entry.entry_id].wanted
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_the_action_saves_the_ring_buffer_of_a_repeater_or_all(
+    hass, fake_client, repeater_client, entry, monkeypatch
+):
+    _repeater_streams(monkeypatch, repeater_client, fake_client)
+    _with_repeater(fake_client)
+    hass.config_entries.async_update_entry(
+        entry, options={"repeaters": [REPEATER], "ring_repeater": REPEATER}
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    repeater = manager.repeaters[REPEATER]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    repeater.ring_start("1-lan", 5, 10 * 1048576)
+    await _holds(hass, manager)
+    await _holds(hass, repeater)
+
+    device = er.async_get(hass).async_get(f"switch.fritz_{ID}_ring_buffer").device_id
+    await hass.services.async_call(DOMAIN, "ring_save", {"device_id": device}, blocking=True)
+    assert [f["source"] for f in await _kept(hass, manager)] == [REPEATER]
+
+    for item in await _kept(hass, manager):
+        assert await hass.async_add_executor_job(manager.delete, item["name"])
+    await hass.services.async_call(DOMAIN, "ring_save", {"all": True}, blocking=True)
+    saved = await _kept(hass, manager)
+    assert sorted(str(f["source"]) for f in saved) == sorted([REPEATER, "None"])
+    await manager.async_stop_rings()
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

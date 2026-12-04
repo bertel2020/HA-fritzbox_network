@@ -1,0 +1,54 @@
+blueprint:
+  name: FRITZ!Box Cockpit – save the ring buffer on an event
+  description: >-
+    Saves what the packet capture ring buffer holds when an entity changes to a state, after a
+    wait. The ring buffer must be running (its switch is on). A change from unavailable or
+    unknown does not count.
+  domain: automation
+  author: bertel2020
+  source_url: https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/ring_buffer_save.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    watched:
+      name: Entity
+      description: The entity whose change saves the ring buffer.
+      selector:
+        entity: {}
+    to_state:
+      name: State
+      description: The internal value it changes to, such as off, on or not_home.
+      default: "off"
+      selector:
+        text:
+    delay:
+      name: Wait before saving
+      description: The ring buffer records on for this long first.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: s
+    all_buffers:
+      name: All ring buffers
+      description: Save those of the repeaters too, not only the one of the box.
+      default: true
+      selector:
+        boolean:
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input watched
+    to: !input to_state
+    not_from:
+      - unavailable
+      - unknown
+
+actions:
+  - action: fritzbox_network.ring_save
+    data:
+      delay: !input delay
+      all: !input all_buffers

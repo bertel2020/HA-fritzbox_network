@@ -31,6 +31,28 @@ set_route:
       selector:
         boolean:
 
+ring_save:
+  target:
+    entity:
+      integration: fritzbox_network
+  fields:
+    delay:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: s
+    all:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: fritzbox_network
+
 capture:
   target:
     entity:

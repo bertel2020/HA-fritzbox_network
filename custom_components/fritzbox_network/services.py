@@ -21,10 +21,16 @@ from .capture import (
     MAX_BYTES,
     MAX_SECONDS,
     MIN_SECONDS,
+    CaptureManager,
     InvalidFilter,
 )
 from .const import (
     DOMAIN,
+    KEY_RING_BUFFER,
+    KEY_RING_LAST_SAVE,
+    KEY_RING_PROBLEM,
+    KEY_RING_RUNNING,
+    KEY_RING_SAVE,
     KEY_VPN,
     KEY_VPN_SINCE,
     KEY_VPN_SWITCH,
@@ -32,13 +38,24 @@ from .const import (
     vpn_identifier,
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
-from .models import Host, split_client_uid
+from .models import Host, client_uid, split_client_uid
 
 NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
 
 SERVICE_SET_NAME = "set_name"
 SERVICE_WAKE_ON_LAN = "wake_on_lan"
 SERVICE_CAPTURE = "capture"
+SERVICE_RING_SAVE = "ring_save"
+# the entities that stand for a ring buffer, when an action names one as its target
+RING_KEYS = (
+    KEY_RING_BUFFER,
+    KEY_RING_SAVE,
+    KEY_RING_RUNNING,
+    KEY_RING_PROBLEM,
+    KEY_RING_LAST_SAVE,
+)
+# the longest an action may ask to wait before the save, like the follow-up time of the options
+MAX_SAVE_DELAY = 300
 SERVICE_REMOVE_VPN = "remove_unavailable_vpn"
 SERVICE_SET_ROUTE = "set_route"
 SERVICE_SET_GUEST_PASSWORD = "set_guest_wifi_password"
@@ -85,6 +102,18 @@ CAPTURE_SCHEMA = vol.Schema(
             int, vol.Range(min=1, max=MAX_BYTES // 1048576)
         ),
         vol.Optional("filter", default=""): cv.string,
+        **BOX_FIELD,
+        **cv.TARGET_FIELDS,
+    }
+)
+
+
+RING_SAVE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("delay", default=0): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=MAX_SAVE_DELAY)
+        ),
+        vol.Optional("all", default=False): cv.boolean,
         **BOX_FIELD,
         **cv.TARGET_FIELDS,
     }
@@ -311,6 +340,74 @@ async def _async_capture(call: ServiceCall) -> None:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=key) from err
 
 
+async def _ring_targets(
+    hass: HomeAssistant, call: ServiceCall, boxes: list[FritzNetworkConfigEntry]
+) -> list[CaptureManager]:
+    """The ring buffers a call aims at: by the device of the box or of a repeater, or by one of
+    their ring buffer entities."""
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    named = set(cv.ensure_list(call.data.get("device_id")))
+    entities = [
+        found
+        for entity_id in await async_extract_entity_ids(call)
+        if (found := registry.async_get(entity_id)) is not None
+    ]
+    targets = []
+    for entry in boxes:
+        serial = entry.runtime_data.serial
+        for manager in hass.data[KEY_CAPTURES][entry.entry_id].family:
+            device = devices.async_get_device_by_identifier(
+                (DOMAIN, manager.source or serial), entry.entry_id
+            )
+            own = {
+                client_uid(serial, manager.source, key) if manager.source else f"{serial}_{key}"
+                for key in RING_KEYS
+            }
+            if (device is not None and device.id in named) or any(
+                e.config_entry_id == entry.entry_id and e.unique_id in own for e in entities
+            ):
+                targets.append(manager)
+    return targets
+
+
+async def _async_ring_save(call: ServiceCall) -> None:
+    """Keep what a ring buffer holds as a capture file, at once or after a wait."""
+    await _require_admin(call)
+    hass = call.hass
+    if not (boxes := _boxes(hass, call)):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_target")
+    if any(call.data.get(key) for key in ("entity_id", "device_id", "area_id", "label_id")):
+        recorders = await _ring_targets(hass, call, boxes)
+        if not recorders:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_ring_target"
+            )
+    elif call.data["all"]:
+        recorders = [m for e in boxes for m in hass.data[KEY_CAPTURES][e.entry_id].family]
+    else:
+        _only_one(boxes)
+        recorders = [hass.data[KEY_CAPTURES][boxes[0].entry_id]]
+    if not (running := [m for m in recorders if m.ring_active]):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ring_not_running")
+    if delay := call.data["delay"]:
+        for manager in running:
+            manager.async_save_later(delay)
+        return
+    errors = []
+    for manager in running:
+        try:
+            await manager.async_ring_save(cause="action")
+        except ValueError as err:
+            errors.append(str(err))
+    if errors:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="ring_save_failed",
+            translation_placeholders={"error": "; ".join(errors)},
+        )
+
+
 VPN_UNIQUE_ID_KEYS = (KEY_VPN, KEY_VPN_SWITCH, KEY_VPN_SINCE, KEY_VPN_UID)
 
 
@@ -368,6 +465,7 @@ def async_register(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_WAKE_ON_LAN, _async_wake_on_lan, WAKE_ON_LAN_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_CAPTURE, _async_capture, CAPTURE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_RING_SAVE, _async_ring_save, RING_SAVE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_ROUTE, _async_set_route, SET_ROUTE_SCHEMA)
     hass.services.async_register(
         DOMAIN,

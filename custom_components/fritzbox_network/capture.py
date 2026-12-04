@@ -577,6 +577,7 @@ class CaptureManager:
         self.last_saves: dict[str, dict[str, Any]] = {}
         self.pending: set[str] = set()  # repeaters whose ring buffer may still come at the setup
         self.trigger: str | None = None  # the entity that saves the ring buffers
+        self._cancel_later: Callable[[], None] | None = None  # a save an action asked for
         self._listeners: list[Callable[[], None]] = []
 
     @callback
@@ -1107,6 +1108,7 @@ class CaptureManager:
             ring.stop.set()  # a cancelled task must not leave its thread reading from the box
             await self._hass.async_add_executor_job(ring.writer.close)
             if self.ring is ring:
+                self._drop_later()
                 self.ring = None
             self._notify()
 
@@ -1210,6 +1212,31 @@ class CaptureManager:
         box.keep()
         self._notify()
         return name
+
+    @callback
+    def async_save_later(self, delay: float) -> None:
+        """Save the ring buffer after a wait, to catch what follows an event. While one save
+        waits, another is not added. A ring buffer that ends before drops it: ending saves."""
+        if self._cancel_later is not None or self.ring is None:
+            return
+
+        async def save(_now: Any) -> None:
+            self._cancel_later = None
+            if self.ring is None:
+                return
+            try:
+                await self.async_ring_save(cause="action")
+            except ValueError as err:
+                # nobody waits for this save: say it where it is seen (the panel lists it too)
+                _LOGGER.warning("The ring buffer was not saved after the wait: %s", err)
+
+        self._cancel_later = async_call_later(self._hass, delay, save)
+
+    @callback
+    def _drop_later(self) -> None:
+        if self._cancel_later is not None:
+            self._cancel_later()
+            self._cancel_later = None
 
     async def _run(self, job: Job) -> None:
         directory = self.directory

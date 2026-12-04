@@ -356,7 +356,8 @@
               "trigger": "Trigger",
               "stop": "Ended",
               "unload": "Reload",
-              "shutdown": "Home Assistant stopped"
+              "shutdown": "Home Assistant stopped",
+              "action": "Action"
             }
           },
           "trigger": {
@@ -611,6 +612,12 @@
     },
     "ring_not_running": {
       "message": "Nothing to save: the ring buffer is not running."
+    },
+    "no_ring_target": {
+      "message": "The target stands for no ring buffer: choose the device of the box or of a controlled repeater, or one of their ring buffer entities."
+    },
+    "ring_save_failed": {
+      "message": "The ring buffer was not saved: {error}"
     }
   },
   "issues": {
@@ -666,6 +673,24 @@
     "wake_on_lan": {
       "name": "Wake on LAN",
       "description": "Sends the Wake on LAN signal of the box to the device."
+    },
+    "ring_save": {
+      "name": "Save ring buffer",
+      "description": "Keeps what a ring buffer holds as a capture file; it goes on recording. Without a target the one of the box; as a target take the device of the box or a repeater, or one of their ring buffer entities.",
+      "fields": {
+        "delay": {
+          "name": "Wait before saving",
+          "description": "Record on for this long first, to catch what follows an event. A second call during the wait adds nothing."
+        },
+        "all": {
+          "name": "All ring buffers",
+          "description": "Save every ring buffer that runs, of the box and its repeaters. Ignored with a target."
+        },
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Which box. Needed only with more than one."
+        }
+      }
     },
     "capture": {
       "name": "Start packet capture",

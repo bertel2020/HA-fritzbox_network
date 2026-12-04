@@ -356,7 +356,8 @@
               "trigger": "Auslöser",
               "stop": "Beendet",
               "unload": "Neuladen",
-              "shutdown": "Stopp von Home Assistant"
+              "shutdown": "Stopp von Home Assistant",
+              "action": "Aktion"
             }
           },
           "trigger": {
@@ -611,6 +612,12 @@
     },
     "ring_not_running": {
       "message": "Nichts zu sichern: Der Ringpuffer läuft nicht."
+    },
+    "no_ring_target": {
+      "message": "Das Ziel steht für keinen Ringpuffer: Wähle das Gerät der Box oder eines gesteuerten Repeaters oder eine ihrer Ringpuffer-Entitäten."
+    },
+    "ring_save_failed": {
+      "message": "Der Ringpuffer wurde nicht gesichert: {error}"
     }
   },
   "issues": {
@@ -666,6 +673,24 @@
     "wake_on_lan": {
       "name": "Wake on LAN",
       "description": "Sendet das Wake-on-LAN-Signal der Box an das Gerät."
+    },
+    "ring_save": {
+      "name": "Ringpuffer sichern",
+      "description": "Sichert, was ein Ringpuffer hält, als Mitschnitt; er zeichnet weiter auf. Ohne Ziel der der Box; als Ziel das Gerät der Box oder eines Repeaters oder eine ihrer Ringpuffer-Entitäten.",
+      "fields": {
+        "delay": {
+          "name": "Vor dem Sichern warten",
+          "description": "So lange wird erst weiter aufgezeichnet, um das nach einem Ereignis mitzubekommen. Ein zweiter Aufruf während des Wartens kommt nicht dazu."
+        },
+        "all": {
+          "name": "Alle Ringpuffer",
+          "description": "Jeden laufenden Ringpuffer sichern, den der Box und die der Repeater. Mit einem Ziel ohne Wirkung."
+        },
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Welche Box. Nur bei mehreren nötig."
+        }
+      }
     },
     "capture": {
       "name": "Paketmitschnitt starten",
