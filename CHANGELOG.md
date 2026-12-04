@@ -19,6 +19,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Verbindungstest: Die Ansicht über 3 Tage rechnete mit 9 Tagen, jeder Balken stand für 2 ¼ Stunden statt für 45 Minuten, und der Verlauf drängte sich im rechten Drittel.
 - Seite Mitschnitt: Das regelmäßige Neulesen schließt keine offene Auswahlliste mehr und verschluckt keine Klicks.
 
 - Schalten von WireGuard-Verbindungen: Die Anmeldung an der Weboberfläche wird nicht mehr durch die TR-064-Anmeldung ersetzt.

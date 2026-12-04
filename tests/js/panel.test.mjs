@@ -1519,6 +1519,11 @@ test("three days are 96 bars of 45 minutes", () => {
   assert.equal(days.length, 96);
   assert.equal(days.filter((b) => b.state === "fail").length, 1);
   assert.equal(days.filter((b) => b.state === "ok").length, 1);
+  // the bars cover three days, not more: each is 45 minutes, and the run of two days ago stands a third in
+  assert.deepEqual(latencyPage.RANGES.days3, { bucket: 45 * 60, seconds: 3 * 86400 });
+  assert.equal(days[1].from - days[0].from, 45 * 60);
+  const at = days.findIndex((b) => b.state === "fail");
+  assert.ok(at >= 30 && at <= 33, `bar ${at}`);
 });
 
 test("the capture list names the Wi-Fi access points after their band and offers to find it", () => {

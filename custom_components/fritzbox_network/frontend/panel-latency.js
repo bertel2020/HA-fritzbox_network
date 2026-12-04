@@ -6,7 +6,7 @@ import { fill } from "./texts.js";
 export const BUCKET_SECONDS = 900; // 96 buckets of 15 minutes make a day
 export const BUCKETS = 96;
 // the two spans the strips can show: the day, and the three days the times are kept; 96 bars each
-export const RANGES = { day: { bucket: BUCKET_SECONDS, seconds: BUCKETS * BUCKET_SECONDS }, days3: { bucket: 3 * 3 * BUCKET_SECONDS, seconds: BUCKETS * 3 * 3 * BUCKET_SECONDS } };
+export const RANGES = { day: { bucket: BUCKET_SECONDS, seconds: BUCKETS * BUCKET_SECONDS }, days3: { bucket: 3 * BUCKET_SECONDS, seconds: BUCKETS * 3 * BUCKET_SECONDS } };
 // a step that takes longer than this (ms) is slow, a step that fails is down; IPv6 may be absent
 const SLOW_MS = { box: 100, internet: 150, dns: 300, web: 500, ipv6: 500 };
 

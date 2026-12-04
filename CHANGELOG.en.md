@@ -19,6 +19,7 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Connection test: the 3 day view reckoned with 9 days, each bar stood for 2 ¼ hours instead of 45 minutes, and the course was crowded into the right third.
 - Capture page: the regular reading no longer closes an open choice or swallows clicks.
 
 - Switching WireGuard connections: the login to the web interface is no longer replaced by the TR-064 login.
