@@ -209,25 +209,12 @@ def _initial_data(schema: list[dict]) -> dict:
     return data
 
 
-async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
+async def test_saving_the_options_unchanged_keeps_what_the_ring_section_holds(
     hass, fake_client, entry
 ):
-    stored = {
-        "ring_interface": "1-eth7",
-        "ring_filter": "host 192.168.178.21",
-        "ring_minutes": 12,
-        "ring_mb": 40,
-        "ring_trigger": "binary_sensor.nas",
-        "ring_trigger_state": "off",
-        "ring_after": 7,
-        "ring_save_on_end": False,
-        "repeaters": ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"],
-        "ring_repeater": "aa:bb:cc:dd:ee:02",
-        "ring_repeater_interface": "1-ath1",
-        "ring_repeater_filter": "udp port 53",
-        "ring_repeater_mb": 30,
-    }
-    hass.config_entries.async_update_entry(entry, options={**entry.options, **stored})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_save_on_end": False}
+    )
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -240,7 +227,7 @@ async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert {key: entry.options.get(key) for key in stored} == stored
+    assert entry.options["ring_save_on_end"] is False
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(entry.entry_id)
 

@@ -184,6 +184,6 @@ host 192.168.178.21 and not port 22
 
 ## Coming from 1.20.0
 
-The former ring buffer options are taken over **once** at the first start; an autostart becomes “on”. The old values stay in the options but have no effect any more. Going back to 1.20.0, they count there again.
+The former ring buffer options are taken over **once** at the first start; an autostart becomes “on”. They are no longer in the options afterwards. Going back to 1.20.0, the ring buffer settings are gone there; note them before the update if you need them. Where they cannot be stored during the update, the options stay as they are and the integration is not set up; the log says so.
 
 After the update check the settings and the trigger in the panel, and that the buffer runs if the autostart was on.

@@ -783,6 +783,9 @@ OLD_OPTIONS = {
     "ring_trigger": "binary_sensor.nas",
     "ring_trigger_state": "off",
     "ring_after": 7,
+    "ring_repeater": "aa:bb:cc:00:00:09",
+    "ring_repeater_interface": "1-ath1",
+    "ring_repeater_mb": 30,
 }
 
 
@@ -800,6 +803,15 @@ async def test_the_options_of_earlier_versions_are_taken_over_once(hass, fake_cl
         "device": None,
     }
     assert manager.ring_trigger == {"entity": "binary_sensor.nas", "state": "off", "after": 7}
+    # also of a repeater that is not controlled right now
+    assert manager.rings["config"]["aa:bb:cc:00:00:09"] == {
+        "interface": "1-ath1",
+        "minutes": 12,
+        "mb": 30,
+    }
+    # moved: nothing of it stays in the options, and the entry is of the new version
+    assert not set(OLD_OPTIONS) & set(entry.options)
+    assert entry.minor_version == 2
     await _until(hass, lambda: _holds(hass, entry))  # the autostart became "on"
     assert asked == [("1-eth1", "udp port 53")]
 
@@ -813,11 +825,45 @@ async def test_the_options_of_earlier_versions_are_taken_over_once(hass, fake_cl
     assert manager.ring_config["minutes"] == 3
     assert manager.ring_trigger["entity"] is None
     assert not manager.ring_active
-    # and they stay in the options, also when the form is saved, for a way back
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], {"ring": {}})
+
+
+async def test_the_old_options_stay_where_they_cannot_be_stored(
+    hass, fake_client, entry, monkeypatch
+):
+    from homeassistant.config_entries import ConfigEntryState
+
+    from custom_components.fritzbox_network import capture as module
+
+    async def lost(self, data):
+        return None  # a write that fails is only logged by the storage
+
+    monkeypatch.setattr(module.Store, "async_save", lost)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **OLD_OPTIONS})
+
+    await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
     assert {key: entry.options[key] for key in OLD_OPTIONS} == OLD_OPTIONS
+    assert entry.minor_version == 1
+
+
+async def test_what_earlier_stages_took_over_is_not_overwritten(
+    hass, hass_storage, fake_client, entry
+):
+    key = f"{DOMAIN}.capture.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"rings": {"config": {"": {"minutes": 3}}, "migrated": True}},
+    }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **OLD_OPTIONS})
+    await _setup(hass, entry)
+
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    assert manager.ring_config["minutes"] == 3
+    assert manager.ring_trigger["entity"] is None
+    assert not set(OLD_OPTIONS) & set(entry.options)
 
 
 async def test_a_trigger_set_in_the_panel_counts_at_once(hass, hass_ws_client, fake_client, entry):

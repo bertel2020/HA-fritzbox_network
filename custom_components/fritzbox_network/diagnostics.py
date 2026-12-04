@@ -10,17 +10,12 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from .capture import KEY_CAPTURES
-from .const import CONF_RING_FILTER, CONF_RING_REPEATER_FILTER
 from .coordinator import FritzNetworkConfigEntry
 
 TO_REDACT_ENTRY = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD}
 # the addresses of the connection and the servers behind it say who and where the user is
 TO_REDACT_INTERNET = {"external_ipv4", "external_ipv6", "ipv6_prefix", "dns", "dyndns"}
 TO_REDACT_HOST = {"mac", "name", "ip", "hostname", "friendly_name", "mac_list", "model"}
-
-
-# the packet filters name devices by their addresses
-PACKET_FILTERS = (CONF_RING_FILTER, CONF_RING_REPEATER_FILTER)
 
 
 def _ring_buffers(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dict[str, Any] | None:
@@ -58,7 +53,7 @@ async def async_get_config_entry_diagnostics(
         "options": {
             k: v
             for k, v in entry.options.items()
-            if k not in ("hidden_macs", "filter_devices", "repeaters", *PACKET_FILTERS)
+            if k not in ("hidden_macs", "filter_devices", "repeaters")
         },
         "ring_buffer": _ring_buffers(hass, entry),
         "can_write": coordinator.can_write,

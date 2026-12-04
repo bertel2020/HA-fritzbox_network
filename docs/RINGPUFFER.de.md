@@ -184,6 +184,6 @@ host 192.168.178.21 and not port 22
 
 ## Umstieg von 1.20.0
 
-Die bisherigen Ringpuffer-Optionen werden beim ersten Start **einmal** übernommen; ein Autostart wird zu „eingeschaltet“. Die alten Werte bleiben in den Optionen liegen, haben aber keine Wirkung mehr. Gehst du auf 1.20.0 zurück, gelten sie dort wieder.
+Die bisherigen Ringpuffer-Optionen werden beim ersten Start **einmal** übernommen; ein Autostart wird zu „eingeschaltet“. Danach stehen sie nicht mehr in den Optionen. Gehst du auf 1.20.0 zurück, sind die Ringpuffer-Einstellungen dort weg; notiere sie dir bei Bedarf vor dem Update. Lassen sie sich beim Update nicht speichern, bleiben die Optionen unverändert und die Integration startet nicht; das Protokoll nennt den Grund.
 
 Prüfe nach dem Update die Werte und den Auslöser im Panel, und ob der Puffer läuft, falls der Autostart an war.

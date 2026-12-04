@@ -39,20 +39,7 @@ from .const import (
     CONF_IGNORE_PRIVATE_MACS,
     CONF_NOISE_WARN_DB,
     CONF_REPEATERS,
-    CONF_RING_AFTER,
-    CONF_RING_AUTOSTART,
-    CONF_RING_FILTER,
-    CONF_RING_INTERFACE,
-    CONF_RING_MB,
-    CONF_RING_MINUTES,
-    CONF_RING_REPEATER,
-    CONF_RING_REPEATER_AUTOSTART,
-    CONF_RING_REPEATER_FILTER,
-    CONF_RING_REPEATER_INTERFACE,
-    CONF_RING_REPEATER_MB,
     CONF_RING_SAVE_ON_END,
-    CONF_RING_TRIGGER,
-    CONF_RING_TRIGGER_STATE,
     CONF_SCAN_INTERVAL,
     CONF_SHOW_VENDOR,
     CONF_SKIP_OFFLINE,
@@ -89,24 +76,6 @@ BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
 # the section of the options form about the ring buffer; its field is stored with the others
 SECTION_RING = "ring"
-# what earlier versions kept about the ring buffers in the options. It has been taken over into
-# the storage of the integration; it stays in the options as it is, for a way back to them
-LEGACY_RING_OPTIONS = (
-    CONF_RING_AUTOSTART,
-    CONF_RING_INTERFACE,
-    CONF_RING_FILTER,
-    CONF_RING_MINUTES,
-    CONF_RING_MB,
-    CONF_RING_TRIGGER,
-    CONF_RING_TRIGGER_STATE,
-    CONF_RING_AFTER,
-    CONF_RING_REPEATER,
-    CONF_RING_REPEATER_AUTOSTART,
-    CONF_RING_REPEATER_INTERFACE,
-    CONF_RING_REPEATER_FILTER,
-    CONF_RING_REPEATER_MB,
-)
-
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
 
 
@@ -191,6 +160,7 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for FRITZ!Box network."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     _host: str | None = None
     _name: str | None = None
@@ -402,10 +372,7 @@ class FritzNetworkOptionsFlow(OptionsFlow):
         if user_input is not None:
             data = {**user_input, **user_input.get(SECTION_RING, {})}
             data.pop(SECTION_RING, None)
-            # the form does not hold the old settings of the ring buffers: take them along
-            old = self.config_entry.options
-            kept = {key: old[key] for key in LEGACY_RING_OPTIONS if key in old}
-            return self.async_create_entry(title="", data={**kept, **data})
+            return self.async_create_entry(title="", data=data)
 
         options = self.config_entry.options
         known: set[str] = set()

@@ -39,8 +39,10 @@ from .api import FritzNetworkClient
 from .capture import (
     DIR_NAME,
     KEY_CAPTURES,
+    OLD_RING_OPTIONS,
     CaptureDownloadView,
     CaptureManager,
+    async_move_ring_options,
     async_resume_ring,
     async_setup_ring,
 )
@@ -109,6 +111,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_serve_frontend(hass)
     if getattr(hass, "http", None) is not None:
         hass.http.register_view(CaptureDownloadView())
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
+    """Bring an entry of an earlier version up to date.
+
+    1.2: the ring buffer settings leave the options for the storage of the captures. Where they
+    cannot be kept there, the options stay as they are and the entry is not set up.
+    """
+    if entry.version > 1:
+        return False  # made by a later version with another layout
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        old = {key: options.pop(key) for key in OLD_RING_OPTIONS if key in options}
+        if old and not await async_move_ring_options(hass, entry.entry_id, old):
+            _LOGGER.error(
+                "The ring buffer settings of %s could not be stored; they stay in the options",
+                entry.title,
+            )
+            return False
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

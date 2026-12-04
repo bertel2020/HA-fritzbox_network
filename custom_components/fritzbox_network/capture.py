@@ -814,15 +814,7 @@ class CaptureManager:
             manager.bands = {k: v for k, v in stored["bands"].items() if INTERFACE_RE.match(k)}
         if isinstance(stored, dict) and isinstance(kept := stored.get("last_saves"), dict):
             manager.last_saves = {k: v for k, v in kept.items() if isinstance(v, dict)}
-        if isinstance(stored, dict) and isinstance(rings := stored.get("rings"), dict):
-            for key, kind in (
-                ("config", dict),
-                ("on", list),
-                ("trigger", dict),
-                ("migrated", bool),
-            ):
-                if isinstance(rings.get(key), kind):
-                    manager.rings[key] = rings[key]
+        manager.rings = _read_rings(stored)
         if isinstance(stored, dict) and isinstance(stored.get("failures"), list):
             manager.failures = [f for f in stored["failures"] if isinstance(f, dict)][
                 :KEEP_FAILURES
@@ -1636,15 +1628,32 @@ def _async_start(manager: CaptureManager) -> None:
         manager.set_problem("start_failed", str(err))
 
 
-@callback
-def async_migrate_ring_options(box: CaptureManager, options: Mapping[str, Any]) -> None:
-    """Take over once what earlier versions kept about the ring buffers in the options.
+# what earlier versions kept about the ring buffers in the options of the integration
+OLD_RING_OPTIONS = (
+    CONF_RING_AUTOSTART,
+    CONF_RING_INTERFACE,
+    CONF_RING_FILTER,
+    CONF_RING_MINUTES,
+    CONF_RING_MB,
+    CONF_RING_TRIGGER,
+    CONF_RING_TRIGGER_STATE,
+    CONF_RING_AFTER,
+    CONF_RING_REPEATER,
+    CONF_RING_REPEATER_AUTOSTART,
+    CONF_RING_REPEATER_INTERFACE,
+    CONF_RING_REPEATER_FILTER,
+    CONF_RING_REPEATER_MB,
+)
 
-    The options stay as they are, for a way back; they have no effect from then on.
+
+def take_over_ring_options(rings: dict[str, Any], options: Mapping[str, Any]) -> None:
+    """Add to what is kept about the ring buffers what the options of earlier versions held.
+
+    Done once: what was taken over before is not touched again.
     """
-    if box.rings["migrated"]:
+    if rings["migrated"]:
         return
-    config, on = box.rings["config"], box.rings["on"]
+    config, on = rings["config"], rings["on"]
     wanted = [("", CONF_RING_INTERFACE, CONF_RING_MB, CONF_RING_FILTER, CONF_RING_AUTOSTART)]
     if repeater := options.get(CONF_RING_REPEATER):
         wanted.append(
@@ -1671,14 +1680,43 @@ def async_migrate_ring_options(box: CaptureManager, options: Mapping[str, Any]) 
             config[key] = found
         if options.get(autostart) and key not in on:
             on.append(key)
-    if options.get(CONF_RING_TRIGGER) and not box.rings["trigger"]:
-        box.rings["trigger"] = {
+    if options.get(CONF_RING_TRIGGER) and not rings["trigger"]:
+        rings["trigger"] = {
             "entity": options[CONF_RING_TRIGGER],
             "state": options.get(CONF_RING_TRIGGER_STATE) or None,
             "after": options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER),
         }
-    box.rings["migrated"] = True
-    box.keep()
+    rings["migrated"] = True
+
+
+def _read_rings(stored: Any) -> dict[str, Any]:
+    """What is kept about the ring buffers, from the storage; what is not there or odd is empty."""
+    rings: dict[str, Any] = {"config": {}, "on": [], "trigger": {}, "migrated": False}
+    kept = stored.get("rings") if isinstance(stored, dict) else None
+    if isinstance(kept, dict):
+        for key, empty in list(rings.items()):
+            if isinstance(kept.get(key), type(empty)):
+                rings[key] = kept[key]
+    return rings
+
+
+async def async_move_ring_options(
+    hass: HomeAssistant, entry_id: str, options: Mapping[str, Any]
+) -> bool:
+    """Move the ring buffer settings of the options into the storage of the captures.
+
+    True only once they are read back from there: the caller then takes them out of the
+    options. The storage only logs a write that failed.
+    """
+    key = f"{DOMAIN}.capture.{entry_id}"
+    store: Store = Store(hass, STORAGE_VERSION, key)
+    stored = await store.async_load()
+    data = dict(stored) if isinstance(stored, dict) else {}
+    data["rings"] = rings = _read_rings(data)
+    take_over_ring_options(rings, options)
+    await store.async_save(data)
+    read = await Store(hass, STORAGE_VERSION, key).async_load()
+    return isinstance(read, dict) and read.get("rings") == rings
 
 
 @callback
@@ -1695,7 +1733,6 @@ def async_setup_ring(hass: HomeAssistant, entry: ConfigEntry, manager: CaptureMa
 
     The ring buffer of a repeater comes up once the repeater has answered.
     """
-    async_migrate_ring_options(manager, entry.options)
     async_resume_ring(manager)
     manager.watch_trigger()
     entry.async_on_unload(manager.unwatch_trigger)
