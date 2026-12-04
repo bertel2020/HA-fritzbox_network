@@ -42,8 +42,8 @@ A fixture must not contain real MAC or IP addresses, names or SSIDs.
 ## Pull requests
 
 - Keep a change small and focused, with a test for the behaviour it adds or fixes.
-- `ruff check`, `ruff format --check` and `pytest` must pass; the same checks run
-  in GitHub Actions.
+- `ruff check`, `ruff format --check`, `pytest` and the Node tests must pass; the
+  same checks run in GitHub Actions.
 - Entity ids and unique ids are part of what users rely on: do not change how
   they are built without a migration.
 - User-facing changes get a line in `CHANGELOG.md` (German) and
@@ -53,7 +53,7 @@ A fixture must not contain real MAC or IP addresses, names or SSIDs.
 
 Three GitHub Actions run on every push and pull request:
 
-- `.github/workflows/tests.yml`: ruff and the tests.
+- `.github/workflows/tests.yml`: ruff, pytest and the Node tests.
 - `.github/workflows/hassfest.yml`: validates the integration against Home
   Assistant's own requirements (manifest, translations, and so on).
 - `.github/workflows/hacs.yml`: validates the repository against the requirements

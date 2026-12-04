@@ -28,7 +28,7 @@ The same requirements as for a [capture](USER-GUIDE.md#side-panel): the box user
 
 ## Quick start
 
-1. Sidebar **FRITZ!Box Cockpit → Box → Capture**, card **Ring buffer**.
+1. Sidebar **FRITZ!Box → Box → Capture**, card **Ring buffer**.
 2. Choose the interface (mostly `1-lan`), minutes and size limit, a packet filter if wished.
 3. **Start ring buffer**.
 4. When something goes wrong: **Save now**.

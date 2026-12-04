@@ -80,12 +80,12 @@ The integration works locally with the FRITZ!Box (TR-064). It connects to the in
 - **Devices by MAC address**: One Home Assistant device per network device, with entity ids like `device_tracker.fritz_3c2af4a1b2c3`. They stay the same when a device is renamed.
 - **Names follow the box**: When the name changes in the FRITZ!Box, the device name in Home Assistant changes with it. Names you set yourself are never overwritten.
 - **Presence**: Device tracker with an adjustable wait before a device counts as away.
-- **Connection data per device**: IP address, LAN or Wi-Fi, access point, "online since" and "last online". Optional (off by default): signal strength, link rate (download/upload), Wi-Fi band, network name and a guest network flag.
+- **Connection data per device**: IP address, LAN or Wi-Fi, access point, "online since" and "last online". Optional (off by default): signal strength, link rate (download/upload), Wi-Fi band and network name; guest devices get a guest network flag.
 - **Actions**: Block and allow the internet access per device, Wake on LAN.
 - **Capture and ring buffer**: Record the traffic of the box or a controlled repeater and analyse it in the panel. The [ring buffer](docs/RINGBUFFER.md) keeps only the last minutes, like a dashcam, and saves them on a click or a trigger; a packet filter (syntax of tcpdump) lets only what matches through.
 - **Automations**: Actions such as `fritzbox_network.capture` (start a capture) and `fritzbox_network.ring_save` (save the ring buffer), and three blueprints (new device, internet schedule, save the ring buffer on an event).
-- **The box itself**: Restart and reconnect, uptime, CPU temperature, CPU and RAM load (with a course for day, week and month in the panel), install firmware, switch Wi-Fi networks and the guest Wi-Fi (with QR code and setting the password), switch port forwardings, discovery on the network. Most of it is off by default and costs no extra request. Repeaters can be chosen for control in the options (with guest Wi-Fi and QR code too); which areas get switches is set there as well. It replaces the core integration "FRITZ!Box Tools" except for telephony; the guide has the details.
-- **Side panel** (administrators only): The whole network in the sidebar, as a list or a network map, with status filters, search, grouping by access point, radio data, a detail page per device with its connection path and all actions, groups through labels, an internet page (connection, load, DSL line quality, port forwardings), a VPN page (switch WireGuard connections on and off), the static routes of the box (view, switch, add, delete), bulk clean-up of long-offline devices and the device filter with a preview.
+- **The box itself**: Restart and reconnect, uptime, CPU temperature, CPU and RAM load (with a course for day, week and month in the panel), install firmware, switch Wi-Fi networks and the guest Wi-Fi (with QR code and setting the password), switch port forwardings, discovery on the network. The buttons, CPU and RAM values, the QR code and the port forwarding switches are off by default. Repeaters can be chosen for control in the options (with guest Wi-Fi and QR code too); which areas get switches is set there as well. It replaces the core integration "FRITZ!Box Tools" except for telephony; the guide has the details.
+- **Side panel** (administrators only): An overview of what stands out and a search over devices, pages and actions; the whole network as a list or a network map, with status filters, search, grouping by access point, radio data, a detail page per device with its connection path and all actions, groups through labels, an internet page (connection, load, DSL line quality, port forwardings), a VPN page (switch WireGuard connections on and off), the static routes of the box (view, switch, add, delete), pages for Wi-Fi, addresses (with DHCP range and export) and the box (course, connection test, event log, capture), with "FRITZ!Box Telefon" the phone, bulk clean-up of long-offline devices and the device filter with a preview.
 - **Dashboard cards**: The topology card (devices by access point at a glance, a tap opens the side panel), a Wi-Fi card (channel, load and noise per radio), a devices card (chosen devices with block/allow internet), a VPN card (WireGuard connections with a switch) and a routes card (static routes with gateway and a switch).
 - **Mesh**: The FRITZ!Box and its repeaters are devices of their own with model, firmware and the number of connected devices.
 - **Tidy**: Offline devices can be deleted by hand and stay hidden; in the panel a single one can be deleted in the FRITZ!Box as well, if you wish. Plus filters for the guest network, private MAC addresses and single devices, and an option not to create devices for offline hosts.
@@ -99,8 +99,8 @@ The core integration and FRITZ!Box Cockpit both talk TR-064 to the box. The diff
 | | Core "FRITZ!Box Tools" | FRITZ!Box Cockpit |
 | --- | --- | --- |
 | Devices | Entity IDs follow the device name | Devices by MAC address, entity IDs stay when you rename |
-| Interface | Entities and the standard dashboard | Side panel (network map, internet, VPN, routes, diagnosis) and dashboard cards |
-| History | Only through the Home Assistant recorder | Own course for CPU, RAM, temperature, connection and data volume |
+| Interface | Entities and the standard dashboard | Side panel (overview, network map, internet, VPN, routes, addresses, diagnosis) and dashboard cards |
+| History | Only through the Home Assistant recorder | Own course for signal, rate and data volume of the devices; CPU, RAM, temperature and connection test over longer times when you switch the recording on |
 | VPN, routes, mesh | Not included | Switch WireGuard, static routes, mesh topology |
 | Telephony | Call forwarding, `dial` | Not included; use "FRITZ!Box Telefon" |
 | Switching over | – | The panel shows what has a counterpart here and where the core entities are used, and copies names, areas and labels |
@@ -129,7 +129,7 @@ Both can run side by side, but then every device exists twice; to switch, let th
 
 ## Roadmap
 
-- **Later, only if it is needed**: charts of roaming and signal on the device page of their own.
+- **Later, only if it is needed**: a course of roaming of its own on the device page.
 
 ## Contributing
 

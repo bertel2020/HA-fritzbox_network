@@ -80,12 +80,12 @@ Die Integration arbeitet lokal mit der FRITZ!Box (TR-064). Ins Internet verbinde
 - **Geräte nach MAC-Adresse**: Ein Home-Assistant-Gerät pro Netzwerkgerät, mit Entity-IDs wie `device_tracker.fritz_3c2af4a1b2c3`. Sie bleiben beim Umbenennen gleich.
 - **Namen folgen der Box**: Ändert sich der Name in der FRITZ!Box, ändert sich der Gerätename in Home Assistant mit. Namen, die du selbst vergibst, werden nie überschrieben.
 - **Anwesenheit**: Device Tracker mit einstellbarer Wartezeit, bevor ein Gerät als abwesend gilt.
-- **Verbindungsdaten pro Gerät**: IP-Adresse, LAN oder WLAN, Access Point, „Online seit“ und „Zuletzt online“. Optional (standardmäßig aus): Signalstärke, Link-Rate (Download/Upload), WLAN-Band, Netzwerkname und ein Gastnetz-Hinweis.
+- **Verbindungsdaten pro Gerät**: IP-Adresse, LAN oder WLAN, Access Point, „Online seit“ und „Zuletzt online“. Optional (standardmäßig aus): Signalstärke, Link-Rate (Download/Upload), WLAN-Band und Netzwerkname; Gastgeräte bekommen einen Gastnetz-Hinweis.
 - **Aktionen**: Internetzugang pro Gerät sperren und freigeben, Wake on LAN.
 - **Mitschnitt und Ringpuffer**: Den Verkehr der Box oder eines gesteuerten Repeaters aufzeichnen und im Panel auswerten. Der [Ringpuffer](docs/RINGPUFFER.de.md) behält wie eine Dashcam nur die letzten Minuten und sichert sie per Klick oder Auslöser; ein Paketfilter (Syntax wie bei tcpdump) lässt nur das Passende durch.
 - **Automationen**: Aktionen wie `fritzbox_network.capture` (Mitschnitt starten) und `fritzbox_network.ring_save` (Ringpuffer sichern) und drei Blueprints (neues Gerät, Zeitplan fürs Internet, Ringpuffer bei einem Ereignis sichern).
-- **Die Box selbst**: Neustart und Neu verbinden, Betriebszeit, CPU-Temperatur, CPU- und RAM-Auslastung (mit Verlauf für Tag, Woche und Monat im Panel), Firmware installieren, WLAN-Netze und Gast-WLAN schalten (mit QR-Code und Passwort setzen), Portfreigaben schalten, Entdeckung im Netz. Das meiste davon ist standardmäßig aus und kostet keine zusätzliche Abfrage. Repeater lassen sich in den Optionen zum Steuern auswählen (auch mit Gast-WLAN und QR-Code); welche Bereiche Schalter bekommen, stellst du dort ein. Ersetzt die Core-Integration „FRITZ!Box Tools“ bis auf Telefonie; Einzelheiten stehen in der Anleitung.
-- **Seitenpanel** (nur Administratoren): Das ganze Netz in der Seitenleiste, als Liste oder Netzkarte, mit Statusfiltern, Suche, Gruppierung nach Access Point, Funkdaten, einer Detailseite pro Gerät mit Verbindungsweg und allen Aktionen, Gruppen über Labels, einer Internet-Seite (Verbindung, Auslastung, DSL-Leitungsqualität, Portfreigaben), einer VPN-Seite (WireGuard-Verbindungen ein- und ausschalten), den statischen Routen der Box (ansehen, schalten, anlegen, löschen), dem Aufräumen langer Offline-Geräte in einem Zug und dem Gerätefilter mit Vorschau.
+- **Die Box selbst**: Neustart und Neu verbinden, Betriebszeit, CPU-Temperatur, CPU- und RAM-Auslastung (mit Verlauf für Tag, Woche und Monat im Panel), Firmware installieren, WLAN-Netze und Gast-WLAN schalten (mit QR-Code und Passwort setzen), Portfreigaben schalten, Entdeckung im Netz. Die Buttons, CPU- und RAM-Werte, der QR-Code und die Portfreigabe-Schalter sind standardmäßig aus. Repeater lassen sich in den Optionen zum Steuern auswählen (auch mit Gast-WLAN und QR-Code); welche Bereiche Schalter bekommen, stellst du dort ein. Ersetzt die Core-Integration „FRITZ!Box Tools“ bis auf Telefonie; Einzelheiten stehen in der Anleitung.
+- **Seitenpanel** (nur Administratoren): Eine Übersicht mit Auffälligkeiten und eine Suche über Geräte, Seiten und Aktionen; das ganze Netz als Liste oder Netzkarte, mit Statusfiltern, Suche, Gruppierung nach Access Point, Funkdaten, einer Detailseite pro Gerät mit Verbindungsweg und allen Aktionen, Gruppen über Labels, einer Internet-Seite (Verbindung, Auslastung, DSL-Leitungsqualität, Portfreigaben), einer VPN-Seite (WireGuard-Verbindungen ein- und ausschalten), den statischen Routen der Box (ansehen, schalten, anlegen, löschen), Seiten für WLAN, Adressen (mit DHCP-Bereich und Export) und die Box (Verlauf, Verbindungstest, Protokoll, Mitschnitt), mit „FRITZ!Box Telefon“ dem Telefon, dem Aufräumen langer Offline-Geräte in einem Zug und dem Gerätefilter mit Vorschau.
 - **Dashboard-Karten**: Die Topologie-Karte (Geräte nach Access Point auf einen Blick, ein Tipp öffnet das Seitenpanel), eine Funk-Karte (Kanal, Auslastung und Rauschen pro Funkmodul), eine Geräte-Karte (ausgewählte Geräte mit Internet sperren und freigeben), eine VPN-Karte (WireGuard-Verbindungen mit Schalter) und eine Routen-Karte (statische Routen mit Gateway und Schalter).
 - **Mesh**: Die FRITZ!Box und ihre Repeater sind eigene Geräte mit Modell, Firmware und der Anzahl der verbundenen Geräte.
 - **Aufgeräumt**: Offline-Geräte lassen sich von Hand löschen und bleiben ausgeblendet; im Panel kannst du ein einzelnes auf Wunsch auch in der FRITZ!Box löschen. Dazu Filter für Gastnetz, private MAC-Adressen und einzelne Geräte, und eine Option, für Offline-Geräte keine Geräte anzulegen.
@@ -99,8 +99,8 @@ Die Core-Integration und FRITZ!Box Cockpit sprechen beide TR-064 mit der Box. Di
 | | Core „FRITZ!Box Tools“ | FRITZ!Box Cockpit |
 | --- | --- | --- |
 | Geräte | Entity-IDs hängen am Gerätenamen | Geräte nach MAC-Adresse, Entity-IDs bleiben beim Umbenennen gleich |
-| Oberfläche | Entitäten und Standard-Dashboard | Seitenpanel (Netzkarte, Internet, VPN, Routen, Diagnose) und Dashboard-Karten |
-| Verläufe | Nur über den Recorder von Home Assistant | CPU, RAM, Temperatur, Verbindung und Datenvolumen mit eigenem Verlauf |
+| Oberfläche | Entitäten und Standard-Dashboard | Seitenpanel (Übersicht, Netzkarte, Internet, VPN, Routen, Adressen, Diagnose) und Dashboard-Karten |
+| Verläufe | Nur über den Recorder von Home Assistant | Eigener Verlauf für Signal, Rate und Datenvolumen der Geräte; CPU, RAM, Temperatur und Verbindungstest über längere Zeit, wenn du die Aufzeichnung einschaltest |
 | VPN, Routen, Mesh | Nicht enthalten | WireGuard schalten, statische Routen, Mesh-Topologie |
 | Telefonie | Rufumleitungen, `dial` | Nicht enthalten, dafür „FRITZ!Box Telefon“ |
 | Umstieg | – | Das Panel zeigt, was hier ein Gegenstück hat und wo die Core-Entitäten benutzt werden, und kopiert Namen, Bereiche und Labels |
@@ -129,7 +129,7 @@ Voraussetzung ist **Home Assistant 2026.8 oder neuer**. Alles Weitere (Installat
 
 ## Ausblick
 
-- **Später, nur bei Bedarf**: eigene Verlaufsdiagramme für Roaming und Signal in der Detailseite.
+- **Später, nur bei Bedarf**: ein eigener Verlauf für Roaming in der Detailseite.
 
 ## Mitwirken
 

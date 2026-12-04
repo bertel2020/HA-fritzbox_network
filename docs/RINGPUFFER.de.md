@@ -28,7 +28,7 @@ Voraussetzungen wie beim [Mitschnitt](USER-GUIDE.de.md#seitenpanel): Der Box-Ben
 
 ## Schnellstart
 
-1. Seitenleiste **FRITZ!Box Cockpit → Box → Mitschnitt**, Karte **Ringpuffer**.
+1. Seitenleiste **FRITZ!Box → Box → Mitschnitt**, Karte **Ringpuffer**.
 2. Schnittstelle (meist `1-lan`), Minuten und Größenlimit wählen, auf Wunsch einen Paketfilter.
 3. **Ringpuffer starten**.
 4. Wenn etwas schiefgeht: **Jetzt sichern**.
