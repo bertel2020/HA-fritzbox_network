@@ -46,6 +46,11 @@ capture:
       example: 1-lan
       selector:
         text:
+    filter:
+      required: false
+      example: host 192.168.178.21 and tcp port 443
+      selector:
+        text:
     duration:
       default: 60
       selector:

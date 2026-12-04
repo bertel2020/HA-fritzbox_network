@@ -23,9 +23,11 @@ from .const import (
     AREA_ROUTES,
     AREA_VPN,
     AREA_WIFI,
+    CONF_RING_FILTER,
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
+    CONF_RING_REPEATER_FILTER,
     DEFAULT_RING_INTERFACE,
     DEFAULT_RING_MB,
     DEFAULT_RING_MINUTES,
@@ -616,13 +618,17 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
             options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
         )
 
+    def _filter(self) -> str:
+        """The packet filter to start with."""
+        return self._entry.options.get(CONF_RING_FILTER, "")
+
     @property
     def is_on(self) -> bool:
         return self._manager.ring_active
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
-            self._manager.ring_start(*self._settings())
+            self._manager.ring_start(*self._settings(), bpf=self._filter())
         except ValueError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -639,6 +645,9 @@ class FritzNetworkRepeaterRingBuffer(FritzNetworkRingBuffer):
 
     def _settings(self) -> tuple[str, int, int]:
         return repeater_ring_settings(self._entry.options)
+
+    def _filter(self) -> str:
+        return self._entry.options.get(CONF_RING_REPEATER_FILTER, "")
 
 
 class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):

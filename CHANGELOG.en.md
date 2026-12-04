@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Packet filter for captures (syntax of tcpdump, e.g. `host 192.168.178.21 and tcp port 443`): in the panel for a capture and for the ring buffer, with “Add a device”; in the options one field each for the ring buffer of the box and of the repeater; the field `filter` in the action `capture`. The box applies it itself, on home network and Wi-Fi interfaces (`1-…`) only; on the internet connection it ignores it, so it is locked there. Tried with one box and one repeater.
 - Options, section “Ring buffer”: “Save on reload and stop” (on by default). Switched off, reloading the integration and stopping or restarting Home Assistant no longer store captures from the ring buffers; what they hold is dropped then. The trigger, the buttons and ending a ring buffer still save.
 
 ### Fixed

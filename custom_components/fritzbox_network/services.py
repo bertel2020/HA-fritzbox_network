@@ -21,6 +21,7 @@ from .capture import (
     MAX_BYTES,
     MAX_SECONDS,
     MIN_SECONDS,
+    InvalidFilter,
 )
 from .const import (
     DOMAIN,
@@ -83,6 +84,7 @@ CAPTURE_SCHEMA = vol.Schema(
         vol.Optional("size", default=DEFAULT_BYTES // 1048576): vol.All(
             int, vol.Range(min=1, max=MAX_BYTES // 1048576)
         ),
+        vol.Optional("filter", default=""): cv.string,
         **BOX_FIELD,
         **cv.TARGET_FIELDS,
     }
@@ -296,7 +298,14 @@ async def _async_capture(call: ServiceCall) -> None:
             host.mac if host else None,
             (host.ip,) if host and host.ip else (),
             host.name if host else None,
+            bpf=call.data["filter"],
         )
+    except InvalidFilter as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="capture_filter_invalid",
+            translation_placeholders={"error": str(err)},
+        ) from err
     except ValueError as err:
         key = "capture_busy" if str(err) == "busy" else "capture_invalid"
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=key) from err

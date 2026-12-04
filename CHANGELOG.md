@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Paketfilter für Mitschnitte (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel beim Mitschnitt und beim Ringpuffer, mit „Gerät hinzufügen“; in den Optionen je ein Feld für den Ringpuffer der Box und des Repeaters; in der Aktion `capture` das Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
 - Optionen, Abschnitt „Ringpuffer“: „Beim Neuladen und Stopp sichern“ (vorbelegt an). Ausgeschaltet werden beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant keine Mitschnitte mehr aus den Ringpuffern gespeichert; ihr Inhalt wird dann verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
 
 ### Behoben

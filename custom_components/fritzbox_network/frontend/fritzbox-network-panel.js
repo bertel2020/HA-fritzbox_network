@@ -39,7 +39,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, defaultInterface, rememberedForms, rememberForms, renderCapture, ringDefaults, ringSettings } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringDefaults, ringSettings } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -1054,7 +1054,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       if (ds.act === "cap-start") {
         const form = state.captureForm;
-        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
+        state.capture = await this._ws("capture/start", { interface: form.interface, seconds: form.seconds, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}), ...(filterToSend(form) ? { bpf: filterToSend(form) } : {}) });
         showToast(this.shadowRoot, c.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 1000);
@@ -1080,10 +1080,14 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._update();
       } else if (ds.act === "cap-ring-start") {
         const form = state.ringForm;
-        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}) });
+        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}), ...(filterToSend(form) ? { bpf: filterToSend(form) } : {}) });
         showToast(this.shadowRoot, c.ring.toastStarted);
         this._update();
         this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
+      } else if (ds.act === "cap-bpf-clear") {
+        (ds.form === "rg" ? state.ringForm : state.captureForm).bpf = "";
+        this._rememberForms();
+        this._update();
       } else if (ds.act === "cap-ring-stop") {
         await this._ws("capture/ring_stop", ds.source ? { source: ds.source } : {});
         showToast(this.shadowRoot, c.ring.toastSaved);
@@ -1117,6 +1121,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       const busy = err?.code === "busy";
       let message = fill(t.toastFailed, { error: err?.message ?? err });
       if (busy) message = ds.act === "cap-ring-start" ? c.ring.toastBusy : c.toastBusy;
+      else if (err?.code === "invalid_filter") message = c.filter.toast;
       else if (err?.code === "ring_total") message = fill(c.ring.toastTotal, { mb: state.capture?.limits?.ring_max_mb ?? 500 });
       showToast(this.shadowRoot, message);
     }
@@ -1405,8 +1410,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : null;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
+    // a text field keeps the caret too: it may be written anew while someone types in it
+    const caret = again && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     el.innerHTML = html;
-    if (again) el.querySelector(again)?.focus({ preventScroll: true });
+    const back = again ? el.querySelector(again) : null;
+    back?.focus({ preventScroll: true });
+    if (caret) back?.setSelectionRange?.(...caret);
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -1927,6 +1936,14 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._rememberForms();
       return this._update();
     }
+    if (el.id === "cap-bpf" || el.id === "rg-bpf") return; // taken while typing
+    if (el.id === "cap-bpf-add" || el.id === "rg-bpf-add") {
+      const form = el.id === "rg-bpf-add" ? this._state.ringForm : this._state.captureForm;
+      form.bpf = addHost(form.bpf, el.value);
+      el.value = "";
+      this._rememberForms();
+      return this._update();
+    }
     if (el.id === "cap-if" || el.id === "cap-sec" || el.id === "cap-mb" || el.id === "cap-dev") {
       const form = this._state.captureForm;
       if (el.id === "cap-if") form.interface = el.value;
@@ -1937,7 +1954,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       }
       else form[el.id === "cap-sec" ? "seconds" : "mb"] = Number(el.value);
       this._rememberForms();
-      return;
+      // the filter field depends on the interface
+      return el.id === "cap-if" ? this._update() : undefined;
     }
     if (el.id === "rg-src") {
       this._state.ringForm = { ...this._state.ringForm, ...ringSettings(this._state.capture, el.value) };
@@ -1950,7 +1968,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       else if (el.id === "rg-dev") form.mac = el.value;
       else form[el.id === "rg-min" ? "minutes" : "mb"] = Number(el.value);
       this._rememberForms();
-      return;
+      return el.id === "rg-if" ? this._update() : undefined;
     }
     if (el.id === "sort") {
       this._state.sort = el.value;
@@ -1977,6 +1995,11 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onInput(event) {
     const el = event.target;
     if (el.id === "pal-q") return this._palSearch(el.value);
+    if (el.id === "cap-bpf" || el.id === "rg-bpf") {
+      (el.id === "rg-bpf" ? this._state.ringForm : this._state.captureForm).bpf = el.value;
+      this._rememberForms();
+      return this._update();
+    }
     if (el.id === "q") {
       this._state.query = el.value;
       this._update();

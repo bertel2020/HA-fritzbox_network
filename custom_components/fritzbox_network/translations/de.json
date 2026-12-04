@@ -102,6 +102,7 @@
             "data": {
               "ring_autostart": "Mit Home Assistant starten",
               "ring_interface": "Schnittstelle",
+              "ring_filter": "Paketfilter",
               "ring_minutes": "Dauer",
               "ring_mb": "Größenlimit",
               "ring_trigger": "Auslöser",
@@ -111,6 +112,7 @@
             },
             "data_description": {
               "ring_interface": "Wo der Ringpuffer mitschneidet, wenn er mit Home Assistant oder über seinen Schalter startet. Wähle eine Schnittstelle der Box oder gib ihre Kennung selbst ein (z. B. 1-lan).",
+              "ring_filter": "Optional. Nur passende Pakete kommen in den Ringpuffer, Syntax wie bei tcpdump. Die Box wendet ihn an; leer zeichnet alles auf. Nur für Heimnetz- und WLAN-Schnittstellen (1-…). Beispiele: host 192.168.178.21, tcp port 443, udp port 53, host 192.168.178.21 and tcp port 443.",
               "ring_minutes": "So viele Minuten hält der Puffer.",
               "ring_mb": "Obergrenze für den Puffer.",
               "ring_trigger": "Ändert sich diese Entität, wird der Puffer gesichert.",
@@ -126,11 +128,13 @@
               "ring_repeater": "Repeater",
               "ring_repeater_autostart": "Mit Home Assistant starten",
               "ring_repeater_interface": "Schnittstelle",
+              "ring_repeater_filter": "Paketfilter",
               "ring_repeater_mb": "Größenlimit"
             },
             "data_description": {
               "ring_repeater": "Er bekommt Schalter und Knopf seines Ringpuffers an seinem Gerät. Leer lassen für keinen.",
               "ring_repeater_interface": "Wähle eine Schnittstelle des Repeaters oder gib ihre Kennung ein (z. B. 1-ath0). Nach einem Wechsel des Repeaters speichern und die Optionen erneut öffnen, dann steht seine Liste da.",
+              "ring_repeater_filter": "Wie oben, für den Ringpuffer des Repeaters. Beispiele: host 192.168.178.30, udp port 53, icmp or arp.",
               "ring_repeater_mb": "Die Obergrenze dieses Puffers. Beide Ringpuffer zusammen dürfen höchstens 500 MB halten."
             }
           }
@@ -139,7 +143,8 @@
     },
     "error": {
       "invalid_interface": "Ungültiger Schnittstellenname, z. B. 1-lan.",
-      "ring_total": "Beide Ringpuffer zusammen dürfen höchstens 500 MB halten."
+      "ring_total": "Beide Ringpuffer zusammen dürfen höchstens 500 MB halten.",
+      "invalid_filter": "Ein Paketfilter ist ungültig: unzulässige Zeichen, mehr als 512 Zeichen, unausgeglichene Klammern oder eine andere Schnittstelle als Heimnetz oder WLAN (1-…)."
     }
   },
   "selector": {
@@ -458,6 +463,9 @@
     "capture_invalid": {
       "message": "Die Aufzeichnung konnte nicht gestartet werden: Schnittstelle oder Gerät sind ungültig."
     },
+    "capture_filter_invalid": {
+      "message": "Die Aufzeichnung konnte nicht gestartet werden: {error}."
+    },
     "vpn_unknown": {
       "message": "Die Box kennt diese VPN-Verbindung nicht oder sie lässt sich nicht ändern."
     },
@@ -575,6 +583,10 @@
         "interface": {
           "name": "Schnittstelle",
           "description": "Name der Schnittstelle in der Box, wie im Paketmitschnitt der Box: 1-lan (LAN), 2-1 (1. Internetverbindung), 1-vap0 und 1-vap1 (WLAN). Die Liste zeigt das Panel unter Diagnose. Für ein Gerät LAN oder WLAN wählen."
+        },
+        "filter": {
+          "name": "Paketfilter",
+          "description": "Nur passende Pakete aufzeichnen, Syntax wie bei tcpdump, z. B. host 192.168.178.21 and tcp port 443. Die Box wendet ihn an. Nur für Heimnetz- und WLAN-Schnittstellen (1-…); leer zeichnet alles auf."
         },
         "duration": {
           "name": "Dauer",

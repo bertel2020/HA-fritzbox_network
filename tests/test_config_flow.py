@@ -272,6 +272,7 @@ async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
 ):
     stored = {
         "ring_interface": "1-eth7",
+        "ring_filter": "host 192.168.178.21",
         "ring_minutes": 12,
         "ring_mb": 40,
         "ring_trigger": "binary_sensor.nas",
@@ -281,6 +282,7 @@ async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
         "repeaters": ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"],
         "ring_repeater": "aa:bb:cc:dd:ee:02",
         "ring_repeater_interface": "1-ath1",
+        "ring_repeater_filter": "udp port 53",
         "ring_repeater_mb": 30,
     }
     hass.config_entries.async_update_entry(entry, options={**entry.options, **stored})
@@ -439,3 +441,19 @@ async def test_a_confirmed_box_that_is_known_does_not_change_the_address_of_the_
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert known.data["host"] == "192.168.178.1"
+
+
+@pytest.mark.parametrize(
+    "ring",
+    [{"ring_filter": "host a;b"}, {"ring_filter": "arp", "ring_interface": "2-1"}],
+)
+async def test_options_flow_rejects_a_packet_filter_that_cannot_be_applied(
+    hass, fake_client, entry, ring
+):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"ring": ring})
+
+    assert result["errors"] == {"base": "invalid_filter"}

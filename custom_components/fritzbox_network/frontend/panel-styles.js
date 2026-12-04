@@ -634,6 +634,18 @@ export const PANEL_CSS = `
   .capform input[type="number"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); padding: 0 12px; min-width: 0; }
   .caprun { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin: 8px 0; }
   .caprun small { color: var(--muted); }
+  .caprun .capfilter { grid-column: 1; }
+  .capfilter code, .capbpf code { overflow-wrap: anywhere; }
+  .capfilter { display: block; color: var(--muted); }
+  .capbpf { display: grid; gap: 4px; margin-top: 10px; }
+  .capbpf small { color: var(--muted); font-size: 12px; }
+  .capbpf small.bad { color: var(--danger, #b3261e); }
+  .bpfrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bpfrow input { flex: 1 1 280px; min-width: 0; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; font-family: var(--code-font-family, ui-monospace, monospace); font-size: 13px; }
+  .bpfrow input[aria-invalid="true"] { border-color: var(--danger, #b3261e); }
+  .bpfrow input:disabled { opacity: .55; }
+  .bpfrow select { flex: 0 1 240px; min-width: 0; }
+  .capmain .chip.proto { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.checksteps li.bad .pdesc { color: var(--danger, #b3261e); }
   .apblock + .apblock { margin-top: 14px; }
   .aphead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 12px; }

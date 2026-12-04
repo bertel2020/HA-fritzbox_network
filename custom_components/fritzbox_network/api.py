@@ -25,7 +25,7 @@ import string
 import threading
 import time
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import xml.etree.ElementTree as ET
 
 from fritzconnection import FritzConnection
@@ -141,6 +141,11 @@ ROUTE_INTERFACE = "LanHostConfigManagement1"
 REQUEST_TIMEOUT = 10
 # seconds without a byte from a capture before it counts as ended: a quiet line sends nothing
 CAPTURE_READ_TIMEOUT = 20
+# with a packet filter silence is normal: the box sends nothing until a packet matches. A capture
+# waits until its end; one without an end (the ring buffer) connects anew after this time
+FILTER_READ_TIMEOUT = 300
+# a box that does not take a filter answers with nothing and closes at once
+FILTER_REFUSAL_SECONDS = 5
 
 
 # the answers of the box to a capture asked with a session it has dropped
@@ -149,6 +154,14 @@ SESSION_REFUSED = (301, 302, 303, 307, 401, 403)
 
 class _SessionRefused(ValueError):
     """The box refused the capture before it began; a new session may help."""
+
+
+class FilterRejected(ValueError):
+    """The box did not take the packet filter."""
+
+
+class NoMatch(ValueError):
+    """No packet matched the packet filter, so nothing was recorded."""
 
 
 VPN_UID_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
@@ -525,11 +538,15 @@ class FritzNetworkClient:
         stop: threading.Event,
         progress: Any,
         sink: Any = None,
+        bpf: str = "",
     ) -> str:
         """Record the traffic on an interface of the box into a pcap file; returns why it ended.
 
         With ``sink`` the bytes go to that callable instead of the file (the ring buffer cuts
         them into segments itself); ``path`` is then not used.
+
+        ``bpf`` is a packet filter in the syntax of tcpdump, which the box applies itself. Raises
+        FilterRejected when the box does not take it, NoMatch when nothing matched it.
 
         The box streams the capture while the connection is open. Only the login holds the lock:
         a capture runs for minutes and must not keep the polling waiting. A session the box has
@@ -543,7 +560,7 @@ class FritzNetworkClient:
                 sid = self._web_sid or self._web_login()
             try:
                 return self._capture_once(
-                    interface, path, deadline, max_bytes, stop, progress, sink, sid
+                    interface, path, deadline, max_bytes, stop, progress, sink, sid, bpf
                 )
             except _SessionRefused:
                 self._web_sid = None
@@ -561,10 +578,13 @@ class FritzNetworkClient:
         progress: Any,
         sink: Any,
         sid: str,
+        bpf: str,
     ) -> str:
-        query = urlencode(
-            {"ifaceorminor": interface, "snaplen": "1600", "capture": "Start", "sid": sid}
-        )
+        fields = {"ifaceorminor": interface, "snaplen": "1600"}
+        if bpf:
+            fields["filter"] = bpf
+        # spaces as %20, as the page of the box sends them: a filter with "+" is refused
+        query = urlencode({**fields, "capture": "Start", "sid": sid}, quote_via=quote)
         connection = self._new_connection()
         written = 0
         reason = "time"
@@ -591,7 +611,12 @@ class FritzNetworkClient:
                 raise _SessionRefused(f"the box answered {response.status} {response.reason}")
             if response.status != 200:
                 raise ValueError(f"the box answered {response.status} {response.reason}")
-            sock.settimeout(CAPTURE_READ_TIMEOUT)
+            timeout: float = CAPTURE_READ_TIMEOUT
+            if bpf:
+                left = deadline - time.monotonic()
+                timeout = left + 10 if left <= 3600 else FILTER_READ_TIMEOUT
+            sock.settimeout(timeout)
+            began = time.monotonic()
             threading.Thread(target=watch, daemon=True).start()
             with open(path, "wb") if sink is None else contextlib.nullcontext() as target:
                 while True:
@@ -602,6 +627,9 @@ class FritzNetworkClient:
                         if cut:
                             break  # the watcher closed the connection
                         if isinstance(err, TimeoutError) and written:
+                            reason = "quiet"
+                            break
+                        if isinstance(err, TimeoutError) and bpf:
                             reason = "quiet"
                             break
                         if isinstance(err, TimeoutError):
@@ -621,6 +649,13 @@ class FritzNetworkClient:
                             break
                         raise
                     if not chunk:
+                        if (
+                            bpf
+                            and not written
+                            and not cut
+                            and time.monotonic() - began < FILTER_REFUSAL_SECONDS
+                        ):
+                            raise FilterRejected("the box refused the packet filter")
                         if not cut and time.monotonic() < deadline - 1:
                             reason = "ended"  # the box closed the stream before the time was up
                         break
@@ -646,6 +681,8 @@ class FritzNetworkClient:
             self.stop_captures(sid)
         if cut and reason == "time":
             reason = cut[0]
+        if written == 0 and bpf:
+            raise NoMatch("no packet matched the filter")
         if written == 0:
             raise ValueError("the box sent no data (an unused or quiet interface?)")
         return reason

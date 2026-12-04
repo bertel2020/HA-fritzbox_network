@@ -40,6 +40,7 @@ from .capture import (
     RING_MIN_MINUTES,
     VIEW_URL,
     CaptureManager,
+    InvalidFilter,
     RingTotalError,
     interface_slug,
     wifi_bands,
@@ -52,10 +53,12 @@ from .const import (
     CONF_IGNORE_GUESTS,
     CONF_IGNORE_PRIVATE_MACS,
     CONF_RING_AFTER,
+    CONF_RING_FILTER,
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
     CONF_RING_REPEATER,
+    CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
     CONF_RING_TRIGGER,
@@ -152,6 +155,7 @@ ERR_CHANGED = "changed"
 ERR_INVALID_RANGE = "invalid_range"
 ERR_BUSY = "busy"
 ERR_RING_TOTAL = "ring_total"
+ERR_FILTER = "invalid_filter"
 ERR_INVALID = "invalid"
 
 FILTER_OPTIONS_SCHEMA = vol.Schema(
@@ -1668,6 +1672,8 @@ def _capture_state(
             if entry
             else DEFAULT_RING_MINUTES,
             "mb": entry.get(CONF_RING_MB, DEFAULT_RING_MB) if entry else DEFAULT_RING_MB,
+            "filter": entry.get(CONF_RING_FILTER, "") if entry else "",
+            "repeater_filter": entry.get(CONF_RING_REPEATER_FILTER, "") if entry else "",
             "trigger": entry.get(CONF_RING_TRIGGER) if entry else None,
             "trigger_state": entry.get(CONF_RING_TRIGGER_STATE) if entry else None,
             "after": entry.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
@@ -1728,6 +1734,7 @@ async def ws_capture_status(
         vol.Required("mb"): vol.All(int, vol.Range(min=1, max=MAX_BYTES // 1048576)),
         vol.Optional("mac"): vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$"),
         vol.Optional("source"): str,
+        vol.Optional("bpf"): str,
     }
 )
 @websocket_api.require_admin
@@ -1747,7 +1754,18 @@ async def ws_capture_start(
         ips = (host.ip,) if host and host.ip else ()
         name = host.name if host else None
     try:
-        manager.start(msg["interface"], msg["seconds"], msg["mb"] * 1048576, mac, ips or (), name)
+        manager.start(
+            msg["interface"],
+            msg["seconds"],
+            msg["mb"] * 1048576,
+            mac,
+            ips or (),
+            name,
+            bpf=msg.get("bpf", ""),
+        )
+    except InvalidFilter as err:
+        connection.send_error(msg["id"], ERR_FILTER, str(err))
+        return
     except ValueError as err:
         connection.send_error(msg["id"], ERR_BUSY if str(err) == "busy" else ERR_INVALID, str(err))
         return
@@ -1765,6 +1783,7 @@ async def ws_capture_start(
         vol.Required("mb"): vol.All(int, vol.Range(min=1, max=RING_MAX_MB)),
         vol.Optional("mac"): vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$"),
         vol.Optional("source"): str,
+        vol.Optional("bpf"): str,
     }
 )
 @websocket_api.require_admin
@@ -1785,8 +1804,17 @@ async def ws_ring_start(
         name = host.name if host else None
     try:
         manager.ring_start(
-            msg["interface"], msg["minutes"], msg["mb"] * 1048576, mac, ips or (), name
+            msg["interface"],
+            msg["minutes"],
+            msg["mb"] * 1048576,
+            mac,
+            ips or (),
+            name,
+            bpf=msg.get("bpf", ""),
         )
+    except InvalidFilter as err:
+        connection.send_error(msg["id"], ERR_FILTER, str(err))
+        return
     except RingTotalError as err:
         connection.send_error(msg["id"], ERR_RING_TOTAL, str(err))
         return

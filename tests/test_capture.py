@@ -1,5 +1,8 @@
 """The packet capture: the commands behind the panel and the download."""
 
+from homeassistant.exceptions import ServiceValidationError
+import pytest
+
 from custom_components.fritzbox_network.const import DOMAIN
 
 from .conftest import LAN
@@ -402,3 +405,50 @@ async def test_failures_are_kept_over_a_restart(hass, fake_client, entry):
 
     [failure] = hass.data[KEY_CAPTURES][entry.entry_id].failures
     assert failure["interface"] == "2-1"
+
+
+async def test_a_filter_goes_along_with_a_capture_and_is_kept(
+    hass, hass_ws_client, fake_client, entry
+):
+    asked = []
+    plain = fake_client.capture
+
+    def capture(*args, bpf=""):
+        asked.append(bpf)
+        return plain(*args)
+
+    fake_client.capture = capture
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    await _call(
+        client, START, entry_id=entry.entry_id, interface="1-lan", seconds=30, mb=10, bpf=" arp "
+    )
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        DOMAIN, "capture", {"interface": "1-lan", "filter": "udp port 53"}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    assert asked == ["arp", "udp port 53"]
+    status = (await _call(client, STATUS, entry_id=entry.entry_id))["result"]
+    assert status["job"]["bpf"] == "udp port 53"
+    assert status["files"][0]["bpf"] == "udp port 53"
+
+
+@pytest.mark.parametrize(("interface", "bpf"), [("2-1", "arp"), ("1-lan", "host a;b")])
+async def test_a_filter_that_cannot_be_applied_is_refused(
+    hass, hass_ws_client, fake_client, entry, interface, bpf
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    reply = await _call(
+        client, START, entry_id=entry.entry_id, interface=interface, seconds=30, mb=10, bpf=bpf
+    )
+    assert reply["error"]["code"] == "invalid_filter"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "capture", {"interface": interface, "filter": bpf}, blocking=True
+        )
+    assert not [c for c in fake_client.calls if c[0] == "capture"]

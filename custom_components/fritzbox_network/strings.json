@@ -102,6 +102,7 @@
             "data": {
               "ring_autostart": "Start with Home Assistant",
               "ring_interface": "Interface",
+              "ring_filter": "Packet filter",
               "ring_minutes": "Duration",
               "ring_mb": "Size limit",
               "ring_trigger": "Trigger",
@@ -111,6 +112,7 @@
             },
             "data_description": {
               "ring_interface": "Where the ring buffer records when it starts with Home Assistant or by its switch. Choose an interface of the box or enter its id yourself (e.g. 1-lan).",
+              "ring_filter": "Optional. Only matching packets get into the ring buffer, in the syntax of tcpdump. The box applies it; empty records everything. Home network and Wi-Fi interfaces (1-…) only. Examples: host 192.168.178.21, tcp port 443, udp port 53, host 192.168.178.21 and tcp port 443.",
               "ring_minutes": "How many minutes the buffer holds.",
               "ring_mb": "The upper limit of the buffer.",
               "ring_trigger": "When this entity changes, the buffer is saved.",
@@ -126,11 +128,13 @@
               "ring_repeater": "Repeater",
               "ring_repeater_autostart": "Start with Home Assistant",
               "ring_repeater_interface": "Interface",
+              "ring_repeater_filter": "Packet filter",
               "ring_repeater_mb": "Size limit"
             },
             "data_description": {
               "ring_repeater": "It gets the switch and the button of its ring buffer on its device. Leave empty for none.",
               "ring_repeater_interface": "Choose an interface of the repeater or enter its id yourself (e.g. 1-ath0). After changing the repeater, save and open the options again to see its list.",
+              "ring_repeater_filter": "As above, for the ring buffer of the repeater. Examples: host 192.168.178.30, udp port 53, icmp or arp.",
               "ring_repeater_mb": "The upper limit of this buffer. Both ring buffers together may hold at most 500 MB."
             }
           }
@@ -139,7 +143,8 @@
     },
     "error": {
       "invalid_interface": "Invalid interface name, e.g. 1-lan.",
-      "ring_total": "Both ring buffers together may hold at most 500 MB."
+      "ring_total": "Both ring buffers together may hold at most 500 MB.",
+      "invalid_filter": "A packet filter is not valid: characters that are not allowed, more than 512 characters, brackets that do not match, or an interface other than home network or Wi-Fi (1-…)."
     }
   },
   "selector": {
@@ -458,6 +463,9 @@
     "capture_invalid": {
       "message": "The capture could not be started: the interface or the device is not valid."
     },
+    "capture_filter_invalid": {
+      "message": "The capture could not be started: {error}."
+    },
     "vpn_unknown": {
       "message": "The box does not know this VPN connection, or it cannot be changed."
     },
@@ -575,6 +583,10 @@
         "interface": {
           "name": "Interface",
           "description": "Name of the interface in the box, as on its packet capture page: 1-lan (LAN), 2-1 (1st internet connection), 1-vap0 and 1-vap1 (Wi-Fi). The panel lists them under Diagnosis. For a device choose LAN or Wi-Fi."
+        },
+        "filter": {
+          "name": "Packet filter",
+          "description": "Only record matching packets, in the syntax of tcpdump, e.g. host 192.168.178.21 and tcp port 443. The box applies it. Home network and Wi-Fi interfaces (1-…) only; empty records everything."
         },
         "duration": {
           "name": "Duration",

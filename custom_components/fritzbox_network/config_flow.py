@@ -36,6 +36,8 @@ from .capture import (
     RING_MAX_MB,
     RING_MAX_MINUTES,
     RING_MIN_MINUTES,
+    InvalidFilter,
+    check_filter,
 )
 from .const import (
     CONF_ADOPT_NAMES,
@@ -50,11 +52,13 @@ from .const import (
     CONF_REPEATERS,
     CONF_RING_AFTER,
     CONF_RING_AUTOSTART,
+    CONF_RING_FILTER,
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
     CONF_RING_REPEATER,
     CONF_RING_REPEATER_AUTOSTART,
+    CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
     CONF_RING_SAVE_ON_END,
@@ -106,6 +110,7 @@ RING_REPEATER_OPTIONS = (
     CONF_RING_REPEATER,
     CONF_RING_REPEATER_AUTOSTART,
     CONF_RING_REPEATER_INTERFACE,
+    CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_MB,
 )
 
@@ -376,6 +381,14 @@ def _ring_error(data: dict[str, Any]) -> str | None:
         interfaces.append(data.get(CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE))
     if not all(INTERFACE_RE.match(i) for i in interfaces):
         return "invalid_interface"
+    filters = [data.get(CONF_RING_FILTER)]
+    if data.get(CONF_RING_REPEATER):
+        filters.append(data.get(CONF_RING_REPEATER_FILTER))
+    for interface, text in zip(interfaces, filters, strict=False):
+        try:
+            check_filter(interface, text)
+        except InvalidFilter:
+            return "invalid_filter"
     both = data.get(CONF_RING_AUTOSTART) and data.get(CONF_RING_REPEATER_AUTOSTART)
     if both and data[CONF_RING_MB] + data[CONF_RING_REPEATER_MB] > RING_MAX_MB:
         return "ring_total"
@@ -469,6 +482,10 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Optional(
+                    CONF_RING_REPEATER_FILTER,
+                    description={"suggested_value": options.get(CONF_RING_REPEATER_FILTER)},
+                ): selector.TextSelector(),
                 vol.Required(
                     CONF_RING_REPEATER_MB,
                     default=options.get(CONF_RING_REPEATER_MB, DEFAULT_RING_MB),
@@ -527,6 +544,10 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Optional(
+                    CONF_RING_FILTER,
+                    description={"suggested_value": options.get(CONF_RING_FILTER)},
+                ): selector.TextSelector(),
                 vol.Required(
                     CONF_RING_MINUTES,
                     default=options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),

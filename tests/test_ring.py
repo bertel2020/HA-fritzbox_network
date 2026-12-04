@@ -11,7 +11,14 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.fritzbox_network import pcap
-from custom_components.fritzbox_network.capture import KEY_CAPTURES, SegmentWriter, meta_path
+from custom_components.fritzbox_network.api import FilterRejected
+from custom_components.fritzbox_network.capture import (
+    KEY_CAPTURES,
+    InvalidFilter,
+    SegmentWriter,
+    clean_bpf,
+    meta_path,
+)
 from custom_components.fritzbox_network.const import DOMAIN
 
 STATUS = f"{DOMAIN}/capture/status"
@@ -373,3 +380,76 @@ async def test_nothing_is_saved_on_reload_or_stop_when_switched_off(hass, fake_c
     assert ring.stop.is_set()
     assert ended.wait(1)
     assert list(directory.glob("*.pcap")) == []
+
+
+def test_a_packet_filter_is_cleaned_and_checked():
+    assert clean_bpf("  host 192.168.178.21\n  or (udp port 53) ") == (
+        "host 192.168.178.21 or (udp port 53)"
+    )
+    assert clean_bpf(None) == ""
+    for bad in ("host a; reboot", "host $(x)", 'host "a"', "(arp", "arp)", "arp or", "a" * 513):
+        with pytest.raises(InvalidFilter):
+            clean_bpf(bad)
+
+
+def test_a_filtered_ring_forgets_old_packets_while_nothing_arrives(tmp_path):
+    clock = Clock()
+    writer = SegmentWriter(window_seconds=60, max_bytes=10**9, clock=clock, expire=True)
+    writer.feed(HEADER + _packet(1))
+    clock.now = 59
+    assert writer.status()["bytes"] > 0
+    clock.now = 61
+    assert writer.status()["bytes"] == 0
+    with pytest.raises(ValueError):
+        writer.save(tmp_path / "x.pcap")
+    writer.feed(_packet(2))
+    writer.save(tmp_path / "y.pcap")
+    assert _count(tmp_path / "y.pcap") == 1
+
+
+async def test_a_ring_buffer_ends_when_the_box_refuses_its_filter(hass, fake_client, entry):
+    asked = []
+
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None, bpf=""):
+        asked.append(bpf)
+        raise FilterRejected("the box refused the packet filter")
+
+    fake_client.capture = capture
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576, bpf="hostt  a")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert asked == ["hostt a"]  # asked once, and never without the filter
+    assert not manager.ring_active
+    [failure] = manager.failure_list()
+    assert (failure["cause"], failure["bpf"]) == ("filter", "hostt a")
+
+
+async def test_the_ring_buffer_of_the_options_starts_with_its_filter(hass, fake_client, entry):
+    asked = []
+
+    def capture(interface, path, seconds, max_bytes, stop, progress, sink=None, bpf=""):
+        asked.append((interface, bpf))
+        sink(HEADER + _packet(1))
+        stop.wait(5)
+        return "stopped"
+
+    fake_client.capture = capture
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_autostart": True, "ring_filter": "udp port 53"}
+    )
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    for _ in range(100):
+        if manager.ring and manager.ring.writer.status()["bytes"]:
+            break
+        await hass.async_add_executor_job(time.sleep, 0.02)
+
+    assert asked == [("1-lan", "udp port 53")]
+    assert manager.ring_state()["bpf"] == "udp port 53"
+    await manager.async_ring_save()
+    [item] = await hass.async_add_executor_job(manager.files)
+    assert item["bpf"] == "udp port 53"
+    manager.ring_stop()
+    await hass.async_block_till_done()

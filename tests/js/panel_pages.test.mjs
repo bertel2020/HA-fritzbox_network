@@ -1102,3 +1102,22 @@ test("'Enable all' of the card turns on what the integration left off, and only 
   p._enabled();
   assert.equal(p._state.ents.at, 0);
 });
+
+test("the packet filter is taken while typing and goes with the start", async () => {
+  const { p, calls } = makePanel({ "capture/start": { interfaces: [] }, "capture/ring_start": { interfaces: [] } }, "capture");
+  p._update = () => {};
+  p._state.captureForm = { source: "", interface: "1-lan", seconds: 60, mb: 10, mac: "", bpf: "" };
+  p._state.ringForm = { source: "", interface: "2-1", minutes: 5, mb: 10, mac: "", bpf: "arp" };
+  p._onInput({ target: { id: "cap-bpf", value: "tcp port 443 " } });
+  p._onChange({ target: { id: "cap-bpf-add", value: "192.168.178.21", dataset: {} } });
+  assert.equal(p._state.captureForm.bpf, "tcp port 443 or host 192.168.178.21");
+  await p._onCapture({ act: "cap-start" });
+  clearTimeout(p._captureTimer);
+  await p._onCapture({ act: "cap-ring-start" });
+  clearTimeout(p._captureTimer);
+  assert.equal(calls.find((c) => c.type.endsWith("capture/start")).bpf, "tcp port 443 or host 192.168.178.21");
+  // the internet connection takes none
+  assert.equal("bpf" in calls.find((c) => c.type.endsWith("capture/ring_start")), false);
+  await p._onCapture({ act: "cap-bpf-clear", form: "cap" });
+  assert.equal(p._state.captureForm.bpf, "");
+});

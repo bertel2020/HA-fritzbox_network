@@ -33,12 +33,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import pcap
+from .api import FilterRejected, NoMatch
 from .const import (
     CONF_RING_AFTER,
     CONF_RING_AUTOSTART,
+    CONF_RING_FILTER,
     CONF_RING_INTERFACE,
     CONF_RING_MB,
     CONF_RING_MINUTES,
+    CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
     CONF_RING_TRIGGER,
@@ -56,6 +59,12 @@ _LOGGER = logging.getLogger(__name__)
 
 # the name of an interface as the box has it: type, a dash, a name ("1-lan", "2-1", "3-17")
 INTERFACE_RE = re.compile(r"^\d-[0-9A-Za-z_]+$")
+# a packet filter is passed to the box as it is: only what the syntax of tcpdump needs
+BPF_RE = re.compile(r"^[A-Za-z0-9 .:/()\[\]!&|<>=+*_-]*$")
+BPF_MAX = 512
+# the box was seen to apply a filter on its home network interfaces; on the internet connection
+# it records everything all the same
+BPF_INTERFACE_PREFIX = "1-"
 # the snap length of the box is 1600: a record that claims more is not a record
 MAX_RECORD = 262144
 # the interfaces offered when the box does not list its own
@@ -101,6 +110,40 @@ VIEW_URL = f"/api/{DOMAIN}/capture/{{entry_id}}/{{name}}"
 def interface_slug(interface: str) -> str:
     """The part of a file name that stands for an interface: letters and digits only."""
     return re.sub(r"[^a-z0-9]", "", interface.lower())
+
+
+class InvalidFilter(ValueError):
+    """A packet filter that is not sent to the box: its text, or the interface it is for."""
+
+
+def clean_bpf(text: str | None) -> str:
+    """The packet filter as it is sent: one line, single spaces; "" for none.
+
+    Only the shape is checked, the box judges the expression. Raises InvalidFilter.
+    """
+    bpf = " ".join((text or "").split())
+    if len(bpf) > BPF_MAX:
+        raise InvalidFilter(f"the packet filter is longer than {BPF_MAX} characters")
+    if not BPF_RE.match(bpf):
+        raise InvalidFilter("the packet filter has a character that is not allowed")
+    depth = 0
+    for char in bpf:
+        depth += (char == "(") - (char == ")")
+        if depth < 0:
+            break
+    if depth:
+        raise InvalidFilter("the brackets of the packet filter do not match")
+    if bpf and bpf.split()[-1] in ("and", "or", "not"):
+        raise InvalidFilter("the packet filter is not complete")
+    return bpf
+
+
+def check_filter(interface: str, text: str | None) -> str:
+    """The packet filter for a capture on an interface, cleaned; raises InvalidFilter."""
+    bpf = clean_bpf(text)
+    if bpf and not interface.startswith(BPF_INTERFACE_PREFIX):
+        raise InvalidFilter("a packet filter works on the home network interfaces only")
+    return bpf
 
 
 def _natural(text: str) -> list[tuple[int, int | str]]:
@@ -187,8 +230,8 @@ class RepeaterClient:
     def get_capture_interfaces(self) -> list[dict[str, str]]:
         return self._client().get_capture_interfaces()
 
-    def capture(self, *args: Any) -> str:
-        return self._client().capture(*args)
+    def capture(self, *args: Any, **kwargs: Any) -> str:
+        return self._client().capture(*args, **kwargs)
 
 
 class RingTotalError(ValueError):
@@ -299,7 +342,11 @@ class SegmentWriter:
         max_bytes: int,
         segment_seconds: float = RING_SEGMENT_SECONDS,
         clock: Any = time.monotonic,
+        expire: bool = False,
     ) -> None:
+        """With ``expire`` packets older than the window are dropped also while none arrive, as
+        happens with a packet filter."""
+        self._expire_when_quiet = expire
         self.window_seconds = window_seconds
         self.max_bytes = max_bytes
         self.segment_seconds = segment_seconds
@@ -372,9 +419,19 @@ class SegmentWriter:
                 break
             self._segments.pop(0)
 
+    def _expire(self) -> None:
+        if not self._expire_when_quiet:
+            return
+        now = self._clock()
+        while self._segments and now - self._segments[0]["end"] > self.window_seconds:
+            self._segments.pop(0)
+        if not self._segments:
+            self._open = False
+
     def status(self) -> dict[str, Any]:
         """How much is held: seconds of traffic and bytes."""
         with self._lock:
+            self._expire()
             if not self._segments:
                 return {"seconds": 0.0, "bytes": 0}
             span = self._clock() - self._segments[0]["start"]
@@ -389,6 +446,7 @@ class SegmentWriter:
         Raises ValueError when nothing has arrived yet.
         """
         with self._lock:
+            self._expire()
             # a closed segment is never changed again: it is held, not copied; only the open one is
             segments: list[bytes | bytearray] = [seg["data"] for seg in self._segments]
             if segments and self._open:
@@ -425,6 +483,7 @@ class Ring:
     error: str | None = None
     stop: Any = field(default_factory=threading.Event, repr=False)
     device_name: str | None = None
+    bpf: str = ""  # the packet filter the box applies
 
 
 @dataclass
@@ -443,6 +502,7 @@ class Job:
     state: str = "running"  # running, done, failed
     reason: str | None = None  # why it ended: time, size, stopped; the error when it failed
     stop: Any = field(default=None, repr=False)
+    bpf: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -457,6 +517,7 @@ class Job:
             "bytes": self.bytes,
             "max_bytes": self.max_bytes,
             "device": self.device.replace(":", "") if self.device else None,
+            "bpf": self.bpf or None,
         }
 
 
@@ -582,6 +643,7 @@ class CaptureManager:
         ring: bool = False,
         trigger: str | None = None,
         cause: str | None = None,
+        bpf: str = "",
     ) -> None:
         """Keep a capture that failed or kept nothing in the list, so it does not just vanish."""
         box = self.main or self
@@ -596,6 +658,7 @@ class CaptureManager:
                 "ring": ring,
                 "trigger": trigger,
                 "cause": cause,
+                "bpf": bpf or None,
                 "error": error,
                 "source": self.source,
                 "source_name": self.source_name,
@@ -716,10 +779,12 @@ class CaptureManager:
         device: str | None = None,
         ips: tuple[str, ...] = (),
         device_name: str | None = None,
+        bpf: str = "",
     ) -> Job:
         """Begin a capture; raises ValueError for a bad request or when one is running."""
         if not INTERFACE_RE.match(interface):
             raise ValueError("unknown interface")
+        bpf = check_filter(interface, bpf)
         if self.busy:
             raise ValueError("busy")
         seconds = max(MIN_SECONDS, min(MAX_SECONDS, seconds))
@@ -738,6 +803,7 @@ class CaptureManager:
             device=device,
             ips=ips,
             device_name=device_name,
+            bpf=bpf,
         )
         job.stop = threading.Event()
         self.job = job
@@ -756,10 +822,12 @@ class CaptureManager:
         device: str | None = None,
         ips: tuple[str, ...] = (),
         device_name: str | None = None,
+        bpf: str = "",
     ) -> Ring:
         """Begin the ring buffer; raises ValueError for a bad request or when the box is busy."""
         if not INTERFACE_RE.match(interface):
             raise ValueError("unknown interface")
+        bpf = check_filter(interface, bpf)
         if self.busy:
             raise ValueError("busy")
         minutes = max(RING_MIN_MINUTES, min(RING_MAX_MINUTES, minutes))
@@ -769,8 +837,10 @@ class CaptureManager:
         others = sum(m.ring.max_bytes for m in self.family if m.ring is not None)
         if others + max_bytes > RING_MAX_MB * 1048576:
             raise RingTotalError(f"the ring buffers together may hold at most {RING_MAX_MB} MB")
-        writer = SegmentWriter(minutes * 60, max_bytes)
-        ring = Ring(interface, minutes, max_bytes, writer, device, ips, device_name=device_name)
+        writer = SegmentWriter(minutes * 60, max_bytes, expire=bool(bpf))
+        ring = Ring(
+            interface, minutes, max_bytes, writer, device, ips, device_name=device_name, bpf=bpf
+        )
         self.ring = ring
         # a background task: it runs for as long as the ring buffer does, and nothing waits for it
         self._ring_task = self._hass.async_create_background_task(
@@ -827,7 +897,8 @@ class CaptureManager:
                 )
 
     async def _ring_run(self, ring: Ring) -> None:
-        def work() -> None:
+        def work() -> str | None:
+            """Record until the ring buffer is ended; returns why the box refused its filter."""
             shutil.rmtree(
                 self.directory / RING_DIR, ignore_errors=True
             )  # segments of versions that wrote them to the disk
@@ -843,7 +914,14 @@ class CaptureManager:
                         ring.stop,
                         lambda _: None,
                         ring.writer.feed,
+                        **({"bpf": ring.bpf} if ring.bpf else {}),
                     )
+                except FilterRejected as err:
+                    return str(err)  # asking again would get the same answer
+                except NoMatch:
+                    ring.error = None  # a quiet filtered capture: simply record on
+                    failures = 0
+                    ring.stop.wait(2)
                 except (OSError, ValueError, PermissionError, http.client.HTTPException) as err:
                     ring.error = str(err)
                     delay = RING_RETRY_SECONDS[min(failures, len(RING_RETRY_SECONDS) - 1)]
@@ -853,9 +931,20 @@ class CaptureManager:
                     ring.error = None
                     failures = 0
                     ring.stop.wait(2)  # the box ends one recording before it starts the next
+            return None
 
         try:
-            await self._hass.async_add_executor_job(work)
+            if refused := await self._hass.async_add_executor_job(work):
+                _LOGGER.warning("The ring buffer on %s ended: %s", ring.interface, refused)
+                self._remember_failure(
+                    ring.interface,
+                    refused,
+                    device=ring.device,
+                    device_name=ring.device_name,
+                    ring=True,
+                    cause="filter",
+                    bpf=ring.bpf,
+                )
         except Exception:  # noqa: BLE001 - the thread must not take the loop with it
             _LOGGER.exception("The ring buffer on %s stopped", ring.interface)
         finally:
@@ -875,6 +964,7 @@ class CaptureManager:
             "device": ring.device.replace(":", "") if ring.device else None,
             "minutes": ring.minutes,
             "max_mb": ring.max_bytes // 1048576,
+            "bpf": ring.bpf or None,
             "error": ring.error,
             **ring.writer.status(),
         }
@@ -907,6 +997,7 @@ class CaptureManager:
                 "interface": ring.interface,
                 "device": ring.device,
                 "device_name": ring.device_name,
+                "bpf": ring.bpf or None,
                 "ring": True,
                 "trigger": trigger,
                 "cause": cause,
@@ -941,6 +1032,7 @@ class CaptureManager:
                 ring=True,
                 trigger=trigger,
                 cause=cause,
+                bpf=ring.bpf,
             )
             self._notify()
             raise ValueError(str(err)) from err
@@ -958,7 +1050,13 @@ class CaptureManager:
                 job.bytes = written
 
             reason = self._client.capture(
-                job.interface, path, job.seconds, job.max_bytes, job.stop, progress
+                job.interface,
+                path,
+                job.seconds,
+                job.max_bytes,
+                job.stop,
+                progress,
+                **({"bpf": job.bpf} if job.bpf else {}),
             )
             if job.device:
                 narrowed = path.with_suffix(".tmp")
@@ -974,6 +1072,7 @@ class CaptureManager:
                     "interface": job.interface,
                     "device": job.device,
                     "device_name": job.device_name,
+                    "bpf": job.bpf or None,
                     "ring": False,
                     "trigger": None,
                     "source": self.source,
@@ -992,7 +1091,11 @@ class CaptureManager:
             job.state = "failed"
             job.reason = str(err)
             self._remember_failure(
-                job.interface, str(err), device=job.device, device_name=job.device_name
+                job.interface,
+                str(err),
+                device=job.device,
+                device_name=job.device_name,
+                bpf=job.bpf,
             )
             await self._hass.async_add_executor_job(
                 lambda: [p.unlink(missing_ok=True) for p in (path, meta_path(path))]
@@ -1052,6 +1155,7 @@ class CaptureManager:
                     "device": parts and parts.group(2),
                     "device_name": meta.get("device_name"),
                     "ring": bool(parts and parts.group(3)),
+                    "bpf": meta.get("bpf"),
                     "trigger": meta.get("trigger"),
                     "cause": meta.get("cause"),
                     "source": meta.get("source"),
@@ -1174,7 +1278,10 @@ def async_start_repeater_ring(entry: ConfigEntry, manager: CaptureManager) -> No
     if manager.ring_active:
         return
     try:
-        manager.ring_start(*repeater_ring_settings(entry.options))
+        manager.ring_start(
+            *repeater_ring_settings(entry.options),
+            bpf=entry.options.get(CONF_RING_REPEATER_FILTER, ""),
+        )
     except ValueError as err:
         _LOGGER.warning("The ring buffer of %s did not start: %s", manager.source_name, err)
 
@@ -1194,6 +1301,7 @@ def async_setup_ring(hass: HomeAssistant, entry: ConfigEntry, manager: CaptureMa
                 options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
                 options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
                 options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
+                bpf=options.get(CONF_RING_FILTER, ""),
             )
         except ValueError as err:
             _LOGGER.warning("The ring buffer did not start: %s", err)

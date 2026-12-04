@@ -1076,3 +1076,67 @@ def test_the_wifi_password_of_a_request_stays_out_of_the_fritzconnection_log(cap
     assert "hunter2hunter2" not in caplog.text
     assert "<NewKeyPassphrase>******</NewKeyPassphrase>" in caplog.text
     assert "<NewSSID>x</NewSSID>" in caplog.text
+
+
+def _filtered(host, tmp_path, seconds, bpf="host 192.168.178.21 and tcp port 443"):
+    import threading
+
+    from custom_components.fritzbox_network.api import FritzNetworkClient
+
+    client = FritzNetworkClient(host, None, "user", "secret")
+    client._web_sid = "0123456789abcdef"  # noqa: SLF001
+    client._web_login = lambda: "0123456789abcdef"  # noqa: SLF001
+    path = tmp_path / "x.pcap"
+    reason = client.capture(
+        "1-lan", path, seconds, 10_000_000, threading.Event(), lambda n: None, bpf=bpf
+    )
+    return reason, path
+
+
+@pytest.mark.usefixtures("socket_enabled")
+def test_a_filter_goes_to_the_box_with_spaces_as_percent_20(tmp_path):
+    asked = []
+
+    def stream(handler):
+        asked.append(handler.path)
+        _stream(handler)
+
+    with _box(stream) as host:
+        reason, _ = _filtered(host, tmp_path, 1)
+
+    assert reason == "time"
+    assert "filter=host%20192.168.178.21%20and%20tcp%20port%20443&" in asked[0]
+
+
+@pytest.mark.usefixtures("socket_enabled")
+def test_a_filter_the_box_refuses_is_told_apart(tmp_path):
+    from custom_components.fritzbox_network.api import FilterRejected
+
+    def refuse(handler):
+        handler.send_response(200)
+        handler.end_headers()
+
+    with _box(refuse) as host, pytest.raises(FilterRejected):
+        _filtered(host, tmp_path, 30)
+
+
+@pytest.mark.usefixtures("socket_enabled")
+def test_a_filtered_capture_waits_through_silence_and_says_that_nothing_matched(
+    tmp_path, monkeypatch
+):
+    from custom_components.fritzbox_network import api
+
+    # longer than a quiet capture without a filter would be waited for
+    monkeypatch.setattr(api, "CAPTURE_READ_TIMEOUT", 0.2)
+
+    def nothing(handler):
+        handler.send_response(200)
+        handler.end_headers()
+        handler.wfile.flush()
+        BOX_CLOSED.wait(10)
+
+    started = time.monotonic()
+    with _box(nothing) as host, pytest.raises(api.NoMatch):
+        _filtered(host, tmp_path, 1)
+
+    assert time.monotonic() - started >= 0.9

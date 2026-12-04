@@ -7,14 +7,14 @@ import { fill } from "./texts.js";
 export function ringDefaults(capture) {
   const o = capture?.ring_options ?? {};
   const l = capture?.limits ?? {};
-  return { source: "", interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "" };
+  return { source: "", interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "", bpf: o.filter ?? "" };
 }
 
 /** What the ring buffer form starts with once a recording device is chosen: of the repeater named in the options what they say. */
 export function ringSettings(capture, source) {
   const chosen = captureSource(capture, source);
   const box = ringDefaults(capture);
-  if (!chosen.source) return { source: "", interface: box.interface, mb: box.mb };
+  if (!chosen.source) return { source: "", interface: box.interface, mb: box.mb, bpf: box.bpf };
   const o = capture.ring_options ?? {};
   const own = o.repeater === chosen.source;
   const set = own && chosen.interfaces.some((i) => i.id === o.repeater_interface);
@@ -22,6 +22,7 @@ export function ringSettings(capture, source) {
     source: chosen.source,
     interface: set ? o.repeater_interface : defaultInterface(chosen.interfaces),
     mb: (own ? o.repeater_mb : null) ?? capture.limits?.ring_mb ?? 100,
+    bpf: (own ? o.repeater_filter : null) ?? "",
   };
 }
 
@@ -48,6 +49,8 @@ export function rememberedForms(storage, forms, interfaces, macs, repeaters = []
         if (!form.mac && typeof kept.mac === "string" && (!macs || macs.includes(kept.mac))) out.mac = kept.mac;
       } else if (field === "interface") {
         if (typeof kept.interface === "string" && offered.some((i) => i.id === kept.interface)) out.interface = kept.interface;
+      } else if (field === "bpf") {
+        if (typeof kept.bpf === "string") out.bpf = kept.bpf;
       } else if (Number.isFinite(kept[field]) && kept[field] > 0) out[field] = kept[field];
     }
     return out;
@@ -58,8 +61,8 @@ export function rememberedForms(storage, forms, interfaces, macs, repeaters = []
     return merge(base, kept, fields, repeater?.interfaces ?? interfaces);
   };
   return {
-    capture: restore(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac"]),
-    ring: restore(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac"]),
+    capture: restore(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac", "bpf"]),
+    ring: restore(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac", "bpf"]),
   };
 }
 
@@ -81,7 +84,7 @@ export function captureRefreshMs(capture) {
 
 /** The form values to start with. */
 export function captureDefaults(limits) {
-  return { source: "", interface: "", seconds: limits?.seconds ?? 60, mb: limits?.mb ?? 50, mac: "" };
+  return { source: "", interface: "", seconds: limits?.seconds ?? 60, mb: limits?.mb ?? 50, mac: "", bpf: "" };
 }
 
 /** What records a capture: the box (`source` ""), or the repeater the form names while it is there. */
@@ -107,6 +110,81 @@ export function captureForDevice(form, mac, interfaces) {
   const wan = String(form.interface ?? "").startsWith("2-");
   const iface = mac && wan && interfaces?.length ? defaultInterface(interfaces) : form.interface;
   return { ...form, interface: iface, mac: String(mac ?? "").toLowerCase() };
+}
+
+export const BPF_MAX = 512;
+const BPF_EXAMPLES = ["host 192.168.178.21", "tcp port 443", "udp port 53", "icmp or arp", "host 192.168.178.21 and not port 22"];
+const BPF_SHOWN = 40; // characters of a filter in a chip of the list
+
+/** The packet filter as it is sent: one line, single spaces. */
+export function cleanBpf(text) {
+  return String(text ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** What is wrong with the shape of a packet filter, as a sentence; "" if nothing (the box judges the rest). The same rules as clean_bpf in capture.py. */
+export function checkBpf(text, c) {
+  const e = c.filter.errors;
+  const bpf = cleanBpf(text);
+  if (bpf.length > BPF_MAX) return fill(e.long, { max: BPF_MAX, n: bpf.length });
+  const bad = bpf.match(/[^A-Za-z0-9 .:/()\[\]!&|<>=+*_-]/);
+  if (bad) return fill(e.char, { char: bad[0] });
+  let depth = 0;
+  for (const char of bpf) {
+    depth += (char === "(") - (char === ")");
+    if (depth < 0) break;
+  }
+  if (depth) return e.brackets;
+  const end = bpf.match(/(?:^| )(and|or|not)$/);
+  return end ? fill(e.end, { word: end[1] }) : "";
+}
+
+/** The box applies a filter on the interfaces of the home network only; on the internet connection it records everything. */
+export function filterAllowed(interfaceId) {
+  return !interfaceId || String(interfaceId).startsWith("1-");
+}
+
+/** The filter of a form as it goes with a start: none where the interface takes none. */
+export function filterToSend(form) {
+  return filterAllowed(form.interface) ? cleanBpf(form.bpf) : "";
+}
+
+/** The filter with one more device: "host a or host b"; a device already named stays once. */
+export function addHost(text, ip) {
+  const bpf = cleanBpf(text);
+  const host = `host ${ip}`;
+  if (!ip || bpf.split(/ or /).includes(host)) return bpf;
+  return bpf ? `${bpf} or ${host}` : host;
+}
+
+/** The field of the packet filter with the helper that adds a device, what is wrong with it and examples. */
+function filterField(prefix, form, clients, c, t, disabled) {
+  const f = c.filter;
+  const allowed = filterAllowed(form.interface);
+  const off = disabled || !allowed ? " disabled" : "";
+  const error = allowed ? checkBpf(form.bpf, c) : "";
+  const tags = twinTags(clients, t);
+  const hosts = clients.filter((d) => /^\d+\.\d+\.\d+\.\d+$/.test(d.ip ?? ""));
+  const add = hosts.length
+    ? `<select id="${prefix}-bpf-add" data-k="${prefix}-bpf-add" aria-label="${escapeHtml(f.add)}"${off}>${option("", f.add, "")}${hosts.map((d) => option(d.ip, `${tags[d.mac] ? `${d.name} (${tags[d.mac]})` : d.name} · ${d.ip}`, "")).join("")}</select>`
+    : "";
+  const clear = form.bpf && !off ? `<button class="btn sm" data-act="cap-bpf-clear" data-form="${prefix}">${escapeHtml(f.clear)}</button>` : "";
+  const note = !allowed ? f.notHere : error || (prefix === "rg" ? f.ringHint : f.hint);
+  return `<div class="capbpf"><label class="label" for="${prefix}-bpf">${escapeHtml(prefix === "rg" ? f.ringLabel : f.label)}</label>
+    <div class="bpfrow"><input id="${prefix}-bpf" data-k="${prefix}-bpf" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="${escapeHtml(f.placeholder)}" value="${escapeHtml(form.bpf ?? "")}" aria-describedby="${prefix}-bpf-note"${error ? ' aria-invalid="true"' : ""}${off} />${add}${clear}</div>
+    <small id="${prefix}-bpf-note"${error ? ' class="bad" role="alert"' : ""}>${escapeHtml(note)}</small>
+    ${allowed ? `<small>${escapeHtml(f.examples)} ${BPF_EXAMPLES.map((x) => `<code>${x}</code>`).join(" · ")}</small>` : ""}</div>`;
+}
+
+/** What the box and Home Assistant say about a filter, in the words of the panel; other errors stay as they are. */
+function errorText(error, c) {
+  if (error === "the box refused the packet filter") return c.filter.refused;
+  if (error === "no packet matched the filter") return c.filter.noMatch;
+  return error ?? "";
+}
+
+/** The filter of a running recording. */
+function filterLine(bpf, c) {
+  return bpf ? `<small class="capfilter">${escapeHtml(c.filter.shown)} <code>${escapeHtml(bpf)}</code></small>` : "";
 }
 
 // The usual order of the boxes (the 7590 AX measured): the first access point is 2.4 GHz, the second 5 GHz.
@@ -169,13 +247,13 @@ function running(job, t, language, source = "", name = "") {
   const percent = Math.min(100, Math.round(((job.elapsed ?? 0) / job.seconds) * 100));
   return `<div class="caprun">${name ? `<span class="label">${escapeHtml(name)}</span><span></span>` : ""}<span class="meter" role="progressbar" aria-label="${escapeHtml(c.running)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
     <small>${escapeHtml(fill(c.progress, { elapsed: Math.round(job.elapsed ?? 0), seconds: job.seconds, size: formatBytes(job.bytes, language) }))}</small>
-    <button class="btn" data-act="cap-stop" data-source="${escapeHtml(source)}">${escapeHtml(c.stop)}</button></div>`;
+    <button class="btn" data-act="cap-stop" data-source="${escapeHtml(source)}">${escapeHtml(c.stop)}</button>${filterLine(job.bpf, c)}</div>`;
 }
 
 function result(job, t, language) {
   const c = t.inet.capture;
   if (!job || job.state === "running") return "";
-  if (job.state === "failed") return `<p class="hint">${escapeHtml(fill(c.failed, { error: job.reason ?? "" }))}</p>`;
+  if (job.state === "failed") return `<p class="hint">${escapeHtml(fill(c.failed, { error: errorText(job.reason, c) }))}</p>`;
   return `<p class="hint">${escapeHtml(fill(c.done, { size: formatBytes(job.bytes, language), reason: c.reasons[job.reason] ?? "" }))}</p>`;
 }
 
@@ -225,7 +303,10 @@ function originChips(item, c, clients) {
   const ring = item.ring ? `<span class="chip">${escapeHtml(how)}</span>` : "";
   const only = item.device ? `<span class="chip">${escapeHtml(device?.name ?? item.device_name ?? item.device)}</span>` : "";
   const from = item.source ? `<span class="chip info">${escapeHtml(item.source_name ?? item.source)}</span>` : "";
-  return from + ring + only;
+  const bpf = item.bpf ?? "";
+  const cut = bpf.length > BPF_SHOWN ? `${bpf.slice(0, BPF_SHOWN)}…` : bpf;
+  const filtered = bpf ? `<span class="chip proto" title="${escapeHtml(bpf)}">${escapeHtml(c.filter.shown)} ${escapeHtml(cut)}</span>` : "";
+  return from + ring + only + filtered;
 }
 
 function when(time, language) {
@@ -261,7 +342,7 @@ function failureLine(failure, t, language, clients, interfaces) {
   const c = t.inet.capture;
   const known = interfaces.find((i) => i.id === failure.interface);
   const title = known ? interfaceName(known, t) : failure.interface;
-  const meta = [when(failure.time, language), failure.error].map((x) => `<span>${escapeHtml(x)}</span>`).join("");
+  const meta = [when(failure.time, language), errorText(failure.error, c)].map((x) => `<span>${escapeHtml(x)}</span>`).join("");
   return `<li class="capfile"><div class="capmain"><b>${escapeHtml(title)}</b><code>${escapeHtml(failure.interface)}</code><span class="chip bad">${escapeHtml(c.failedChip)}</span>${originChips(failure, c, clients)}
       <div class="capmeta">${meta}</div></div>
     <span class="capbtns"><button class="btn sm" data-act="cap-dismiss" data-id="${escapeHtml(failure.id)}">${escapeHtml(c.dismiss)}</button></span></li>`;
@@ -282,6 +363,8 @@ function ringRunning(ring, source, name, t, language) {
   const title = name ? `<p><span class="chip info">${escapeHtml(name)}</span></p>` : "";
   return `<div class="ringrun">${title}<span class="meter" role="progressbar" aria-label="${escapeHtml(name ? `${r.title}: ${name}` : r.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
       <small>${escapeHtml(fill(r.held, { seconds: Math.round(ring.seconds), minutes: ring.minutes, size: formatBytes(ring.bytes, language) }))}</small>
+      ${filterLine(ring.bpf, t.inet.capture)}
+      ${ring.bpf && !ring.bytes && !ring.error ? `<p class="hint">${escapeHtml(t.inet.capture.filter.waiting)}</p>` : ""}
       ${ring.error ? `<p class="hint">${escapeHtml(fill(source ? r.errorRepeater : r.error, { error: ring.error }))}</p>` : ""}
       <div class="capbtns"><button class="btn p" data-act="cap-ring-save"${from}>${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop"${from}>${escapeHtml(r.stop)}</button></div></div>`;
 }
@@ -316,7 +399,8 @@ function renderRing(capture, ctx) {
       <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.minutes)}</span><input type="number" id="rg-min" min="${lim.ring_min_minutes ?? 1}" max="${lim.ring_max_minutes ?? 30}" value="${escapeHtml(form.minutes)}" /></label>
       <label class="field"><span class="label">${escapeHtml(r.size)}</span><input type="number" id="rg-mb" min="1" max="${lim.ring_max_mb ?? 500}" value="${escapeHtml(form.mb)}" /></label>
-      <button class="btn p" data-act="cap-ring-start"${other ? " disabled" : ""}>${escapeHtml(r.start)}</button></div>
+      <button class="btn p" data-act="cap-ring-start"${other || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(r.start)}</button></div>
+      ${filterField("rg", form, clients, c, t, false)}
       ${other ? `<p class="hint">${escapeHtml(r.busyHint)}</p>` : ""}`;
   const elsewhere = [captureSource(capture, ""), ...repeaters]
     .filter((x) => x.source !== chosen.source && x.ring?.active)
@@ -356,7 +440,9 @@ export function renderCapture(capture, ctx) {
       <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
-      <button class="btn p" data-act="cap-start"${blocked || (detecting && !chosen.source) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>
+      <button class="btn p" data-act="cap-start"${blocked || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div>
+      ${filterField("cap", form, clients, c, t, blocked)}
+      ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}</div>
     ${hasAccessPoints ? `<div class="detectrow"><button class="btn sm" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button><small>${escapeHtml(c.detectHint)}</small></div>` : ""}`;
   const items = captureItems(capture);
   const list = items.length

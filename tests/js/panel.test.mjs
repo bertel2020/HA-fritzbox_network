@@ -2156,7 +2156,7 @@ test("the ring buffer card runs on a repeater beside the one of the box", () => 
   assert.deepEqual([on.ringForm.source, on.ringForm.interface, on.ringForm.mb], [repeater.source, "1-lan", 40]);
   const other = capture.ringSettings({ ...status, ring_options: {} }, repeater.source);
   assert.deepEqual([other.interface, other.mb], ["1-ath0", 100]);
-  assert.deepEqual(capture.ringSettings(status, ""), { source: "", interface: "1-lan", mb: 100 });
+  assert.deepEqual(capture.ringSettings(status, ""), { source: "", interface: "1-lan", mb: 100, bpf: "" });
 
   const html = capture.renderCapture(status, on);
   assert.match(html, /<select id="rg-src">.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
@@ -2180,4 +2180,53 @@ test("the ring buffer card runs on a repeater beside the one of the box", () => 
   const forms = { capture: capture.captureDefaults(status.limits), ring: capture.ringDefaults(status) };
   const kept = capture.rememberedForms({ getItem: () => saved }, forms, status.interfaces, null, status.repeaters);
   assert.deepEqual([kept.ring.source, kept.ring.interface, kept.ring.mb], [repeater.source, "1-lan", 33]);
+});
+
+test("a packet filter is checked, goes along on home network interfaces only and shows in the list", () => {
+  const c = t.inet.capture;
+  assert.equal(capture.checkBpf("  host 192.168.178.21   and (tcp port 443 || arp) ", c), "");
+  assert.equal(capture.cleanBpf("  host  a\n or host b "), "host a or host b");
+  assert.match(capture.checkBpf("host a; reboot", c), /Unzulässiges Zeichen: ;/);
+  assert.match(capture.checkBpf("(host a", c), /Klammern/);
+  assert.match(capture.checkBpf("host a or", c), /„or“/);
+  assert.match(capture.checkBpf("a".repeat(513), c), /513 eingegeben/);
+  assert.equal(capture.addHost("", "192.168.178.21"), "host 192.168.178.21");
+  assert.equal(capture.addHost("host 192.168.178.21", "192.168.178.25"), "host 192.168.178.21 or host 192.168.178.25");
+  assert.equal(capture.addHost("host 192.168.178.21", "192.168.178.21"), "host 192.168.178.21");
+  assert.equal(capture.filterToSend({ interface: "1-lan", bpf: " arp " }), "arp");
+  assert.equal(capture.filterToSend({ interface: "2-1", bpf: "arp" }), "");
+
+  const long = "host 192.168.178.21 or host 192.168.178.25 or host 192.168.178.30";
+  const status = {
+    job: null,
+    files: [{ name: "1lan_20261204-101500.pcap", bytes: 100, time: "2026-12-04T10:15:00Z", interface: "1lan", bpf: long }],
+    failures: [{ id: "f1", time: "2026-12-04T09:00:00Z", interface: "1-lan", error: "the box refused the packet filter", bpf: "hostt a", ring: true, cause: "filter" }],
+    interfaces: [{ id: "2-1", label: "Internet", group: "internet", slug: "21" }, { id: "1-lan", label: "lan", group: "lan", slug: "1lan" }],
+    ring: { active: false },
+    limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 },
+    ring_options: { filter: "udp port 53" },
+  };
+  const clients = [{ mac: "aa:bb:cc:dd:ee:01", name: "NAS", ip: "192.168.178.21" }];
+  const form = { ...capture.captureDefaults(status.limits), interface: "1-lan", bpf: "host a or" };
+  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, form });
+  assert.match(html, /id="cap-bpf" [^>]*value="host a or"[^>]*aria-invalid="true"/);
+  assert.match(html, /data-act="cap-start" disabled/);
+  assert.match(html, /<option value="192\.168\.178\.21">NAS · 192\.168\.178\.21/);
+  assert.match(html, /id="rg-bpf" [^>]*value="udp port 53"/);
+  assert.match(html, /data-act="cap-ring-start">/);
+  assert.match(html, /class="chip proto" title="host 192[^"]+">Filter: host 192\.168\.178\.21 or host 192\.168\.178\.…</);
+  assert.match(html, /Die Box hat den Filter abgelehnt\./);
+  assert.match(html, /Ringpuffer, Filter abgelehnt/);
+
+  // on the internet connection the field is closed and a leftover filter does not hold the start
+  const internet = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, form: { ...form, interface: "2-1" } });
+  assert.match(internet, /id="cap-bpf" [^>]*disabled/);
+  assert.match(internet, /nur im Heimnetz und WLAN/);
+  assert.match(internet, /data-act="cap-start">/);
+
+  const quiet = capture.renderCapture({ ...status, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 0, bytes: 0, bpf: "arp" } }, { t, language: "de", canWrite: true, clients, form });
+  assert.match(quiet, /Filter: <code>arp<\/code>[\s\S]*Noch hat kein Paket/);
+
+  const kept = capture.rememberedForms({ getItem: () => JSON.stringify({ capture: { bpf: "arp" }, ring: { bpf: "" } }) }, { capture: form, ring: capture.ringDefaults(status) }, status.interfaces, null);
+  assert.deepEqual([kept.capture.bpf, kept.ring.bpf], ["arp", ""]);
 });
