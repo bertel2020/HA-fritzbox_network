@@ -1507,6 +1507,17 @@ class FritzboxNetworkPanel extends HTMLElement {
     return cached.value;
   }
 
+  /** In a narrow panel the row of pages scrolls: bring the chosen one into it, without moving the page. */
+  _showSubTab() {
+    const row = this.shadowRoot.querySelector("#subtabs .subtabs");
+    const chosen = row?.querySelector('[aria-selected="true"]');
+    if (!chosen?.getBoundingClientRect) return;
+    const outer = row.getBoundingClientRect();
+    const inner = chosen.getBoundingClientRect();
+    if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
+    else if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
+  }
+
   _renderBox() {
     const box = this.shadowRoot.querySelector("#box");
     if (!box) return;
@@ -1565,7 +1576,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._set("nav", ready ? renderNav(state, t, { icons: true }) : "");
     this._set("bnav", ready ? renderNav(state, t, { icons: true, bottom: true, stale }) : "");
     this._set("managehost", ready ? renderManage(state, t, stale) : "");
+    const drawn = this._html.subtabs;
     this._set("subtabs", ready && !onDevice ? renderSubTabs(tab, t, state) : "");
+    if (drawn !== this._html.subtabs) this._showSubTab();
     this._set("migbanner", ready ? renderBanner(state.migrate, { t, hidden: state.migrateHidden, tab }) : "");
     if (!ready) return;
     const now = Date.now();
@@ -1947,7 +1960,20 @@ class FritzboxNetworkPanel extends HTMLElement {
     const root = this.shadowRoot;
     const state = this._state;
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
-    if (event.key === "Escape" && state.tab === "capture" && state.triggerForm?.open) return this._closePicks();
+    if (event.key === "Escape" && state.tab === "capture" && state.triggerForm?.open) {
+      if (event.target?.classList?.contains("rgpick")) root.querySelector("#rg-trig")?.focus();
+      return this._closePicks();
+    }
+    if (state.tab === "capture" && (event.key === "ArrowDown" || event.key === "ArrowUp") && (event.target?.id === "rg-trig" || event.target?.classList?.contains("rgpick"))) {
+      // from the field down into the entities offered, and back up into the field
+      const picks = [...root.querySelectorAll(".rgpick")];
+      const at = picks.indexOf(event.target);
+      if (!picks.length || (at < 0 && event.key === "ArrowUp")) return;
+      event.preventDefault();
+      const to = event.key === "ArrowDown" ? Math.min(at + 1, picks.length - 1) : at - 1;
+      (to < 0 ? root.querySelector("#rg-trig") : picks[to])?.focus();
+      return;
+    }
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();

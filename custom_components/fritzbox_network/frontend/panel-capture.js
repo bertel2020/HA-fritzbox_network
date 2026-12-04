@@ -166,6 +166,11 @@ export function addHost(text, ip) {
   return bpf ? `${bpf} or ${host}` : host;
 }
 
+/** That a repeater refuses the login, with the way to the repair that takes its password. */
+function refusedNote(c) {
+  return `<p class="bad" role="alert">${escapeHtml(c.ring.loginRefused)} <a href="/config/repairs" data-act="integration" data-k="cap-repairs">${escapeHtml(c.ring.openRepairs)}</a></p>`;
+}
+
 /** The field of the packet filter with the helper that adds a device, what is wrong with it and examples. */
 function filterField(prefix, form, clients, c, t, disabled) {
   const f = c.filter;
@@ -182,7 +187,7 @@ function filterField(prefix, form, clients, c, t, disabled) {
   return `<div class="capbpf"><label class="label" for="${prefix}-bpf">${escapeHtml(prefix === "rg" ? f.ringLabel : f.label)}</label>
     <div class="bpfrow"><input id="${prefix}-bpf" data-k="${prefix}-bpf" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="${escapeHtml(f.placeholder)}" value="${escapeHtml(form.bpf ?? "")}" aria-describedby="${prefix}-bpf-note"${error ? ' aria-invalid="true"' : ""}${off} />${add}${clear}</div>
     <small id="${prefix}-bpf-note"${error ? ' class="bad" role="alert"' : ""}>${escapeHtml(note)}</small>
-    ${allowed ? `<small>${escapeHtml(f.examples)} ${BPF_EXAMPLES.map((x) => `<code>${x}</code>`).join(" · ")}</small>` : ""}</div>`;
+    ${allowed ? `<details class="capex" data-keep="${prefix}-ex"><summary data-k="${prefix}-ex">${escapeHtml(f.examples)}</summary><small>${BPF_EXAMPLES.map((x) => `<code>${x}</code>`).join(" · ")}</small></details>` : ""}</div>`;
 }
 
 /** What the box and Home Assistant say about a filter, in the words of the panel; other errors stay as they are. */
@@ -225,7 +230,8 @@ export function interfaceName(i, t) {
 
 /** The name with the id of the box behind it, for the choice. */
 export function interfaceLabel(i, t) {
-  return `${interfaceName(i, t)} (${i.id})`;
+  const name = interfaceName(i, t);
+  return name === i.id ? name : `${name} (${i.id})`;
 }
 
 /** The select of the interfaces, in groups; the name is the one the box gives, with its id. */
@@ -340,9 +346,9 @@ function fileLine(file, t, language, clients, interfaces) {
   const warn = file.reason === "error" ? `<span class="chip warn">${escapeHtml(c.ended.error)}</span>` : "";
   const buttons = file.recording
     ? ""
-    : `<span class="capbtns"><button class="btn sm" data-act="cap-sum" data-name="${name}">${escapeHtml(c.analyse)}</button><button class="btn sm" data-act="cap-dl" data-name="${name}">${escapeHtml(c.download)}</button>
+    : `<span class="capbtns"><button class="btn sm" data-act="cap-sum" data-name="${name}" aria-label="${escapeHtml(fill(c.analyseLabel, { name: file.name }))}">${escapeHtml(c.analyse)}</button><button class="btn sm" data-act="cap-dl" data-name="${name}" aria-label="${escapeHtml(fill(c.downloadLabel, { name: file.name }))}">${escapeHtml(c.download)}</button>
     <button class="btn sm d" data-act="cap-del" data-name="${name}" aria-label="${escapeHtml(fill(c.deleteLabel, { name: file.name }))}">${escapeHtml(c.delete)}</button></span>`;
-  return `<li class="capfile"><div class="capmain"><b>${escapeHtml(title)}</b>${id ? `<code>${escapeHtml(id)}</code>` : ""}${live}${warn}${originChips(file, c, clients)}
+  return `<li class="capfile"><div class="capmain"><b>${escapeHtml(title)}</b>${id && id !== title ? `<code>${escapeHtml(id)}</code>` : ""}${live}${warn}${originChips(file, c, clients)}
       <div class="capmeta">${meta}</div></div>
     ${buttons}</li>`;
 }
@@ -562,12 +568,12 @@ function renderRing(capture, ctx) {
       ${filterField("rg", form, clients, c, t, false)}
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
-      ${refused ? `<p class="bad" role="alert">${escapeHtml(c.ring.loginRefused)}</p>` : ""}
+      ${refused ? refusedNote(c) : ""}
       ${!ring.active && other ? `<small>${escapeHtml(r.busyHint)}</small>` : ""}
       <div class="capbtns">${buttons}</div></div>`;
   const pending = ctx.saveOnEnd;
   const saveOnEnd = pending ?? capture.ring_save_on_end !== false;
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span>${status}</div>
+  return `<section class="card sec"><div class="chead"><h2 class="label">${escapeHtml(r.title)}</h2>${status}</div>
     <p class="hint">${escapeHtml(r.lead)}</p>
     ${running}
     ${settings}
@@ -604,7 +610,7 @@ export function renderCapture(capture, ctx) {
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
       <button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div>
       ${filterField("cap", form, clients, c, t, blocked)}
-      ${refused ? `<p class="bad" role="alert">${escapeHtml(c.ring.loginRefused)}</p>` : ""}
+      ${refused ? refusedNote(c) : ""}
       ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}</div>
     ${hasAccessPoints ? `<div class="detectrow"><button class="btn sm" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button><small>${escapeHtml(c.detectHint)}</small></div>` : ""}`;
   const items = captureItems(capture);
@@ -614,10 +620,10 @@ export function renderCapture(capture, ctx) {
         .join("")}</ul>`
     : `<p class="hint">${escapeHtml(c.none)}</p>`;
   // the files come last: the list grows long, and the ring buffer must not hide behind it
-  const files = `<section class="card sec capexisting"><div class="chead"><span class="label">${escapeHtml(fill(c.existing, { n: capture.files.length }))}</span></div>
+  const files = `<section class="card sec capexisting"><div class="chead"><h2 class="label">${escapeHtml(fill(c.existing, { n: capture.files.length }))}</h2></div>
     ${list}
     ${ctx.summary ? summaryBlock(ctx.summary, t, language) : ""}</section>`;
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(c.title)}</span></div>
+  return `<section class="card sec"><div class="chead"><h2 class="label">${escapeHtml(c.title)}</h2></div>
     ${controls}
     ${busy ? running(job, t, language, chosen.source) : result(job, t, language)}
     ${[captureSource(capture, ""), ...repeaters]

@@ -10,7 +10,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
-- Seite Mitschnitt: Der Ringpuffer steht direkt unter dem Mitschnitt, die vorhandenen Dateien folgen als eigene Karte am Ende. Die Auswahl der Schnittstelle ist breiter.
+- Seite Mitschnitt: Der Ringpuffer steht direkt unter dem Mitschnitt, die vorhandenen Dateien folgen als eigene Karte am Ende. Die Auswahl der Schnittstelle ist breiter. Beispiele zum Paketfilter sind eingeklappt, gleiche Felder heißen jetzt gleich („Nur Verkehr von“, „Höchstgröße“), und die Meldung zur abgelehnten Anmeldung eines Repeaters führt zu den Reparaturen.
+- Seite Mitschnitt, Bedienung: Die gefundenen Entitäten des Auslösers lassen sich mit den Pfeiltasten wählen; „Auswerten“ und „Herunterladen“ nennen Screenreadern die Datei, die Karten haben Überschriften.
+- Am Handy ist die gewählte Unterseite in der Reiterzeile sichtbar.
 
 ### Behoben
 

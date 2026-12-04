@@ -674,7 +674,7 @@ export const PANEL_CSS = `
   .bpfrow input:disabled { opacity: .55; }
   .bpfrow select { flex: 0 1 240px; min-width: 0; }
   /* the name of a trigger entity is long: its chip wraps */
-  .capmain .chip { max-width: 100%; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; }
+  .capmain .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; }
   .capmain .chip.proto { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.checksteps li.bad .pdesc { color: var(--danger, #b3261e); }
   .apblock + .apblock { margin-top: 14px; }
@@ -864,6 +864,9 @@ export const PANEL_CSS = `
   .capstart .capform { margin: 0; }
   .capstart .capform .field.wide { grid-column: span 2; }
   @container app (max-width: 600px) { .capstart .capform .field.wide, .capstart .capform .field.src { grid-column: 1 / -1; } }
+  .capex summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
+  .capex small { display: block; }
+  .capstart p.bad a, .ringset p.bad a { color: inherit; }
   .capstart p.bad { color: var(--danger, #b3261e); margin: 8px 0 0; }
   .detectrow { padding: 0 4px; }
   /* the column may not grow with a long filter, which would widen the whole page on a phone */

@@ -2322,3 +2322,34 @@ test("the capture page shows the ring buffer before the kept files", () => {
   assert.ok(at('id="cap-if"') < at('id="rg-if"') && at('id="rg-if"') < at("capexisting") && at("capexisting") < at("a.pcap"));
   assert.match(html, /<label class="field wide">.*?id="cap-if"/s);
 });
+
+test("the arrow keys walk from the field of the trigger through the entities offered", () => {
+  let focused = null;
+  const node = (name, cls) => ({ id: name === "field" ? "rg-trig" : "", classList: { contains: (c) => c === cls }, focus: () => (focused = name) });
+  const field = node("field", "");
+  const picks = [node("first", "rgpick"), node("second", "rgpick")];
+  const self = { _state: { tab: "capture", triggerForm: { open: true } }, shadowRoot: { querySelector: (s) => (s === "#rg-trig" ? field : null), querySelectorAll: () => picks } };
+  const press = (target, key) => {
+    focused = null;
+    panel.FritzboxNetworkPanel.prototype._onKey.call(self, { key, target, preventDefault() {} });
+    return focused;
+  };
+  assert.equal(press(field, "ArrowDown"), "first");
+  assert.equal(press(picks[0], "ArrowDown"), "second");
+  assert.equal(press(picks[1], "ArrowDown"), "second");
+  assert.equal(press(picks[1], "ArrowUp"), "first");
+  assert.equal(press(picks[0], "ArrowUp"), "field");
+});
+
+test("the capture page names its files for a screen reader, folds the examples and says an id once", () => {
+  const status = { job: null, interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], repeaters: [], ring: { active: false }, files: [{ name: "a.pcap", bytes: 1, time: "2026-12-04T10:00:00Z", interface: "r1", interface_id: "1-ath0" }], url: "/x/", limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 } };
+  const t = texts.panelTexts("de");
+  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
+  assert.match(html, /aria-label="a\.pcap auswerten"/);
+  assert.match(html, /aria-label="a\.pcap herunterladen"/);
+  assert.equal(html.match(/<h2 class="label">/g).length, 3);
+  assert.match(html, /<details class="capex" data-keep="cap-ex">/);
+  assert.match(html, /<details class="capex" data-keep="rg-ex">/);
+  assert.match(html, /<b>1-ath0<\/b>(?!<code>)/);
+  assert.equal(capture.interfaceLabel({ id: "1-ath0", label: "1-ath0", repeater: true }, t), "1-ath0");
+});

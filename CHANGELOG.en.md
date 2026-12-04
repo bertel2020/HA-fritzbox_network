@@ -10,7 +10,9 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
-- Capture page: the ring buffer comes right below the capture, the kept files follow as a card of their own at the end. The choice of the interface is wider.
+- Capture page: the ring buffer comes right below the capture, the kept files follow as a card of their own at the end. The choice of the interface is wider. The examples of the packet filter are folded, the same fields have the same name now (“Only traffic of”, “Maximum size”), and the notice of a repeater that refuses the login leads to the repairs.
+- Capture page, operation: the entities found for the trigger can be walked with the arrow keys; “Analyse” and “Download” tell screen readers the file, and the cards have headings.
+- On a phone the chosen page is in view in the row of tabs.
 
 ### Fixed
 
