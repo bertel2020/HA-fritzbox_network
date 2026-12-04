@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Panel: Beim Entfernen eines einzelnen Offline-Geräts lässt es sich mit „Auch in der FRITZ!Box löschen“ zusätzlich aus der Geräteliste der Box löschen. Das lässt sich nicht rückgängig machen.
 - Ein laufender Ringpuffer kommt nach dem Neuladen der Integration (auch beim Speichern der Optionen) und nach einem Neustart von Home Assistant wieder, bis du ihn beendest. Autostart und Schalter nehmen dann die aktuellen Optionen, ein im Panel gestarteter seine Einstellungen.
 - Neue Entitäten für Box und gewählten Repeater, aktiv: „Ringpuffer läuft“ (an, solange er läuft; als Attribute Start durch, seit wann, Schnittstelle, Minuten, Größenlimit, Filter, Gerät, gehaltene Sekunden und MB – jede Minute neu und nicht im Verlauf gespeichert – und der Fehler), „Ringpuffer-Problem“ (bekommt nichts, Sichern fehlgeschlagen, Filter abgelehnt, Start nicht möglich, oder Auslöser gesetzt und kein Ringpuffer läuft) und „Letzte Ringpuffer-Sicherung“ (Zeitpunkt, Datei, Anlass). Der Diagnose-Download nennt den Zustand der Ringpuffer.
 - Schalter und Knopf des Ringpuffers sind bei neu angelegten Entitäten aktiv, wenn Autostart oder ein Auslöser eingestellt ist. Bereits deaktivierte bleiben deaktiviert. Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
@@ -15,6 +16,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Schalten von WireGuard-Verbindungen: Die Anmeldung an der Weboberfläche wird nicht mehr durch die TR-064-Anmeldung ersetzt.
 - Ringpuffer-Auslöser: Dass die Entität kurz nicht verfügbar oder unbekannt ist, sichert nichts mehr; ein Wechsel, der darüber hinweg geschieht (etwa an, nicht verfügbar, aus), zählt weiterhin.
 - Ringpuffer: Aus und sofort wieder an scheitert nicht mehr; „Sichern und beenden“ meldet nur dann „gesichert“, wenn eine Datei entstand; ein Ringpuffer, der nichts bekommt, steht als Warnung im Log; Ablehnungen am Schalter nennen den Grund verständlich.
 - Optionen: Die Abschnitte der Ringpuffer zeigen wieder die gespeicherten Einstellungen. Vorher erschienen sie beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Bitte prüfe diese Einstellungen einmal.

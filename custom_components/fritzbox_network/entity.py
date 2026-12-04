@@ -96,7 +96,13 @@ def async_setup_client_entities(
         # a host the filter dropped (for example one that moved to the guest network) is gone
         # for the entities too; when the filter lets it in again it gets new ones
         hosts = coordinator.data.hosts
-        known.difference_update([m for m in known if m in coordinator.all_hosts and m not in hosts])
+        known.difference_update(
+            [
+                m
+                for m in known
+                if m not in hosts and (m in coordinator.all_hosts or m in coordinator.deleted_macs)
+            ]
+        )
         new = [
             h
             for mac, h in coordinator.data.hosts.items()

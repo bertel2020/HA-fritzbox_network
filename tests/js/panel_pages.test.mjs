@@ -859,14 +859,14 @@ test("an online device is not removed: the row says so and nothing is sent", asy
 });
 
 test("removing an offline device asks first and hides it only after the yes", async () => {
-  const { p, calls, root } = makePanel({ "devices/hide": { refused: [] } });
+  const { p, calls, root } = makePanel({ "devices/box_state": { state: "ok" }, "devices/hide": { refused: [] } });
   const done = p._removeDevice(offline);
   const dialog = root.els["#dialog"];
   assert.match(dialog.innerHTML, /<li>old<\/li>/);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls.map((c) => c.type), ["fritzbox_network/devices/box_state"]);
   dialog.querySelector("#dlg-yes").onclick();
   await done;
-  assert.deepEqual(calls.map((c) => [c.type, c.macs]), [["fritzbox_network/devices/hide", ["02"]]]);
+  assert.deepEqual(calls.slice(1).map((c) => [c.type, c.macs]), [["fritzbox_network/devices/hide", ["02"]]]);
   assert.equal(root.els["#toast"].textContent, t.toastRemoved);
 });
 
@@ -875,7 +875,7 @@ test("a cancelled removal sends nothing, and a refusal of the box is told", asyn
   const first = cancelled.p._removeDevice(offline);
   cancelled.root.els["#dialog"].querySelector("#dlg-no").onclick();
   await first;
-  assert.deepEqual(cancelled.calls, []);
+  assert.deepEqual(cancelled.calls.map((c) => c.type), ["fritzbox_network/devices/box_state"]);
 
   const refused = makePanel({ "devices/hide": { refused: ["02"] } });
   const second = refused.p._removeDevice(offline);
@@ -883,6 +883,39 @@ test("a cancelled removal sends nothing, and a refusal of the box is told", asyn
   await second;
   assert.match(refused.root.els["#toast"].textContent, /1/);
   assert.notEqual(refused.root.els["#toast"].textContent, t.toastRemoved);
+});
+
+test("the deletion in the box is locked until the box allows it", async () => {
+  for (const [state, enabled] of [["ok", true], ["locked", false], ["nonsense", false]]) {
+    const { p, root } = makePanel({ "devices/box_state": { state } });
+    const done = p._removeDevice(offline);
+    const dialog = root.els["#dialog"];
+    const box = dialog.querySelector("#dlg-opt");
+    assert.equal(box.disabled, true);
+    await new Promise((r) => setTimeout(r));
+    assert.equal(box.disabled, !enabled, state);
+    assert.equal(dialog.querySelector("#dlg-opt-hint").textContent, t.boxDelete.state[state] ?? t.boxDelete.state.failed);
+    dialog.querySelector("#dlg-no").onclick();
+    await done;
+  }
+});
+
+test("a ticked option deletes in the box instead of hiding, and tells what the box did", async () => {
+  for (const result of ["deleted", "refused"]) {
+    const { p, calls, root } = makePanel({ "devices/box_state": { state: "ok" }, "devices/box_delete": { result } });
+    const done = p._removeDevice(offline);
+    const dialog = root.els["#dialog"];
+    await new Promise((r) => setTimeout(r));
+    const box = dialog.querySelector("#dlg-opt");
+    box.checked = true;
+    box.onchange();
+    assert.equal(dialog.querySelector("#dlg-body").textContent, t.boxDelete.body);
+    assert.equal(dialog.querySelector("#dlg-yes").textContent, t.boxDelete.ok);
+    dialog.querySelector("#dlg-yes").onclick();
+    await done;
+    assert.deepEqual(calls.map((c) => c.type.split("/").pop()), ["box_state", "box_delete"]);
+    assert.equal(root.els["#toast"].textContent, result === "deleted" ? t.boxDelete.done : t.boxDelete.result.refused);
+  }
 });
 
 test("the box page shows the CPU load and the RAM use, and says where the box tells none", () => {

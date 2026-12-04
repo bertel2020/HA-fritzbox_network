@@ -147,6 +147,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.all_hosts: dict[str, Host] = {}
         # None until the first poll: what the box lists then is not new.
         self._known_macs: set[str] | None = None
+        # devices deleted in the box: mac -> when, so that a poll that ran then cannot bring
+        # them back; and the ones the entities are being told about right now
+        self._deleted_at: dict[str, float] = {}
+        self.deleted_macs: set[str] = set()
         # the access point each device is confirmed at, and one it was seen at since
         self._access_points: dict[str, str] = {}
         self._pending_roam: dict[str, tuple[str, int]] = {}
@@ -731,6 +735,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             # routes were written while this poll ran: what it read may be older
             routes = self.data.routes
         self.last_success = dt_util.utcnow()
+        hosts = [h for h in hosts if self._deleted_at.get(h.mac, float("-inf")) < started]
         self.all_hosts = {h.mac: h for h in hosts}
         selected = self._apply_filters(hosts, mesh)
         self._fire_new_devices(selected)
@@ -1171,6 +1176,44 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             )
         await self.hass.async_add_executor_job(self.client.set_friendly_name, host.mac, name)
         await self._async_show_now(host.mac, "name", name)
+
+    async def async_delete_from_box(self, host: Host) -> str:
+        """Delete a device in the box and, only if that worked, in Home Assistant.
+
+        The device is not put on the hidden list: if it connects again, it is a new one.
+        Returns what ``delete_box_device`` says, "failed" when the box could not be asked.
+        """
+        try:
+            result = await self.hass.async_add_executor_job(self.client.delete_box_device, host.mac)
+        except (*_FETCH_ERRORS, requests.RequestException, TypeError) as err:
+            _LOGGER.warning("Deleting %s in the box failed: %s", host.mac, err)
+            return "failed"
+        if result == "deleted":
+            self._forget_host(host.mac)
+            await self.async_request_refresh()
+        return result
+
+    def _forget_host(self, mac: str) -> None:
+        """Take a device the box no longer lists out of Home Assistant."""
+        self._deleted_at[mac] = time.monotonic()
+        self.all_hosts.pop(mac, None)
+        self.last_active.pop(mac, None)
+        if self._known_macs is not None:
+            self._known_macs.discard(mac)
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device_by_connection(
+            (CONNECTION_NETWORK_MAC, mac), self.config_entry.entry_id
+        )
+        if device is not None:
+            registry.async_update_device(
+                device.id, remove_config_entry_id=self.config_entry.entry_id
+            )
+        hosts = {m: h for m, h in self.data.hosts.items() if m != mac}
+        self.deleted_macs.add(mac)
+        try:
+            self.async_set_updated_data(replace(self.data, hosts=hosts))
+        finally:
+            self.deleted_macs.discard(mac)
 
     async def async_set_internet_access(self, host: Host, allowed: bool) -> None:
         await self._async_set_by_ip(host, "wan_access", allowed, self.client.set_internet_access)

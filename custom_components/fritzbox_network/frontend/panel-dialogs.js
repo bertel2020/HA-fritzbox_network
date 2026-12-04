@@ -7,17 +7,22 @@ import { fill } from "./texts.js";
 /**
  * Asks before something that cannot be taken back, or for a short text. Resolves true or
  * false, with a text field it resolves the text or null. Escape cancels, Tab stays inside.
+ *
+ * option is a checkbox below the list, off and locked until option.check has answered
+ * { enabled, hint }. While it is ticked the dialog shows option.checked (body, ok), and a yes
+ * resolves "option" instead of true.
  */
-export function openDialog(root, t, { title, body = "", list = null, field = null, ok, danger = false }) {
+export function openDialog(root, t, { title, body = "", list = null, field = null, option = null, ok, danger = false }) {
   return new Promise((resolve) => {
     const backdrop = root.querySelector("#backdrop");
     const dialog = root.querySelector("#dialog");
     const before = root.activeElement;
     dialog.innerHTML = `
       <h2 id="dlg-title">${escapeHtml(title)}</h2>
-      <div>${escapeHtml(body)}</div>
+      <div id="dlg-body">${escapeHtml(body)}</div>
       ${list ? `<ul>${list.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
       ${field ? `<label class="field"><span class="label">${escapeHtml(field.label)}</span><input type="text" id="dlg-field" value="${escapeHtml(field.value ?? "")}" /></label>` : ""}
+      ${option ? `<label class="opt"><input type="checkbox" id="dlg-opt" disabled /><span>${escapeHtml(option.label)}<small id="dlg-opt-hint" aria-live="polite">${escapeHtml(option.hint)}</small></span></label>` : ""}
       <div class="btn-row">
         <button class="btn" id="dlg-no">${escapeHtml(t.cancel)}</button>
         <button class="btn ${danger ? "dp" : "p"}" id="dlg-yes">${escapeHtml(ok)}</button>
@@ -26,17 +31,34 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     const input = dialog.querySelector("#dlg-field");
     const no = dialog.querySelector("#dlg-no");
     const yes = dialog.querySelector("#dlg-yes");
+    const box = option ? dialog.querySelector("#dlg-opt") : null;
     (input ?? no).focus();
     input?.select();
+    let open = true;
+    if (box) {
+      box.checked = false;
+      box.disabled = true;
+      box.onchange = () => {
+        dialog.querySelector("#dlg-body").textContent = box.checked ? option.checked.body : body;
+        yes.textContent = box.checked ? option.checked.ok : ok;
+      };
+      option.check.then(({ enabled, hint }) => {
+        // another dialog may have taken the place meanwhile
+        if (!open) return;
+        box.disabled = !enabled;
+        dialog.querySelector("#dlg-opt-hint").textContent = hint;
+      });
+    }
 
     const done = (value) => {
+      open = false;
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
       resolve(value);
     };
     const answer = () => {
-      if (!field) return true;
+      if (!field) return box?.checked ? "option" : true;
       const text = input.value.trim();
       return text || null;
     };
@@ -48,7 +70,7 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
         return value === null ? undefined : done(value);
       }
       if (event.key === "Tab") {
-        const stops = [input, no, yes].filter(Boolean);
+        const stops = [input, box?.disabled ? null : box, no, yes].filter(Boolean);
         const at = stops.indexOf(root.activeElement);
         event.preventDefault();
         stops[(at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();

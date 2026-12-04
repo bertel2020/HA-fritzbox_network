@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Panel: when removing a single offline device, "Also delete in the FRITZ!Box" deletes it from the device list of the box as well. This cannot be undone.
 - A running ring buffer comes back after the integration is reloaded (also by saving the options) and after Home Assistant restarts, until you end it. Autostart and switch take the present options then, one started in the panel its settings.
 - New entities for the box and the chosen repeater, enabled: “Ring buffer running” (on while it runs; attributes tell who started it, since when, interface, minutes, size limit, filter, device, held seconds and MB – renewed every minute and left out of the history – and the error), “Ring buffer problem” (gets nothing, saving failed, filter refused, could not start, or a trigger is set and no ring buffer runs) and “Last ring buffer save” (time, file, cause). The diagnostics download tells the state of the ring buffers.
 - Switch and button of the ring buffer are enabled for newly created entities when autostart or a trigger is set. Ones already disabled stay so. The button is always available and reports an error when nothing runs.
@@ -15,6 +16,7 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Switching WireGuard connections: the login to the web interface is no longer replaced by the TR-064 login.
 - Ring buffer trigger: the entity being unavailable or unknown for a while saves nothing any more; a change that happens across it (such as on, unavailable, off) still counts.
 - Ring buffer: off and on again at once no longer fails; “Save and stop” says “saved” only when a file was written; a ring buffer that gets nothing is a warning in the log; refusals at the switch tell the reason plainly.
 - Options: the ring buffer sections show the stored settings again. Before, they appeared empty when reopened, and saving once more removed the trigger, its state and the chosen repeater. Please check these settings once.

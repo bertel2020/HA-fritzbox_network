@@ -2748,14 +2748,25 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, t.removeOnline);
       return;
     }
+    const d = t.boxDelete;
     const ok = await openDialog(this.shadowRoot, t, {
       title: t.removeDeviceTitle,
       body: t.removeDeviceBody,
       list: [client.name],
+      option: {
+        label: d.label,
+        hint: d.checking,
+        checked: { body: d.body, ok: d.ok },
+        check: this._ws("devices/box_state", { mac: client.mac }).then(
+          (answer) => ({ enabled: answer?.state === "ok", hint: d.state[answer?.state] ?? d.state.failed }),
+          () => ({ enabled: false, hint: d.state.failed })
+        ),
+      },
       ok: t.removeDevice,
       danger: true,
     });
     if (!ok) return;
+    if (ok === "option") return this._deleteInBox(client);
     try {
       const result = await this._ws("devices/hide", { macs: [client.mac] });
       if (result.refused.length) {
@@ -2763,6 +2774,22 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
       showToast(this.shadowRoot, t.toastRemoved);
+      if (this._state.sel === client.id) this._leaveDevice();
+    } catch (err) {
+      showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  /** Deletes an offline device in the box and, only if that worked, in Home Assistant. */
+  async _deleteInBox(client) {
+    const t = this._t;
+    try {
+      const { result } = await this._ws("devices/box_delete", { mac: client.mac });
+      if (result !== "deleted") {
+        showToast(this.shadowRoot, t.boxDelete.result[result] ?? t.boxDelete.result.failed);
+        return;
+      }
+      showToast(this.shadowRoot, t.boxDelete.done);
       if (this._state.sel === client.id) this._leaveDevice();
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));

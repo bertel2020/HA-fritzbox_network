@@ -7,8 +7,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict
 import functools
 import ipaddress
+import logging
 import time
 from typing import Any
+import xml.etree.ElementTree as ET
 
 from fritzconnection.core.exceptions import FritzConnectionException
 from homeassistant.components import websocket_api
@@ -99,11 +101,15 @@ from .routes import home_network
 from .utilization import INTERVAL as UTILIZATION_INTERVAL, RANGES as HISTORY_RANGES, day_points
 from .wifi_qr import wifi_qr_png
 
+_LOGGER = logging.getLogger(__name__)
+
 COMMAND = f"{DOMAIN}/subscribe_topology"
 ENTRIES_COMMAND = f"{DOMAIN}/entries"
 CLEANUP_LIST_COMMAND = f"{DOMAIN}/cleanup/list"
 HIDE_COMMAND = f"{DOMAIN}/devices/hide"
 UNHIDE_COMMAND = f"{DOMAIN}/devices/unhide"
+BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
+BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
 RECONNECT_COMMAND = f"{DOMAIN}/internet/reconnect"
 REFRESH_COMMAND = f"{DOMAIN}/refresh"
 REBOOT_COMMAND = f"{DOMAIN}/box/reboot"
@@ -654,6 +660,78 @@ async def ws_hide_devices(
         await coordinator.async_request_refresh()
         await async_update_stale_issue(hass, entry)
     connection.send_result(msg["id"], {"hidden": done, "refused": refused})
+
+
+def _box_target(coordinator: FritzNetworkCoordinator, mac: str) -> tuple[Any, str | None]:
+    """The host a deletion in the box is about, and why it is refused before the box is asked."""
+    host = coordinator.all_hosts.get(mac)
+    if host is None:
+        return None, "missing"
+    if mac in _mesh_macs(coordinator):
+        return host, "locked"
+    if coordinator.is_connected(host):
+        return host, "online"
+    return host, None
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): BOX_STATE_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("mac"): _mac,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_box_device_state(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Whether an offline device can be deleted in the box; nothing is written."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    _, coordinator = found
+    _, state = _box_target(coordinator, msg["mac"])
+    if state is None:
+        try:
+            state = await hass.async_add_executor_job(
+                coordinator.client.get_box_device_state, msg["mac"]
+            )
+        except (
+            FritzConnectionException,
+            OSError,
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            TypeError,
+            ET.ParseError,
+        ) as err:
+            _LOGGER.warning("Asking the box about %s failed: %s", msg["mac"], err)
+            state = "failed"
+    connection.send_result(msg["id"], {"state": state})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): BOX_DELETE_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("mac"): _mac,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_box_delete_device(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Delete an offline device in the box and in Home Assistant. This cannot be undone."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    entry, coordinator = found
+    host, result = _box_target(coordinator, msg["mac"])
+    if result is None:
+        result = await coordinator.async_delete_from_box(host)
+        if result == "deleted":
+            await async_update_stale_issue(hass, entry)
+    connection.send_result(msg["id"], {"result": result})
 
 
 @websocket_api.websocket_command(
@@ -2106,6 +2184,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_cleanup_list)
     websocket_api.async_register_command(hass, ws_hide_devices)
     websocket_api.async_register_command(hass, ws_unhide_devices)
+    websocket_api.async_register_command(hass, ws_box_device_state)
+    websocket_api.async_register_command(hass, ws_box_delete_device)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_ports)
     websocket_api.async_register_command(hass, ws_routes)

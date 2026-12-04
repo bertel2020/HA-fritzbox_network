@@ -987,6 +987,11 @@ export const PANEL_CSS = `
   .dialog h2 { margin-bottom: 8px; }
   .dialog ul { margin: 8px 0; padding-left: 20px; max-height: 140px; overflow: auto; }
   .dialog .btn-row { justify-content: flex-end; margin-top: 20px; }
+  .dialog .opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 10px 12px; margin-top: 12px; cursor: pointer; }
+  .dialog .opt input { margin: 3px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--bad); }
+  .dialog .opt small { display: block; font-size: 12px; color: var(--muted); }
+  .dialog .opt:has(input:checked) { border-color: var(--bad); }
+  .dialog .opt:has(input:disabled) { cursor: default; color: var(--muted); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; transition: .2s; background: var(--text); color: var(--surface); padding: 10px 18px; border-radius: 12px; max-width: min(560px, calc(100vw - 32px)); z-index: 30; pointer-events: none; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   :host([compact]) .toast { bottom: 84px; }

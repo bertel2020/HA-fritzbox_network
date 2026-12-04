@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+from requests.auth import HTTPDigestAuth
 
 from custom_components.fritzbox_network import connection_check
 from custom_components.fritzbox_network.api import FritzNetworkClient
@@ -346,3 +347,105 @@ def test_cpu_load_and_ram_are_read_from_the_newest_value_of_the_energy_monitor_p
     assert parse_utilization({"data": {"ramusage": {"series": [[250]]}}}) is None
     assert parse_utilization({"data": {}}) is None
     assert parse_utilization([]) is None
+
+
+MAC = "02:00:00:00:00:09"
+
+
+def _listing(*entries):
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"landevice": list(entries)}
+    return response
+
+
+def _entry(**data):
+    return {"UID": "landevice7", "mac": MAC.upper(), "active": "0", **data}
+
+
+def _box(*answers):
+    client = _client()
+    client._web_sid = "sid"
+    client._web_login = MagicMock(return_value="new")
+    client._fc.session.request.side_effect = list(answers)
+    return client
+
+
+def _methods(client):
+    return [c.args[0] for c in client._fc.session.request.call_args_list]
+
+
+def test_a_device_is_deleted_in_the_box_and_read_back():
+    client = _box(_listing(_entry()), MagicMock(status_code=200), _listing())
+
+    assert client.delete_box_device(MAC) == "deleted"
+
+    assert _methods(client) == ["GET", "DELETE", "GET"]
+    delete = client._fc.session.request.call_args_list[1]
+    assert delete.args[1].endswith("/api/v0/generic/landevice/landevice/landevice7")
+    assert delete.kwargs["headers"]["Authorization"] == "AVM-SID sid"
+
+
+def test_a_device_the_box_keeps_counts_as_refused():
+    client = _box(_listing(_entry()), MagicMock(status_code=200), _listing(_entry()))
+
+    assert client.delete_box_device(MAC) == "refused"
+
+
+@pytest.mark.parametrize(
+    ("entries", "state"),
+    [
+        ([], "missing"),
+        ([_entry(active="1")], "online"),
+        ([_entry(modification_flags="x,device_not_deleteable")], "locked"),
+        ([_entry(UID="../other")], "locked"),
+        ([_entry(mac="02:00:00:00:00:08")], "missing"),
+    ],
+)
+def test_nothing_is_deleted_that_must_not_be(entries, state):
+    client = _box(_listing(*entries))
+
+    assert client.delete_box_device(MAC) == state
+
+    assert _methods(client) == ["GET"]
+
+
+def test_a_dropped_session_is_renewed_for_the_device_list():
+    client = _box(MagicMock(status_code=403), _listing(_entry()))
+
+    assert client.get_box_device_state(MAC) == "ok"
+    client._web_login.assert_called_once()
+
+
+def _session_after_tr064():
+    """A real session as fritzconnection leaves it: digest auth that already holds a nonce."""
+    session = requests.Session()
+    session.auth = HTTPDigestAuth("user", "secret")
+    session.auth.init_per_thread_state()
+    session.auth._thread_local.last_nonce = "n"  # noqa: SLF001
+    session.auth._thread_local.chal = {"realm": "r", "nonce": "n", "qop": "auth"}  # noqa: SLF001
+    return session
+
+
+@pytest.mark.parametrize(
+    "call",
+    [lambda c: c.get_box_device_state(MAC), lambda c: c.set_vpn("vpn1", True)],
+)
+def test_the_digest_login_of_tr064_does_not_replace_the_web_session(call):
+    client = _client()
+    client._web_sid = "sid"
+    session = _session_after_tr064()
+    sent = []
+
+    def send(request, **kwargs):
+        sent.append(request.headers["Authorization"])
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b'{"landevice": []}'  # noqa: SLF001
+        return response
+
+    session.send = send
+    client._fc.session = session
+
+    call(client)
+
+    assert sent == ["AVM-SID sid"]

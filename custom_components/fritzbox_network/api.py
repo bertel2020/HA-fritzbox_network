@@ -165,6 +165,18 @@ class NoMatch(ValueError):
 
 
 VPN_UID_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
+LANDEVICE_PATH = "/api/v0/generic/landevice"
+LANDEVICE_UID_RE = re.compile(r"landevice[0-9]{1,12}")
+
+
+def _keep_headers(request: requests.PreparedRequest) -> requests.PreparedRequest:
+    """Per-request auth that adds nothing.
+
+    The session is the one of fritzconnection, whose digest auth would otherwise replace the
+    ``Authorization`` header of a call to the REST interface once TR-064 has logged in with it.
+    """
+    return request
+
 
 WEB_LOGIN_MIN_ROUNDS = 10000
 WEB_LOGIN_MIN_ROUNDS_2 = 2000
@@ -965,6 +977,7 @@ class FritzNetworkClient:
                         "Origin": base,
                         "Referer": f"{base}/",
                     },
+                    auth=_keep_headers,
                     timeout=REQUEST_TIMEOUT,
                     verify=self._verify_tls,
                 )
@@ -973,6 +986,76 @@ class FritzNetworkClient:
                     continue
                 response.raise_for_status()
                 return
+
+    def _web_rest(self, method: str, path: str) -> requests.Response:
+        """One call of the REST interface of the web interface, with the session id as AVM-SID.
+
+        A session the box has dropped is renewed once. The caller holds the lock.
+        """
+        for attempt in (0, 1):
+            sid = self._web_sid or self._web_login()
+            base = self._web_base()
+            response = self._connection.session.request(
+                method,
+                f"{base}{path}",
+                headers={
+                    "Authorization": f"AVM-SID {sid}",
+                    "Accept": "*/*",
+                    "Client-Name": "WebGUI",
+                    "Origin": base,
+                    "Referer": f"{base}/",
+                },
+                auth=_keep_headers,
+                timeout=REQUEST_TIMEOUT,
+                verify=self._verify_tls,
+            )
+            if response.status_code in (401, 403) and not attempt:
+                self._web_sid = None
+                continue
+            break
+        response.raise_for_status()
+        return response
+
+    def _box_entries(self, mac: str) -> list[dict[str, Any]]:
+        """The entries the network list of the box has for a MAC address."""
+        listed = self._web_rest("GET", LANDEVICE_PATH).json()["landevice"]
+        return [d for d in listed if d.get("mac") and format_mac(str(d["mac"])) == mac]
+
+    @staticmethod
+    def _box_state(entries: list[dict[str, Any]]) -> str:
+        """Whether the entries of a device can be deleted: "ok", "missing", "online" or "locked"."""
+        if not entries:
+            return "missing"
+        if any(str(d.get("active")) != "0" for d in entries):
+            return "online"
+        if any(
+            "device_not_deleteable" in str(d.get("modification_flags") or "").split(",")
+            or not LANDEVICE_UID_RE.fullmatch(str(d.get("UID")))
+            for d in entries
+        ):
+            return "locked"
+        return "ok"
+
+    def get_box_device_state(self, mac: str) -> str:
+        with self._lock:
+            return self._box_state(self._box_entries(mac))
+
+    def delete_box_device(self, mac: str) -> str:
+        """Delete an offline device from the network list of the box, as its web interface does.
+
+        The list is read right before, and again afterwards: "deleted" only once the entry is
+        gone. "refused" when the box kept it, else the state that forbids the deletion.
+        """
+        with self._lock:
+            entries = self._box_entries(mac)
+            if (state := self._box_state(entries)) != "ok":
+                return state
+            for entry in entries:
+                self._web_rest("DELETE", f"{LANDEVICE_PATH}/landevice/{entry['UID']}")
+            if self._box_entries(mac):
+                return "refused"
+            self._web_uids.pop(mac, None)
+            return "deleted"
 
     def get_port_forwardings(self) -> list[dict[str, Any]] | None:
         """The port forwardings set in the box (and those of IPv6), read from its web interface.

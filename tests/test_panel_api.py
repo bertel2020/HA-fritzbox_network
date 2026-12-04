@@ -13,6 +13,8 @@ OFFLINE_SENSOR = "sensor.fritz_020000000001_last_online"
 CLEANUP = f"{DOMAIN}/cleanup/list"
 HIDE = f"{DOMAIN}/devices/hide"
 UNHIDE = f"{DOMAIN}/devices/unhide"
+BOX_STATE = f"{DOMAIN}/devices/box_state"
+BOX_DELETE = f"{DOMAIN}/devices/box_delete"
 PREVIEW = f"{DOMAIN}/filter/preview"
 APPLY = f"{DOMAIN}/filter/apply"
 
@@ -75,6 +77,55 @@ async def test_hiding_removes_offline_devices_and_refuses_the_others(
 
     listed = (await _call(client, CLEANUP, entry_id=entry.entry_id))["result"]
     assert [h["mac"] for h in listed["hidden"]] == [OFFLINE]
+
+
+async def test_deleting_in_the_box_removes_the_device_and_a_return_makes_it_new(
+    hass, hass_ws_client, fake_client, entry
+):
+    coordinator = await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    listed = list(fake_client.hosts)
+    gone = [h for h in listed if h.mac != OFFLINE]
+
+    def delete(mac):
+        fake_client.hosts = gone
+        return "deleted"
+
+    fake_client.delete_box_device = delete
+    assert hass.states.get(OFFLINE_SENSOR)
+
+    result = await _call(client, BOX_DELETE, entry_id=entry.entry_id, mac=OFFLINE)
+    await hass.async_block_till_done()
+
+    assert result["result"] == {"result": "deleted"}
+    assert OFFLINE not in coordinator.data.hosts
+    assert hass.states.get(OFFLINE_SENSOR) is None
+    assert not entry.options.get("hidden_macs")
+
+    fake_client.hosts = listed
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(OFFLINE_SENSOR)
+
+
+async def test_a_refusal_of_the_box_keeps_the_device(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    asked = []
+    fake_client.delete_box_device = lambda mac: asked.append(mac) or "refused"
+
+    result = await _call(client, BOX_DELETE, entry_id=entry.entry_id, mac=OFFLINE)
+    assert result["result"] == {"result": "refused"}
+    assert OFFLINE in coordinator.data.hosts
+    assert hass.states.get(OFFLINE_SENSOR)
+
+    for mac, why in ((LAN, "online"), (BOX, "locked"), ("02:99:99:99:99:99", "missing")):
+        result = await _call(client, BOX_DELETE, entry_id=entry.entry_id, mac=mac)
+        assert result["result"] == {"result": why}
+        result = await _call(client, BOX_STATE, entry_id=entry.entry_id, mac=mac)
+        assert result["result"] == {"state": why}
+    assert asked == [OFFLINE]
 
 
 async def test_unhiding_brings_a_device_back(hass, hass_ws_client, fake_client, entry):
