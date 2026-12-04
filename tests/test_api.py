@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from fritzconnection.core.exceptions import (
     FritzActionError,
     FritzArrayIndexError,
+    FritzConnectionException,
     FritzLookUpError,
     FritzServiceError,
 )
@@ -1140,3 +1141,71 @@ def test_a_filtered_capture_waits_through_silence_and_says_that_nothing_matched(
         _filtered(host, tmp_path, 1)
 
     assert time.monotonic() - started >= 0.9
+
+
+def _upnp_error(code: str) -> FritzConnectionException:
+    """A SOAP error as the library words it where it has no class for the code."""
+    return FritzConnectionException(f"UPnPError: \nerrorCode: {code}\nerrorDescription: x")
+
+
+def _refusing_client(
+    refused: dict[tuple[str, str], Exception], optional_wifi: bool = True
+) -> FritzNetworkClient:
+    """A repeater with 2.4 GHz, 5 GHz and a guest network that refuses some (service, action)."""
+    client = _wifi_client(
+        {
+            "WLANConfiguration1": ("normal", "2400"),
+            "WLANConfiguration2": ("normal", "5000"),
+            "WLANConfiguration3": ("guest", "2400"),
+        }
+    )
+    client._optional_wifi = optional_wifi
+    answer = client._fc.call_action.side_effect
+
+    def call(service, action, **args):
+        if (service, action) in refused:
+            raise refused[(service, action)]
+        return answer(service, action, **args)
+
+    client._fc.call_action.side_effect = call
+    return client
+
+
+@pytest.mark.parametrize("error", [_upnp_error("504"), FritzActionError("errorCode: 401")])
+@pytest.mark.parametrize("action", ["X_AVM-DE_GetWLANExtInfo", "GetInfo"])
+def test_a_repeater_that_refuses_a_wifi_read_still_tells_the_other_networks(action, error):
+    client = _refusing_client({("WLANConfiguration3", action): error})
+
+    assert set(client.get_wifi_networks()) == {"2_4ghz", "5ghz"}
+    assert client.get_guest_wifi_info() is None  # unknown, not off
+
+    client = _refusing_client({("WLANConfiguration2", action): error})
+    assert set(client.get_wifi_networks()) == {"2_4ghz"}
+    assert client.get_guest_wifi_info() is not None
+
+
+def test_a_network_that_answered_504_is_looked_for_again():
+    refused = {("WLANConfiguration2", "X_AVM-DE_GetWLANExtInfo"): _upnp_error("504")}
+    client = _refusing_client(refused)
+    assert set(client.get_wifi_networks()) == {"2_4ghz"}
+
+    refused.clear()
+
+    assert set(client.get_wifi_networks()) == {"2_4ghz", "5ghz"}
+
+
+@pytest.mark.parametrize("action", ["X_AVM-DE_GetWLANExtInfo", "GetInfo"])
+@pytest.mark.parametrize(
+    ("optional_wifi", "error"),
+    [
+        (False, _upnp_error("504")),
+        (True, _upnp_error("5040")),
+        (True, FritzConnectionException("Unable to perform operation.")),
+        (True, TimeoutError()),
+    ],
+)
+def test_other_wifi_errors_and_those_of_the_main_box_are_raised(action, optional_wifi, error):
+    client = _refusing_client({("WLANConfiguration1", action): error}, optional_wifi)
+
+    with pytest.raises(type(error)):
+        client.get_wifi_networks()

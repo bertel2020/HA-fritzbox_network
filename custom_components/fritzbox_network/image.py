@@ -120,8 +120,9 @@ class FritzNetworkRepeaterGuestQr(FritzNetworkRepeaterEntity, ImageEntity):
             failed = False
         finally:
             self._busy = False
-        # after a failure the next update tries again, not only after the hour
-        self._refreshed = 0.0 if failed else time.monotonic()
+        # after a failure, or while the repeater gives no data, the next update tries again,
+        # not only after the hour
+        self._refreshed = 0.0 if failed or image is None else time.monotonic()
         if image != self._image:
             self._image = image
             self._attr_image_last_updated = dt_util.utcnow() if image else None

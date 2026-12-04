@@ -33,7 +33,10 @@ class FakeRepeater:
 
     instances: list["FakeRepeater"] = []
 
-    def __init__(self, host, port, username, password, use_tls=False, verify_tls=False):
+    def __init__(
+        self, host, port, username, password, use_tls=False, verify_tls=False, optional_wifi=False
+    ):
+        self.optional_wifi = optional_wifi
         self.args = (host, port, username, password, use_tls)
         self.calls: list[tuple] = []
         self.uptime = 3 * 3600
@@ -147,6 +150,7 @@ async def test_a_chosen_repeater_is_asked_with_the_login_of_the_box_at_its_own_a
 
     (client,) = FakeRepeater.instances
     assert client.args == ("192.0.2.77", None, "user", "secret", False)
+    assert client.optional_wifi
 
 
 async def test_the_repeater_gets_its_entities_on_the_device_the_mesh_made(hass, fake_client, entry):

@@ -19,6 +19,7 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Controlled repeaters: when a repeater refuses to read a Wi-Fi network with the UPnP error 401 or 504, firmware, uptime and the other networks stay available. A guest network that cannot be read counts as unknown, not as off.
 - Connection test: the 3 day view reckoned with 9 days, each bar stood for 2 ¼ hours instead of 45 minutes, and the course was crowded into the right third.
 - Capture page: the regular reading no longer closes an open choice or swallows clicks.
 

@@ -127,6 +127,7 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
             password=data[CONF_PASSWORD],
             use_tls=data.get(CONF_USE_TLS, False),
             verify_tls=data.get(CONF_VERIFY_TLS, False),
+            optional_wifi=True,
         )
         client.connect()
         return client

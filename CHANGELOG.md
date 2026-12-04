@@ -19,6 +19,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Gesteuerte Repeater: Lehnt ein Repeater das Lesen eines WLANs mit dem UPnP-Fehler 401 oder 504 ab, bleiben Firmware, Betriebszeit und die übrigen WLANs verfügbar. Ein nicht lesbares Gast-WLAN gilt als unbekannt, nicht als aus.
 - Verbindungstest: Die Ansicht über 3 Tage rechnete mit 9 Tagen, jeder Balken stand für 2 ¼ Stunden statt für 45 Minuten, und der Verlauf drängte sich im rechten Drittel.
 - Seite Mitschnitt: Das regelmäßige Neulesen schließt keine offene Auswahlliste mehr und verschluckt keine Klicks.
 

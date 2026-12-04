@@ -35,6 +35,7 @@ from fritzconnection.core.exceptions import (
     FritzArgumentError,
     FritzArrayIndexError,
     FritzAuthorizationError,
+    FritzConnectionException,
     FritzInternalError,
     FritzLookUpError,
     FritzSecurityError,
@@ -100,6 +101,8 @@ if not any(isinstance(f, _RedactSecrets) for f in _fritz_logger.filters):
 DEVICEINFO_SERVICE = "DeviceInfo1"
 # the frequency band the box names for a WLANConfiguration service, as the key of its network
 WIFI_BANDS = {"2400": "2_4ghz", "5000": "5ghz", "6000": "6ghz"}
+# how the library words a SOAP error with the UPnP code 504, for which it has no class of its own
+_UPNP_504 = re.compile(r"errorCode:\s*504\b")
 # the actions that read the internet connection: (service, action), at every poll or now and then
 INTERNET_FAST = (
     ("WANIPConn1", "GetStatusInfo"),
@@ -301,7 +304,10 @@ class FritzNetworkClient:
         password: str,
         use_tls: bool = False,
         verify_tls: bool = False,
+        optional_wifi: bool = False,
     ) -> None:
+        # a repeater may refuse its WLAN reads while all else answers: then they are left out
+        self._optional_wifi = optional_wifi
         self._host = host
         self._port = port
         self._username = username
@@ -1271,11 +1277,17 @@ class FritzNetworkClient:
         """
         if self._wifi_services is None:
             found: dict[str, str] = {}
+            complete = True
             for number in range(1, 6):
                 service = f"WLANConfiguration{number}"
                 try:
                     info = self._connection.call_action(service, "X_AVM-DE_GetWLANExtInfo")
                 except (FritzActionError, FritzServiceError, FritzAuthorizationError, KeyError):
+                    continue
+                except FritzConnectionException as err:
+                    if not self._wifi_unavailable(err):
+                        raise
+                    complete = False  # it may answer next time: look again then
                     continue
                 kind = info.get("NewX_AVM-DE_APType")
                 key = (
@@ -1285,8 +1297,16 @@ class FritzNetworkClient:
                 )
                 if kind in ("guest", "normal") and key and key not in found:
                     found[key] = service
+            if not complete:
+                return found
             self._wifi_services = found
         return self._wifi_services
+
+    def _wifi_unavailable(self, err: FritzConnectionException) -> bool:
+        """Whether a failed WLAN read only means that a repeater has no such data to give."""
+        return self._optional_wifi and (
+            isinstance(err, FritzActionError) or _UPNP_504.search(str(err)) is not None
+        )
 
     def _guest_wifi_service(self) -> str | None:
         """The service of the guest Wi-Fi: the one whose access point type says "guest"."""
@@ -1302,6 +1322,10 @@ class FritzNetworkClient:
                 try:
                     info = self._connection.call_action(service, "GetInfo")
                 except (FritzActionError, FritzServiceError, KeyError):
+                    continue
+                except FritzConnectionException as err:
+                    if not self._wifi_unavailable(err):
+                        raise
                     continue
                 networks[key] = WifiNetwork(
                     enabled=bool(info.get("NewEnable")),
@@ -1336,11 +1360,19 @@ class FritzNetworkClient:
         return {"ssid": info.get("NewSSID") or "", "security": security, "password": password}
 
     def get_guest_wifi_info(self) -> dict[str, Any] | None:
-        """Whether the guest Wi-Fi is on and its name; None where the box has none."""
+        """Whether the guest Wi-Fi is on and its name; None where the box has none.
+
+        Also None where a repeater does not give this data now: unknown, not off.
+        """
         with self._lock:
             if (service := self._guest_wifi_service()) is None:
                 return None
-            info = self._connection.call_action(service, "GetInfo")
+            try:
+                info = self._connection.call_action(service, "GetInfo")
+            except FritzConnectionException as err:
+                if not self._wifi_unavailable(err):
+                    raise
+                return None
         return {
             "enabled": bool(info.get("NewEnable")),
             "ssid": info.get("NewSSID") or None,
