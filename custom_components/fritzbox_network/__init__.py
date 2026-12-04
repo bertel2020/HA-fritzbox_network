@@ -86,9 +86,11 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.DEVICE_TRACKER,
     Platform.IMAGE,
+    Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TEXT,
     Platform.UPDATE,
 ]
 
@@ -178,6 +180,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
         hass.async_add_shutdown_job(HassJob(_on_shutdown, f"{DOMAIN}_end_captures"))
     )
 
+    def host_info(mac: str) -> tuple[tuple[str, ...], str | None]:
+        host = coordinator.all_hosts.get(mac)
+        return ((host.ip,) if host and host.ip else ()), host.name if host else None
+
+    captures.host_info = host_info
     async_setup_ring(hass, entry, captures)
     entry.async_on_unload(history.async_flush)
     entry.async_on_unload(coordinator.addresses.async_flush)
@@ -266,7 +273,7 @@ async def _async_first_repeater_poll(
     """Ask a repeater for the first time; its ring buffer comes up then, when it can log in."""
     await repeater.async_refresh()
     if hass.data.get(KEY_CAPTURES, {}).get(entry.entry_id) is captures:  # not unloaded
-        async_resume_ring(entry, captures.repeaters[repeater.mac])
+        async_resume_ring(captures.repeaters[repeater.mac])
         captures.repeater_ring_settled(repeater.mac)
 
 

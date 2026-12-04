@@ -1,7 +1,5 @@
 """Config flow."""
 
-import xml.etree.ElementTree as ET
-
 from fritzconnection.core.exceptions import FritzAuthorizationError
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import config_validation as cv
@@ -10,7 +8,6 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous_serialize
 
-from custom_components.fritzbox_network.capture import KEY_CAPTURES
 from custom_components.fritzbox_network.const import DOMAIN
 
 USER_INPUT = {"host": "192.168.178.1", "username": "user", "password": "secret"}
@@ -179,76 +176,21 @@ async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client
     await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_options_flow_rejects_an_invalid_ring_interface(hass, fake_client, entry):
+async def test_the_options_hold_only_one_thing_about_the_ring_buffer(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    ring = next(v for k, v in result["data_schema"].schema.items() if k == "ring")
+    assert [str(k) for k in ring.schema.schema] == ["ring_save_on_end"]
+    assert "ring_repeater_section" not in [str(k) for k in result["data_schema"].schema]
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"ring": {"ring_interface": "nonsense"}}
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "invalid_interface"}
-    await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_options_flow_offers_the_interfaces_of_the_box(hass, fake_client, entry):
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    hass.data[KEY_CAPTURES][entry.entry_id].bands = {"1-vap0": "2_4ghz"}
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    labels = _interface_labels(result)
-    assert labels["1-lan"] == "lan (1-lan)"
-    assert labels["1-vap0"] == "vap0, 2.4 GHz (1-vap0)"
-    assert "1-traceDH0" not in labels
-
-    # an id that is not in the list can be entered, and stays offered afterwards
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"ring": {"ring_interface": "1-eth7"}}
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["ring_interface"] == "1-eth7"
-    await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert _interface_labels(result)["1-eth7"] == "1-eth7"
-    await hass.config_entries.async_unload(entry.entry_id)
-
-
-@pytest.mark.parametrize("error", [OSError("gone"), ET.ParseError("no XML")])
-async def test_options_flow_opens_when_the_box_lists_no_interfaces(
-    hass, fake_client, entry, monkeypatch, error
-):
-    def _raise():
-        raise error
-
-    monkeypatch.setattr(fake_client, "get_capture_interfaces", _raise)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert list(_interface_labels(result)) == ["2-1", "1-lan"]
-    await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_the_ring_buffer_fields_of_the_section_are_stored_with_the_other_options(
-    hass, fake_client, entry
-):
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {"ring": {"ring_minutes": 12.0, "ring_trigger": "binary_sensor.nas"}},
+        result["flow_id"], {"ring": {"ring_save_on_end": False}}
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "ring" not in entry.options
-    assert entry.options["ring_minutes"] == 12
-    assert isinstance(entry.options["ring_minutes"], int)
-    assert entry.options["ring_mb"] == 100
-    assert entry.options["ring_trigger"] == "binary_sensor.nas"
+    assert entry.options["ring_save_on_end"] is False
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(entry.entry_id)
 
@@ -301,15 +243,6 @@ async def test_saving_the_options_unchanged_keeps_the_ring_buffer_settings(
     assert {key: entry.options.get(key) for key in stored} == stored
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(entry.entry_id)
-
-
-def _interface_labels(result) -> dict[str, str]:
-    """The choices of the ring buffer interface in the options form."""
-    ring = next(v for k, v in result["data_schema"].schema.items() if k == "ring")
-    for key, value in ring.schema.schema.items():
-        if key == "ring_interface":
-            return {o["value"]: o["label"] for o in value.config["options"]}
-    raise AssertionError("no ring buffer interface in the form")
 
 
 def _ssdp(
@@ -441,19 +374,3 @@ async def test_a_confirmed_box_that_is_known_does_not_change_the_address_of_the_
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert known.data["host"] == "192.168.178.1"
-
-
-@pytest.mark.parametrize(
-    "ring",
-    [{"ring_filter": "host a;b"}, {"ring_filter": "arp", "ring_interface": "2-1"}],
-)
-async def test_options_flow_rejects_a_packet_filter_that_cannot_be_applied(
-    hass, fake_client, entry, ring
-):
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"ring": ring})
-
-    assert result["errors"] == {"base": "invalid_filter"}

@@ -97,7 +97,7 @@ from .entity import (
     FritzNetworkRepeaterEntity,
     FritzNetworkRingEntity,
     async_remove_node_client_entities,
-    async_ring_repeater,
+    async_ring_sources,
     async_setup_client_entities,
     async_setup_node_entities,
     is_mesh_node,
@@ -124,10 +124,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_remove_node_client_entities(hass, entry, "sensor", (KEY_ACCESS_POINT, KEY_LAST_ONLINE))
-    repeater = async_ring_repeater(hass, entry, "sensor", KEY_RING_LAST_SAVE)
     async_add_entities(
         FritzNetworkRingLastSave(hass, entry, source)
-        for source in (None, *([repeater] if repeater else []))
+        for source in async_ring_sources(hass, entry, "sensor", KEY_RING_LAST_SAVE)
     )
     async_setup_client_entities(
         entry,

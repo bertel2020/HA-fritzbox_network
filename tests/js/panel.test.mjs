@@ -1553,7 +1553,8 @@ test("the ring buffer card starts it, shows what it holds and blocks the other r
     url: "/x/",
     limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50, ring_min_minutes: 1, ring_max_minutes: 30, ring_minutes: 5, ring_max_mb: 500, ring_mb: 100 },
     ring: { active: false },
-    ring_options: { interface: "1-lan", minutes: 5, mb: 100, trigger: "binary_sensor.nas", trigger_state: "off", after: 30 },
+    ring_config: { interface: "1-lan", minutes: 5, mb: 100, filter: "", device: null },
+    ring_trigger: { entity: "binary_sensor.nas", state: "off", after: 30 },
   };
   const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), ringForm: capture.ringDefaults(status) };
   const idle = capture.renderCapture(status, ctx);
@@ -2038,27 +2039,21 @@ test("the settings of the capture page chosen last are kept and come before the 
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const interfaces = [{ id: "1-lan" }, { id: "1-vap1" }];
-  const defaults = { capture: { interface: "1-lan", seconds: 60, mb: 50, mac: "" }, ring: { interface: "1-lan", minutes: 5, mb: 100, mac: "" } };
+  const defaults = { capture: { interface: "1-lan", seconds: 60, mb: 50, mac: "" } };
   // nothing kept yet: the defaults
   assert.deepEqual(capture.rememberedForms(storage, defaults, interfaces, null), defaults);
-  capture.rememberForms(
-    storage,
-    { interface: "1-vap1", seconds: 120, mb: 20, mac: "aa:bb:cc:dd:ee:ff" },
-    { interface: "1-vap1", minutes: 10, mb: 200, mac: "aa:bb:cc:dd:ee:ff" }
-  );
+  capture.rememberForms(storage, { interface: "1-vap1", seconds: 120, mb: 20, mac: "aa:bb:cc:dd:ee:ff" });
   assert.ok(store.has(key));
   const kept = capture.rememberedForms(storage, defaults, interfaces, ["aa:bb:cc:dd:ee:ff"]);
   assert.deepEqual(kept.capture, { interface: "1-vap1", seconds: 120, mb: 20, mac: "aa:bb:cc:dd:ee:ff" });
-  assert.deepEqual(kept.ring, { interface: "1-vap1", minutes: 10, mb: 200, mac: "aa:bb:cc:dd:ee:ff" });
   // an interface the box no longer offers and a device no longer known fall back; a device chosen by a link stays
-  const gone = capture.rememberedForms(storage, { ...defaults, capture: { ...defaults.capture, mac: "11:22:33:44:55:66" } }, [{ id: "1-lan" }], ["x"]);
+  const gone = capture.rememberedForms(storage, { capture: { ...defaults.capture, mac: "11:22:33:44:55:66" } }, [{ id: "1-lan" }], ["x"]);
   assert.equal(gone.capture.interface, "1-lan");
   assert.equal(gone.capture.mac, "11:22:33:44:55:66");
-  assert.equal(gone.ring.mac, "");
   // broken or blocked storage changes nothing and throws nothing
   store.set(key, "{not json");
   assert.deepEqual(capture.rememberedForms(storage, defaults, interfaces, null), defaults);
-  capture.rememberForms({ setItem() { throw new Error("blocked"); } }, {}, {});
+  capture.rememberForms({ setItem() { throw new Error("blocked"); } }, {});
 });
 
 test("the data volume tiles of the device page name Download and Upload and say what the colours mean", () => {
@@ -2149,14 +2144,15 @@ test("the ring buffer card runs on a repeater beside the one of the box", () => 
     job: null, repeaters: [repeater], ring: { active: false }, files: [], url: "/x/",
     interfaces: [{ id: "1-lan", label: "lan", group: "lan", slug: "1lan" }],
     limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50, ring_mb: 100, ring_max_mb: 500 },
-    ring_options: { interface: "1-lan", minutes: 5, mb: 100, repeater: repeater.source, repeater_interface: "1-lan", repeater_mb: 40 },
+    ring_config: { interface: "1-lan", minutes: 5, mb: 100, filter: "", device: null },
   };
   const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
-  const on = { ...ctx, ringForm: { ...capture.ringDefaults(status), ...capture.ringSettings(status, repeater.source) } };
-  assert.deepEqual([on.ringForm.source, on.ringForm.interface, on.ringForm.mb], [repeater.source, "1-lan", 40]);
-  const other = capture.ringSettings({ ...status, ring_options: {} }, repeater.source);
+  repeater.ring_config = { interface: "1-lan", minutes: 7, mb: 40, filter: "arp", device: null };
+  const on = { ...ctx, ringForm: capture.ringDefaults(status, repeater.source) };
+  assert.deepEqual(on.ringForm, { source: repeater.source, interface: "1-lan", minutes: 7, mb: 40, mac: "", bpf: "arp" });
+  const other = capture.ringDefaults({ ...status, repeaters: [{ ...repeater, ring_config: undefined }] }, repeater.source);
   assert.deepEqual([other.interface, other.mb], ["1-ath0", 100]);
-  assert.deepEqual(capture.ringSettings(status, ""), { source: "", interface: "1-lan", mb: 100, bpf: "" });
+  assert.equal(capture.ringDefaults(status, "gone").source, "");
 
   const html = capture.renderCapture(status, on);
   assert.match(html, /<select id="rg-src">.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
@@ -2175,11 +2171,6 @@ test("the ring buffer card runs on a repeater beside the one of the box", () => 
   const boxRuns = capture.renderCapture({ ...status, ring: held }, on);
   assert.match(boxRuns, /data-act="cap-ring-start">/);
   assert.match(boxRuns, /data-act="cap-ring-stop">/);
-
-  const saved = JSON.stringify({ ring: { source: repeater.source, interface: "1-lan", mb: 33 } });
-  const forms = { capture: capture.captureDefaults(status.limits), ring: capture.ringDefaults(status) };
-  const kept = capture.rememberedForms({ getItem: () => saved }, forms, status.interfaces, null, status.repeaters);
-  assert.deepEqual([kept.ring.source, kept.ring.interface, kept.ring.mb], [repeater.source, "1-lan", 33]);
 });
 
 test("a packet filter is checked, goes along on home network interfaces only and shows in the list", () => {
@@ -2204,7 +2195,7 @@ test("a packet filter is checked, goes along on home network interfaces only and
     interfaces: [{ id: "2-1", label: "Internet", group: "internet", slug: "21" }, { id: "1-lan", label: "lan", group: "lan", slug: "1lan" }],
     ring: { active: false },
     limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 },
-    ring_options: { filter: "udp port 53" },
+    ring_config: { interface: "1-lan", minutes: 5, mb: 100, filter: "udp port 53" },
   };
   const clients = [{ mac: "aa:bb:cc:dd:ee:01", name: "NAS", ip: "192.168.178.21" }];
   const form = { ...capture.captureDefaults(status.limits), interface: "1-lan", bpf: "host a or" };
@@ -2227,14 +2218,28 @@ test("a packet filter is checked, goes along on home network interfaces only and
   const quiet = capture.renderCapture({ ...status, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 0, bytes: 0, bpf: "arp" } }, { t, language: "de", canWrite: true, clients, form });
   assert.match(quiet, /Filter: <code>arp<\/code>[\s\S]*Noch hat kein Paket/);
 
-  const kept = capture.rememberedForms({ getItem: () => JSON.stringify({ capture: { bpf: "arp" }, ring: { bpf: "" } }) }, { capture: form, ring: capture.ringDefaults(status) }, status.interfaces, null);
-  assert.deepEqual([kept.capture.bpf, kept.ring.bpf], ["arp", ""]);
+  const kept = capture.rememberedForms({ getItem: () => JSON.stringify({ capture: { bpf: "arp" } }) }, { capture: form }, status.interfaces, null);
+  assert.equal(kept.capture.bpf, "arp");
 });
 
 test("the ring buffer card says that a trigger saves nothing while no ring buffer runs", () => {
-  const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {}, ring_options: { trigger: "binary_sensor.nas", after: 5 } };
+  const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {}, ring_trigger: { entity: "binary_sensor.nas", after: 5 } };
   const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
   assert.match(capture.renderCapture(status, ctx), /Gerade läuft kein Ringpuffer: Der Auslöser sichert nichts\./);
   const running = { ...status, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1 } };
   assert.doesNotMatch(capture.renderCapture(running, ctx), /Der Auslöser sichert nichts/);
+});
+
+test("the ring buffer card shows the settings, offers to save what was changed and to restart", () => {
+  const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], limits: {}, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1, outdated: true }, ring_config: { interface: "1-eth7", minutes: 9, mb: 100, filter: "" }, ring_trigger: { entity: null, state: null, after: 30 } };
+  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), entities: ["binary_sensor.nas"] };
+  const html = capture.renderCapture(status, ctx);
+  assert.match(html, /<option value="1-eth7" selected>/); // an interface the list does not have stays
+  assert.match(html, /id="rg-min" data-k="rg-min" value="9"/);
+  assert.match(html, /data-act="cap-ring-restart">Jetzt neu starten/);
+  assert.match(html, /<option value="binary_sensor\.nas"><\/option>/);
+  assert.doesNotMatch(html, /cap-ring-config|cap-ring-trigger|cap-ring-start/);
+  const changed = capture.renderCapture(status, { ...ctx, ringForm: { ...capture.ringDefaults(status), minutes: "40", dirty: true }, triggerForm: { entity: "binary_sensor.nas", state: "off", after: 30, dirty: true } });
+  assert.match(changed, /data-act="cap-ring-config" disabled/); // 40 minutes are too many
+  assert.match(changed, /data-act="cap-ring-trigger">Auslöser speichern/);
 });

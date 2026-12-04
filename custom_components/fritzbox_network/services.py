@@ -27,10 +27,14 @@ from .capture import (
 from .const import (
     DOMAIN,
     KEY_RING_BUFFER,
+    KEY_RING_FILTER,
+    KEY_RING_INTERFACE,
     KEY_RING_LAST_SAVE,
+    KEY_RING_MINUTES,
     KEY_RING_PROBLEM,
     KEY_RING_RUNNING,
     KEY_RING_SAVE,
+    KEY_RING_SIZE,
     KEY_VPN,
     KEY_VPN_SINCE,
     KEY_VPN_SWITCH,
@@ -49,6 +53,10 @@ SERVICE_RING_SAVE = "ring_save"
 # the entities that stand for a ring buffer, when an action names one as its target
 RING_KEYS = (
     KEY_RING_BUFFER,
+    KEY_RING_FILTER,
+    KEY_RING_INTERFACE,
+    KEY_RING_MINUTES,
+    KEY_RING_SIZE,
     KEY_RING_SAVE,
     KEY_RING_RUNNING,
     KEY_RING_PROBLEM,

@@ -29,7 +29,7 @@ from .entity import (
     FritzNetworkClientEntity,
     FritzNetworkNodeEntity,
     FritzNetworkRingEntity,
-    async_ring_repeater,
+    async_ring_sources,
     async_setup_client_entities,
     async_setup_node_entities,
     vpn_device_info,
@@ -66,9 +66,9 @@ async def async_setup_entry(
         (KEY_RING_RUNNING, FritzNetworkRingRunning),
         (KEY_RING_PROBLEM, FritzNetworkRingProblem),
     ):
-        repeater = async_ring_repeater(hass, entry, "binary_sensor", key)
         async_add_entities(
-            entity(hass, entry, source) for source in (None, *([repeater] if repeater else []))
+            entity(hass, entry, source)
+            for source in async_ring_sources(hass, entry, "binary_sensor", key)
         )
 
 

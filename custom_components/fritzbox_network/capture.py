@@ -28,7 +28,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback, valid_entity_id
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -109,10 +109,12 @@ RING_RETRY_SECONDS = (5, 15, 60)
 RING_STOP_WAIT = 10
 # seconds until a change of what is kept about the ring buffers is written
 RING_STORE_DELAY = 1
-# who started a ring buffer; it decides with which settings it comes back after a reload
-ORIGIN_AUTOSTART = "autostart"
+# who started the ring buffer that runs
 ORIGIN_SWITCH = "switch"
 ORIGIN_PANEL = "panel"
+ORIGIN_RESTART = "restart"
+# the longest the trigger may wait before it saves
+RING_MAX_AFTER = 300
 # states that say nothing about what the trigger entity watches
 NO_STATE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 SAVED_JUST_NOW = "the ring buffer was saved a moment ago"
@@ -571,12 +573,14 @@ class CaptureManager:
         # what went wrong with the ring buffer last, (reason, text); a new start clears it
         self.problem: tuple[str, str | None] | None = None
         # kept by the box for itself and its repeaters, by the MAC of the repeater ("" the box):
-        # the ring buffers that are to run (they come back after a reload or restart) and what
-        # was saved from one last
-        self.wanted: dict[str, dict[str, Any]] = {}
+        # the settings of each ring buffer, the ones that are on (they come back after a reload
+        # or restart), the trigger that saves them, and what was saved from one last
+        self.rings: dict[str, Any] = {"config": {}, "on": [], "trigger": {}, "migrated": False}
         self.last_saves: dict[str, dict[str, Any]] = {}
+        # the addresses and the name of a device of the box, to narrow a ring buffer to it
+        self.host_info: Callable[[str], tuple[tuple[str, ...], str | None]] | None = None
+        self._trigger_undo: list[Callable[[], None]] = []
         self.pending: set[str] = set()  # repeaters whose ring buffer may still come at the setup
-        self.trigger: str | None = None  # the entity that saves the ring buffers
         self._cancel_later: Callable[[], None] | None = None  # a save an action asked for
         self._listeners: list[Callable[[], None]] = []
 
@@ -614,7 +618,7 @@ class CaptureManager:
             return self.problem
         if (
             self.main is None
-            and self.trigger
+            and self.ring_trigger["entity"]
             and not self.pending
             and not any(m.ring_active for m in self.family)
         ):
@@ -635,18 +639,170 @@ class CaptureManager:
     @callback
     def forget_other_repeaters(self, controlled: set[str]) -> None:
         """Nothing is to come back on a repeater that is no longer controlled."""
-        gone = [mac for mac in self.wanted if mac and mac not in controlled]
-        for mac in gone:
-            del self.wanted[mac]
-        if gone:
+        kept = [key for key in self.rings["on"] if not key or key in controlled]
+        if kept != self.rings["on"]:
+            self.rings["on"] = kept
             self.keep()
 
     @callback
     def forget_ring(self) -> None:
         """The ring buffer is not to come back: it was ended on purpose, or cannot run."""
         box = self.main or self
-        if box.wanted.pop(self._key, None) is not None:
+        if self._key in box.rings["on"]:
+            box.rings["on"].remove(self._key)
             box.keep()
+
+    @property
+    def ring_config(self) -> dict[str, Any]:
+        """The settings the ring buffer starts with: interface, minutes, mb, filter, device."""
+        stored = (self.main or self).rings["config"].get(self._key) or {}
+        fallback = DEFAULT_RING_REPEATER_INTERFACE if self.source else DEFAULT_RING_INTERFACE
+        return {
+            "interface": stored.get("interface") or fallback,
+            "minutes": int(stored.get("minutes") or DEFAULT_RING_MINUTES),
+            "mb": int(stored.get("mb") or DEFAULT_RING_MB),
+            "filter": stored.get("filter") or "",
+            "device": stored.get("device") or None,
+        }
+
+    @callback
+    def async_configure(self, **changes: Any) -> None:
+        """Change settings of the ring buffer; they count from its next start.
+
+        Raises ValueError (InvalidFilter for the packet filter) and changes nothing then.
+        """
+        config = {**self.ring_config, **changes}
+        if not INTERFACE_RE.match(str(config["interface"])):
+            raise ValueError("unknown interface")
+        if not RING_MIN_MINUTES <= config["minutes"] <= RING_MAX_MINUTES:
+            raise ValueError("invalid duration")
+        if not 1 <= config["mb"] <= RING_MAX_MB:
+            raise ValueError("invalid size")
+        config["filter"] = check_filter(config["interface"], config["filter"])
+        if config["device"] and not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", config["device"]):
+            raise ValueError("invalid device")
+        box = self.main or self
+        box.rings["config"][self._key] = config
+        box.keep()
+        self._notify()
+
+    @property
+    def ring_outdated(self) -> bool:
+        """Whether the ring buffer that runs has other settings than the next one would get."""
+        ring = self.ring
+        if ring is None:
+            return False
+        running = (ring.interface, ring.minutes, ring.max_bytes // 1048576, ring.bpf, ring.device)
+        config = self.ring_config
+        return running != tuple(
+            config[key] for key in ("interface", "minutes", "mb", "filter", "device")
+        )
+
+    def start_configured(self, origin: str) -> Ring:
+        """Start the ring buffer with its settings; raises ValueError like ring_start."""
+        config = self.ring_config
+        box = self.main or self
+        ips: tuple[str, ...] = ()
+        name = None
+        if config["device"] and box.host_info is not None:
+            ips, name = box.host_info(config["device"])
+        return self.ring_start(
+            config["interface"],
+            config["minutes"],
+            config["mb"] * 1048576,
+            config["device"],
+            ips,
+            name,
+            bpf=config["filter"],
+            origin=origin,
+        )
+
+    @property
+    def ring_trigger(self) -> dict[str, Any]:
+        """The entity whose change saves the ring buffers, the state and the wait after it."""
+        stored = (self.main or self).rings["trigger"]
+        after = stored.get("after")
+        return {
+            "entity": stored.get("entity") or None,
+            "state": stored.get("state") or None,
+            "after": DEFAULT_RING_AFTER if after is None else int(after),
+        }
+
+    @callback
+    def async_set_trigger(self, entity: str | None, state: str | None, after: int) -> None:
+        """Set or clear the trigger of the box; it counts at once. Raises ValueError."""
+        if entity and not valid_entity_id(entity):
+            raise ValueError("unknown entity")
+        if not 0 <= after <= RING_MAX_AFTER:
+            raise ValueError("invalid wait")
+        self.rings["trigger"] = {
+            "entity": entity or None,
+            "state": (state or "").strip() or None,
+            "after": after,
+        }
+        self.keep()
+        self.watch_trigger()
+        self._notify()
+
+    @callback
+    def watch_trigger(self) -> None:
+        """Watch the trigger entity of the box.
+
+        A change of it (to the chosen state, or any) saves what the ring buffers of the box and
+        of its repeaters hold after the wait; a second change in the meantime does not add one.
+        That the entity is unavailable or unknown for a while is no change.
+        """
+        self.unwatch_trigger()
+        trigger = self.ring_trigger
+        entity, wanted, after = trigger["entity"], trigger["state"], trigger["after"]
+        if not entity:
+            return
+        pending: list[Callable[[], None]] = []
+
+        async def save(_now: Any) -> None:
+            pending.clear()
+            await self.async_save_rings(entity)
+
+        present = self._hass.states.get(entity)
+        # the last state that said something
+        last = present.state if present and present.state not in NO_STATE else None
+
+        @callback
+        def changed(event: Event) -> None:
+            nonlocal last
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            if new is None:
+                return
+            if wanted in NO_STATE:  # asked for on purpose
+                if old is None or old.state == new.state or new.state != wanted:
+                    return
+            else:
+                if new.state in NO_STATE:
+                    return
+                previous, last = last, new.state
+                if previous is None or previous == new.state:
+                    return  # only a change of the state counts, not of an attribute
+                if wanted and new.state != wanted:
+                    return
+            if any(m.ring_active for m in self.family) and not pending:
+                pending.append(async_call_later(self._hass, after, save))
+
+        @callback
+        def cancel() -> None:
+            for undo in pending:
+                undo()
+            pending.clear()
+
+        self._trigger_undo = [
+            async_track_state_change_event(self._hass, [entity], changed),
+            cancel,
+        ]
+
+    @callback
+    def unwatch_trigger(self) -> None:
+        for undo in self._trigger_undo:
+            undo()
+        self._trigger_undo = []
 
     @classmethod
     async def async_load(cls, hass: HomeAssistant, entry_id: str, client: Any) -> CaptureManager:
@@ -656,12 +812,17 @@ class CaptureManager:
         stored = await manager._store.async_load()  # noqa: SLF001
         if isinstance(stored, dict) and isinstance(stored.get("bands"), dict):
             manager.bands = {k: v for k, v in stored["bands"].items() if INTERFACE_RE.match(k)}
-        if isinstance(stored, dict):
-            for attribute in ("wanted", "last_saves"):
-                if isinstance(kept := stored.get(attribute), dict):
-                    setattr(
-                        manager, attribute, {k: v for k, v in kept.items() if isinstance(v, dict)}
-                    )
+        if isinstance(stored, dict) and isinstance(kept := stored.get("last_saves"), dict):
+            manager.last_saves = {k: v for k, v in kept.items() if isinstance(v, dict)}
+        if isinstance(stored, dict) and isinstance(rings := stored.get("rings"), dict):
+            for key, kind in (
+                ("config", dict),
+                ("on", list),
+                ("trigger", dict),
+                ("migrated", bool),
+            ):
+                if isinstance(rings.get(key), kind):
+                    manager.rings[key] = rings[key]
         if isinstance(stored, dict) and isinstance(stored.get("failures"), list):
             manager.failures = [f for f in stored["failures"] if isinstance(f, dict)][
                 :KEEP_FAILURES
@@ -715,7 +876,7 @@ class CaptureManager:
         return {
             "bands": self.bands,
             "failures": self.failures,
-            "wanted": self.wanted,
+            "rings": self.rings,
             "last_saves": self.last_saves,
         }
 
@@ -951,17 +1112,17 @@ class CaptureManager:
         )
         self.ring = ring
         self.problem = None
+        # what it starts with are its settings from now on, and it stays on until it is ended
         box = self.main or self
-        box.wanted[self._key] = {
-            "origin": origin,
+        box.rings["config"][self._key] = {
             "interface": interface,
             "minutes": minutes,
-            "max_bytes": max_bytes,
+            "mb": max_bytes // 1048576,
+            "filter": bpf,
             "device": device,
-            "ips": list(ips),
-            "device_name": device_name,
-            "bpf": bpf,
         }
+        if self._key not in box.rings["on"]:
+            box.rings["on"].append(self._key)
         box.keep()
         # a background task: it runs for as long as the ring buffer does, and nothing waits for it
         self._ring_task = self._hass.async_create_background_task(
@@ -1123,6 +1284,7 @@ class CaptureManager:
             "minutes": ring.minutes,
             "max_mb": ring.max_bytes // 1048576,
             "bpf": ring.bpf or None,
+            "outdated": self.ring_outdated,
             "error": ring.error,
             **ring.writer.status(),
         }
@@ -1462,20 +1624,11 @@ class CaptureDownloadView(HomeAssistantView):
         )
 
 
-def repeater_ring_settings(options: Mapping[str, Any]) -> tuple[str, int, int]:
-    """Interface, minutes and bytes of the ring buffer of the repeater chosen in the options."""
-    return (
-        options.get(CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE),
-        options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
-        options.get(CONF_RING_REPEATER_MB, DEFAULT_RING_MB) * 1048576,
-    )
-
-
 @callback
-def _async_start(manager: CaptureManager, *settings: Any, **more: Any) -> None:
+def _async_start(manager: CaptureManager) -> None:
     """Start a ring buffer nobody waits for: what stops it is logged and shown as a problem."""
     try:
-        manager.ring_start(*settings, **more)
+        manager.start_configured(ORIGIN_RESTART)
     except (ValueError, TypeError) as err:
         _LOGGER.warning(
             "The ring buffer of %s did not start: %s", manager.source_name or "the box", err
@@ -1483,128 +1636,66 @@ def _async_start(manager: CaptureManager, *settings: Any, **more: Any) -> None:
         manager.set_problem("start_failed", str(err))
 
 
-def _box_ring_settings(options: Mapping[str, Any]) -> tuple[str, int, int]:
-    return (
-        options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
-        options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
-        options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
-    )
-
-
-def _autostart(options: Mapping[str, Any], source: str | None) -> bool:
-    """Whether the options start the ring buffer of the box, or of the repeater, by itself."""
-    if source is None:
-        return bool(options.get(CONF_RING_AUTOSTART))
-    return bool(
-        options.get(CONF_RING_REPEATER_AUTOSTART) and options.get(CONF_RING_REPEATER) == source
-    )
-
-
 @callback
-def async_start_repeater_ring(entry: ConfigEntry, manager: CaptureManager) -> None:
-    """Start the ring buffer of a repeater by the options, unless one runs already."""
-    if manager.ring_active:
-        return
-    _async_start(
-        manager,
-        *repeater_ring_settings(entry.options),
-        bpf=entry.options.get(CONF_RING_REPEATER_FILTER, ""),
-        origin=ORIGIN_AUTOSTART,
-    )
+def async_migrate_ring_options(box: CaptureManager, options: Mapping[str, Any]) -> None:
+    """Take over once what earlier versions kept about the ring buffers in the options.
 
-
-@callback
-def async_resume_ring(entry: ConfigEntry, manager: CaptureManager) -> None:
-    """Bring a ring buffer up at the setup: the one that ran before, else by the autostart.
-
-    One started by the options (autostart, switch) gets the present options; one started in the
-    panel gets what it had. One of the autostart does not come back once that is switched off.
+    The options stay as they are, for a way back; they have no effect from then on.
     """
-    options = entry.options
+    if box.rings["migrated"]:
+        return
+    config, on = box.rings["config"], box.rings["on"]
+    wanted = [("", CONF_RING_INTERFACE, CONF_RING_MB, CONF_RING_FILTER, CONF_RING_AUTOSTART)]
+    if repeater := options.get(CONF_RING_REPEATER):
+        wanted.append(
+            (
+                repeater,
+                CONF_RING_REPEATER_INTERFACE,
+                CONF_RING_REPEATER_MB,
+                CONF_RING_REPEATER_FILTER,
+                CONF_RING_REPEATER_AUTOSTART,
+            )
+        )
+    for key, interface, size, bpf, autostart in wanted:
+        found = {
+            name: options[option]
+            for name, option in (
+                ("interface", interface),
+                ("minutes", CONF_RING_MINUTES),
+                ("mb", size),
+                ("filter", bpf),
+            )
+            if options.get(option)
+        }
+        if found and key not in config:
+            config[key] = found
+        if options.get(autostart) and key not in on:
+            on.append(key)
+    if options.get(CONF_RING_TRIGGER) and not box.rings["trigger"]:
+        box.rings["trigger"] = {
+            "entity": options[CONF_RING_TRIGGER],
+            "state": options.get(CONF_RING_TRIGGER_STATE) or None,
+            "after": options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER),
+        }
+    box.rings["migrated"] = True
+    box.keep()
+
+
+@callback
+def async_resume_ring(manager: CaptureManager) -> None:
+    """Start the ring buffer at the setup if it is on."""
     box = manager.main or manager
-    wanted = box.wanted.get(manager.source or "")
-    autostart = _autostart(options, manager.source)
-    if wanted and wanted.get("origin") == ORIGIN_AUTOSTART and not autostart:
-        manager.forget_ring()
-        wanted = None
-    if manager.ring_active or not (wanted or autostart):
-        return
-    origin = wanted.get("origin") if wanted else ORIGIN_AUTOSTART
-    of_options = manager.source is None or options.get(CONF_RING_REPEATER) == manager.source
-    if origin != ORIGIN_PANEL and of_options:
-        if manager.source is None:
-            settings = _box_ring_settings(options)
-            bpf = options.get(CONF_RING_FILTER, "")
-        else:
-            settings = repeater_ring_settings(options)
-            bpf = options.get(CONF_RING_REPEATER_FILTER, "")
-        _async_start(manager, *settings, bpf=bpf, origin=origin)
-        return
-    _async_start(
-        manager,
-        wanted.get("interface", ""),
-        wanted.get("minutes", DEFAULT_RING_MINUTES),
-        wanted.get("max_bytes", DEFAULT_RING_MB * 1048576),
-        wanted.get("device"),
-        tuple(wanted.get("ips") or ()),
-        wanted.get("device_name"),
-        bpf=wanted.get("bpf", ""),
-        origin=origin,
-    )
+    if not manager.ring_active and (manager.source or "") in box.rings["on"]:
+        _async_start(manager)
 
 
 @callback
 def async_setup_ring(hass: HomeAssistant, entry: ConfigEntry, manager: CaptureManager) -> None:
     """Bring up the ring buffer of the box and watch the trigger entity.
 
-    A change of it (to the chosen state, or any) saves what the ring buffers of the box and of
-    its repeaters hold after the wait set in the options; a second change in the meantime does
-    not add one. That the entity is unavailable or unknown for a while is no change. The ring
-    buffer of a repeater is brought up once the repeater has answered.
+    The ring buffer of a repeater comes up once the repeater has answered.
     """
-    options = entry.options
-    manager.trigger = options.get(CONF_RING_TRIGGER) or None
-    async_resume_ring(entry, manager)
-    entity = options.get(CONF_RING_TRIGGER)
-    if not entity:
-        return
-    wanted = options.get(CONF_RING_TRIGGER_STATE) or None
-    after = options.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
-    pending: list[Callable[[], None]] = []
-
-    async def save(_now: Any) -> None:
-        pending.clear()
-        await manager.async_save_rings(entity)
-
-    present = hass.states.get(entity)
-    # the last state that said something
-    last = present.state if present and present.state not in NO_STATE else None
-
-    @callback
-    def changed(event: Event) -> None:
-        nonlocal last
-        old, new = event.data.get("old_state"), event.data.get("new_state")
-        if new is None:
-            return
-        if wanted in NO_STATE:  # asked for on purpose
-            if old is None or old.state == new.state or new.state != wanted:
-                return
-        else:
-            if new.state in NO_STATE:
-                return
-            previous, last = last, new.state
-            if previous is None or previous == new.state:
-                return  # only a change of the state counts, not of an attribute
-            if wanted and new.state != wanted:
-                return
-        if any(m.ring_active for m in manager.family) and not pending:
-            pending.append(async_call_later(hass, after, save))
-
-    @callback
-    def cancel() -> None:
-        for undo in pending:
-            undo()
-        pending.clear()
-
-    entry.async_on_unload(async_track_state_change_event(hass, [entity], changed))
-    entry.async_on_unload(cancel)
+    async_migrate_ring_options(manager, entry.options)
+    async_resume_ring(manager)
+    manager.watch_trigger()
+    entry.async_on_unload(manager.unwatch_trigger)

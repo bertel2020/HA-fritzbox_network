@@ -637,6 +637,10 @@ export const PANEL_CSS = `
   .caprun .capfilter { grid-column: 1; }
   .capfilter code, .capbpf code { overflow-wrap: anywhere; }
   .capfilter { display: block; color: var(--muted); }
+  .ringset { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .ringset > small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .ringset .capbtns { margin-top: 10px; }
+  .capform input[type="text"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; min-width: 0; }
   .capbpf { display: grid; gap: 4px; margin-top: 10px; }
   .capbpf small { color: var(--muted); font-size: 12px; }
   .capbpf small.bad { color: var(--danger, #b3261e); }

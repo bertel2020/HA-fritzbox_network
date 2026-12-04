@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 import functools
 import ipaddress
@@ -37,6 +37,8 @@ from .capture import (
     MAX_BYTES,
     MAX_SECONDS,
     MIN_SECONDS,
+    ORIGIN_PANEL,
+    RING_MAX_AFTER,
     RING_MAX_MB,
     RING_MAX_MINUTES,
     RING_MIN_MINUTES,
@@ -54,25 +56,11 @@ from .const import (
     CONF_HIDDEN_MACS,
     CONF_IGNORE_GUESTS,
     CONF_IGNORE_PRIVATE_MACS,
-    CONF_RING_AFTER,
-    CONF_RING_FILTER,
-    CONF_RING_INTERFACE,
-    CONF_RING_MB,
-    CONF_RING_MINUTES,
-    CONF_RING_REPEATER,
-    CONF_RING_REPEATER_FILTER,
-    CONF_RING_REPEATER_INTERFACE,
-    CONF_RING_REPEATER_MB,
-    CONF_RING_TRIGGER,
-    CONF_RING_TRIGGER_STATE,
     CONF_STALE_DAYS,
     DEFAULT_IGNORE_GUESTS,
     DEFAULT_IGNORE_PRIVATE_MACS,
-    DEFAULT_RING_AFTER,
-    DEFAULT_RING_INTERFACE,
     DEFAULT_RING_MB,
     DEFAULT_RING_MINUTES,
-    DEFAULT_RING_REPEATER_INTERFACE,
     DEFAULT_STALE_DAYS,
     DOMAIN,
     FILTER_ALL,
@@ -153,6 +141,8 @@ CAPTURE_STOP_COMMAND = f"{DOMAIN}/capture/stop"
 CAPTURE_DELETE_COMMAND = f"{DOMAIN}/capture/delete"
 CAPTURE_DISMISS_COMMAND = f"{DOMAIN}/capture/dismiss"
 RING_START_COMMAND = f"{DOMAIN}/capture/ring_start"
+RING_CONFIGURE_COMMAND = f"{DOMAIN}/capture/ring_configure"
+RING_TRIGGER_COMMAND = f"{DOMAIN}/capture/ring_trigger"
 RING_STOP_COMMAND = f"{DOMAIN}/capture/ring_stop"
 RING_SAVE_COMMAND = f"{DOMAIN}/capture/ring_save"
 FILTER_PREVIEW_COMMAND = f"{DOMAIN}/filter/preview"
@@ -1701,12 +1691,9 @@ def ws_latency_switch(
     connection.send_result(msg["id"], _latency_state(found[1]))
 
 
-def _capture_state(
-    hass: HomeAssistant, entry_id: str, options: Mapping[str, Any] | None
-) -> dict[str, Any]:
-    """The state of the captures; runs in a worker thread, so the options are read by the caller."""
+def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+    """The state of the captures; runs in a worker thread."""
     manager = hass.data[KEY_CAPTURES][entry_id]
-    entry = options
     return {
         "job": manager.job.as_dict() if manager.job else None,
         "repeaters": [
@@ -1715,6 +1702,7 @@ def _capture_state(
                 "name": repeater.source_name,
                 "job": repeater.job.as_dict() if repeater.job else None,
                 "ring": repeater.ring_state(),
+                "ring_config": repeater.ring_config,
                 "interfaces": [
                     {**i, "slug": interface_slug(i["id"])} for i in repeater.interfaces()
                 ],
@@ -1742,38 +1730,13 @@ def _capture_state(
             "ring_max_mb": RING_MAX_MB,
             "ring_mb": DEFAULT_RING_MB,
         },
-        "ring_options": {
-            "interface": entry.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE)
-            if entry
-            else DEFAULT_RING_INTERFACE,
-            "minutes": entry.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES)
-            if entry
-            else DEFAULT_RING_MINUTES,
-            "mb": entry.get(CONF_RING_MB, DEFAULT_RING_MB) if entry else DEFAULT_RING_MB,
-            "filter": entry.get(CONF_RING_FILTER, "") if entry else "",
-            "repeater_filter": entry.get(CONF_RING_REPEATER_FILTER, "") if entry else "",
-            "trigger": entry.get(CONF_RING_TRIGGER) if entry else None,
-            "trigger_state": entry.get(CONF_RING_TRIGGER_STATE) if entry else None,
-            "after": entry.get(CONF_RING_AFTER, DEFAULT_RING_AFTER)
-            if entry
-            else DEFAULT_RING_AFTER,
-            "repeater": entry.get(CONF_RING_REPEATER) if entry else None,
-            "repeater_interface": entry.get(
-                CONF_RING_REPEATER_INTERFACE, DEFAULT_RING_REPEATER_INTERFACE
-            )
-            if entry
-            else DEFAULT_RING_REPEATER_INTERFACE,
-            "repeater_mb": entry.get(CONF_RING_REPEATER_MB, DEFAULT_RING_MB)
-            if entry
-            else DEFAULT_RING_MB,
-        },
+        "ring_config": manager.ring_config,
+        "ring_trigger": manager.ring_trigger,
     }
 
 
 async def _async_capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
-    entry = hass.config_entries.async_get_entry(entry_id)
-    options = entry.options if entry else None
-    return await hass.async_add_executor_job(_capture_state, hass, entry_id, options)
+    return await hass.async_add_executor_job(_capture_state, hass, entry_id)
 
 
 def _capture_source(
@@ -1850,18 +1813,33 @@ async def ws_capture_start(
     connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
 
+# the settings of a ring buffer as a command may name them; ``mac`` is the device it is
+# narrowed to, "" or absent with other settings for all devices
+RING_SETTINGS = {
+    vol.Optional("interface"): vol.Match(INTERFACE_RE),
+    vol.Optional("minutes"): vol.All(int, vol.Range(min=RING_MIN_MINUTES, max=RING_MAX_MINUTES)),
+    vol.Optional("mb"): vol.All(int, vol.Range(min=1, max=RING_MAX_MB)),
+    vol.Optional("mac"): vol.Any("", vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")),
+    vol.Optional("bpf"): str,
+    vol.Optional("source"): str,
+}
+
+
+def _configure_ring(manager: CaptureManager, msg: dict[str, Any]) -> None:
+    """Keep the settings a command names; nothing where it names none."""
+    changes = {key: msg[key] for key in ("interface", "minutes", "mb") if key in msg}
+    if not changes and "mac" not in msg and "bpf" not in msg:
+        return
+    changes["device"] = format_mac(msg["mac"]) if msg.get("mac") else None
+    changes["filter"] = msg.get("bpf", "")
+    manager.async_configure(**changes)
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): RING_START_COMMAND,
         vol.Required("entry_id"): str,
-        vol.Required("interface"): vol.Match(INTERFACE_RE),
-        vol.Required("minutes"): vol.All(
-            int, vol.Range(min=RING_MIN_MINUTES, max=RING_MAX_MINUTES)
-        ),
-        vol.Required("mb"): vol.All(int, vol.Range(min=1, max=RING_MAX_MB)),
-        vol.Optional("mac"): vol.Match(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$"),
-        vol.Optional("source"): str,
-        vol.Optional("bpf"): str,
+        **RING_SETTINGS,
     }
 )
 @websocket_api.require_admin
@@ -1869,27 +1847,15 @@ async def ws_capture_start(
 async def ws_ring_start(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Start the ring buffer: a capture that holds the last minutes."""
-    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+    """Start the ring buffer: a capture that holds the last minutes. Settings named with the
+    command are kept as its settings first."""
+    if _loaded_coordinator(hass, connection, msg) is None:
         return
     if (manager := _capture_source(hass, connection, msg)) is None:
         return
-    mac = ips = name = None
-    if msg.get("mac"):
-        mac = format_mac(msg["mac"])
-        host = found[1].all_hosts.get(mac)
-        ips = (host.ip,) if host and host.ip else ()
-        name = host.name if host else None
     try:
-        manager.ring_start(
-            msg["interface"],
-            msg["minutes"],
-            msg["mb"] * 1048576,
-            mac,
-            ips or (),
-            name,
-            bpf=msg.get("bpf", ""),
-        )
+        _configure_ring(manager, msg)
+        manager.start_configured(ORIGIN_PANEL)
     except InvalidFilter as err:
         connection.send_error(msg["id"], ERR_FILTER, str(err))
         return
@@ -1898,6 +1864,61 @@ async def ws_ring_start(
         return
     except ValueError as err:
         connection.send_error(msg["id"], ERR_BUSY if str(err) == "busy" else ERR_INVALID, str(err))
+        return
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): RING_CONFIGURE_COMMAND,
+        vol.Required("entry_id"): str,
+        **RING_SETTINGS,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ring_configure(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep settings of a ring buffer; they count from its next start."""
+    if _loaded_coordinator(hass, connection, msg) is None:
+        return
+    if (manager := _capture_source(hass, connection, msg)) is None:
+        return
+    try:
+        _configure_ring(manager, msg)
+    except InvalidFilter as err:
+        connection.send_error(msg["id"], ERR_FILTER, str(err))
+        return
+    except ValueError as err:
+        connection.send_error(msg["id"], ERR_INVALID, str(err))
+        return
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): RING_TRIGGER_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("entity"): str,
+        vol.Optional("state", default=""): str,
+        vol.Required("after"): vol.All(int, vol.Range(min=0, max=RING_MAX_AFTER)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ring_trigger(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or clear (an empty entity) the trigger that saves the ring buffers."""
+    if _loaded_coordinator(hass, connection, msg) is None:
+        return
+    try:
+        hass.data[KEY_CAPTURES][msg["entry_id"]].async_set_trigger(
+            msg["entity"].strip(), msg["state"], msg["after"]
+        )
+    except ValueError as err:
+        connection.send_error(msg["id"], ERR_INVALID, str(err))
         return
     connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
@@ -2223,6 +2244,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_capture_start)
     websocket_api.async_register_command(hass, ws_capture_bands)
     websocket_api.async_register_command(hass, ws_ring_start)
+    websocket_api.async_register_command(hass, ws_ring_configure)
+    websocket_api.async_register_command(hass, ws_ring_trigger)
     websocket_api.async_register_command(hass, ws_ring_stop)
     websocket_api.async_register_command(hass, ws_ring_save)
     websocket_api.async_register_command(hass, ws_capture_summary)

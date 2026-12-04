@@ -39,7 +39,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringDefaults, ringSettings } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -320,6 +320,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       capture: null,
       captureForm: captureDefaults(null),
       ringForm: ringDefaults(null),
+      triggerForm: triggerDefaults(null),
       captureSummary: null,
       captureDetecting: false,
       check: null,
@@ -957,7 +958,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   /** Keeps the settings of the capture page in this browser for the next time. */
   _rememberForms() {
-    rememberForms(this._storage(), this._state.captureForm, this._state.ringForm);
+    rememberForms(this._storage(), this._state.captureForm);
   }
 
   /** The recordings are read when the capture page opens and while one runs. */
@@ -969,17 +970,17 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.capture = await this._ws("capture/status");
       // a device chosen before the page was read (from its page, the palette or a link) stays chosen
       if (first) state.captureForm = { ...captureDefaults(state.capture.limits), mac: state.captureForm.mac };
-      if (first) state.ringForm = ringDefaults(state.capture);
       // what was chosen last in this browser comes before the defaults
       if (first) {
         const clients = state.data?.clients;
-        const kept = rememberedForms(this._storage(), { capture: state.captureForm, ring: state.ringForm }, state.capture.interfaces, clients ? clients.map((d) => d.mac) : null, state.capture.repeaters);
+        const kept = rememberedForms(this._storage(), { capture: state.captureForm }, state.capture.interfaces, clients ? clients.map((d) => d.mac) : null, state.capture.repeaters);
         state.captureForm = kept.capture;
-        state.ringForm = kept.ring;
       }
-      const ringSource = captureSource(state.capture, state.ringForm.source);
-      state.ringForm.source = ringSource.source;
-      if (!ringSource.interfaces.some((i) => i.id === state.ringForm.interface)) state.ringForm.interface = defaultInterface(ringSource.interfaces);
+      // the settings of the ring buffers may be changed on the device too: follow them, unless
+      // something typed here has not been saved yet
+      const ringGone = state.ringForm.source !== captureSource(state.capture, state.ringForm.source).source;
+      if (first || ringGone || !state.ringForm.dirty) state.ringForm = ringDefaults(state.capture, state.ringForm.source);
+      if (first || !state.triggerForm?.dirty) state.triggerForm = triggerDefaults(state.capture);
       // the box may offer other interfaces than last time, a repeater may be gone: keep what is still there
       const source = captureSource(state.capture, state.captureForm.source);
       state.captureForm.source = source.source;
@@ -1078,14 +1079,29 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else if (ds.act === "cap-sum") {
         state.captureSummary = { name: ds.name, data: await this._ws("capture/summary", { name: ds.name }) };
         this._update();
-      } else if (ds.act === "cap-ring-start") {
+      } else if (ds.act === "cap-ring-start" || ds.act === "cap-ring-config") {
         const form = state.ringForm;
-        state.capture = await this._ws("capture/ring_start", { interface: form.interface, minutes: form.minutes, mb: form.mb, ...(known(form.mac) ? { mac: form.mac } : {}), ...(form.source ? { source: form.source } : {}), ...(filterToSend(form) ? { bpf: filterToSend(form) } : {}) });
-        showToast(this.shadowRoot, c.ring.toastStarted);
+        const start = ds.act === "cap-ring-start";
+        state.capture = await this._ws(start ? "capture/ring_start" : "capture/ring_configure", ringCommand(form, known(form.mac) ? form.mac : ""));
+        state.ringForm = ringDefaults(state.capture, form.source);
+        showToast(this.shadowRoot, start ? c.ring.toastStarted : c.ring.toastSettings);
         this._update();
-        this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
+        if (start) this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
+      } else if (ds.act === "cap-ring-restart") {
+        const source = ds.source ? { source: ds.source } : {};
+        await this._ws("capture/ring_stop", source);
+        state.capture = await this._ws("capture/ring_start", source);
+        showToast(this.shadowRoot, c.ring.toastRestarted);
+        this._update();
+      } else if (ds.act === "cap-ring-trigger") {
+        const form = state.triggerForm;
+        state.capture = await this._ws("capture/ring_trigger", { entity: String(form.entity).trim(), state: String(form.state).trim(), after: Number(form.after) });
+        state.triggerForm = triggerDefaults(state.capture);
+        showToast(this.shadowRoot, c.ring.toastTrigger);
+        this._update();
       } else if (ds.act === "cap-bpf-clear") {
-        (ds.form === "rg" ? state.ringForm : state.captureForm).bpf = "";
+        if (ds.form === "rg") Object.assign(state.ringForm, { bpf: "", dirty: true });
+        else state.captureForm.bpf = "";
         this._rememberForms();
         this._update();
       } else if (ds.act === "cap-ring-stop") {
@@ -1120,7 +1136,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } catch (err) {
       const busy = err?.code === "busy";
       let message = fill(t.toastFailed, { error: err?.message ?? err });
-      if (busy) message = ds.act === "cap-ring-start" ? c.ring.toastBusy : c.toastBusy;
+      if (busy) message = ds.act.startsWith("cap-ring") ? c.ring.toastBusy : c.toastBusy;
       else if (err?.code === "invalid_filter") message = c.filter.toast;
       else if (err?.code === "ring_total") message = fill(c.ring.toastTotal, { mb: state.capture?.limits?.ring_max_mb ?? 500 });
       showToast(this.shadowRoot, message);
@@ -1207,7 +1223,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     });
     // a device chosen for a capture belongs to the old box, and so does every mark of a running action
     Object.assign(this._state, {
-      captureForm: captureDefaults(null), ringForm: ringDefaults(null), captureDetecting: false,
+      captureForm: captureDefaults(null), ringForm: ringDefaults(null), triggerForm: triggerDefaults(null), captureDetecting: false,
       routesAdding: false, routesBusy: new Set(), vpnBusy: new Set(), phoneRinging: false,
     });
     for (const busy of ["_overviewBusy", "_historyBusy", "_boxSparkBusy", "_rescanBusy", "_trafficYearBusy", "_vpnHistoryBusy", "_trendBusy", "_ipBusy", "_fixedBusy"]) this[busy] = false;
@@ -1624,6 +1640,8 @@ class FritzboxNetworkPanel extends HTMLElement {
           canWrite: Boolean(state.data?.can_write),
           form: state.captureForm,
           ringForm: state.ringForm,
+          triggerForm: state.triggerForm,
+          entities: Object.keys(this._hass?.states ?? {}).sort(),
           detecting: state.captureDetecting,
           clients: state.data?.clients ?? [],
           summary: state.captureSummary,
@@ -1936,10 +1954,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._rememberForms();
       return this._update();
     }
-    if (el.id === "cap-bpf" || el.id === "rg-bpf") return; // taken while typing
+    if (["cap-bpf", "rg-bpf", "rg-min", "rg-mb", "rg-trig", "rg-trig-state", "rg-trig-after"].includes(el.id)) return; // taken while typing
     if (el.id === "cap-bpf-add" || el.id === "rg-bpf-add") {
       const form = el.id === "rg-bpf-add" ? this._state.ringForm : this._state.captureForm;
       form.bpf = addHost(form.bpf, el.value);
+      if (el.id === "rg-bpf-add") form.dirty = true;
       el.value = "";
       this._rememberForms();
       return this._update();
@@ -1958,17 +1977,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       return el.id === "cap-if" ? this._update() : undefined;
     }
     if (el.id === "rg-src") {
-      this._state.ringForm = { ...this._state.ringForm, ...ringSettings(this._state.capture, el.value) };
-      this._rememberForms();
+      this._state.ringForm = ringDefaults(this._state.capture, el.value);
       return this._update();
     }
-    if (el.id === "rg-if" || el.id === "rg-min" || el.id === "rg-mb" || el.id === "rg-dev") {
-      const form = this._state.ringForm;
-      if (el.id === "rg-if") form.interface = el.value;
-      else if (el.id === "rg-dev") form.mac = el.value;
-      else form[el.id === "rg-min" ? "minutes" : "mb"] = Number(el.value);
-      this._rememberForms();
-      return el.id === "rg-if" ? this._update() : undefined;
+    if (el.id === "rg-if" || el.id === "rg-dev") {
+      Object.assign(this._state.ringForm, { [el.id === "rg-if" ? "interface" : "mac"]: el.value, dirty: true });
+      return this._update();
     }
     if (el.id === "sort") {
       this._state.sort = el.value;
@@ -1995,9 +2009,19 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onInput(event) {
     const el = event.target;
     if (el.id === "pal-q") return this._palSearch(el.value);
-    if (el.id === "cap-bpf" || el.id === "rg-bpf") {
-      (el.id === "rg-bpf" ? this._state.ringForm : this._state.captureForm).bpf = el.value;
+    if (el.id === "cap-bpf") {
+      this._state.captureForm.bpf = el.value;
       this._rememberForms();
+      return this._update();
+    }
+    const ringField = { "rg-bpf": "bpf", "rg-min": "minutes", "rg-mb": "mb" }[el.id];
+    if (ringField) {
+      Object.assign(this._state.ringForm, { [ringField]: el.value, dirty: true });
+      return this._update();
+    }
+    const triggerField = { "rg-trig": "entity", "rg-trig-state": "state", "rg-trig-after": "after" }[el.id];
+    if (triggerField) {
+      this._state.triggerForm = { ...this._state.triggerForm, [triggerField]: el.value, dirty: true };
       return this._update();
     }
     if (el.id === "q") {

@@ -3,34 +3,43 @@
 import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml, twinTags } from "./shared.js";
 import { fill } from "./texts.js";
 
-/** The form of the ring buffer, from what the options say. */
-export function ringDefaults(capture) {
-  const o = capture?.ring_options ?? {};
-  const l = capture?.limits ?? {};
-  return { source: "", interface: o.interface ?? "1-lan", minutes: o.minutes ?? l.ring_minutes ?? 5, mb: o.mb ?? l.ring_mb ?? 100, mac: "", bpf: o.filter ?? "" };
-}
-
-/** What the ring buffer form starts with once a recording device is chosen: of the repeater named in the options what they say. */
-export function ringSettings(capture, source) {
+/** The form of the ring buffer of the box (`source` "") or of a repeater, with its settings as Home Assistant keeps them. */
+export function ringDefaults(capture, source = "") {
   const chosen = captureSource(capture, source);
-  const box = ringDefaults(capture);
-  if (!chosen.source) return { source: "", interface: box.interface, mb: box.mb, bpf: box.bpf };
-  const o = capture.ring_options ?? {};
-  const own = o.repeater === chosen.source;
-  const set = own && chosen.interfaces.some((i) => i.id === o.repeater_interface);
+  const c = (chosen.source ? chosen.ring_config : capture?.ring_config) ?? {};
+  const l = capture?.limits ?? {};
   return {
     source: chosen.source,
-    interface: set ? o.repeater_interface : defaultInterface(chosen.interfaces),
-    mb: (own ? o.repeater_mb : null) ?? capture.limits?.ring_mb ?? 100,
-    bpf: (own ? o.repeater_filter : null) ?? "",
+    interface: c.interface ?? (chosen.source ? defaultInterface(chosen.interfaces) : "1-lan"),
+    minutes: c.minutes ?? l.ring_minutes ?? 5,
+    mb: c.mb ?? l.ring_mb ?? 100,
+    mac: c.device ?? "",
+    bpf: c.filter ?? "",
   };
+}
+
+/** The form of the trigger that saves the ring buffers. */
+export function triggerDefaults(capture) {
+  const t = capture?.ring_trigger ?? {};
+  return { entity: t.entity ?? "", state: t.state ?? "", after: t.after ?? 30 };
+}
+
+/** Whether the numbers of the ring buffer form are ones that can be kept. */
+export function ringValid(form, limits) {
+  const within = (value, min, max) => Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
+  return within(form.minutes, limits?.ring_min_minutes ?? 1, limits?.ring_max_minutes ?? 30) && within(form.mb, 1, limits?.ring_max_mb ?? 500) && !(filterAllowed(form.interface) && checkBpfShape(form.bpf));
+}
+
+/** The settings of a ring buffer as a command takes them. `mac` is "" for all devices. */
+export function ringCommand(form, mac) {
+  return { interface: form.interface, minutes: Number(form.minutes), mb: Number(form.mb), mac: mac ?? "", bpf: filterToSend(form), ...(form.source ? { source: form.source } : {}) };
 }
 
 export const CAPTURE_FORMS_KEY = "fritzbox_network_capture_forms";
 
 /**
- * The settings chosen last in this browser, over the defaults: the form of a capture and of the ring
- * buffer. `interfaces` are the ones the box offers and `macs` the known devices (null = not known yet);
+ * The settings of a capture chosen last in this browser, over the defaults (those of the ring
+ * buffers are kept by Home Assistant). `interfaces` are the ones the box offers and `macs` the known devices (null = not known yet);
  * what is no longer there falls back to the default. A device already chosen (a link, the palette) stays.
  * `repeaters` are those that can record; the interface of a capture is one of the source chosen.
  */
@@ -60,16 +69,13 @@ export function rememberedForms(storage, forms, interfaces, macs, repeaters = []
     const base = repeater ? { ...form, source: repeater.source, interface: defaultInterface(repeater.interfaces) } : form;
     return merge(base, kept, fields, repeater?.interfaces ?? interfaces);
   };
-  return {
-    capture: restore(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac", "bpf"]),
-    ring: restore(forms.ring, saved.ring, ["interface", "minutes", "mb", "mac", "bpf"]),
-  };
+  return { capture: restore(forms.capture, saved.capture, ["interface", "seconds", "mb", "mac", "bpf"]) };
 }
 
-/** Keeps the two forms in this browser (nothing happens where the storage is blocked). */
-export function rememberForms(storage, captureForm, ringForm) {
+/** Keeps the form of a capture in this browser (nothing happens where the storage is blocked). */
+export function rememberForms(storage, captureForm) {
   try {
-    storage?.setItem(CAPTURE_FORMS_KEY, JSON.stringify({ capture: captureForm, ring: ringForm }));
+    storage?.setItem(CAPTURE_FORMS_KEY, JSON.stringify({ capture: captureForm }));
   } catch {
     /* private window or blocked storage: the settings are just not kept */
   }
@@ -119,6 +125,10 @@ const BPF_SHOWN = 40; // characters of a filter in a chip of the list
 /** The packet filter as it is sent: one line, single spaces. */
 export function cleanBpf(text) {
   return String(text ?? "").replace(/\s+/g, " ").trim();
+}
+
+function checkBpfShape(text) {
+  return checkBpf(text, { filter: { errors: { long: "x", char: "x", brackets: "x", end: "x" } } });
 }
 
 /** What is wrong with the shape of a packet filter, as a sentence; "" if nothing (the box judges the rest). The same rules as clean_bpf in capture.py. */
@@ -366,10 +376,28 @@ function ringRunning(ring, source, name, t, language) {
       ${filterLine(ring.bpf, t.inet.capture)}
       ${ring.bpf && !ring.bytes && !ring.error ? `<p class="hint">${escapeHtml(t.inet.capture.filter.waiting)}</p>` : ""}
       ${ring.error ? `<p class="hint">${escapeHtml(fill(source ? r.errorRepeater : r.error, { error: ring.error }))}</p>` : ""}
+      ${ring.outdated ? `<p class="hint">${escapeHtml(r.outdated)} <button class="btn sm" data-act="cap-ring-restart"${from}>${escapeHtml(r.restart)}</button></p>` : ""}
       <div class="capbtns"><button class="btn p" data-act="cap-ring-save"${from}>${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop"${from}>${escapeHtml(r.stop)}</button></div></div>`;
 }
 
-/** The card of the ring buffer: what it holds, the way to start, stop and save it, and what saves it by itself. */
+/** The block of the trigger that saves the ring buffers, one for all of them. */
+function renderTrigger(capture, ctx) {
+  const { t } = ctx;
+  const r = t.inet.capture.ring;
+  const form = ctx.triggerForm ?? triggerDefaults(capture);
+  const saved = capture.ring_trigger ?? {};
+  const running = [capture, ...(capture.repeaters ?? [])].some((x) => x.ring?.active);
+  const entities = (ctx.entities ?? []).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("");
+  const field = (id, label, value, extra = "") => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" id="${id}" data-k="${id}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(value)}"${extra} /></label>`;
+  return `<div class="ringset"><span class="label">${escapeHtml(r.triggerTitle)}</span>
+      <div class="capform">${field("rg-trig", r.triggerEntity, form.entity, ' list="rg-entities" placeholder="binary_sensor.…"')}${field("rg-trig-state", r.triggerState, form.state, ' placeholder="off"')}${field("rg-trig-after", r.triggerAfter, form.after, ' inputmode="numeric"')}
+      ${form.dirty ? `<button class="btn" data-act="cap-ring-trigger">${escapeHtml(r.triggerSave)}</button>` : ""}</div>
+      <datalist id="rg-entities">${entities}</datalist>
+      <small>${escapeHtml(r.triggerHint)}</small>
+      ${saved.entity && !running ? `<p class="hint"><b>${escapeHtml(r.triggerIdle)}</b></p>` : ""}</div>`;
+}
+
+/** The card of the ring buffer: what it holds, the way to start, stop and save it, its settings and what saves it by itself. */
 function renderRing(capture, ctx) {
   const { t, language, form } = ctx;
   const clients = ctx.clients ?? [];
@@ -380,38 +408,37 @@ function renderRing(capture, ctx) {
   const ring = chosen.ring ?? { active: false };
   const lim = capture.limits;
   const other = chosen.job?.state === "running" || (!chosen.source && Boolean(ctx.detecting || capture.detecting));
-  const o = capture.ring_options ?? {};
-  let trigger = escapeHtml(r.noTrigger);
-  if (o.trigger) {
-    const state = o.trigger_state ? fill(r.triggerTo, { state: o.trigger_state }) : r.triggerAny;
-    trigger = escapeHtml(fill(r.trigger, { entity: o.trigger, state, after: o.after }));
-    if (![capture, ...repeaters].some((x) => x.ring?.active)) trigger += ` <b>${escapeHtml(r.triggerIdle)}</b>`;
-  }
   const status = ring.active
     ? `<span class="chip ok">${escapeHtml(r.on)}</span>`
     : `<span class="chip">${escapeHtml(r.off)}</span>`;
   const sources = repeaters.length
     ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
     : "";
-  const body = ring.active
-    ? `${sources ? `<div class="capform">${sources}</div>` : ""}${ringRunning(ring, chosen.source, "", t, language)}`
-    : `<div class="capform">${sources}
-      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
+  // a setting made elsewhere may name an interface the list does not have: it stays chosen
+  const interfaces = !form.interface || chosen.interfaces.some((i) => i.id === form.interface) ? chosen.interfaces : [...chosen.interfaces, { id: form.interface, label: form.interface, group: "lan" }];
+  const valid = ringValid(form, lim);
+  const number = (id, label, value) => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" inputmode="numeric" id="${id}" data-k="${id}" value="${escapeHtml(value)}" /></label>`;
+  const start = ring.active ? "" : `<button class="btn p" data-act="cap-ring-start"${other || !valid ? " disabled" : ""}>${escapeHtml(r.start)}</button>`;
+  const settings = `<div class="ringset"><span class="label">${escapeHtml(r.settings)}</span>
+      <div class="capform">
+      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(r.minutes)}</span><input type="number" id="rg-min" min="${lim.ring_min_minutes ?? 1}" max="${lim.ring_max_minutes ?? 30}" value="${escapeHtml(form.minutes)}" /></label>
-      <label class="field"><span class="label">${escapeHtml(r.size)}</span><input type="number" id="rg-mb" min="1" max="${lim.ring_max_mb ?? 500}" value="${escapeHtml(form.mb)}" /></label>
-      <button class="btn p" data-act="cap-ring-start"${other || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(r.start)}</button></div>
+      ${number("rg-min", r.minutes, form.minutes)}${number("rg-mb", r.size, form.mb)}</div>
       ${filterField("rg", form, clients, c, t, false)}
-      ${other ? `<p class="hint">${escapeHtml(r.busyHint)}</p>` : ""}`;
+      <div class="capbtns">${start}${form.dirty ? `<button class="btn" data-act="cap-ring-config"${valid ? "" : " disabled"}>${escapeHtml(r.saveSettings)}</button>` : ""}</div>
+      <small>${escapeHtml(r.settingsHint)}</small></div>`;
   const elsewhere = [captureSource(capture, ""), ...repeaters]
     .filter((x) => x.source !== chosen.source && x.ring?.active)
     .map((x) => ringRunning(x.ring, x.source, x.name || c.box, t, language))
     .join("");
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span>${status}</div>
     <p class="hint">${escapeHtml(r.lead)}</p>
-    ${body}
+    ${sources ? `<div class="capform">${sources}</div>` : ""}
+    ${ring.active ? ringRunning(ring, chosen.source, "", t, language) : ""}
+    ${!ring.active && other ? `<p class="hint">${escapeHtml(r.busyHint)}</p>` : ""}
     ${elsewhere}
-    <p class="hint">${trigger}</p>
+    ${settings}
+    ${renderTrigger(capture, ctx)}
     ${repeaters.length ? `<p class="hint">${escapeHtml(fill(r.several, { mb: lim.ring_max_mb ?? 500 }))}</p>` : ""}
     ${noteHtml(t.diag.note, r.hint)}</section>`;
 }

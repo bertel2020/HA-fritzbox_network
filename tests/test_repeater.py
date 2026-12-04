@@ -7,7 +7,6 @@ import time
 from unittest.mock import patch
 
 from fritzconnection.core.exceptions import FritzActionError, FritzConnectionException
-from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
@@ -534,67 +533,35 @@ async def test_the_trigger_and_an_unload_save_both_ring_buffers(
     assert {f["cause"] for f in saved} == {"unload"}
 
 
-async def test_the_chosen_repeater_gets_the_entities_of_its_ring_buffer(hass, fake_client, entry):
+async def test_every_controlled_repeater_gets_the_entities_of_a_ring_buffer(
+    hass, fake_client, entry
+):
     _with_repeater(fake_client)
-    chosen = {"repeaters": [REPEATER], "ring_repeater": REPEATER, "ring_repeater_mb": 40}
-    hass.config_entries.async_update_entry(entry, options=chosen)
+    hass.config_entries.async_update_entry(entry, options={"repeaters": [REPEATER]})
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     registry = er.async_get(hass)
-    switch, button = f"switch.fritz_{ID}_ring_buffer", f"button.fritz_{ID}_ring_save"
-    for entity_id in (switch, button):
-        assert registry.async_get(entity_id).disabled_by is not None
+    settings = [
+        f"switch.fritz_{ID}_ring_buffer",
+        f"button.fritz_{ID}_ring_save",
+        f"select.fritz_{ID}_ring_interface",
+        f"number.fritz_{ID}_ring_minutes",
+        f"number.fritz_{ID}_ring_size",
+        f"text.fritz_{ID}_ring_filter",
+    ]
+    for entity_id in settings:  # on a repeater the user enables what they need
+        assert registry.async_get(entity_id).disabled_by is not None, entity_id
+    assert hass.states.get(f"binary_sensor.fritz_{ID}_ring_running").state == "off"
     assert (
-        registry.async_get(switch).device_id
+        registry.async_get(settings[0]).device_id
         != registry.async_get("switch.fritz_network_ring_buffer").device_id
     )
 
-    hass.config_entries.async_update_entry(entry, options={"repeaters": [REPEATER]})
+    hass.config_entries.async_update_entry(entry, options={"repeaters": []})
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert registry.async_get(switch) is None
-    assert registry.async_get(button) is None
+    for entity_id in settings:
+        assert registry.async_get(entity_id) is None, entity_id
     assert registry.async_get("switch.fritz_network_ring_buffer")
-    await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_the_options_hold_a_ring_buffer_on_a_repeater(hass, fake_client, entry):
-    _with_repeater(fake_client)
-    await _setup(hass, entry)
-
-    async def submit(user_input):
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        return await hass.config_entries.options.async_configure(result["flow_id"], user_input)
-
-    both = {
-        "repeaters": [REPEATER],
-        "ring": {"ring_autostart": True, "ring_mb": 400},
-        "ring_repeater_section": {
-            "ring_repeater": REPEATER,
-            "ring_repeater_autostart": True,
-            "ring_repeater_mb": 200,
-        },
-    }
-    result = await submit(both)
-    assert result["errors"] == {"base": "ring_total"}
-
-    both["ring_repeater_section"]["ring_repeater_mb"] = 100
-    result = await hass.config_entries.options.async_configure(result["flow_id"], both)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["ring_repeater"] == REPEATER
-    assert entry.options["ring_repeater_interface"] == "1-ath0"
-    assert "ring_repeater_section" not in entry.options
-    await hass.async_block_till_done()  # not the background tasks: a ring buffer is one of them
-
-    result = await submit(
-        {"repeaters": [], "ring": {}, "ring_repeater_section": {"ring_repeater": REPEATER}}
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert not [key for key in entry.options if key.startswith("ring_repeater")]
-    await hass.async_block_till_done()
-
-    # without a controlled repeater there is nothing to choose
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "ring_repeater_section" not in [str(k) for k in result["data_schema"].schema]
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -645,7 +612,7 @@ async def test_a_ring_buffer_on_a_repeater_comes_back_and_has_its_own_entities(
         entry, options={"repeaters": [], "ring_save_on_end": False}
     )
     await hass.async_block_till_done()
-    assert REPEATER not in hass.data[KEY_CAPTURES][entry.entry_id].wanted
+    assert REPEATER not in hass.data[KEY_CAPTURES][entry.entry_id].rings["on"]
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 

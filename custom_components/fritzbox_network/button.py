@@ -28,7 +28,7 @@ from .entity import (
     FritzNetworkRingEntity,
     async_remove_entities,
     async_remove_node_client_entities,
-    async_ring_repeater,
+    async_ring_sources,
     async_setup_client_entities,
     is_mesh_node,
     switch_areas,
@@ -49,11 +49,12 @@ async def async_setup_entry(
         [
             FritzNetworkRefresh(entry.runtime_data),
             FritzNetworkCleanup(hass, entry),
-            FritzNetworkRingSave(hass, entry),
         ]
     )
-    if repeater := async_ring_repeater(hass, entry, "button", KEY_RING_SAVE):
-        async_add_entities([FritzNetworkRingSave(hass, entry, repeater)])
+    async_add_entities(
+        FritzNetworkRingSave(hass, entry, source)
+        for source in async_ring_sources(hass, entry, "button", KEY_RING_SAVE)
+    )
     if not entry.runtime_data.can_write:
         return
     async_add_entities(
@@ -134,7 +135,7 @@ class FritzNetworkRingSave(FritzNetworkRingEntity, ButtonEntity):
         repeater: RepeaterCoordinator | None = None,
     ) -> None:
         super().__init__(hass, entry, "button", KEY_RING_SAVE, repeater)
-        self._enable_if_configured()
+        self._enable_on_box()
 
     async def async_press(self) -> None:
         # always available: a press while nothing records must be heard of, not skipped

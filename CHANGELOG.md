@@ -6,14 +6,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Ringpuffer neu geordnet:** Eingerichtet wird er im Panel (Box → Mitschnitt) oder über neue Entitäten am Gerät der Box und jedes gesteuerten Repeaters: Schnittstelle, Dauer, Größenlimit und Paketfilter (am Gerät höchstens 255 Zeichen). Beide zeigen dieselben Werte; Änderungen gelten ab dem nächsten Start, ohne die Integration neu zu laden. Auch der Auslöser steht jetzt im Panel und wirkt sofort. In den Optionen bleibt „Beim Neuladen und Stopp sichern“.
+- **Bitte beachten:** Die bisherigen Ringpuffer-Optionen werden beim ersten Start einmal übernommen, ein Autostart wird zu „eingeschaltet“. Ein eingeschalteter Ringpuffer kommt nach dem Neuladen und einem Neustart wieder, bis du ihn beendest. Gehst du auf eine frühere Version zurück, gelten dort wieder die alten Optionswerte.
+- Schalter, Knopf, Sensoren und Einstellungs-Entitäten gibt es für die Box (aktiv, auch Schalter und Knopf, die frühere Versionen deaktiviert angelegt haben) und für jeden gesteuerten Repeater (Schalter, Knopf und Einstellungen dort anfangs deaktiviert). Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
+- Neue Sensoren „Ringpuffer läuft“ (mit Details als Attribute), „Ringpuffer-Problem“ und „Letzte Ringpuffer-Sicherung“. Der Diagnose-Download nennt den Zustand der Ringpuffer.
 - Aktion `fritzbox_network.ring_save`: sichert den Ringpuffer der Box, eines Repeaters oder alle, auf Wunsch nach einer Wartezeit. Dazu ein Blueprint „Ringpuffer bei einem Ereignis sichern“.
-- Schalter und Knopf des Ringpuffers der Box sind immer aktiv, auch die, die frühere Versionen deaktiviert angelegt haben (von dir deaktivierte bleiben es). Nach dem ersten Start lädt Home Assistant die Integration dafür einmal neu.
 - Panel: Beim Entfernen eines einzelnen Offline-Geräts lässt es sich mit „Auch in der FRITZ!Box löschen“ zusätzlich aus der Geräteliste der Box löschen. Das lässt sich nicht rückgängig machen.
-- Ein laufender Ringpuffer kommt nach dem Neuladen der Integration (auch beim Speichern der Optionen) und nach einem Neustart von Home Assistant wieder, bis du ihn beendest. Autostart und Schalter nehmen dann die aktuellen Optionen, ein im Panel gestarteter seine Einstellungen.
-- Neue Entitäten für Box und gewählten Repeater, aktiv: „Ringpuffer läuft“ (an, solange er läuft; als Attribute Start durch, seit wann, Schnittstelle, Minuten, Größenlimit, Filter, Gerät, gehaltene Sekunden und MB – jede Minute neu und nicht im Verlauf gespeichert – und der Fehler), „Ringpuffer-Problem“ (bekommt nichts, Sichern fehlgeschlagen, Filter abgelehnt, Start nicht möglich, oder Auslöser gesetzt und kein Ringpuffer läuft) und „Letzte Ringpuffer-Sicherung“ (Zeitpunkt, Datei, Anlass). Der Diagnose-Download nennt den Zustand der Ringpuffer.
-- Schalter und Knopf eines Repeaters sind bei neu angelegten Entitäten aktiv, wenn sein Autostart oder ein Auslöser eingestellt ist. Der Knopf ist immer verfügbar und meldet einen Fehler, wenn nichts läuft.
-- „Mit Home Assistant starten“ heißt jetzt „Automatisch starten (beim Start und nach jedem Neuladen)“; Optionen und Panel sagen deutlicher, wann gesichert wird.
-- Paketfilter für Mitschnitte (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel beim Mitschnitt und beim Ringpuffer, mit „Gerät hinzufügen“; in den Optionen je ein Feld für den Ringpuffer der Box und des Repeaters; in der Aktion `capture` das Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
+- Paketfilter für Mitschnitte (Syntax wie bei tcpdump, z. B. `host 192.168.178.21 and tcp port 443`): im Panel beim Mitschnitt und beim Ringpuffer, mit „Gerät hinzufügen“; auch als Entität am Gerät; in der Aktion `capture` das Feld `filter`. Die Box wendet ihn selbst an, nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`); auf der Internetverbindung ignoriert sie ihn, dort ist er gesperrt. Erprobt mit einer Box und einem Repeater.
 - Optionen, Abschnitt „Ringpuffer“: „Beim Neuladen und Stopp sichern“ (vorbelegt an). Ausgeschaltet werden beim Neuladen der Integration und beim Stopp oder Neustart von Home Assistant keine Mitschnitte mehr aus den Ringpuffern gespeichert; ihr Inhalt wird dann verworfen. Auslöser, Knöpfe und das Beenden sichern weiterhin.
 
 ### Behoben
@@ -21,7 +20,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Schalten von WireGuard-Verbindungen: Die Anmeldung an der Weboberfläche wird nicht mehr durch die TR-064-Anmeldung ersetzt.
 - Ringpuffer-Auslöser: Dass die Entität kurz nicht verfügbar oder unbekannt ist, sichert nichts mehr; ein Wechsel, der darüber hinweg geschieht (etwa an, nicht verfügbar, aus), zählt weiterhin.
 - Ringpuffer: Aus und sofort wieder an scheitert nicht mehr; „Sichern und beenden“ meldet nur dann „gesichert“, wenn eine Datei entstand; ein Ringpuffer, der nichts bekommt, steht als Warnung im Log; Ablehnungen am Schalter nennen den Grund verständlich.
-- Optionen: Die Abschnitte der Ringpuffer zeigen wieder die gespeicherten Einstellungen. Vorher erschienen sie beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Bitte prüfe diese Einstellungen einmal.
+- Optionen: Die Abschnitte der Ringpuffer erschienen beim erneuten Öffnen leer, und ein weiteres Speichern entfernte den Auslöser, den Zustand und den gewählten Repeater. Ist dir das passiert, richte sie im Panel neu ein.
 
 ## 1.20.0 – 2026-12-03
 

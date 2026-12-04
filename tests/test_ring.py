@@ -268,7 +268,7 @@ async def test_ending_the_ring_buffer_saves_what_it_holds() -> None:
     ring = type("R", (), {"writer": Writer(), "stop": Stop()})()
     manager.ring = ring
     manager.main = manager.source = manager._ring_task = None
-    manager.wanted = {}
+    manager.rings = {"on": []}
     manager._store = None
     saved = []
 
@@ -595,36 +595,25 @@ async def test_a_running_ring_buffer_comes_back_after_a_reload(
     assert not hass.data[KEY_CAPTURES][entry.entry_id].ring_active
 
 
-async def test_a_switch_started_ring_buffer_comes_back_with_the_present_options(
-    hass, fake_client, entry
-):
-    _holding(fake_client)
+async def test_settings_changed_while_it_runs_count_from_the_next_start(hass, fake_client, entry):
+    asked = _holding(fake_client)
     await _setup(hass, entry)
     manager = hass.data[KEY_CAPTURES][entry.entry_id]
-    manager.ring_start("1-lan", 5, 10 * 1048576, origin="switch")
+    manager.ring_start("1-lan", 5, 10 * 1048576)
     await _until(hass, lambda: _holds(hass, entry))
+    assert not manager.ring_state()["outdated"]
 
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "ring_minutes": 9})
+    manager.async_configure(minutes=9, filter="arp")
+
+    assert (manager.ring.minutes, manager.ring.bpf) == (5, "")
+    assert manager.ring_state()["outdated"]
+    # after a reload it starts with the new settings
+    await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-
-    assert hass.data[KEY_CAPTURES][entry.entry_id].ring.minutes == 9
+    ring = hass.data[KEY_CAPTURES][entry.entry_id].ring
+    assert (ring.minutes, ring.bpf, ring.origin) == (9, "arp", "restart")
+    await _until(hass, lambda: asked[-1] == ("1-lan", "arp"))
     await _end(hass, entry)
-
-
-async def test_switching_the_autostart_off_ends_the_ring_buffer_it_started(
-    hass, fake_client, entry
-):
-    _holding(fake_client)
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "ring_autostart": True})
-    await _setup(hass, entry)
-    await _until(hass, lambda: _holds(hass, entry))
-
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "ring_autostart": False}
-    )
-    await hass.async_block_till_done()
-
-    assert not hass.data[KEY_CAPTURES][entry.entry_id].ring_active
 
 
 async def test_ending_a_ring_buffer_tells_whether_it_was_saved(
@@ -783,3 +772,151 @@ async def test_the_action_can_wait_before_it_saves(hass, fake_client, entry):
     await _save_action(hass, delay=30)
     await _end(hass, entry)
     assert manager._cancel_later is None
+
+
+OLD_OPTIONS = {
+    "ring_autostart": True,
+    "ring_interface": "1-eth1",
+    "ring_minutes": 12,
+    "ring_mb": 40,
+    "ring_filter": "udp port 53",
+    "ring_trigger": "binary_sensor.nas",
+    "ring_trigger_state": "off",
+    "ring_after": 7,
+}
+
+
+async def test_the_options_of_earlier_versions_are_taken_over_once(hass, fake_client, entry):
+    asked = _holding(fake_client)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **OLD_OPTIONS})
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+
+    assert manager.ring_config == {
+        "interface": "1-eth1",
+        "minutes": 12,
+        "mb": 40,
+        "filter": "udp port 53",
+        "device": None,
+    }
+    assert manager.ring_trigger == {"entity": "binary_sensor.nas", "state": "off", "after": 7}
+    await _until(hass, lambda: _holds(hass, entry))  # the autostart became "on"
+    assert asked == [("1-eth1", "udp port 53")]
+
+    # what is changed afterwards stays: the old options do not come back over it
+    await manager.async_ring_stop()
+    manager.async_configure(minutes=3)
+    manager.async_set_trigger(None, None, 30)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    assert manager.ring_config["minutes"] == 3
+    assert manager.ring_trigger["entity"] is None
+    assert not manager.ring_active
+    # and they stay in the options, also when the form is saved, for a way back
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"ring": {}})
+    await hass.async_block_till_done()
+    assert {key: entry.options[key] for key in OLD_OPTIONS} == OLD_OPTIONS
+
+
+async def test_a_trigger_set_in_the_panel_counts_at_once(hass, hass_ws_client, fake_client, entry):
+    _holding(fake_client)
+    hass.states.async_set("binary_sensor.nas", "on")
+    hass.states.async_set("binary_sensor.other", "on")
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    async def trigger(entity, **more):
+        return await _call(
+            client,
+            f"{DOMAIN}/capture/ring_trigger",
+            entry_id=entry.entry_id,
+            entity=entity,
+            after=0,
+            **more,
+        )
+
+    reply = await trigger("binary_sensor.nas")
+    assert reply["result"]["ring_trigger"]["entity"] == "binary_sensor.nas"
+    assert (await trigger("binary_sensor.other"))["success"]  # the one before is let go
+    hass.states.async_set("binary_sensor.nas", "off")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done(wait_background_tasks=False)
+    assert manager.files() == []
+    hass.states.async_set("binary_sensor.other", "off")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done(wait_background_tasks=False)
+    assert [f["trigger"] for f in manager.files()] == ["binary_sensor.other"]
+
+    assert (await trigger("not an entity"))["error"]["code"] == "invalid"
+    await _end(hass, entry)
+
+
+async def test_the_panel_and_the_entities_share_the_settings(
+    hass, hass_ws_client, fake_client, entry
+):
+    from homeassistant.exceptions import HomeAssistantError
+
+    asked = _holding(fake_client)
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    minutes = "number.fritz_network_ring_minutes"
+    size = "number.fritz_network_ring_size"
+    interface = "select.fritz_network_ring_interface"
+    bpf = "text.fritz_network_ring_filter"
+
+    reply = await _call(
+        client,
+        f"{DOMAIN}/capture/ring_configure",
+        entry_id=entry.entry_id,
+        interface="1-lan",
+        minutes=8,
+        mb=60,
+        bpf="arp",
+    )
+    assert reply["result"]["ring_config"]["minutes"] == 8
+    await hass.async_block_till_done()
+    assert float(hass.states.get(minutes).state) == 8
+    assert float(hass.states.get(size).state) == 60
+    assert hass.states.get(bpf).state == "arp"
+    assert hass.states.get(interface).state == "1-lan"
+    assert "1-vap0" in hass.states.get(interface).attributes["options"]
+
+    async def call(domain, service, entity_id, **data):
+        await hass.services.async_call(
+            domain, service, {"entity_id": entity_id, **data}, blocking=True
+        )
+
+    await call("number", "set_value", minutes, value=4)
+    await call("select", "select_option", interface, option="1-vap0")
+    await call("text", "set_value", bpf, value="udp port 53")
+    status = (await _call(client, STATUS, entry_id=entry.entry_id))["result"]
+    assert status["ring_config"] == {
+        "interface": "1-vap0",
+        "minutes": 4,
+        "mb": 60,
+        "filter": "udp port 53",
+        "device": None,
+    }
+    # what cannot be applied is refused: a filter on the internet connection
+    with pytest.raises(HomeAssistantError) as refused:
+        await call("select", "select_option", interface, option="2-1")
+    assert refused.value.translation_key == "capture_filter_invalid"
+
+    await call("switch", "turn_on", "switch.fritz_network_ring_buffer")
+    await _until(hass, lambda: _holds(hass, entry))
+    assert asked == [("1-vap0", "udp port 53")]
+    await _end(hass, entry)
+
+    # a filter longer than a state holds is left as it is
+    long = " or ".join(f"host 192.168.178.{n}" for n in range(1, 15))
+    hass.data[KEY_CAPTURES][entry.entry_id].async_configure(filter=long)
+    await hass.async_block_till_done()
+    assert hass.states.get(bpf).state == "unknown"
+    assert hass.states.get(bpf).attributes["too_long"] is True

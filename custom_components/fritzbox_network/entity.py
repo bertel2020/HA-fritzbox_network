@@ -7,18 +7,15 @@ from typing import Any
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .capture import KEY_CAPTURES, CaptureManager
+from .capture import KEY_CAPTURES, CaptureManager, InvalidFilter, RingTotalError
 from .const import (
-    CONF_REPEATERS,
-    CONF_RING_REPEATER,
-    CONF_RING_REPEATER_AUTOSTART,
-    CONF_RING_TRIGGER,
     CONF_SWITCH_AREAS,
     DOMAIN,
     KEY_TRACKER,
@@ -177,22 +174,33 @@ def async_remove_entities(
 
 
 @callback
-def async_ring_repeater(
+def async_ring_sources(
     hass: HomeAssistant, entry: FritzNetworkConfigEntry, domain: str, key: str
-) -> RepeaterCoordinator | None:
-    """The repeater that gets the ring buffer entity ``key``: the one chosen in the options.
+) -> list[RepeaterCoordinator | None]:
+    """What gets the ring buffer entity ``key``: the box (None) and each controlled repeater.
 
-    The entity of a repeater chosen earlier is removed.
+    The entity of a repeater that is no longer controlled is removed.
     """
-    chosen = entry.options.get(CONF_RING_REPEATER)
-    if chosen not in entry.options.get(CONF_REPEATERS, []):
-        chosen = None
+    repeaters = list(entry.runtime_data.repeaters.values())
     serial = entry.runtime_data.serial
-    keep = {f"{serial}_{key}"} | ({client_uid(serial, chosen, key)} if chosen else set())
+    keep = {f"{serial}_{key}", *(client_uid(serial, r.mac, key) for r in repeaters)}
     async_remove_entities(
         hass, entry, domain, lambda uid: uid.endswith(f"_{key}") and uid not in keep
     )
-    return entry.runtime_data.repeaters.get(chosen) if chosen else None
+    return [None, *repeaters]
+
+
+def ring_refusal(err: ValueError) -> HomeAssistantError:
+    """Why Home Assistant refuses something about a ring buffer, in words."""
+    if isinstance(err, RingTotalError):
+        key = "ring_total"
+    elif isinstance(err, InvalidFilter):
+        key = "capture_filter_invalid"
+    else:
+        key = "ring_busy" if str(err) == "busy" else "capture_invalid"
+    return HomeAssistantError(
+        translation_domain=DOMAIN, translation_key=key, translation_placeholders={"error": str(err)}
+    )
 
 
 def switch_areas(entry: FritzNetworkConfigEntry) -> set[str]:
@@ -291,10 +299,8 @@ class FritzNetworkRepeaterEntity(CoordinatorEntity[RepeaterCoordinator]):
 
 
 class FritzNetworkRingEntity(Entity):
-    """Base of the ring buffer entities: they follow the capture manager of the box.
-
-    Off by default: the ring buffer is for automations that save the last minutes of traffic.
-    """
+    """Base of the ring buffer entities: they follow the capture manager of the box, or of a
+    repeater."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -325,13 +331,10 @@ class FritzNetworkRingEntity(Entity):
             self.entity_id = f"{platform}.fritz_{mac_id(repeater.mac)}_{key}"
             self._attr_device_info = repeater_device_info(repeater)
 
-    def _enable_if_configured(self) -> None:
-        """Switch and button of the box are always there from the start; those of a repeater
-        where the options already use its ring buffer. This counts when first registered."""
-        options = self._entry.options
-        self._attr_entity_registry_enabled_default = self._manager.source is None or bool(
-            options.get(CONF_RING_REPEATER_AUTOSTART) or options.get(CONF_RING_TRIGGER)
-        )
+    def _enable_on_box(self) -> None:
+        """Enabled from the start on the box; on a repeater the user enables what they need.
+        This counts when the entity is first registered."""
+        self._attr_entity_registry_enabled_default = self._manager.source is None
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._manager.async_add_listener(self.async_write_ha_state))

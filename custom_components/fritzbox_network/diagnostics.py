@@ -37,10 +37,15 @@ def _ring_buffers(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dict[s
             "minutes": ring.minutes if ring else None,
             "max_mb": ring.max_bytes // 1048576 if ring else None,
             "filtered": bool(ring and ring.bpf),
+            "configured": {k: manager.ring_config[k] for k in ("interface", "minutes", "mb")},
             "problem": problem[0] if problem else None,
             "last_save_cause": (manager.last_save or {}).get("cause"),
         }
-    return {"sources": sources, "failed_captures": [f.get("cause") for f in box.failures]}
+    return {
+        "sources": sources,
+        "trigger": bool(box.ring_trigger["entity"]),
+        "failed_captures": [f.get("cause") for f in box.failures],
+    }
 
 
 async def async_get_config_entry_diagnostics(

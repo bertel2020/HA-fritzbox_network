@@ -293,11 +293,27 @@
     "select": {
       "access_profile": {
         "default": "mdi:shield-account-outline"
+      },
+      "ring_interface": {
+        "default": "mdi:ethernet"
       }
     },
     "image": {
       "guest_wifi_qr": {
         "default": "mdi:qrcode"
+      }
+    },
+    "number": {
+      "ring_minutes": {
+        "default": "mdi:timer-outline"
+      },
+      "ring_size": {
+        "default": "mdi:database-outline"
+      }
+    },
+    "text": {
+      "ring_filter": {
+        "default": "mdi:filter-outline"
       }
     }
   }

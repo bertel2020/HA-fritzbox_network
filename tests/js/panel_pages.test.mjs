@@ -1150,7 +1150,26 @@ test("the packet filter is taken while typing and goes with the start", async ()
   clearTimeout(p._captureTimer);
   assert.equal(calls.find((c) => c.type.endsWith("capture/start")).bpf, "tcp port 443 or host 192.168.178.21");
   // the internet connection takes none
-  assert.equal("bpf" in calls.find((c) => c.type.endsWith("capture/ring_start")), false);
+  assert.equal(calls.find((c) => c.type.endsWith("capture/ring_start")).bpf, "");
   await p._onCapture({ act: "cap-bpf-clear", form: "cap" });
   assert.equal(p._state.captureForm.bpf, "");
+});
+
+test("the ring buffer settings and the trigger are typed, saved and not overwritten by a poll", async () => {
+  const state = { interfaces: [{ id: "1-lan" }], files: [], limits: {}, job: null, url: "/x/", ring: { active: false }, ring_config: { interface: "1-lan", minutes: 5, mb: 100, filter: "", device: null }, ring_trigger: { entity: null, state: null, after: 30 } };
+  const { p, calls } = makePanel({ "capture/status": state, "capture/ring_configure": state, "capture/ring_trigger": state }, "capture");
+  p._update = () => {};
+  await p._loadCapture();
+  p._onInput({ target: { id: "rg-min", value: "12" } });
+  p._onInput({ target: { id: "rg-trig", value: " binary_sensor.nas " } });
+  await p._loadCapture();
+  clearTimeout(p._captureTimer);
+  assert.equal(p._state.ringForm.minutes, "12");
+  assert.equal(p._state.triggerForm.entity, " binary_sensor.nas ");
+  await p._onCapture({ act: "cap-ring-config" });
+  await p._onCapture({ act: "cap-ring-trigger" });
+  const sent = (name) => calls.find((c) => c.type.endsWith(name));
+  assert.deepEqual([sent("ring_configure").minutes, sent("ring_configure").mac], [12, ""]);
+  assert.deepEqual([sent("ring_trigger").entity, sent("ring_trigger").after], ["binary_sensor.nas", 30]);
+  assert.equal(p._state.ringForm.dirty, undefined);
 });

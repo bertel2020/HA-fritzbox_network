@@ -16,21 +16,13 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, UpdateFailed
 
-from .capture import ORIGIN_SWITCH, InvalidFilter, RingTotalError, repeater_ring_settings
+from .capture import ORIGIN_SWITCH
 from .const import (
     AREA_CLIENTS,
     AREA_PORTS,
     AREA_ROUTES,
     AREA_VPN,
     AREA_WIFI,
-    CONF_RING_FILTER,
-    CONF_RING_INTERFACE,
-    CONF_RING_MB,
-    CONF_RING_MINUTES,
-    CONF_RING_REPEATER_FILTER,
-    DEFAULT_RING_INTERFACE,
-    DEFAULT_RING_MB,
-    DEFAULT_RING_MINUTES,
     DOMAIN,
     KEY_AUTO_WOL,
     KEY_GUEST_WIFI,
@@ -49,9 +41,10 @@ from .entity import (
     FritzNetworkRingEntity,
     async_remove_entities,
     async_remove_node_client_entities,
-    async_ring_repeater,
+    async_ring_sources,
     async_setup_client_entities,
     is_mesh_node,
+    ring_refusal,
     switch_areas,
     vpn_device_info,
 )
@@ -71,10 +64,10 @@ async def async_setup_entry(
     entry: FritzNetworkConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    ring: list[SwitchEntity] = [FritzNetworkRingBuffer(hass, entry)]
-    if repeater := async_ring_repeater(hass, entry, "switch", KEY_RING_BUFFER):
-        ring.append(FritzNetworkRepeaterRingBuffer(hass, entry, repeater))
-    async_add_entities(ring)
+    async_add_entities(
+        FritzNetworkRingBuffer(hass, entry, source)
+        for source in async_ring_sources(hass, entry, "switch", KEY_RING_BUFFER)
+    )
     if not entry.runtime_data.can_write:
         return
     areas = switch_areas(entry)
@@ -595,10 +588,11 @@ class FritzNetworkRepeaterGuestWifi(FritzNetworkRepeaterEntity, SwitchEntity):
 
 
 class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
-    """The ring buffer of the box: a capture that always holds the last minutes.
+    """The ring buffer of the box or a repeater: a capture that always holds the last minutes.
 
-    On starts it with the interface, minutes and size of the options. The box records one thing
-    at a time, so it is refused while a capture runs.
+    On starts it with its settings (the panel and the entities beside it), and it stays on over
+    reloads and restarts until it is switched off. A device records one thing at a time, so it
+    is refused while a capture runs.
     """
 
     def __init__(
@@ -608,20 +602,7 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
         repeater: RepeaterCoordinator | None = None,
     ) -> None:
         super().__init__(hass, entry, "switch", KEY_RING_BUFFER, repeater)
-        self._enable_if_configured()
-
-    def _settings(self) -> tuple[str, int, int]:
-        """Interface, minutes and bytes to start with."""
-        options = self._entry.options
-        return (
-            options.get(CONF_RING_INTERFACE, DEFAULT_RING_INTERFACE),
-            options.get(CONF_RING_MINUTES, DEFAULT_RING_MINUTES),
-            options.get(CONF_RING_MB, DEFAULT_RING_MB) * 1048576,
-        )
-
-    def _filter(self) -> str:
-        """The packet filter to start with."""
-        return self._entry.options.get(CONF_RING_FILTER, "")
+        self._enable_on_box()
 
     @property
     def is_on(self) -> bool:
@@ -629,33 +610,12 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         try:
-            self._manager.ring_start(*self._settings(), bpf=self._filter(), origin=ORIGIN_SWITCH)
+            self._manager.start_configured(ORIGIN_SWITCH)
         except ValueError as err:
-            # Home Assistant refuses here, not the box: say what is in the way
-            if isinstance(err, RingTotalError):
-                key = "ring_total"
-            elif isinstance(err, InvalidFilter):
-                key = "capture_filter_invalid"
-            else:
-                key = "ring_busy" if str(err) == "busy" else "capture_invalid"
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key=key,
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise ring_refusal(err) from err
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._manager.async_ring_stop()
-
-
-class FritzNetworkRepeaterRingBuffer(FritzNetworkRingBuffer):
-    """The ring buffer of the repeater chosen for it in the options, on its device."""
-
-    def _settings(self) -> tuple[str, int, int]:
-        return repeater_ring_settings(self._entry.options)
-
-    def _filter(self) -> str:
-        return self._entry.options.get(CONF_RING_REPEATER_FILTER, "")
 
 
 class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):
