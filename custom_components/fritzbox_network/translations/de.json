@@ -468,6 +468,46 @@
             "name": "Fehler"
           }
         }
+      },
+      "ring_running": {
+        "name": "Ringpuffer läuft",
+        "state_attributes": {
+          "started_by": {
+            "name": "Gestartet durch",
+            "state": {
+              "autostart": "Autostart",
+              "switch": "Schalter",
+              "panel": "Panel"
+            }
+          },
+          "running_since": {
+            "name": "Läuft seit"
+          },
+          "interface": {
+            "name": "Schnittstelle"
+          },
+          "minutes": {
+            "name": "Minuten"
+          },
+          "size_limit_mb": {
+            "name": "Größenlimit (MB)"
+          },
+          "filter": {
+            "name": "Paketfilter"
+          },
+          "device": {
+            "name": "Gerät"
+          },
+          "held_seconds": {
+            "name": "Gehalten (s)"
+          },
+          "held_mb": {
+            "name": "Gehalten (MB)"
+          },
+          "error": {
+            "name": "Fehler"
+          }
+        }
       }
     },
     "update": {

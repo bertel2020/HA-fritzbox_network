@@ -496,6 +496,8 @@ class Ring:
     stop: Any = field(default_factory=threading.Event, repr=False)
     device_name: str | None = None
     bpf: str = ""  # the packet filter the box applies
+    origin: str = "panel"  # who started it: autostart, switch or panel
+    since: datetime | None = None
 
 
 @dataclass
@@ -935,7 +937,16 @@ class CaptureManager:
             raise RingTotalError(f"the ring buffers together may hold at most {RING_MAX_MB} MB")
         writer = SegmentWriter(minutes * 60, max_bytes, expire=bool(bpf))
         ring = Ring(
-            interface, minutes, max_bytes, writer, device, ips, device_name=device_name, bpf=bpf
+            interface,
+            minutes,
+            max_bytes,
+            writer,
+            device,
+            ips,
+            device_name=device_name,
+            bpf=bpf,
+            origin=origin,
+            since=dt_util.utcnow(),
         )
         self.ring = ring
         self.problem = None

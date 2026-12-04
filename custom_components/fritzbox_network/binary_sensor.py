@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+from typing import Any
+
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -17,6 +21,7 @@ from .const import (
     KEY_INTERNET_LINKED,
     KEY_MESH_CONNECTED,
     KEY_RING_PROBLEM,
+    KEY_RING_RUNNING,
     KEY_VPN,
 )
 from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
@@ -33,6 +38,8 @@ from .models import Host, MeshNode, VpnConnection
 from .repeater import RepeaterCoordinator
 
 PARALLEL_UPDATES = 0
+# how often the sensor of a running ring buffer tells anew what it holds
+RING_HELD_EVERY = timedelta(seconds=60)
 
 
 async def async_setup_entry(
@@ -55,11 +62,14 @@ async def async_setup_entry(
     )
     _async_setup_internet(entry, async_add_entities)
     _async_setup_vpn(entry, async_add_entities)
-    repeater = async_ring_repeater(hass, entry, "binary_sensor", KEY_RING_PROBLEM)
-    async_add_entities(
-        FritzNetworkRingProblem(hass, entry, source)
-        for source in (None, *([repeater] if repeater else []))
-    )
+    for key, entity in (
+        (KEY_RING_RUNNING, FritzNetworkRingRunning),
+        (KEY_RING_PROBLEM, FritzNetworkRingProblem),
+    ):
+        repeater = async_ring_repeater(hass, entry, "binary_sensor", key)
+        async_add_entities(
+            entity(hass, entry, source) for source in (None, *([repeater] if repeater else []))
+        )
 
 
 @callback
@@ -261,6 +271,58 @@ class FritzNetworkVpn(CoordinatorEntity[FritzNetworkCoordinator], BinarySensorEn
             "enabled": connection.active,
             "connected_since": since,
             "remote_network": connection.remote_net,
+        }
+
+
+class FritzNetworkRingRunning(FritzNetworkRingEntity, BinarySensorEntity):
+    """Whether a ring buffer runs, however it was started, and with what.
+
+    What it holds is read again every minute while it runs; the recorder leaves it out.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = True
+    _unrecorded_attributes = frozenset({"held_seconds", "held_mb"})
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: FritzNetworkConfigEntry,
+        repeater: RepeaterCoordinator | None = None,
+    ) -> None:
+        super().__init__(hass, entry, "binary_sensor", KEY_RING_RUNNING, repeater)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_interval(self.hass, self._refresh, RING_HELD_EVERY))
+
+    @callback
+    def _refresh(self, _now: datetime) -> None:
+        if self._manager.ring_active:
+            self.async_write_ha_state()
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.ring_active
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        ring = self._manager.ring
+        if ring is None:
+            return {}
+        held = ring.writer.status()
+        return {
+            "started_by": ring.origin,
+            "running_since": ring.since.isoformat() if ring.since else None,
+            "interface": ring.interface,
+            "minutes": ring.minutes,
+            "size_limit_mb": ring.max_bytes // 1048576,
+            "filter": ring.bpf or None,
+            "device": ring.device_name or ring.device,
+            "held_seconds": round(held["seconds"]),
+            "held_mb": round(held["bytes"] / 1048576, 1),
+            "error": ring.error,
         }
 
 

@@ -468,6 +468,46 @@
             "name": "Error"
           }
         }
+      },
+      "ring_running": {
+        "name": "Ring buffer running",
+        "state_attributes": {
+          "started_by": {
+            "name": "Started by",
+            "state": {
+              "autostart": "Autostart",
+              "switch": "Switch",
+              "panel": "Panel"
+            }
+          },
+          "running_since": {
+            "name": "Running since"
+          },
+          "interface": {
+            "name": "Interface"
+          },
+          "minutes": {
+            "name": "Minutes"
+          },
+          "size_limit_mb": {
+            "name": "Size limit (MB)"
+          },
+          "filter": {
+            "name": "Packet filter"
+          },
+          "device": {
+            "name": "Device"
+          },
+          "held_seconds": {
+            "name": "Held (s)"
+          },
+          "held_mb": {
+            "name": "Held (MB)"
+          },
+          "error": {
+            "name": "Error"
+          }
+        }
       }
     },
     "update": {

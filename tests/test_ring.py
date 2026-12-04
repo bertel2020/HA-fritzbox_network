@@ -685,3 +685,30 @@ async def test_the_entities_tell_about_the_ring_buffer(hass, fake_client, entry)
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get(last).attributes == kept.attributes
+
+
+async def test_the_running_sensor_tells_how_the_ring_buffer_runs(hass, fake_client, entry):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    running = "binary_sensor.fritz_network_ring_running"
+    assert hass.states.get(running).state == "off"
+
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 7, 20 * 1048576, bpf="arp")
+    await _until(hass, lambda: _holds(hass, entry))
+    # what it holds is told anew by the minute
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+
+    state = hass.states.get(running)
+    assert state.state == "on"
+    told = state.attributes
+    assert (told["started_by"], told["interface"], told["minutes"]) == ("panel", "1-lan", 7)
+    assert (told["size_limit_mb"], told["filter"], told["error"]) == (20, "arp", None)
+    assert told["running_since"]
+    assert "held_mb" in told and "held_seconds" in told
+
+    await _end(hass, entry)
+    state = hass.states.get(running)
+    assert state.state == "off"
+    assert "interface" not in state.attributes

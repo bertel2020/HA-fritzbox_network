@@ -282,6 +282,12 @@
         "state": {
           "on": "mdi:alert-circle-outline"
         }
+      },
+      "ring_running": {
+        "default": "mdi:record-circle-outline",
+        "state": {
+          "on": "mdi:record-circle"
+        }
       }
     },
     "select": {
