@@ -17,7 +17,6 @@ from fritzconnection.core.exceptions import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
@@ -39,7 +38,6 @@ from .const import (
     CONF_IGNORE_PRIVATE_MACS,
     CONF_NOISE_WARN_DB,
     CONF_REPEATERS,
-    CONF_RING_SAVE_ON_END,
     CONF_SCAN_INTERVAL,
     CONF_SHOW_VENDOR,
     CONF_SKIP_OFFLINE,
@@ -74,8 +72,6 @@ _LOGGER = logging.getLogger(__name__)
 # how a detected Wi-Fi band reads behind the name of an interface
 BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
-# the section of the options form about the ring buffer; its field is stored with the others
-SECTION_RING = "ring"
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
 
 
@@ -160,7 +156,7 @@ class FritzNetworkConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for FRITZ!Box network."""
 
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     _host: str | None = None
     _name: str | None = None
@@ -370,9 +366,7 @@ class FritzNetworkOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:
-            data = {**user_input, **user_input.get(SECTION_RING, {})}
-            data.pop(SECTION_RING, None)
-            return self.async_create_entry(title="", data=data)
+            return self.async_create_entry(title="", data=user_input)
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -390,13 +384,6 @@ class FritzNetworkOptionsFlow(OptionsFlow):
             options=self._device_options(set(hidden)),
             multiple=True,
             mode=selector.SelectSelectorMode.DROPDOWN,
-        )
-        ring = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_RING_SAVE_ON_END, default=options.get(CONF_RING_SAVE_ON_END, True)
-                ): bool,
-            }
         )
         schema = vol.Schema(
             {
@@ -440,9 +427,6 @@ class FritzNetworkOptionsFlow(OptionsFlow):
                     CONF_NOISE_WARN_DB,
                     default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
                 ): _number(0, 60, "dB"),
-                # a section must not have a default: the frontend would start it with that, and not
-                # with the defaults and suggested values of its fields
-                vol.Required(SECTION_RING): section(ring, {"collapsed": True}),
                 vol.Optional(
                     CONF_IGNORE_GUESTS,
                     default=options.get(CONF_IGNORE_GUESTS, DEFAULT_IGNORE_GUESTS),

@@ -29,16 +29,16 @@ Voraussetzungen wie beim [Mitschnitt](USER-GUIDE.de.md#seitenpanel): Der Box-Ben
 ## Schnellstart
 
 1. Seitenleiste **FRITZ!Box → Box → Mitschnitt**, Karte **Ringpuffer**.
-2. Schnittstelle (meist `1-lan`), Minuten und Größenlimit wählen, auf Wunsch einen Paketfilter.
+2. Unter **Aufzeichnung** die Schnittstelle (meist `1-lan`), den Zeitraum und die Höchstgröße wählen, auf Wunsch einen Paketfilter.
 3. **Ringpuffer starten**.
 4. Wenn etwas schiefgeht: **Jetzt sichern**.
-5. Zum automatischen Sichern unter **Automatisch sichern** Entität, Zustand und Wartezeit eintragen und speichern.
+5. Zum automatischen Sichern unter **Automatisch sichern** die Entität wählen, bei **Sichern, wenn sie** den Zustand und bei **Danach noch aufzeichnen** die Sekunden, dann **Auslöser speichern**.
 
 ## Einstellen
 
 ![Ein Satz Einstellungen für Panel und Gerät](images/ringpuffer/de-werte.svg)
 
-Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem nächsten Start**; läuft der Puffer mit alten Werten, bietet das Panel **Jetzt neu starten (sichert vorher)** an.
+Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem nächsten Start**; läuft der Puffer mit alten Werten, bietet das Panel **Jetzt neu starten (sichert vorher)** an. Änderst du bei laufendem Puffer etwas im Panel, geht auch **Speichern und neu starten**.
 
 | Einstellung | Grenzen | Vorbelegt | Panel | Gerät |
 |---|---|---|---|---|
@@ -46,9 +46,9 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | Dauer | 1 bis 30 Minuten | 5 | ja | ja |
 | Größenlimit | 1 bis 500 MB, alle Puffer zusammen höchstens 500 MB | 100 | ja | ja |
 | Paketfilter | bis 512 Zeichen, am Gerät bis 255 | leer | ja | ja |
-| Nur dieses Gerät | wird beim Sichern angewandt | alle | ja | nein |
-| Auslöser (einer für alle) | Entität, Zustand, 0 bis 300 s | keiner, 30 s | ja | nein, Automation |
-| Beim Neuladen und Stopp sichern | gilt für alle Puffer | an | nein | Optionen der Integration |
+| Nur Verkehr von (ein Gerät) | wird beim Sichern angewandt | alle | ja | nein |
+| Auslöser (einer für alle) | Entität, Zustand, 0 bis 300 s (kürzer als der Zeitraum) | keiner, 30 s | ja | nein, Automation |
+| Beim Neuladen und Stopp sichern | gilt für alle Puffer | an | ja | Schalter an der Box |
 
 ## An und aus
 
@@ -71,15 +71,18 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | Ringpuffer, beim Neuladen der Integration gesichert | Neuladen, Optionen speichern | kommt wieder |
 | Ringpuffer, beim Stopp von Home Assistant gesichert | Stopp oder Neustart von Home Assistant | kommt wieder |
 
-Beim Neuladen und beim Stopp wird nur gesichert, solange die Option **Beim Neuladen und Stopp sichern** an ist.
+Beim Neuladen und beim Stopp wird nur gesichert, solange **Beim Neuladen und Stopp sichern** an ist (Häkchen im Panel oder Schalter am Gerät der Box).
 
 ## Der Auslöser
 
 ![Ablauf des Auslösers](images/ringpuffer/de-ausloeser.svg)
 
 - Er **startet nichts**. Läuft kein Puffer, geschieht nichts; Panel und Problem-Sensor weisen darauf hin.
+- Die Entität suchst du im Panel nach Name oder ID und wählst sie aus der Liste darunter; darunter steht ihr aktueller Zustand. **×** leert das Feld.
 - Er sichert **alle** laufenden Puffer.
-- Der Zustand ist der interne Wert wie `on`, `off` oder `home`, nicht die Übersetzung. Leer: jede Änderung.
+- **Sichern, wenn sie** bietet die Zustände an, die zur Entität passen, mit Übersetzung und internem Wert, etwa „Aus (off)“. **wechselt (jede Änderung)** nimmt jeden Wechsel. Über **Anderer Wert …** gibst du den internen Wert selbst an. Bei Zahlenwerten gibt es keine Schwellen: Dafür eine Automation mit `fritzbox_network.ring_save`.
+- **Danach noch aufzeichnen** ist die Zeit zwischen Ereignis und Sichern, damit die Datei auch zeigt, was danach geschah. Beispiel: Bei 5 Minuten Zeitraum und 30 Sekunden enthält sie etwa 270 s davor und 30 s danach. Möglich sind höchstens 300 s und mindestens 10 s weniger als der Zeitraum.
+- **Auslöser entfernen** schaltet ihn ab.
 - „Nicht verfügbar“ oder „unbekannt“ allein löst nichts aus. `on` → nicht verfügbar → `off` zählt, `on` → nicht verfügbar → `on` nicht.
 
 ## Automationen
@@ -128,7 +131,8 @@ Die Bilder zeigen Beispieldaten.
 |---|---|---|
 | Ringpuffer | `switch.fritz_network_ring_buffer` | ein und aus |
 | Ringpuffer sichern | `button.fritz_network_ring_save` | jetzt sichern |
-| Ringpuffer-Schnittstelle | `select.fritz_network_ring_interface` | Schnittstelle |
+| Ringpuffer-Schnittstelle | `select.fritz_network_ring_interface` | Schnittstelle, mit Namen und Kennung; Attribut `interface` |
+| Ringpuffer: beim Neuladen und Stopp sichern | `switch.fritz_network_ring_save_on_end` | für alle Puffer, nur an der Box |
 | Ringpuffer-Dauer | `number.fritz_network_ring_minutes` | Dauer |
 | Ringpuffer-Größenlimit | `number.fritz_network_ring_size` | Größenlimit |
 | Ringpuffer-Paketfilter | `text.fritz_network_ring_filter` | Paketfilter, bis 255 Zeichen; ein längerer aus dem Panel bleibt unangetastet |

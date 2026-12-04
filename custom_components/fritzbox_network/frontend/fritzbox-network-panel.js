@@ -468,6 +468,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
     this.shadowRoot.addEventListener("change", (event) => this._onChange(event));
     this.shadowRoot.addEventListener("keydown", (event) => this._onKey(event));
+    // while a button is held down or a choice is open, the timed reading must not draw the page anew
+    this.shadowRoot.addEventListener("pointerdown", (event) => this._onPress(event));
+    for (const type of ["pointerup", "pointercancel"]) this.shadowRoot.addEventListener(type, () => (this._pressAt = 0));
     this.shadowRoot.addEventListener("submit", (event) => {
       if (!["a-blockform", "a-poolform", "a-entryform"].includes(event.target.id)) return;
       event.preventDefault();
@@ -991,7 +994,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } catch {
       this._state.capture = "failed";
     }
-    this._update();
+    if (!this._inUse()) this._update();
     // read again while the page is open: quickly while something records, now and then otherwise, so a
     // capture started elsewhere (an action, an automation, the button of the ring buffer) shows up too
     if (this._state.tab === "capture") this._captureTimer = setTimeout(() => this._loadCapture(), captureRefreshMs(this._state.capture));
@@ -1087,17 +1090,36 @@ class FritzboxNetworkPanel extends HTMLElement {
         showToast(this.shadowRoot, start ? c.ring.toastStarted : c.ring.toastSettings);
         this._update();
         if (start) this._captureTimer = setTimeout(() => this._loadCapture(), 3000);
+      } else if (ds.act === "cap-ring-save-restart") {
+        const form = state.ringForm;
+        state.capture = await this._ws("capture/ring_configure", ringCommand(form, known(form.mac) ? form.mac : ""));
+        state.ringForm = ringDefaults(state.capture, form.source);
+        await this._restartRing(form.source);
       } else if (ds.act === "cap-ring-restart") {
-        const source = ds.source ? { source: ds.source } : {};
-        await this._ws("capture/ring_stop", source);
-        state.capture = await this._ws("capture/ring_start", source);
-        showToast(this.shadowRoot, c.ring.toastRestarted);
+        await this._restartRing(ds.source);
+      } else if (ds.act === "cap-ring-discard") {
+        state.ringForm = ringDefaults(state.capture, state.ringForm.source);
         this._update();
+      } else if (ds.act === "cap-ring-pick") {
+        state.triggerForm = { ...state.triggerForm, entity: ds.id, state: "", custom: false, dirty: true, open: false };
+        this._update();
+      } else if (ds.act === "cap-ring-entity-clear") {
+        state.triggerForm = { ...state.triggerForm, entity: "", state: "", custom: false, dirty: true, open: false };
+        this._update();
+        this.shadowRoot.querySelector("#rg-trig")?.focus();
       } else if (ds.act === "cap-ring-trigger") {
         const form = state.triggerForm;
         state.capture = await this._ws("capture/ring_trigger", { entity: String(form.entity).trim(), state: String(form.state).trim(), after: Number(form.after) });
         state.triggerForm = triggerDefaults(state.capture);
         showToast(this.shadowRoot, c.ring.toastTrigger);
+        this._update();
+      } else if (ds.act === "cap-ring-trigger-remove") {
+        state.capture = await this._ws("capture/ring_trigger", { entity: "", state: "", after: Number(state.capture?.ring_trigger?.after ?? 30) });
+        state.triggerForm = triggerDefaults(state.capture);
+        showToast(this.shadowRoot, c.ring.toastTriggerRemoved);
+        this._update();
+      } else if (ds.act === "cap-ring-trigger-discard") {
+        state.triggerForm = triggerDefaults(state.capture);
         this._update();
       } else if (ds.act === "cap-bpf-clear") {
         if (ds.form === "rg") Object.assign(state.ringForm, { bpf: "", dirty: true });
@@ -1137,10 +1159,43 @@ class FritzboxNetworkPanel extends HTMLElement {
       const busy = err?.code === "busy";
       let message = fill(t.toastFailed, { error: err?.message ?? err });
       if (busy) message = ds.act.startsWith("cap-ring") ? c.ring.toastBusy : c.toastBusy;
+      else if (err?.code === "invalid" && ds.act.startsWith("cap-ring-trigger")) message = c.ring.toastTriggerInvalid;
       else if (err?.code === "invalid_filter") message = c.filter.toast;
       else if (err?.code === "ring_total") message = fill(c.ring.toastTotal, { mb: state.capture?.limits?.ring_max_mb ?? 500 });
       showToast(this.shadowRoot, message);
     }
+  }
+
+  /** Ends a ring buffer, which saves it, and starts it with the settings as they are now. */
+  async _restartRing(source) {
+    const c = this._t.inet.capture.ring;
+    const from = source ? { source } : {};
+    await this._ws("capture/ring_stop", from);
+    try {
+      this._state.capture = await this._ws("capture/ring_start", from);
+    } catch (err) {
+      // it is ended now: show that, and why it did not come back
+      await this._loadCapture();
+      showToast(this.shadowRoot, fill(c.toastRestartFailed, { error: err?.message ?? err }));
+      return;
+    }
+    showToast(this.shadowRoot, c.toastRestarted);
+    this._update();
+  }
+
+  /** Whether the ring buffers are saved on a reload and a stop; kept at once. */
+  async _setRingSaveOnEnd(enabled) {
+    const c = this._t.inet.capture.ring;
+    this._state.ringSaveOnEnd = enabled;
+    this._update();
+    try {
+      this._state.capture = await this._ws("capture/ring_save_on_end", { enabled });
+      showToast(this.shadowRoot, enabled ? c.toastSaveOnEndOn : c.toastSaveOnEndOff);
+    } catch (err) {
+      showToast(this.shadowRoot, fill(this._t.toastFailed, { error: err?.message ?? err }));
+    }
+    this._state.ringSaveOnEnd = null;
+    this._update();
   }
 
   async _loadFilter() {
@@ -1428,7 +1483,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
     const caret = again && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+    // what was folded open stays open
+    const open = [...(el.querySelectorAll?.("details[data-keep][open]") ?? [])].map((d) => d.dataset.keep);
     el.innerHTML = html;
+    for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
     const back = again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
     if (caret) back?.setSelectionRange?.(...caret);
@@ -1641,12 +1699,36 @@ class FritzboxNetworkPanel extends HTMLElement {
           form: state.captureForm,
           ringForm: state.ringForm,
           triggerForm: state.triggerForm,
-          entities: Object.keys(this._hass?.states ?? {}).sort(),
+          entities: this._entityList(),
+          stateText: (id, value) => this._stateText(id, value),
+          saveOnEnd: state.ringSaveOnEnd,
           detecting: state.captureDetecting,
           clients: state.data?.clients ?? [],
           summary: state.captureSummary,
         })
     );
+  }
+
+  /** The entities of Home Assistant by name, sorted anew only when their states changed. */
+  _entityList() {
+    const states = this._hass?.states ?? {};
+    if (this._entities?.states !== states) {
+      const list = Object.entries(states)
+        .map(([id, s]) => ({ id, name: String(s?.attributes?.friendly_name ?? id), state: s?.state, attributes: s?.attributes }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      this._entities = { states, list };
+    }
+    return this._entities.list;
+  }
+
+  /** A state of an entity in the words of Home Assistant; the value itself where it has none. */
+  _stateText(id, value) {
+    const known = this._hass?.states?.[id];
+    try {
+      return (known && this._hass.formatEntityState?.(known, value)) || value;
+    } catch {
+      return value;
+    }
   }
 
   _renderCleanup() {
@@ -1842,9 +1924,30 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Esc closes the menu or the device, the arrows go through the menu and the tab lists, j and k page, / searches. */
+  _onPress(event) {
+    this._pressAt = Date.now();
+    if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
+  }
+
+  /** Whether the user is just using a control that drawing anew would take away from under them. */
+  _inUse(now = Date.now()) {
+    if (this._pressAt && now - this._pressAt < 5000) return true;
+    return this.shadowRoot.activeElement?.tagName === "SELECT" && now - (this._selectAt ?? 0) < 30000;
+  }
+
+  /** The list below the field of the trigger goes away; the page need not be drawn for that. */
+  _closePicks() {
+    if (!this._state.triggerForm?.open) return;
+    this._state.triggerForm = { ...this._state.triggerForm, open: false };
+    this.shadowRoot.querySelector(".rgpicks")?.remove();
+    this.shadowRoot.querySelector("#rg-trig")?.setAttribute("aria-expanded", "false");
+  }
+
   _onKey(event) {
     const root = this.shadowRoot;
     const state = this._state;
+    if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
+    if (event.key === "Escape" && state.tab === "capture" && state.triggerForm?.open) return this._closePicks();
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
@@ -1955,6 +2058,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._update();
     }
     if (["cap-bpf", "rg-bpf", "rg-min", "rg-mb", "rg-trig", "rg-trig-state", "rg-trig-after"].includes(el.id)) return; // taken while typing
+    this._selectAt = 0; // the choice is made: the page may be drawn again
+    if (el.id === "rg-trig-pick") {
+      const custom = el.value === "__custom";
+      this._state.triggerForm = { ...this._state.triggerForm, state: custom ? "" : el.value, custom, dirty: true, open: false };
+      return this._update();
+    }
     if (el.id === "cap-bpf-add" || el.id === "rg-bpf-add") {
       const form = el.id === "rg-bpf-add" ? this._state.ringForm : this._state.captureForm;
       form.bpf = addHost(form.bpf, el.value);
@@ -1976,6 +2085,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       // the filter field depends on the interface
       return el.id === "cap-if" ? this._update() : undefined;
     }
+    if (el.id === "rg-save-end") return this._setRingSaveOnEnd(el.checked);
     if (el.id === "rg-src") {
       this._state.ringForm = ringDefaults(this._state.capture, el.value);
       return this._update();
@@ -2021,7 +2131,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     const triggerField = { "rg-trig": "entity", "rg-trig-state": "state", "rg-trig-after": "after" }[el.id];
     if (triggerField) {
-      this._state.triggerForm = { ...this._state.triggerForm, [triggerField]: el.value, dirty: true };
+      const other = triggerField === "entity" ? { state: "", custom: false } : {}; // the states belong to the entity
+      this._state.triggerForm = { ...this._state.triggerForm, ...other, [triggerField]: el.value, dirty: true, open: triggerField === "entity" };
       return this._update();
     }
     if (el.id === "q") {
@@ -2057,6 +2168,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onClick(event) {
     const t = this._t;
+    if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();
     // the "⋯" menu of the device closes on a click outside it and once an entry is chosen
     for (const more of this.shadowRoot.querySelectorAll("details.moremenu[open]")) {
       if (!more.contains(event.target) || event.target.closest?.(".mitem")) more.open = false;

@@ -224,6 +224,9 @@
         "state": {
           "off": "mdi:lan-disconnect"
         }
+      },
+      "ring_save_on_end": {
+        "default": "mdi:content-save-alert-outline"
       }
     },
     "button": {

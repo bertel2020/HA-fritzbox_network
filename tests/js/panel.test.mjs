@@ -1257,7 +1257,7 @@ test("the capture card offers the interfaces, locks the form while recording and
   assert.match(idle, /data-act="cap-dl" data-name="1lan_20261104-101500.pcap"/);
   assert.match(idle, /Vorhandene Mitschnitte \(1\)/);
   assert.match(capture.renderCapture({ ...status, files: [] }, ctx), /Vorhandene Mitschnitte \(0\)[\s\S]*Noch keine Aufzeichnungen/);
-  assert.doesNotMatch(idle, /disabled/);
+  assert.doesNotMatch(idle.split("<section")[1], /disabled/); // the card of the ring buffer is another matter
 
   const busy = capture.renderCapture({ ...status, job: { state: "running", seconds: 60, elapsed: 12, bytes: 1000000 } }, ctx);
   assert.match(busy, /data-act="cap-stop"/);
@@ -2155,7 +2155,7 @@ test("the ring buffer card runs on a repeater beside the one of the box", () => 
   assert.equal(capture.ringDefaults(status, "gone").source, "");
 
   const html = capture.renderCapture(status, on);
-  assert.match(html, /<select id="rg-src">.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
+  assert.match(html, /<select id="rg-src"[^>]*>.*<option value="aa:bb:cc:00:00:09" selected>Repeater Flur/s);
   assert.match(html, /zusammen bis 500 MB/);
   assert.doesNotMatch(capture.renderCapture({ ...status, repeaters: [] }, ctx), /rg-src/);
 
@@ -2222,24 +2222,77 @@ test("a packet filter is checked, goes along on home network interfaces only and
   assert.equal(kept.capture.bpf, "arp");
 });
 
-test("the ring buffer card says that a trigger saves nothing while no ring buffer runs", () => {
+test("the ring buffer card says that the trigger waits while no ring buffer runs", () => {
   const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {}, ring_trigger: { entity: "binary_sensor.nas", after: 5 } };
   const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
-  assert.match(capture.renderCapture(status, ctx), /Gerade läuft kein Ringpuffer: Der Auslöser sichert nichts\./);
+  assert.match(capture.renderCapture(status, ctx), /Gerade läuft kein Ringpuffer – der Auslöser wartet\./);
+  assert.match(capture.renderCapture(status, ctx), /data-act="cap-ring-trigger-remove">Auslöser entfernen/);
   const running = { ...status, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1 } };
-  assert.doesNotMatch(capture.renderCapture(running, ctx), /Der Auslöser sichert nichts/);
+  assert.doesNotMatch(capture.renderCapture(running, ctx), /der Auslöser wartet/);
+  const none = capture.renderCapture({ ...status, ring_trigger: { entity: null, after: 30 } }, ctx);
+  assert.match(none, /Kein Auslöser: Gesichert wird nur von Hand/);
+  assert.doesNotMatch(none, /cap-ring-trigger-remove/);
 });
 
 test("the ring buffer card shows the settings, offers to save what was changed and to restart", () => {
   const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], limits: {}, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1, outdated: true }, ring_config: { interface: "1-eth7", minutes: 9, mb: 100, filter: "" }, ring_trigger: { entity: null, state: null, after: 30 } };
-  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), entities: ["binary_sensor.nas"] };
+  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), entities: [{ id: "binary_sensor.nas", name: "NAS erreichbar", state: "on" }, { id: "light.flur", name: "Flur", state: "off" }] };
   const html = capture.renderCapture(status, ctx);
   assert.match(html, /<option value="1-eth7" selected>/); // an interface the list does not have stays
   assert.match(html, /id="rg-min" data-k="rg-min" value="9"/);
   assert.match(html, /data-act="cap-ring-restart">Jetzt neu starten/);
-  assert.match(html, /<option value="binary_sensor\.nas"><\/option>/);
-  assert.doesNotMatch(html, /cap-ring-config|cap-ring-trigger|cap-ring-start/);
-  const changed = capture.renderCapture(status, { ...ctx, ringForm: { ...capture.ringDefaults(status), minutes: "40", dirty: true }, triggerForm: { entity: "binary_sensor.nas", state: "off", after: 30, dirty: true } });
+  assert.match(html, /data-act="cap-ring-config" disabled/); // nothing to save yet
+  assert.match(html, /data-act="cap-ring-trigger" disabled/);
+  assert.doesNotMatch(html, /cap-ring-start|cap-ring-save-restart|cap-ring-discard|rg-trig-clear/);
+  assert.match(html, /<select id="rg-trig-pick" data-k="rg-trig-pick" disabled>/); // no entity yet
+  assert.match(html, /id="rg-save-end"[^>]*checked/);
+  assert.doesNotMatch(capture.renderCapture({ ...status, ring_save_on_end: false }, ctx), /id="rg-save-end"[^>]*checked/);
+  assert.match(capture.renderCapture(status, { ...ctx, saveOnEnd: false }), /id="rg-save-end" data-k="rg-save-end" disabled/); // while it is kept
+
+  // the entity of the trigger is searched by name or id, and picked from what matches
+  assert.doesNotMatch(html, /rgpick/);
+  const form = (more) => ({ ...ctx, triggerForm: { entity: "", state: "", after: 30, dirty: true, ...more } });
+  assert.doesNotMatch(capture.renderCapture(status, form({ open: true })), /rgpick/); // an empty field offers nothing
+  const typing = capture.renderCapture(status, form({ entity: "erreich", open: true }));
+  assert.match(typing, /data-act="cap-ring-pick" data-id="binary_sensor\.nas"><span>NAS erreichbar<\/span>/);
+  assert.doesNotMatch(typing, /data-id="light\.flur"/);
+  assert.match(typing, /aria-label="Entität entfernen"/);
+  const picked = capture.renderCapture(status, form({ entity: "binary_sensor.nas" }));
+  assert.match(picked, /binary_sensor\.nas · aktuell: on/);
+  assert.match(picked, /<option value="" selected>wechselt \(jede Änderung\)<\/option><option value="on">on<\/option><option value="off">off<\/option><option value="unavailable">nicht verfügbar \(unavailable\)/);
+  assert.match(picked, /Wenn NAS erreichbar wechselt, wird 30 s später gesichert\./);
+  assert.match(picked, /etwa 270 s davor und 30 s danach/); // the running one holds 5 minutes: 300 - 30
+  assert.match(picked, /data-act="cap-ring-trigger">Auslöser speichern/);
+  const words = capture.renderCapture(status, { ...form({ entity: "binary_sensor.nas", state: "off", after: 0 }), stateText: (id, value) => (value === "off" ? "Aus" : value) });
+  assert.match(words, /<option value="off" selected>Aus \(off\)/);
+  assert.match(words, /auf „Aus“ wechselt, wird sofort gesichert/);
+  const own = capture.renderCapture(status, form({ entity: "binary_sensor.nas", state: "kaputt" }));
+  assert.match(own, /<option value="__custom" selected>/);
+  assert.match(own, /id="rg-trig-state" [^>]*value="kaputt"/);
+  const empty = capture.renderCapture(status, form({ entity: "binary_sensor.nas", custom: true }));
+  assert.match(empty, /data-act="cap-ring-trigger" disabled/);
+  assert.match(empty, /Gib den Wert an\./);
+  assert.match(capture.renderCapture(status, form({ entity: "nichts.da" })), /Diese Entität gibt es nicht[\s\S]*data-act="cap-ring-trigger" disabled/);
+  // the wait stays within the shortest ring buffer that runs
+  const long = capture.renderCapture(status, form({ entity: "binary_sensor.nas", after: "295" }));
+  assert.match(long, /Länger als der Puffer – das Ereignis wäre nicht mehr drin\. Höchstens 290 s\./);
+  assert.match(long, /data-act="cap-ring-trigger" disabled/);
+  assert.match(capture.renderCapture(status, form({ entity: "binary_sensor.nas", after: "abc" })), /Gib ganze Sekunden von 0 bis 290 an\./);
+
+  const changed = capture.renderCapture(status, { ...ctx, ringForm: { ...capture.ringDefaults(status), minutes: "40", dirty: true } });
   assert.match(changed, /data-act="cap-ring-config" disabled/); // 40 minutes are too many
-  assert.match(changed, /data-act="cap-ring-trigger">Auslöser speichern/);
+  assert.match(changed, /data-act="cap-ring-save-restart" disabled/);
+  assert.match(changed, /Zeitraum: Gib 1 bis 30 Minuten an\./);
+  assert.match(changed, /data-act="cap-ring-discard">Verwerfen/);
+});
+
+test("the states a trigger offers follow the kind of the entity", () => {
+  const of = (id, state, attributes) => capture.stateChoices({ id, state, attributes });
+  assert.deepEqual(of("switch.x", "on").values, ["on", "off", "unavailable", "unknown"]);
+  assert.deepEqual(of("select.x", "b", { options: ["a", "b"] }).values, ["a", "b", "unavailable", "unknown"]);
+  assert.deepEqual(of("sensor.text", "bereit").values, ["bereit", "unavailable", "unknown"]);
+  assert.deepEqual([of("sensor.t", "21.5", { unit_of_measurement: "°C" }).numeric, of("sensor.t", "21.5", { unit_of_measurement: "°C" }).values], [true, []]);
+  assert.equal(of("button.x", "2026-12-04T10:00:00Z").stateless, true);
+  assert.equal(capture.triggerLimit({ ring_config: { minutes: 1 } }).max, 50);
+  assert.equal(capture.triggerLimit({ ring_config: { minutes: 30 } }).max, 300);
 });

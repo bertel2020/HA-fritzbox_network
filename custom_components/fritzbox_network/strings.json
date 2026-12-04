@@ -94,18 +94,6 @@
           "stale_repair": "With this on, a repair lists the devices that have been offline longer than the days below and offers to hide them. Nothing is hidden without your choice. Devices without a time on record are left out.",
           "repeaters": "The repeaters you choose get a restart button, the last restart, the CPU temperature, Wi-Fi switches and the firmware update, on their device. They are asked every 5 minutes with the login of this box; the repeater has to accept it. Needs the right to change settings.",
           "switch_areas": "Per area, whether entities that change something are created. Turning an area off removes its switches. Clients: internet access, priority and Wake on LAN of each device. Wi-Fi: the Wi-Fi networks and the guest network of the box and the repeaters, with the QR code. Ports: port forwardings. VPN: WireGuard connections. Routes: static routes."
-        },
-        "sections": {
-          "ring": {
-            "name": "Ring buffer",
-            "description": "The ring buffer is set up in the panel (Box › Capture) or by its entities on the device of the box or a repeater. Saving these options reloads the integration; a ring buffer that is on comes back afterwards.",
-            "data": {
-              "ring_save_on_end": "Save on reload and stop"
-            },
-            "data_description": {
-              "ring_save_on_end": "Also saves the buffer when the integration is reloaded (saving the options does that too) or Home Assistant stops or restarts. Switched off, what it holds is dropped then. Applies to the ring buffer of a repeater as well. The trigger, the buttons and ending the ring buffer still save."
-            }
-          }
         }
       }
     }
@@ -340,7 +328,12 @@
         "name": "Access profile"
       },
       "ring_interface": {
-        "name": "Ring buffer interface"
+        "name": "Ring buffer interface",
+        "state_attributes": {
+          "interface": {
+            "name": "Interface"
+          }
+        }
       }
     },
     "switch": {
@@ -376,6 +369,9 @@
       },
       "port": {
         "name": "Port forwarding {name}"
+      },
+      "ring_save_on_end": {
+        "name": "Ring buffer: save on reload and stop"
       }
     },
     "button": {

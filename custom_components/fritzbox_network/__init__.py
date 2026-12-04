@@ -49,7 +49,6 @@ from .capture import (
 from .connection_check import box_port
 from .const import (
     CONF_HIDDEN_MACS,
-    CONF_RING_SAVE_ON_END,
     CONF_STALE_REPAIR,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
@@ -117,12 +116,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_migrate_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
     """Bring an entry of an earlier version up to date.
 
-    1.2: the ring buffer settings leave the options for the storage of the captures. Where they
+    1.3: the ring buffer settings leave the options for the storage of the captures. Where they
     cannot be kept there, the options stay as they are and the entry is not set up.
     """
     if entry.version > 1:
         return False  # made by a later version with another layout
-    if entry.minor_version < 2:
+    if entry.minor_version < 3:
         options = dict(entry.options)
         old = {key: options.pop(key) for key in OLD_RING_OPTIONS if key in options}
         if old and not await async_move_ring_options(hass, entry.entry_id, old):
@@ -131,7 +130,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntr
                 entry.title,
             )
             return False
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
     return True
 
 
@@ -311,7 +310,7 @@ async def _drop_capture(
         manager.stop()
         for repeater in manager.repeaters.values():
             repeater.stop()
-        if entry.options.get(CONF_RING_SAVE_ON_END, True):
+        if manager.save_on_end:
             await manager.async_stop_rings(cause)
         else:
             for member in manager.family:

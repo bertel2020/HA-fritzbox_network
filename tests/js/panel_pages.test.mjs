@@ -1173,3 +1173,56 @@ test("the ring buffer settings and the trigger are typed, saved and not overwrit
   assert.deepEqual([sent("ring_trigger").entity, sent("ring_trigger").after], ["binary_sensor.nas", 30]);
   assert.equal(p._state.ringForm.dirty, undefined);
 });
+
+test("an entity of the trigger is picked, and saving on reload and stop is kept at once", async () => {
+  const state = { interfaces: [], files: [], limits: {}, job: null, url: "/x/", ring: { active: false } };
+  const { p, calls } = makePanel({ "capture/ring_save_on_end": state }, "capture");
+  p._update = () => {};
+  p._state.triggerForm = { entity: "nas", state: "", after: 30, dirty: true, open: true };
+  await p._onCapture({ act: "cap-ring-pick", id: "binary_sensor.nas" });
+  assert.deepEqual([p._state.triggerForm.entity, p._state.triggerForm.open], ["binary_sensor.nas", false]);
+  await p._onChange({ target: { id: "rg-save-end", checked: false, dataset: {} } });
+  assert.equal(calls.find((c) => c.type.endsWith("ring_save_on_end")).enabled, false);
+  assert.equal(p._state.ringSaveOnEnd, null);
+});
+
+test("the trigger is chosen, emptied and removed, and another entity starts without a state", async () => {
+  const state = { interfaces: [], files: [], limits: {}, job: null, url: "/x/", ring: { active: false }, ring_trigger: { entity: null, state: null, after: 30 } };
+  const { p, calls } = makePanel({ "capture/ring_trigger": state }, "capture");
+  p._update = () => {};
+  p._state.capture = { ...state, ring_trigger: { entity: "binary_sensor.nas", state: "off", after: 12 } };
+  p._state.triggerForm = { entity: "binary_sensor.nas", state: "", after: 12 };
+  p._onChange({ target: { id: "rg-trig-pick", value: "__custom", dataset: {} } });
+  assert.deepEqual([p._state.triggerForm.custom, p._state.triggerForm.state], [true, ""]);
+  p._onChange({ target: { id: "rg-trig-pick", value: "on", dataset: {} } });
+  assert.deepEqual([p._state.triggerForm.custom, p._state.triggerForm.state], [false, "on"]);
+  p._onInput({ target: { id: "rg-trig", value: "light" } });
+  assert.equal(p._state.triggerForm.state, "");
+  await p._onCapture({ act: "cap-ring-entity-clear" });
+  assert.deepEqual([p._state.triggerForm.entity, p._state.triggerForm.dirty], ["", true]);
+  await p._onCapture({ act: "cap-ring-trigger-discard" });
+  assert.equal(p._state.triggerForm.entity, "binary_sensor.nas");
+  await p._onCapture({ act: "cap-ring-trigger-remove" });
+  const sent = calls.find((c) => c.type.endsWith("ring_trigger"));
+  assert.deepEqual([sent.entity, sent.state, sent.after], ["", "", 12]);
+  assert.equal(p._state.triggerForm.entity, "");
+});
+
+test("saving changed settings of a running ring buffer starts it anew", async () => {
+  const state = { interfaces: [], files: [], limits: {}, job: null, url: "/x/", ring: { active: true, minutes: 5, seconds: 1, bytes: 1 } };
+  const { p, calls } = makePanel({ "capture/ring_configure": state, "capture/ring_stop": { saved: true }, "capture/ring_start": state }, "capture");
+  p._update = () => {};
+  p._state.capture = state;
+  p._state.ringForm = { source: "", interface: "1-lan", minutes: "7", mb: 10, mac: "", bpf: "", dirty: true };
+  await p._onCapture({ act: "cap-ring-save-restart" });
+  assert.deepEqual(calls.map((c) => c.type.split("/").pop()), ["ring_configure", "ring_stop", "ring_start"]);
+});
+
+test("the timed reading does not draw the page while a choice is open or a button held", () => {
+  const { p } = makePanel({}, "capture");
+  assert.equal(p._inUse(), false);
+  p._onPress({ target: { tagName: "BUTTON" } });
+  assert.equal(p._inUse(), true);
+  p._pressAt = 0;
+  assert.equal(p._inUse(), false);
+});

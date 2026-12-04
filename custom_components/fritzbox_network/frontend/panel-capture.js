@@ -365,19 +365,92 @@ export function captureItems(capture) {
   return [...files, ...failures].sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
 }
 
-/** What a running ring buffer holds, with the buttons that save and end it. `name` tells whose it is, where it is not the one chosen. */
+/** What a running ring buffer holds, with the buttons that save and end it. `name` tells whose it is, where there is more than one. */
 function ringRunning(ring, source, name, t, language) {
   const r = t.inet.capture.ring;
   const percent = Math.min(100, Math.round((ring.seconds / (ring.minutes * 60)) * 100));
   const from = source ? ` data-source="${escapeHtml(source)}"` : "";
+  const key = (act) => ` data-k="${act}-${escapeHtml(source)}" data-act="${act}"${from}`;
   const title = name ? `<p><span class="chip info">${escapeHtml(name)}</span></p>` : "";
   return `<div class="ringrun">${title}<span class="meter" role="progressbar" aria-label="${escapeHtml(name ? `${r.title}: ${name}` : r.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
       <small>${escapeHtml(fill(r.held, { seconds: Math.round(ring.seconds), minutes: ring.minutes, size: formatBytes(ring.bytes, language) }))}</small>
       ${filterLine(ring.bpf, t.inet.capture)}
       ${ring.bpf && !ring.bytes && !ring.error ? `<p class="hint">${escapeHtml(t.inet.capture.filter.waiting)}</p>` : ""}
       ${ring.error ? `<p class="hint">${escapeHtml(fill(source ? r.errorRepeater : r.error, { error: ring.error }))}</p>` : ""}
-      ${ring.outdated ? `<p class="hint">${escapeHtml(r.outdated)} <button class="btn sm" data-act="cap-ring-restart"${from}>${escapeHtml(r.restart)}</button></p>` : ""}
-      <div class="capbtns"><button class="btn p" data-act="cap-ring-save"${from}>${escapeHtml(r.save)}</button><button class="btn" data-act="cap-ring-stop"${from}>${escapeHtml(r.stop)}</button></div></div>`;
+      ${ring.outdated ? `<p class="hint">${escapeHtml(r.outdated)} <button class="btn sm"${key("cap-ring-restart")}>${escapeHtml(r.restart)}</button></p>` : ""}
+      <div class="capbtns"><button class="btn p"${key("cap-ring-save")}>${escapeHtml(r.save)}</button><button class="btn"${key("cap-ring-stop")}>${escapeHtml(r.stop)}</button></div></div>`;
+}
+
+const PICKS = 8; // entities offered below the field of the trigger at once
+
+/** The entities that match what is typed, by name or id; none for an empty field or where it names one exactly. */
+export function matchEntities(entities, typed) {
+  const q = String(typed ?? "").trim().toLowerCase();
+  if (!q || entities.some((x) => x.id === q)) return [];
+  return entities.filter((x) => x.id.toLowerCase().includes(q) || x.name.toLowerCase().includes(q)).slice(0, PICKS);
+}
+
+const CUSTOM_STATE = "__custom"; // the entry of the choice that opens the free field
+const NO_STATE = ["unavailable", "unknown"];
+const ON_OFF = ["on", "off"];
+const DOMAIN_STATES = {
+  automation: ON_OFF,
+  binary_sensor: ON_OFF,
+  fan: ON_OFF,
+  humidifier: ON_OFF,
+  input_boolean: ON_OFF,
+  light: ON_OFF,
+  remote: ON_OFF,
+  schedule: ON_OFF,
+  script: ON_OFF,
+  siren: ON_OFF,
+  switch: ON_OFF,
+  update: ON_OFF,
+  alarm_control_panel: ["disarmed", "armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "arming", "pending", "triggered"],
+  cover: ["open", "closed", "opening", "closing"],
+  device_tracker: ["home", "not_home"],
+  lock: ["locked", "unlocked", "locking", "unlocking", "open", "jammed"],
+  media_player: ["playing", "paused", "idle", "on", "off", "standby"],
+  person: ["home", "not_home"],
+  sun: ["above_horizon", "below_horizon"],
+  vacuum: ["cleaning", "docked", "returning", "paused", "idle", "error"],
+};
+const STATELESS = ["button", "event", "input_button", "scene"]; // their state is the time they were used last
+
+/**
+ * The states the trigger offers for an entity ({id, state, attributes}): `values` to choose from,
+ * `numeric` for one that counts or measures, `stateless` for one only whose change says something.
+ */
+export function stateChoices(entity) {
+  if (!entity) return { values: [], numeric: false, stateless: false };
+  const domain = entity.id.split(".")[0];
+  if (STATELESS.includes(domain)) return { values: [], numeric: false, stateless: true };
+  const a = entity.attributes ?? {};
+  let values = DOMAIN_STATES[domain];
+  if (domain === "select" || domain === "input_select" || (domain === "sensor" && a.device_class === "enum")) values = a.options;
+  if (domain === "climate") values = a.hvac_modes;
+  const numeric = ["counter", "input_number", "number"].includes(domain) || (domain === "sensor" && Boolean(a.unit_of_measurement || a.state_class));
+  if (numeric) return { values: [], numeric: true, stateless: false };
+  const out = [...(values ?? [])].map(String);
+  const now = String(entity.state ?? "");
+  if (now && !out.includes(now) && !NO_STATE.includes(now)) out.push(now);
+  return { values: [...out, ...NO_STATE], numeric: false, stateless: false };
+}
+
+/** The longest wait after the trigger, in seconds: what comes before it must still be in every ring buffer that runs. */
+export function triggerLimit(capture) {
+  const running = [capture, ...(capture?.repeaters ?? [])].filter((x) => x?.ring?.active).map((x) => x.ring.minutes);
+  const minutes = running.length ? Math.min(...running) : (capture?.ring_config?.minutes ?? capture?.limits?.ring_minutes ?? 5);
+  return { minutes, max: Math.max(0, Math.min(capture?.limits?.ring_max_after ?? 300, minutes * 60 - 10)) };
+}
+
+/** What is wrong with the wait of the trigger, as a sentence; "" if nothing. */
+function afterError(after, capture, r) {
+  const { max } = triggerLimit(capture);
+  const text = String(after ?? "").trim();
+  if (!/^\d+$/.test(text)) return fill(r.afterNumber, { max });
+  if (Number(text) <= max) return "";
+  return max < (capture?.limits?.ring_max_after ?? 300) ? fill(r.afterLong, { max }) : fill(r.afterNumber, { max });
 }
 
 /** The block of the trigger that saves the ring buffers, one for all of them. */
@@ -387,17 +460,68 @@ function renderTrigger(capture, ctx) {
   const form = ctx.triggerForm ?? triggerDefaults(capture);
   const saved = capture.ring_trigger ?? {};
   const running = [capture, ...(capture.repeaters ?? [])].some((x) => x.ring?.active);
-  const entities = (ctx.entities ?? []).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("");
-  const field = (id, label, value, extra = "") => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" id="${id}" data-k="${id}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(value)}"${extra} /></label>`;
-  return `<div class="ringset"><span class="label">${escapeHtml(r.triggerTitle)}</span>
-      <div class="capform">${field("rg-trig", r.triggerEntity, form.entity, ' list="rg-entities" placeholder="binary_sensor.…"')}${field("rg-trig-state", r.triggerState, form.state, ' placeholder="off"')}${field("rg-trig-after", r.triggerAfter, form.after, ' inputmode="numeric"')}
-      ${form.dirty ? `<button class="btn" data-act="cap-ring-trigger">${escapeHtml(r.triggerSave)}</button>` : ""}</div>
-      <datalist id="rg-entities">${entities}</datalist>
-      <small>${escapeHtml(r.triggerHint)}</small>
-      ${saved.entity && !running ? `<p class="hint"><b>${escapeHtml(r.triggerIdle)}</b></p>` : ""}</div>`;
+  const entities = ctx.entities ?? [];
+  const typed = String(form.entity ?? "").trim();
+  const chosen = entities.find((x) => x.id === typed);
+  const found = form.open ? matchEntities(entities, typed) : [];
+  const unknown = Boolean(typed) && entities.length > 0 && !chosen && !found.length;
+  const label = (value) => {
+    const own = r.states[value];
+    return String(own ?? (chosen ? (ctx.stateText?.(chosen.id, value) ?? value) : value));
+  };
+  const named = (value) => (label(value) === value ? value : `${label(value)} (${value})`);
+  const choices = stateChoices(chosen);
+  const wanted = String(form.state ?? "");
+  const custom = !choices.stateless && (Boolean(form.custom) || Boolean(wanted && !choices.values.includes(wanted)));
+  const picked = custom ? CUSTOM_STATE : wanted;
+  const options = [option("", r.triggerAny, picked), ...choices.values.map((v) => option(v, named(v), picked)), choices.stateless ? "" : option(CUSTOM_STATE, r.triggerCustom, picked)].join("");
+  const wrong = afterError(form.after, capture, r);
+  let missing = "";
+  if (!typed) missing = r.needEntity;
+  else if (!chosen && entities.length) missing = r.triggerUnknown;
+  else if (form.custom && !wanted.trim()) missing = r.needValue;
+  const valid = !missing && !wrong;
+  const seconds = Number(form.after);
+  let sentence = saved.entity || typed ? "" : r.noTrigger;
+  if (typed && valid) {
+    const key = `${wanted ? "sentenceTo" : "sentence"}${seconds ? "" : "Now"}`;
+    sentence = fill(r[key], { name: chosen?.name ?? typed, state: wanted ? label(wanted) : "", n: seconds });
+  }
+  const picks = found.map((x) => `<button type="button" role="option" class="rgpick" data-k="rgpick-${escapeHtml(x.id)}" data-act="cap-ring-pick" data-id="${escapeHtml(x.id)}"><span>${escapeHtml(x.name)}</span><code>${escapeHtml(x.id)}</code></button>`).join("");
+  let below = "";
+  if (chosen) below = `<small>${escapeHtml(fill(r.triggerCurrent, { id: chosen.id, state: label(String(chosen.state ?? "")) }))}</small>`;
+  else if (unknown) below = `<small class="bad" role="alert">${escapeHtml(r.triggerUnknown)}</small>`;
+  const clear = typed ? `<button type="button" class="btn sm rgclear" data-act="cap-ring-entity-clear" data-k="rg-trig-clear" aria-label="${escapeHtml(r.triggerClear)}" title="${escapeHtml(r.triggerClear)}">×</button>` : "";
+  const text = (id, value, extra = "") => `<input type="text" id="${id}" data-k="${id}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(value)}"${extra} />`;
+  const span = wrong ? "" : fill(r.triggerWindow, { before: triggerLimit(capture).minutes * 60 - seconds, after: seconds });
+  const button = (act, words, cls = "", off = false) => `<button class="btn${cls}" data-k="${act}" data-act="${act}"${off ? " disabled" : ""}>${escapeHtml(words)}</button>`;
+  return `<div class="ringset"><div class="rghead"><span class="label">${escapeHtml(r.triggerTitle)}</span><small>${escapeHtml(r.triggerAll)}</small></div>
+      <div class="rgentity"><label class="label" for="rg-trig">${escapeHtml(r.triggerEntity)}</label>
+        <div class="rgrow">${text("rg-trig", form.entity, ` role="combobox" aria-expanded="${Boolean(picks)}" aria-controls="rg-picks" placeholder="${escapeHtml(r.triggerSearch)}"${unknown ? ' aria-invalid="true"' : ""}`)}${clear}</div>
+        ${picks ? `<div class="rgpicks" id="rg-picks" role="listbox">${picks}</div>` : ""}${below}</div>
+      <div class="capform rgform">
+        <label class="field"><span class="label">${escapeHtml(r.triggerState)}</span><select id="rg-trig-pick" data-k="rg-trig-pick"${typed ? "" : " disabled"}>${options}</select>${choices.numeric ? `<small>${escapeHtml(r.triggerNumeric)}</small>` : ""}</label>
+        ${custom ? `<label class="field"><span class="label">${escapeHtml(r.triggerValue)}</span>${text("rg-trig-state", wanted)}<small>${escapeHtml(r.triggerValueHint)}</small></label>` : ""}
+        <label class="field"><span class="label">${escapeHtml(r.triggerAfter)}</span>${text("rg-trig-after", form.after, ` inputmode="numeric"${wrong ? ' aria-invalid="true"' : ""}`)}${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : `<small>${escapeHtml(span)}</small>`}</label>
+      </div>
+      ${sentence ? `<p class="rgsentence">${escapeHtml(sentence)}</p>` : ""}
+      <div class="capbtns">${button("cap-ring-trigger", r.triggerSave, form.dirty && valid ? " p" : "", !(form.dirty && valid))}${saved.entity ? button("cap-ring-trigger-remove", r.triggerRemove) : ""}${form.dirty ? button("cap-ring-trigger-discard", r.discard) : ""}</div>
+      ${form.dirty && missing ? `<small>${escapeHtml(missing)}</small>` : ""}
+      ${saved.entity && !running ? `<p class="hint">${escapeHtml(r.triggerIdle)}</p>` : ""}</div>`;
 }
 
-/** The card of the ring buffer: what it holds, the way to start, stop and save it, its settings and what saves it by itself. */
+/** What is wrong with the settings of a ring buffer, as a sentence; "" if nothing. */
+function settingsError(form, limits, c) {
+  const r = c.ring;
+  const within = (value, min, max) => Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
+  const min = limits?.ring_min_minutes ?? 1;
+  const max = limits?.ring_max_minutes ?? 30;
+  if (!within(form.minutes, min, max)) return fill(r.rangeMinutes, { min, max });
+  if (!within(form.mb, 1, limits?.ring_max_mb ?? 500)) return fill(r.rangeSize, { max: limits?.ring_max_mb ?? 500 });
+  return ringValid(form, limits) ? "" : r.filterInvalid;
+}
+
+/** The card of the ring buffer: what runs now, what a ring buffer records and what saves it by itself. */
 function renderRing(capture, ctx) {
   const { t, language, form } = ctx;
   const clients = ctx.clients ?? [];
@@ -408,39 +532,46 @@ function renderRing(capture, ctx) {
   const ring = chosen.ring ?? { active: false };
   const lim = capture.limits;
   const other = chosen.job?.state === "running" || (!chosen.source && Boolean(ctx.detecting || capture.detecting));
-  const status = ring.active
+  const all = [captureSource(capture, ""), ...repeaters];
+  const runs = all.filter((x) => x.ring?.active).sort((a, b) => (b.source === chosen.source) - (a.source === chosen.source));
+  const status = runs.length
     ? `<span class="chip ok">${escapeHtml(r.on)}</span>`
     : `<span class="chip">${escapeHtml(r.off)}</span>`;
+  const running = runs.map((x) => ringRunning(x.ring, x.source, repeaters.length ? x.name || c.box : "", t, language)).join("");
   const sources = repeaters.length
-    ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
+    ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="rg-src" data-k="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
     : "";
   // a setting made elsewhere may name an interface the list does not have: it stays chosen
   const interfaces = !form.interface || chosen.interfaces.some((i) => i.id === form.interface) ? chosen.interfaces : [...chosen.interfaces, { id: form.interface, label: form.interface, group: "lan" }];
-  const valid = ringValid(form, lim);
-  const number = (id, label, value) => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" inputmode="numeric" id="${id}" data-k="${id}" value="${escapeHtml(value)}" /></label>`;
-  const start = ring.active ? "" : `<button class="btn p" data-act="cap-ring-start"${other || !valid ? " disabled" : ""}>${escapeHtml(r.start)}</button>`;
-  const settings = `<div class="ringset"><span class="label">${escapeHtml(r.settings)}</span>
-      <div class="capform">
-      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
-      ${number("rg-min", r.minutes, form.minutes)}${number("rg-mb", r.size, form.mb)}</div>
+  const wrong = settingsError(form, lim, c);
+  const maxMb = lim.ring_max_mb ?? 500;
+  const number = (id, label, value, hint) => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" inputmode="numeric" id="${id}" data-k="${id}" value="${escapeHtml(value)}" /><small>${escapeHtml(hint)}</small></label>`;
+  const button = (act, words, cls = "", off = false) => `<button class="btn${cls}" data-k="${act}" data-act="${act}"${off ? " disabled" : ""}>${escapeHtml(words)}</button>`;
+  const buttons = [
+    ring.active ? "" : button("cap-ring-start", r.start, " p", other || Boolean(wrong)),
+    ring.active && form.dirty ? button("cap-ring-save-restart", r.saveRestart, " p", Boolean(wrong)) : "",
+    button("cap-ring-config", r.saveSettings, "", !form.dirty || Boolean(wrong)),
+    form.dirty ? button("cap-ring-discard", r.discard) : "",
+  ].join("");
+  const settings = `<div class="ringset"><div class="rghead"><span class="label">${escapeHtml(r.recording)}</span></div>
+      <div class="capform rgform">${sources}
+      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
+      <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
+      ${number("rg-min", r.minutes, form.minutes, fill(r.minutesHint, { min: lim.ring_min_minutes ?? 1, max: lim.ring_max_minutes ?? 30 }))}${number("rg-mb", r.size, form.mb, fill(r.sizeHint, { max: maxMb }))}</div>
       ${filterField("rg", form, clients, c, t, false)}
-      <div class="capbtns">${start}${form.dirty ? `<button class="btn" data-act="cap-ring-config"${valid ? "" : " disabled"}>${escapeHtml(r.saveSettings)}</button>` : ""}</div>
-      <small>${escapeHtml(r.settingsHint)}</small></div>`;
-  const elsewhere = [captureSource(capture, ""), ...repeaters]
-    .filter((x) => x.source !== chosen.source && x.ring?.active)
-    .map((x) => ringRunning(x.ring, x.source, x.name || c.box, t, language))
-    .join("");
+      ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
+      ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
+      ${!ring.active && other ? `<small>${escapeHtml(r.busyHint)}</small>` : ""}
+      <div class="capbtns">${buttons}</div></div>`;
+  const pending = ctx.saveOnEnd;
+  const saveOnEnd = pending ?? capture.ring_save_on_end !== false;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span>${status}</div>
     <p class="hint">${escapeHtml(r.lead)}</p>
-    ${sources ? `<div class="capform">${sources}</div>` : ""}
-    ${ring.active ? ringRunning(ring, chosen.source, "", t, language) : ""}
-    ${!ring.active && other ? `<p class="hint">${escapeHtml(r.busyHint)}</p>` : ""}
-    ${elsewhere}
+    ${running}
     ${settings}
     ${renderTrigger(capture, ctx)}
-    ${repeaters.length ? `<p class="hint">${escapeHtml(fill(r.several, { mb: lim.ring_max_mb ?? 500 }))}</p>` : ""}
-    ${noteHtml(t.diag.note, r.hint)}</section>`;
+    <div class="ringset"><label class="rgcheck"><input type="checkbox" id="rg-save-end" data-k="rg-save-end"${saveOnEnd ? " checked" : ""}${pending === undefined || pending === null ? "" : " disabled"} /> <span>${escapeHtml(r.saveOnEnd)}</span></label><small>${escapeHtml(r.saveOnEndHint)}</small></div>
+    <details class="rghelp" data-keep="rg-help"><summary data-k="rg-help">${escapeHtml(r.help)}</summary><p class="hint">${escapeHtml(r.hint)}</p><p class="hint">${escapeHtml(fill(r.shared, { mb: maxMb }))}</p></details></section>`;
 }
 
 /** The card: the form, or the running capture, and the kept files. `capture` is null while loading. */

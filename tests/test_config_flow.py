@@ -158,7 +158,7 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 60, "filter_mode": "all", "ring": {}}
+        result["flow_id"], {"scan_interval": 60, "filter_mode": "all"}
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -176,22 +176,13 @@ async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client
     await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_the_options_hold_only_one_thing_about_the_ring_buffer(hass, fake_client, entry):
+async def test_the_options_hold_nothing_about_the_ring_buffer(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    ring = next(v for k, v in result["data_schema"].schema.items() if k == "ring")
-    assert [str(k) for k in ring.schema.schema] == ["ring_save_on_end"]
-    assert "ring_repeater_section" not in [str(k) for k in result["data_schema"].schema]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"ring": {"ring_save_on_end": False}}
-    )
 
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert "ring" not in entry.options
-    assert entry.options["ring_save_on_end"] is False
-    await hass.async_block_till_done()
+    assert not [str(k) for k in result["data_schema"].schema if str(k).startswith("ring")]
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -207,29 +198,6 @@ def _initial_data(schema: list[dict]) -> dict:
         elif field.get("type") == "expandable":
             data[field["name"]] = _initial_data(field["schema"])
     return data
-
-
-async def test_saving_the_options_unchanged_keeps_what_the_ring_section_holds(
-    hass, fake_client, entry
-):
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "ring_save_on_end": False}
-    )
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    form = voluptuous_serialize.convert(
-        result["data_schema"], custom_serializer=cv.custom_serializer
-    )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], _initial_data(form)
-    )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["ring_save_on_end"] is False
-    await hass.async_block_till_done()
-    await hass.config_entries.async_unload(entry.entry_id)
 
 
 def _ssdp(

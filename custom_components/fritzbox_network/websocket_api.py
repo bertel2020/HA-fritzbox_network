@@ -143,6 +143,7 @@ CAPTURE_DISMISS_COMMAND = f"{DOMAIN}/capture/dismiss"
 RING_START_COMMAND = f"{DOMAIN}/capture/ring_start"
 RING_CONFIGURE_COMMAND = f"{DOMAIN}/capture/ring_configure"
 RING_TRIGGER_COMMAND = f"{DOMAIN}/capture/ring_trigger"
+RING_SAVE_ON_END_COMMAND = f"{DOMAIN}/capture/ring_save_on_end"
 RING_STOP_COMMAND = f"{DOMAIN}/capture/ring_stop"
 RING_SAVE_COMMAND = f"{DOMAIN}/capture/ring_save"
 FILTER_PREVIEW_COMMAND = f"{DOMAIN}/filter/preview"
@@ -1726,12 +1727,14 @@ def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
             "mb": DEFAULT_BYTES // 1048576,
             "ring_min_minutes": RING_MIN_MINUTES,
             "ring_max_minutes": RING_MAX_MINUTES,
+            "ring_max_after": RING_MAX_AFTER,
             "ring_minutes": DEFAULT_RING_MINUTES,
             "ring_max_mb": RING_MAX_MB,
             "ring_mb": DEFAULT_RING_MB,
         },
         "ring_config": manager.ring_config,
         "ring_trigger": manager.ring_trigger,
+        "ring_save_on_end": manager.save_on_end,
     }
 
 
@@ -1920,6 +1923,25 @@ async def ws_ring_trigger(
     except ValueError as err:
         connection.send_error(msg["id"], ERR_INVALID, str(err))
         return
+    connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): RING_SAVE_ON_END_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("enabled"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ring_save_on_end(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Whether the ring buffers are saved on a reload and on a stop of Home Assistant."""
+    if _loaded_coordinator(hass, connection, msg) is None:
+        return
+    hass.data[KEY_CAPTURES][msg["entry_id"]].async_set_save_on_end(msg["enabled"])
     connection.send_result(msg["id"], await _async_capture_state(hass, msg["entry_id"]))
 
 
@@ -2246,6 +2268,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_ring_start)
     websocket_api.async_register_command(hass, ws_ring_configure)
     websocket_api.async_register_command(hass, ws_ring_trigger)
+    websocket_api.async_register_command(hass, ws_ring_save_on_end)
     websocket_api.async_register_command(hass, ws_ring_stop)
     websocket_api.async_register_command(hass, ws_ring_save)
     websocket_api.async_register_command(hass, ws_capture_summary)

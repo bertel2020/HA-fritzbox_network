@@ -94,18 +94,6 @@
           "stale_repair": "Ist das an, listet eine Reparatur die Geräte auf, die länger als die Tage unten offline sind, und bietet an, sie auszublenden. Ohne deine Auswahl wird nichts ausgeblendet. Geräte ohne Zeitangabe bleiben außen vor.",
           "repeaters": "Die gewählten Repeater bekommen an ihrem Gerät einen Neustart-Button, den letzten Neustart, die CPU-Temperatur, WLAN-Schalter und das Firmware-Update. Sie werden alle 5 Minuten mit der Anmeldung dieser Box abgefragt; der Repeater muss sie annehmen. Braucht das Recht, Einstellungen zu ändern.",
           "switch_areas": "Je Bereich, ob Entitäten angelegt werden, die etwas ändern. Ein ausgeschalteter Bereich entfernt seine Schalter. Geräte: Internetzugang, Priorität und Wake on LAN je Gerät. WLAN: die WLAN-Netze und das Gast-WLAN von Box und Repeatern samt QR-Code. Ports: Portfreigaben. VPN: WireGuard-Verbindungen. Routen: statische Routen."
-        },
-        "sections": {
-          "ring": {
-            "name": "Ringpuffer",
-            "description": "Den Ringpuffer richtest du im Panel (Box › Mitschnitt) oder über seine Entitäten am Gerät der Box oder eines Repeaters ein. Speichern dieser Optionen lädt die Integration neu; ein eingeschalteter Ringpuffer startet danach wieder.",
-            "data": {
-              "ring_save_on_end": "Beim Neuladen und Stopp sichern"
-            },
-            "data_description": {
-              "ring_save_on_end": "Sichert den Puffer auch, wenn die Integration neu geladen wird (auch beim Speichern der Optionen) oder Home Assistant stoppt oder neu startet. Ausgeschaltet wird sein Inhalt dann verworfen. Gilt auch für den Ringpuffer eines Repeaters. Der Auslöser, die Knöpfe und das Beenden sichern weiterhin."
-            }
-          }
         }
       }
     }
@@ -340,7 +328,12 @@
         "name": "Zugangsprofil"
       },
       "ring_interface": {
-        "name": "Ringpuffer-Schnittstelle"
+        "name": "Ringpuffer-Schnittstelle",
+        "state_attributes": {
+          "interface": {
+            "name": "Schnittstelle"
+          }
+        }
       }
     },
     "switch": {
@@ -376,6 +369,9 @@
       },
       "port": {
         "name": "Portfreigabe {name}"
+      },
+      "ring_save_on_end": {
+        "name": "Ringpuffer: beim Neuladen und Stopp sichern"
       }
     },
     "button": {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant, callback
@@ -21,6 +22,7 @@ from .entity import (
     is_mesh_node,
     ring_refusal,
 )
+from .interface_names import interface_name
 from .models import Host
 from .repeater import RepeaterCoordinator
 
@@ -104,7 +106,7 @@ class FritzNetworkAccessProfile(FritzNetworkClientEntity, SelectEntity):
 
 
 class FritzNetworkRingInterface(FritzNetworkRingEntity, SelectEntity):
-    """The interface the ring buffer records on, by its id as the box has it."""
+    """The interface the ring buffer records on: its name and the id the box has for it."""
 
     def __init__(
         self,
@@ -114,7 +116,7 @@ class FritzNetworkRingInterface(FritzNetworkRingEntity, SelectEntity):
     ) -> None:
         super().__init__(hass, entry, "select", KEY_RING_INTERFACE, repeater)
         self._enable_on_box()
-        self._offered: list[str] = []
+        self._found: list[dict[str, Any]] = []
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -125,8 +127,7 @@ class FritzNetworkRingInterface(FritzNetworkRingEntity, SelectEntity):
         self.hass.async_create_task(self._async_read(), eager_start=False)
 
     async def _async_read(self, _now: datetime | None = None) -> None:
-        found = await self.hass.async_add_executor_job(self._manager.interfaces)
-        self._offered = [item["id"] for item in found]
+        self._found = await self.hass.async_add_executor_job(self._manager.interfaces)
         if self.hass is not None and self.platform is not None:
             self._write()
 
@@ -134,17 +135,34 @@ class FritzNetworkRingInterface(FritzNetworkRingEntity, SelectEntity):
     def _write(self) -> None:
         self.async_write_ha_state()
 
-    @property
-    def options(self) -> list[str]:
-        current = self.current_option
-        return self._offered if current in self._offered else [*self._offered, current]
+    def _choices(self) -> dict[str, str]:
+        """Shown name -> id, in the order of the box; the chosen one is always among them."""
+        found = list(self._found)
+        current = self._manager.ring_config["interface"]
+        if current not in (item["id"] for item in found):
+            found.append({"id": current, "label": current})
+        language = self.hass.config.language
+        choices = {}
+        for item in found:
+            name = interface_name(item, self._manager.bands.get(item["id"]), language)
+            choices[item["id"] if name == item["id"] else f"{name} ({item['id']})"] = item["id"]
+        return choices
 
     @property
-    def current_option(self) -> str:
-        return self._manager.ring_config["interface"]
+    def options(self) -> list[str]:
+        return list(self._choices())
+
+    @property
+    def current_option(self) -> str | None:
+        current = self._manager.ring_config["interface"]
+        return next((name for name, ident in self._choices().items() if ident == current), None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {"interface": self._manager.ring_config["interface"]}
 
     async def async_select_option(self, option: str) -> None:
         try:
-            self._manager.async_configure(interface=option)
+            self._manager.async_configure(interface=self._choices()[option])
         except ValueError as err:
             raise ring_refusal(err) from err

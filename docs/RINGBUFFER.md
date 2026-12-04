@@ -29,16 +29,16 @@ The same requirements as for a [capture](USER-GUIDE.md#side-panel): the box user
 ## Quick start
 
 1. Sidebar **FRITZ!Box → Box → Capture**, card **Ring buffer**.
-2. Choose the interface (mostly `1-lan`), minutes and size limit, a packet filter if wished.
+2. Under **Recording** choose the interface (mostly `1-lan`), the time span and the largest size, a packet filter if wished.
 3. **Start ring buffer**.
 4. When something goes wrong: **Save now**.
-5. To save automatically, enter entity, state and wait under **Save automatically** and save them.
+5. To save automatically, choose the entity under **Save automatically**, the state at **Save when it** and the seconds at **Keep recording**, then **Save trigger**.
 
 ## Settings
 
 ![One set of settings for panel and device](images/ringpuffer/en-werte.svg)
 
-Panel and device show and change the same values. Changes count **from the next start**; while the buffer runs with old values the panel offers **Restart now (saves first)**.
+Panel and device show and change the same values. Changes count **from the next start**; while the buffer runs with old values the panel offers **Restart now (saves first)**. When you change something in the panel while the buffer runs, **Save and restart** does it too.
 
 | Setting | Limits | Preset | Panel | Device |
 |---|---|---|---|---|
@@ -46,9 +46,9 @@ Panel and device show and change the same values. Changes count **from the next 
 | Duration | 1 to 30 minutes | 5 | yes | yes |
 | Size limit | 1 to 500 MB, all buffers together at most 500 MB | 100 | yes | yes |
 | Packet filter | up to 512 characters, 255 on the device | empty | yes | yes |
-| Only this device | applied when saving | all | yes | no |
-| Trigger (one for all) | entity, state, 0 to 300 s | none, 30 s | yes | no, automation |
-| Save on reload and stop | for all buffers | on | no | options of the integration |
+| Only traffic of (one device) | applied when saving | all | yes | no |
+| Trigger (one for all) | entity, state, 0 to 300 s (shorter than the time span) | none, 30 s | yes | no, automation |
+| Save on reload and stop | for all buffers | on | yes | switch on the box |
 
 ## On and off
 
@@ -71,15 +71,18 @@ Panel and device show and change the same values. Changes count **from the next 
 | ring buffer, saved on reload of the integration | reload, saving the options | comes back |
 | ring buffer, saved on stop of Home Assistant | stop or restart of Home Assistant | comes back |
 
-Reload and stop save only while the option **Save on reload and stop** is on.
+Reload and stop save only while **Save on reload and stop** is on (checkbox in the panel or switch on the device of the box).
 
 ## The trigger
 
 ![Steps of the trigger](images/ringpuffer/en-ausloeser.svg)
 
 - It **starts nothing**. Without a running buffer nothing happens; the panel and the problem sensor point that out.
+- In the panel you search the entity by name or id and pick it from the list below the field; its current state is shown below. **×** empties the field.
 - It saves **every** running buffer.
-- The state is the internal value such as `on`, `off` or `home`, not the translated word. Empty: any change.
+- **Save when it** offers the states that fit the entity, with the translation and the internal value, such as “Off (off)”. **changes (any change)** takes every change. With **Other value …** you enter the internal value yourself. There are no thresholds for numbers: use an automation with `fritzbox_network.ring_save` for that.
+- **Keep recording** is the time between the event and the save, so the file shows what happened afterwards too. Example: with a time span of 5 minutes and 30 seconds it holds about 270 s before and 30 s after. At most 300 s, and at least 10 s less than the time span.
+- **Remove trigger** switches it off.
 - Being unavailable or unknown alone triggers nothing. `on` → unavailable → `off` counts, `on` → unavailable → `on` does not.
 
 ## Automations
@@ -128,7 +131,8 @@ The pictures show sample data.
 |---|---|---|
 | Ring buffer | `switch.fritz_network_ring_buffer` | on and off |
 | Save ring buffer | `button.fritz_network_ring_save` | save now |
-| Ring buffer interface | `select.fritz_network_ring_interface` | interface |
+| Ring buffer interface | `select.fritz_network_ring_interface` | interface, by name and id; attribute `interface` |
+| Ring buffer: save on reload and stop | `switch.fritz_network_ring_save_on_end` | for all buffers, on the box only |
 | Ring buffer duration | `number.fritz_network_ring_minutes` | duration |
 | Ring buffer size limit | `number.fritz_network_ring_size` | size limit |
 | Ring buffer packet filter | `text.fritz_network_ring_filter` | packet filter, up to 255 characters; a longer one from the panel is left alone |

@@ -811,7 +811,7 @@ async def test_the_options_of_earlier_versions_are_taken_over_once(hass, fake_cl
     }
     # moved: nothing of it stays in the options, and the entry is of the new version
     assert not set(OLD_OPTIONS) & set(entry.options)
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     await _until(hass, lambda: _holds(hass, entry))  # the autostart became "on"
     assert asked == [("1-eth1", "udp port 53")]
 
@@ -901,6 +901,12 @@ async def test_a_trigger_set_in_the_panel_counts_at_once(hass, hass_ws_client, f
     assert [f["trigger"] for f in manager.files()] == ["binary_sensor.other"]
 
     assert (await trigger("not an entity"))["error"]["code"] == "invalid"
+    # what came before the event must still be in the buffer: the one that runs holds 5 minutes
+    assert manager.trigger_limit == 290
+    manager.async_set_trigger("binary_sensor.nas", None, 290)
+    with pytest.raises(ValueError, match="longer than the ring buffer"):
+        manager.async_set_trigger("binary_sensor.nas", None, 291)
+    manager.async_set_trigger(None, None, 300)  # clearing it is always possible
     await _end(hass, entry)
 
 
@@ -931,8 +937,13 @@ async def test_the_panel_and_the_entities_share_the_settings(
     assert float(hass.states.get(minutes).state) == 8
     assert float(hass.states.get(size).state) == 60
     assert hass.states.get(bpf).state == "arp"
-    assert hass.states.get(interface).state == "1-lan"
-    assert "1-vap0" in hass.states.get(interface).attributes["options"]
+    # the interface is shown by name, with the id of the box
+    lan = "Whole home network (1-lan)"
+    vap = "Wi-Fi 2.4 GHz (assumed) (1-vap0)"
+    internet = "1. Internetverbindung (2-1)"
+    assert hass.states.get(interface).state == lan
+    assert hass.states.get(interface).attributes["interface"] == "1-lan"
+    assert vap in hass.states.get(interface).attributes["options"]
 
     async def call(domain, service, entity_id, **data):
         await hass.services.async_call(
@@ -940,7 +951,7 @@ async def test_the_panel_and_the_entities_share_the_settings(
         )
 
     await call("number", "set_value", minutes, value=4)
-    await call("select", "select_option", interface, option="1-vap0")
+    await call("select", "select_option", interface, option=vap)
     await call("text", "set_value", bpf, value="udp port 53")
     status = (await _call(client, STATUS, entry_id=entry.entry_id))["result"]
     assert status["ring_config"] == {
@@ -952,7 +963,7 @@ async def test_the_panel_and_the_entities_share_the_settings(
     }
     # what cannot be applied is refused: a filter on the internet connection
     with pytest.raises(HomeAssistantError) as refused:
-        await call("select", "select_option", interface, option="2-1")
+        await call("select", "select_option", interface, option=internet)
     assert refused.value.translation_key == "capture_filter_invalid"
 
     await call("switch", "turn_on", "switch.fritz_network_ring_buffer")
@@ -966,3 +977,52 @@ async def test_the_panel_and_the_entities_share_the_settings(
     await hass.async_block_till_done()
     assert hass.states.get(bpf).state == "unknown"
     assert hass.states.get(bpf).attributes["too_long"] is True
+
+
+async def test_saving_on_reload_and_stop_is_a_switch_and_moves_out_of_the_options(
+    hass, hass_ws_client, fake_client, entry
+):
+    # an entry of the stage before: the rings are taken over, this was still an option
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "ring_save_on_end": False}, minor_version=2
+    )
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    switch = "switch.fritz_network_ring_save_on_end"
+    assert "ring_save_on_end" not in entry.options
+    assert not manager.save_on_end
+    assert hass.states.get(switch).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    status = (await _call(client, STATUS, entry_id=entry.entry_id))["result"]
+    assert status["ring_save_on_end"] is True
+    reply = await _call(
+        client, f"{DOMAIN}/capture/ring_save_on_end", entry_id=entry.entry_id, enabled=False
+    )
+    assert reply["result"]["ring_save_on_end"] is False
+    await hass.async_block_till_done()
+    assert hass.states.get(switch).state == "off"
+    # kept over a reload
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.data[KEY_CAPTURES][entry.entry_id].save_on_end
+
+
+def test_the_names_of_the_interfaces_are_those_of_the_panel():
+    from custom_components.fritzbox_network.interface_names import interface_name
+
+    def name(ident, label="x", band=None, language="de", **more):
+        return interface_name({"id": ident, "label": label, **more}, band, language)
+
+    assert name("1-eth2") == "LAN-Anschluss 3"
+    assert name("1-vap0") == "WLAN 2,4 GHz (angenommen)"
+    assert name("1-vap1", band="5ghz") == "WLAN 5 GHz"
+    assert name("1-vap7") == "WLAN-Zugangspunkt 8"
+    assert name("1-guest4") == "Gastnetz 2,4 GHz"
+    assert name("1-wg0", language="en-GB") == "WireGuard connection 0"
+    assert name("3-0") == "Routing, gesamter Verkehr"
+    assert name("3-17", "AP2") == "Routing: AP2"
+    assert name("2-1", "1. Internet") == "1. Internet"
+    assert name("1-lan", repeater=True) == "Netzwerk des Repeaters"
+    assert name("1-ath0", "ath0", repeater=True, language="fr") == "ath0"

@@ -47,6 +47,7 @@ from .const import (
     CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_MB,
+    CONF_RING_SAVE_ON_END,
     CONF_RING_TRIGGER,
     CONF_RING_TRIGGER_STATE,
     DEFAULT_RING_AFTER,
@@ -575,7 +576,7 @@ class CaptureManager:
         # kept by the box for itself and its repeaters, by the MAC of the repeater ("" the box):
         # the settings of each ring buffer, the ones that are on (they come back after a reload
         # or restart), the trigger that saves them, and what was saved from one last
-        self.rings: dict[str, Any] = {"config": {}, "on": [], "trigger": {}, "migrated": False}
+        self.rings: dict[str, Any] = _read_rings(None)
         self.last_saves: dict[str, dict[str, Any]] = {}
         # the addresses and the name of a device of the box, to narrow a ring buffer to it
         self.host_info: Callable[[str], tuple[tuple[str, ...], str | None]] | None = None
@@ -718,6 +719,19 @@ class CaptureManager:
         )
 
     @property
+    def save_on_end(self) -> bool:
+        """Whether the ring buffers are saved when the integration is reloaded or Home
+        Assistant stops; one setting of the box for all of them."""
+        return bool((self.main or self).rings["save_on_end"])
+
+    @callback
+    def async_set_save_on_end(self, enabled: bool) -> None:
+        box = self.main or self
+        box.rings["save_on_end"] = enabled
+        box.keep()
+        box._notify()  # noqa: SLF001
+
+    @property
     def ring_trigger(self) -> dict[str, Any]:
         """The entity whose change saves the ring buffers, the state and the wait after it."""
         stored = (self.main or self).rings["trigger"]
@@ -728,6 +742,17 @@ class CaptureManager:
             "after": DEFAULT_RING_AFTER if after is None else int(after),
         }
 
+    @property
+    def trigger_limit(self) -> int:
+        """The longest wait after the trigger, in seconds.
+
+        What came before the event must still be in every ring buffer that runs; while none
+        does, in the one of the box as it is set.
+        """
+        running = [m.ring.minutes for m in self.family if m.ring is not None]
+        minutes = min(running) if running else self.ring_config["minutes"]
+        return max(0, min(RING_MAX_AFTER, minutes * 60 - 10))
+
     @callback
     def async_set_trigger(self, entity: str | None, state: str | None, after: int) -> None:
         """Set or clear the trigger of the box; it counts at once. Raises ValueError."""
@@ -735,6 +760,8 @@ class CaptureManager:
             raise ValueError("unknown entity")
         if not 0 <= after <= RING_MAX_AFTER:
             raise ValueError("invalid wait")
+        if entity and after > self.trigger_limit:
+            raise ValueError("wait longer than the ring buffer")
         self.rings["trigger"] = {
             "entity": entity or None,
             "state": (state or "").strip() or None,
@@ -1643,6 +1670,7 @@ OLD_RING_OPTIONS = (
     CONF_RING_REPEATER_INTERFACE,
     CONF_RING_REPEATER_FILTER,
     CONF_RING_REPEATER_MB,
+    CONF_RING_SAVE_ON_END,
 )
 
 
@@ -1691,7 +1719,13 @@ def take_over_ring_options(rings: dict[str, Any], options: Mapping[str, Any]) ->
 
 def _read_rings(stored: Any) -> dict[str, Any]:
     """What is kept about the ring buffers, from the storage; what is not there or odd is empty."""
-    rings: dict[str, Any] = {"config": {}, "on": [], "trigger": {}, "migrated": False}
+    rings: dict[str, Any] = {
+        "config": {},
+        "on": [],
+        "trigger": {},
+        "save_on_end": True,
+        "migrated": False,
+    }
     kept = stored.get("rings") if isinstance(stored, dict) else None
     if isinstance(kept, dict):
         for key, empty in list(rings.items()):
@@ -1714,6 +1748,9 @@ async def async_move_ring_options(
     data = dict(stored) if isinstance(stored, dict) else {}
     data["rings"] = rings = _read_rings(data)
     take_over_ring_options(rings, options)
+    # an option of its own until the options let go of the ring buffers altogether
+    if CONF_RING_SAVE_ON_END in options:
+        rings["save_on_end"] = bool(options[CONF_RING_SAVE_ON_END])
     await store.async_save(data)
     read = await Store(hass, STORAGE_VERSION, key).async_load()
     return isinstance(read, dict) and read.get("rings") == rings

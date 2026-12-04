@@ -30,6 +30,7 @@ from .const import (
     KEY_PORT_PREFIX,
     KEY_PRIORITY,
     KEY_RING_BUFFER,
+    KEY_RING_SAVE_ON_END,
     KEY_ROUTE_SWITCH,
     KEY_VPN_SWITCH,
     KEY_WIFI_PREFIX,
@@ -68,6 +69,7 @@ async def async_setup_entry(
         FritzNetworkRingBuffer(hass, entry, source)
         for source in async_ring_sources(hass, entry, "switch", KEY_RING_BUFFER)
     )
+    async_add_entities([FritzNetworkRingSaveOnEnd(hass, entry)])
     if not entry.runtime_data.can_write:
         return
     areas = switch_areas(entry)
@@ -616,6 +618,26 @@ class FritzNetworkRingBuffer(FritzNetworkRingEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._manager.async_ring_stop()
+
+
+class FritzNetworkRingSaveOnEnd(FritzNetworkRingEntity, SwitchEntity):
+    """Whether the ring buffers are saved when the integration is reloaded or Home Assistant
+    stops; on the box, for all of them."""
+
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(self, hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+        super().__init__(hass, entry, "switch", KEY_RING_SAVE_ON_END)
+
+    @property
+    def is_on(self) -> bool:
+        return self._manager.save_on_end
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._manager.async_set_save_on_end(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._manager.async_set_save_on_end(False)
 
 
 class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):

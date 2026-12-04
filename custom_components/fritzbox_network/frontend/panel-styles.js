@@ -638,8 +638,29 @@ export const PANEL_CSS = `
   .capfilter code, .capbpf code { overflow-wrap: anywhere; }
   .capfilter { display: block; color: var(--muted); }
   .ringset { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .rghead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+  .rghead small { color: var(--muted); font-size: 12px; }
+  .capform.rgform { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+  .rgform .field small, .rgentity small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+  .rgform select, .rgentity input { width: 100%; height: 42px; min-width: 0; }
+  .rgentity { margin-top: 8px; }
+  .rgentity .label { display: block; margin-bottom: 4px; }
+  .rgrow { display: flex; gap: 6px; align-items: center; }
+  .rgrow input { flex: 1; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; }
+  .rgclear { min-width: 42px; height: 42px; font-size: 18px; }
+  .ringset .rgsentence { margin: 8px 0 0; }
+  .ringset .bad, .rgform small.bad, .rgentity small.bad { color: var(--danger, #b3261e); }
+  .rghelp { margin-top: 14px; }
+  .rghelp summary { cursor: pointer; color: var(--muted); }
   .ringset > small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .ringset .capbtns { margin-top: 10px; }
+  .rgpicks { display: grid; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 4px; }
+  .rgpick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .rgpick:first-child { border-top: 0; }
+  .rgpick:hover, .rgpick:focus-visible { background: var(--soft); }
+  .rgpick code { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .ringset small .bad { color: var(--danger, #b3261e); }
+  .rgcheck { display: flex; gap: 10px; align-items: center; cursor: pointer; }
   .capform input[type="text"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; min-width: 0; }
   .capbpf { display: grid; gap: 4px; margin-top: 10px; }
   .capbpf small { color: var(--muted); font-size: 12px; }
