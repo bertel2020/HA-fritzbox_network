@@ -33,45 +33,126 @@ Die Integration arbeitet lokal mit der FRITZ!Box (TR-064). Ins Internet verbinde
 
 ## Screenshots
 
+Alle Bilder zeigen Beispieldaten.
+
+### Seitenpanel
+
+<p align="center"><b>Übersicht</b></p>
 <p align="center">
-  <img src="screenshots/overview-light.png" alt="Seitenpanel mit der Übersicht" width="100%">
+  <img src="screenshots/overview-light.png" alt="Übersicht" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Geräteliste</b></p>
+      <img src="screenshots/net-light.png" alt="Geräteliste" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Netzkarte</b></p>
+      <img src="screenshots/map-light.png" alt="Netzkarte" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Gerätedetail</b></p>
+      <img src="screenshots/device-light.png" alt="Gerätedetail" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Internet</b></p>
+      <img src="screenshots/internet-light.png" alt="Internet" width="100%">
+    </td>
+  </tr>
+</table>
+
+<p align="center"><b>Box: Laufzeit, CPU, Temperatur und RAM mit Verlauf</b></p>
 <p align="center">
-  <img src="screenshots/net-light.png" alt="Seitenpanel mit der Geräteliste" width="100%">
+  <img src="screenshots/box-light.png" alt="Box: Laufzeit, CPU, Temperatur und RAM mit Verlauf" width="100%">
 </p>
 
-<p align="center">
-  <img src="screenshots/box-light.png" alt="Seitenpanel mit der Box-Seite: Laufzeit, CPU, Temperatur und RAM mit Verlauf" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>VPN</b></p>
+      <img src="screenshots/vpn-light.png" alt="VPN" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Statische Routen</b></p>
+      <img src="screenshots/routes-light.png" alt="Statische Routen" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Gerätefilter</b></p>
+      <img src="screenshots/filter-light.png" alt="Gerätefilter" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Aufräumen</b></p>
+      <img src="screenshots/cleanup-light.png" alt="Aufräumen" width="100%">
+    </td>
+  </tr>
+</table>
 
-| Netzkarte | Gerätedetail |
-| --- | --- |
-| ![Netzkarte](screenshots/map-light.png) | ![Gerätedetail](screenshots/device-light.png) |
+### Dashboard-Karten
 
-| Internet | Topologie-Karte |
-| --- | --- |
-| ![Internet](screenshots/internet-light.png) | ![Topologie-Karte](screenshots/topology-light.png) |
-
-| Funk-Karte | Geräte-Karte |
-| --- | --- |
-| ![Funk-Karte](screenshots/radio-light.png) | ![Geräte-Karte](screenshots/devices-light.png) |
-
-| VPN-Karte | Routen-Karte |
-| --- | --- |
-| ![VPN-Karte](screenshots/vpncard-light.png) | ![Routen-Karte](screenshots/routescard-light.png) |
-
-| VPN-Seite | Routen-Seite |
-| --- | --- |
-| ![VPN-Seite](screenshots/vpn-light.png) | ![Routen-Seite](screenshots/routes-light.png) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Topologie</b></p>
+      <img src="screenshots/topology-light.png" alt="Topologie" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Funk</b></p>
+      <img src="screenshots/radio-light.png" alt="Funk" width="100%">
+      <p align="center"><b>Geräte</b></p>
+      <img src="screenshots/devices-light.png" alt="Geräte" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>VPN</b></p>
+      <img src="screenshots/vpncard-light.png" alt="VPN" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Routen</b></p>
+      <img src="screenshots/routescard-light.png" alt="Routen" width="100%">
+    </td>
+  </tr>
+</table>
 
 <details>
-<summary>Dunkles Design</summary>
+<summary><b>Ringpuffer</b></summary>
+<br>
 
 <p align="center">
-  <img src="screenshots/net-dark.png" alt="Seitenpanel mit der Geräteliste (dunkel)" width="48%">
-  <img src="screenshots/map-dark.png" alt="Netzkarte (dunkel)" width="48%">
+  <img src="docs/images/ringpuffer/de-panel-laeuft.png" alt="Ringpuffer im Panel: läuft, mit Aufzeichnung, Paketfilter und Auslöser" width="70%">
 </p>
+
+Mehr dazu auf der Seite zum [Ringpuffer](docs/RINGPUFFER.de.md).
+
+</details>
+
+<details>
+<summary><b>Dunkles Design</b></summary>
+<br>
+
+<p align="center"><b>Übersicht</b></p>
+<p align="center">
+  <img src="screenshots/overview-dark.png" alt="Übersicht" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Geräteliste</b></p>
+      <img src="screenshots/net-dark.png" alt="Geräteliste" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Netzkarte</b></p>
+      <img src="screenshots/map-dark.png" alt="Netzkarte" width="100%">
+    </td>
+  </tr>
+</table>
 
 </details>
 

@@ -33,45 +33,126 @@ The integration works locally with the FRITZ!Box (TR-064). It connects to the in
 
 ## Screenshots
 
+All pictures show sample data.
+
+### Side panel
+
+<p align="center"><b>Overview</b></p>
 <p align="center">
-  <img src="screenshots-en/overview-light.png" alt="Side panel with the overview" width="100%">
+  <img src="screenshots-en/overview-light.png" alt="Overview" width="100%">
 </p>
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Device list</b></p>
+      <img src="screenshots-en/net-light.png" alt="Device list" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Network map</b></p>
+      <img src="screenshots-en/map-light.png" alt="Network map" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Device page</b></p>
+      <img src="screenshots-en/device-light.png" alt="Device page" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Internet</b></p>
+      <img src="screenshots-en/internet-light.png" alt="Internet" width="100%">
+    </td>
+  </tr>
+</table>
+
+<p align="center"><b>Box: uptime, CPU, temperature and RAM with their course</b></p>
 <p align="center">
-  <img src="screenshots-en/net-light.png" alt="Side panel with the device list" width="100%">
+  <img src="screenshots-en/box-light.png" alt="Box: uptime, CPU, temperature and RAM with their course" width="100%">
 </p>
 
-<p align="center">
-  <img src="screenshots-en/box-light.png" alt="Side panel with the box page: uptime, CPU, temperature and RAM with their course" width="100%">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>VPN</b></p>
+      <img src="screenshots-en/vpn-light.png" alt="VPN" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Static routes</b></p>
+      <img src="screenshots-en/routes-light.png" alt="Static routes" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Device filter</b></p>
+      <img src="screenshots-en/filter-light.png" alt="Device filter" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Cleanup</b></p>
+      <img src="screenshots-en/cleanup-light.png" alt="Cleanup" width="100%">
+    </td>
+  </tr>
+</table>
 
-| Network map | Device page |
-| --- | --- |
-| ![Network map](screenshots-en/map-light.png) | ![Device page](screenshots-en/device-light.png) |
+### Dashboard cards
 
-| Internet | Topology card |
-| --- | --- |
-| ![Internet](screenshots-en/internet-light.png) | ![Topology card](screenshots-en/topology-light.png) |
-
-| Wi-Fi card | Devices card |
-| --- | --- |
-| ![Wi-Fi card](screenshots-en/radio-light.png) | ![Devices card](screenshots-en/devices-light.png) |
-
-| VPN card | Routes card |
-| --- | --- |
-| ![VPN card](screenshots-en/vpncard-light.png) | ![Routes card](screenshots-en/routescard-light.png) |
-
-| VPN page | Routes page |
-| --- | --- |
-| ![VPN page](screenshots-en/vpn-light.png) | ![Routes page](screenshots-en/routes-light.png) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Topology</b></p>
+      <img src="screenshots-en/topology-light.png" alt="Topology" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Wi-Fi</b></p>
+      <img src="screenshots-en/radio-light.png" alt="Wi-Fi" width="100%">
+      <p align="center"><b>Devices</b></p>
+      <img src="screenshots-en/devices-light.png" alt="Devices" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>VPN</b></p>
+      <img src="screenshots-en/vpncard-light.png" alt="VPN" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Routes</b></p>
+      <img src="screenshots-en/routescard-light.png" alt="Routes" width="100%">
+    </td>
+  </tr>
+</table>
 
 <details>
-<summary>Dark theme</summary>
+<summary><b>Ring buffer</b></summary>
+<br>
 
 <p align="center">
-  <img src="screenshots-en/net-dark.png" alt="Side panel with the device list (dark)" width="48%">
-  <img src="screenshots-en/map-dark.png" alt="Network map (dark)" width="48%">
+  <img src="docs/images/ringpuffer/en-panel-laeuft.png" alt="Ring buffer in the panel: running, with recording, packet filter and trigger" width="70%">
 </p>
+
+More on the page about the [ring buffer](docs/RINGBUFFER.md).
+
+</details>
+
+<details>
+<summary><b>Dark theme</b></summary>
+<br>
+
+<p align="center"><b>Overview</b></p>
+<p align="center">
+  <img src="screenshots-en/overview-dark.png" alt="Overview" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Device list</b></p>
+      <img src="screenshots-en/net-dark.png" alt="Device list" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Network map</b></p>
+      <img src="screenshots-en/map-dark.png" alt="Network map" width="100%">
+    </td>
+  </tr>
+</table>
 
 </details>
 
