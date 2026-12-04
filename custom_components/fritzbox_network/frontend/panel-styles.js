@@ -632,9 +632,12 @@ export const PANEL_CSS = `
   ul.ports li:first-child { border-top: 0; }
   .capform { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; margin: 8px 0; }
   .capform input[type="number"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); padding: 0 12px; min-width: 0; }
-  .caprun { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin: 8px 0; }
+  .caprun { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 12px; align-items: center; margin: 8px 0; }
+  .caprun > .label { grid-column: 1 / -1; }
+  .caprun .meter { display: block; margin: 0; }
   .caprun small { color: var(--muted); }
-  .caprun .capfilter { grid-column: 1; }
+  .caprun .capfilter { grid-column: 1 / -1; }
+  @container app (max-width: 600px) { .caprun { grid-template-columns: minmax(0, 1fr) auto; } .caprun .meter { grid-column: 1 / -1; } }
   .capfilter code, .capbpf code { overflow-wrap: anywhere; }
   .capfilter { display: block; color: var(--muted); }
   .ringset { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -670,6 +673,8 @@ export const PANEL_CSS = `
   .bpfrow input[aria-invalid="true"] { border-color: var(--danger, #b3261e); }
   .bpfrow input:disabled { opacity: .55; }
   .bpfrow select { flex: 0 1 240px; min-width: 0; }
+  /* the name of a trigger entity is long: its chip wraps */
+  .capmain .chip { max-width: 100%; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; }
   .capmain .chip.proto { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.checksteps li.bad .pdesc { color: var(--danger, #b3261e); }
   .apblock + .apblock { margin-top: 14px; }
@@ -853,14 +858,16 @@ export const PANEL_CSS = `
   .subtabs { margin-bottom: var(--gap); }
   .detectrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 8px; }
   .detectrow small { color: var(--muted); flex: 1 1 260px; }
-  .capexisting { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .capsum { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .capsum ul.ports { margin-bottom: 10px; }
   .capstart { background: var(--soft); border-radius: 14px; padding: 14px 16px; margin: 10px 0 6px; }
   .capstart .capform { margin: 0; }
+  .capstart .capform .field.wide { grid-column: span 2; }
+  @container app (max-width: 600px) { .capstart .capform .field.wide, .capstart .capform .field.src { grid-column: 1 / -1; } }
   .capstart p.bad { color: var(--danger, #b3261e); margin: 8px 0 0; }
   .detectrow { padding: 0 4px; }
-  ul.capfiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  /* the column may not grow with a long filter, which would widen the whole page on a phone */
+  ul.capfiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   li.capfile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   li.capfile:hover { background: var(--soft); }
   .capmain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }

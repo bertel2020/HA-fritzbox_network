@@ -2314,3 +2314,11 @@ test("a repeater that refuses the login says so and starts nothing", () => {
   const fine = capture.renderCapture({ ...status, repeaters: [{ ...repeater, login_refused: false }] }, ctx);
   assert.doesNotMatch(fine, /lehnt die Anmeldung ab/);
 });
+
+test("the capture page shows the ring buffer before the kept files", () => {
+  const status = { job: null, interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], repeaters: [], ring: { active: false }, files: [{ name: "a.pcap", bytes: 1, time: "2026-12-04T10:00:00Z", interface: "1lan" }], url: "/x/", limits: { min_seconds: 5, max_seconds: 600, seconds: 60, max_mb: 200, mb: 50 } };
+  const html = capture.renderCapture(status, { t: texts.panelTexts("de"), language: "de", canWrite: true, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
+  const at = (words) => html.indexOf(words);
+  assert.ok(at('id="cap-if"') < at('id="rg-if"') && at('id="rg-if"') < at("capexisting") && at("capexisting") < at("a.pcap"));
+  assert.match(html, /<label class="field wide">.*?id="cap-if"/s);
+});

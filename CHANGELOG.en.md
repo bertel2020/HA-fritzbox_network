@@ -8,8 +8,13 @@ All notable changes to this integration are recorded here.
 
 - **A password per repeater:** where a controlled repeater refuses the login of the box, a repair appears in which you enter its password (and its user, if switched on there). The panel and the sensor “Ring buffer problem” name the refused login.
 
+### Changed
+
+- Capture page: the ring buffer comes right below the capture, the kept files follow as a card of their own at the end. The choice of the interface is wider.
+
 ### Fixed
 
+- Capture page: a long packet filter or trigger name in the list of files made the page too wide on a phone; while a capture ran, “Stop” sat as a wide bar below the progress.
 - A repeater with another password was asked with the login of the box every 5 minutes and filled its log with that. After two refusals this happens only every 6 hours.
 - Repair for devices offline for long: its form could not be opened in Home Assistant.
 

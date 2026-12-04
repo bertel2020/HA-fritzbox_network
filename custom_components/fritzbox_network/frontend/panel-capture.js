@@ -255,7 +255,7 @@ function option(value, label, chosen) {
 function running(job, t, language, source = "", name = "") {
   const c = t.inet.capture;
   const percent = Math.min(100, Math.round(((job.elapsed ?? 0) / job.seconds) * 100));
-  return `<div class="caprun">${name ? `<span class="label">${escapeHtml(name)}</span><span></span>` : ""}<span class="meter" role="progressbar" aria-label="${escapeHtml(c.running)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
+  return `<div class="caprun">${name ? `<span class="label">${escapeHtml(name)}</span>` : ""}<span class="meter" role="progressbar" aria-label="${escapeHtml(c.running)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>
     <small>${escapeHtml(fill(c.progress, { elapsed: Math.round(job.elapsed ?? 0), seconds: job.seconds, size: formatBytes(job.bytes, language) }))}</small>
     <button class="btn" data-act="cap-stop" data-source="${escapeHtml(source)}">${escapeHtml(c.stop)}</button>${filterLine(job.bpf, c)}</div>`;
 }
@@ -593,12 +593,12 @@ export function renderCapture(capture, ctx) {
   const refused = Boolean(chosen.login_refused);
   const hasAccessPoints = !chosen.source && capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
   const sources = repeaters.length
-    ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
+    ? `<label class="field src"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
     : "";
   const lim = capture.limits;
   const off = blocked ? " disabled" : "";
   const controls = `<div class="capstart"><div class="capform">${sources}
-      <label class="field"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
+      <label class="field wide"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
       <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
@@ -613,7 +613,10 @@ export function renderCapture(capture, ctx) {
         .map(({ kind, item }) => (kind === "file" ? fileLine(item, t, language, clients, interfacesOf(item, capture)) : failureLine(item, t, language, clients, interfacesOf(item, capture))))
         .join("")}</ul>`
     : `<p class="hint">${escapeHtml(c.none)}</p>`;
-  const files = `<div class="capexisting"><span class="label">${escapeHtml(fill(c.existing, { n: capture.files.length }))}</span>${list}</div>`;
+  // the files come last: the list grows long, and the ring buffer must not hide behind it
+  const files = `<section class="card sec capexisting"><div class="chead"><span class="label">${escapeHtml(fill(c.existing, { n: capture.files.length }))}</span></div>
+    ${list}
+    ${ctx.summary ? summaryBlock(ctx.summary, t, language) : ""}</section>`;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(c.title)}</span></div>
     ${controls}
     ${busy ? running(job, t, language, chosen.source) : result(job, t, language)}
@@ -621,8 +624,7 @@ export function renderCapture(capture, ctx) {
       .filter((other) => other.source !== chosen.source && other.job?.state === "running")
       .map((other) => running(other.job, t, language, other.source, other.name || c.box))
       .join("")}
-    ${files}
-    ${ctx.summary ? summaryBlock(ctx.summary, t, language) : ""}
     ${noteHtml(t.diag.note, c.hint)}${form.mac ? `${hintNote(c.deviceHint, t)}` : ""}</section>
-    ${renderRing(capture, { ...ctx, form: ctx.ringForm ?? ringDefaults(capture) })}`;
+    ${renderRing(capture, { ...ctx, form: ctx.ringForm ?? ringDefaults(capture) })}
+    ${files}`;
 }

@@ -8,8 +8,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - **Eigenes Kennwort je Repeater:** Lehnt ein gesteuerter Repeater die Anmeldung der Box ab, erscheint eine Reparatur, in der du sein Kennwort (und, falls dort eingeschaltet, seinen Benutzer) einträgst. Das Panel und der Sensor „Ringpuffer-Problem“ nennen die abgelehnte Anmeldung.
 
+### Geändert
+
+- Seite Mitschnitt: Der Ringpuffer steht direkt unter dem Mitschnitt, die vorhandenen Dateien folgen als eigene Karte am Ende. Die Auswahl der Schnittstelle ist breiter.
+
 ### Behoben
 
+- Seite Mitschnitt: Ein langer Paketfilter oder Auslösername in der Dateiliste machte die Seite am Handy zu breit; bei laufendem Mitschnitt stand „Beenden“ als breiter Balken unter dem Fortschritt.
 - Ein Repeater mit anderem Kennwort wurde alle 5 Minuten mit der Anmeldung der Box abgefragt und füllte so sein Protokoll. Nach zwei Ablehnungen geschieht das nur noch alle 6 Stunden.
 - Reparatur „Lange offline Geräte“: Ihr Formular ließ sich in Home Assistant nicht öffnen.
 
