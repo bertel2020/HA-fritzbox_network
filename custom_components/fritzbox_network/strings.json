@@ -678,7 +678,7 @@
     },
     "capture": {
       "name": "Start packet capture",
-      "description": "Records the traffic of the box as a pcap. With a device as target only its traffic is kept. The file is in /config/fritzbox_captures and can be downloaded in the panel under Diagnosis.",
+      "description": "Records the traffic of the box as a pcap. With a device as target only its traffic is kept. The file is in /config/fritzbox_captures and can be downloaded in the panel under Box › Capture.",
       "fields": {
         "config_entry_id": {
           "name": "Box",
@@ -686,7 +686,7 @@
         },
         "interface": {
           "name": "Interface",
-          "description": "Name of the interface in the box, as on its packet capture page: 1-lan (LAN), 2-1 (1st internet connection), 1-vap0 and 1-vap1 (Wi-Fi). The panel lists them under Diagnosis. For a device choose LAN or Wi-Fi."
+          "description": "Name of the interface in the box, as on its packet capture page: 1-lan (LAN), 2-1 (1st internet connection), 1-vap0 and 1-vap1 (Wi-Fi). The panel lists them under Box › Capture. For a device choose LAN or Wi-Fi."
         },
         "filter": {
           "name": "Packet filter",

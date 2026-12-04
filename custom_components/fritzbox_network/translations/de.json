@@ -678,7 +678,7 @@
     },
     "capture": {
       "name": "Paketmitschnitt starten",
-      "description": "Zeichnet den Verkehr der Box als pcap auf. Mit einem Gerät als Ziel bleibt nur dessen Verkehr. Die Datei liegt unter /config/fritzbox_captures und ist im Panel unter Diagnose zu laden.",
+      "description": "Zeichnet den Verkehr der Box als pcap auf. Mit einem Gerät als Ziel bleibt nur dessen Verkehr. Die Datei liegt unter /config/fritzbox_captures und ist im Panel unter Box › Mitschnitt zu laden.",
       "fields": {
         "config_entry_id": {
           "name": "Box",
@@ -686,7 +686,7 @@
         },
         "interface": {
           "name": "Schnittstelle",
-          "description": "Name der Schnittstelle in der Box, wie im Paketmitschnitt der Box: 1-lan (LAN), 2-1 (1. Internetverbindung), 1-vap0 und 1-vap1 (WLAN). Die Liste zeigt das Panel unter Diagnose. Für ein Gerät LAN oder WLAN wählen."
+          "description": "Name der Schnittstelle in der Box, wie im Paketmitschnitt der Box: 1-lan (LAN), 2-1 (1. Internetverbindung), 1-vap0 und 1-vap1 (WLAN). Die Liste zeigt das Panel unter Box › Mitschnitt. Für ein Gerät LAN oder WLAN wählen."
         },
         "filter": {
           "name": "Paketfilter",
