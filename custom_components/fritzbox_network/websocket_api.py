@@ -331,6 +331,7 @@ def _internet(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
 
 def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) -> dict[str, Any]:
     """The access points and the devices at them, as the card draws them."""
+    captures = hass.data.get(KEY_CAPTURES, {}).get(coordinator.config_entry.entry_id)
     registry = er.async_get(hass)
     devices = dr.async_get(hass)
     mesh = coordinator.data.mesh
@@ -439,6 +440,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
         "internet": _internet(coordinator),
         "firmware": _firmware(coordinator),
         "vpn": _vpn(coordinator),
+        "ring": captures.overview() if captures else None,
         "nodes": nodes,
         # which kinds of device the filter of the options leaves out: the panel says so where it
         # would otherwise look as if there were none
@@ -505,6 +507,9 @@ def ws_subscribe_topology(
         hass.bus.async_listen(lr.EVENT_LABEL_REGISTRY_UPDATED, _on_label_registry),
         async_dispatcher_connect(hass, options_reload_signal(entries[0].entry_id), _on_reload),
     ]
+    # a ring buffer that ends or saves is shown at once too
+    if captures := hass.data.get(KEY_CAPTURES, {}).get(entries[0].entry_id):
+        unsubs.append(captures.async_add_listener(_send))
 
     @callback
     def _unsubscribe() -> None:

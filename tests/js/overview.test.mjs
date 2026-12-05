@@ -377,3 +377,27 @@ test("a number the provider has not registered turns the phone tile red, is a no
   assert.equal(overview.collectIssues(fine, t, NOW).some((i) => i.key === "phone-line"), false);
   assert.equal(overview.overviewTiles({ ...state, phoneLines: null }, t, { now: NOW }).find((x) => x.id === "phone").tone, "warn");
 });
+
+test("a ring buffer that needs a look is a finding, a mark at Box and an event of the day", () => {
+  const ring = {
+    running: 1,
+    problems: [{ name: "Repeater", state: "login_refused", error: null, trigger: null }],
+    events: [
+      { time: new Date(NOW - 3600000).toISOString(), name: null, kind: "saved", cause: "trigger", trigger: "Haustür" },
+      { time: new Date(NOW - 2 * 86400000).toISOString(), name: null, kind: "saved", cause: "button", trigger: null },
+    ],
+  };
+  const state = { data: { clients: [], nodes: [], ring } };
+  const issue = overview.collectIssues(state, t, NOW).find((i) => i.key === "ring-login_refused");
+  assert.equal(issue.title, "Repeater lehnt die Anmeldung ab");
+  assert.equal(issue.href, "#/capture");
+  const events = overview.todayEvents(state, t, NOW).filter((e) => e.kind === "ring");
+  assert.deepEqual(events.map((e) => [e.text, e.bad]), [["Ringpuffer auf FRITZ!Box gesichert (ausgelöst durch Haustür)", false]]);
+  const box = (data) => overview.overviewTiles({ data }, t, { now: NOW }).find((tile) => tile.id === "box").sub;
+  assert.doesNotMatch(box(state.data), /Ringpuffer/);
+  assert.match(box({ ...state.data, ring: { ...ring, problems: [] } }), /Ringpuffer läuft/);
+});
+
+test("one weak device is named in the singular", () => {
+  assert.match(texts.panelTexts("de").diag.radio.findings.weakOne, /1 Gerät mit/);
+});

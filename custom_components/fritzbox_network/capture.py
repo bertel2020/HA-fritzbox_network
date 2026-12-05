@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Callable, Mapping
 import contextlib
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 import http.client
 import json
 import logging
@@ -633,6 +633,57 @@ class CaptureManager:
         ):
             return ("trigger_without_ring", None)
         return None
+
+    def overview(self) -> dict[str, Any]:
+        """What the overview of the panel says of the ring buffers of the box and its repeaters.
+
+        How many run, those that need a look (see ``ring_problem``), and of the last day the
+        last save of each and the saves and ring buffers that failed. Read from memory only.
+        """
+        since = (dt_util.utcnow() - timedelta(days=1)).isoformat()
+        family = self.family
+
+        def entity_name(entity_id: str | None) -> str | None:
+            state = self._hass.states.get(entity_id) if entity_id else None
+            return state.name if state else entity_id
+
+        problems = [
+            {
+                "name": m.source_name,
+                "state": found[0],
+                "error": found[1],
+                "trigger": entity_name(m.ring_trigger["entity"]),
+            }
+            for m in family
+            if (found := m.ring_problem) is not None
+        ]
+        events = [
+            {
+                "time": save["time"],
+                "name": m.source_name,
+                "kind": "saved",
+                "cause": save.get("cause"),
+                "trigger": entity_name(save.get("trigger")),
+            }
+            for m in family
+            if (save := m.last_save) and str(save.get("time", "")) > since
+        ]
+        events += [
+            {
+                "time": f["time"],
+                "name": self.name_of(f.get("source"), f.get("source_name")),
+                "kind": "ended" if f.get("cause") == "filter" else "not_saved",
+                "cause": f.get("cause"),
+                "trigger": entity_name(f.get("trigger")),
+            }
+            for f in self.failures
+            if f.get("ring") and str(f.get("time", "")) > since
+        ]
+        return {
+            "running": sum(m.ring_active for m in family),
+            "problems": problems,
+            "events": events,
+        }
 
     @callback
     def login_changed(self) -> None:

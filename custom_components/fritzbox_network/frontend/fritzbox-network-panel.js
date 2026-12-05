@@ -245,7 +245,8 @@ export function renderSubTabs(active, t, state = {}) {
 const NAV_ICONS = { overview: "home", net: "network", internet: "globe", box: "router", phone: "phone", devices: "settings" };
 
 /**
- * The tabs. Internet carries a dot for the state of the line, Box one while it restarts, Phone
+ * The tabs. Internet carries a dot for the state of the line, Box one while it restarts or a ring
+ * buffer needs a look, Phone
  * one while it rings or else the number of new messages. Manage is no tab: it is the gear of the
  * header (renderManage). The phone tab is there while FRITZ!Box Telefon is found; without it, the
  * top bar keeps a paler tab (until it is hidden in this browser) and the bar at the bottom has none.
@@ -262,6 +263,7 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
   const dot = line ? `<i class="dot ${line.connected === false ? "" : "on"}" aria-hidden="true"></i>` : "";
   const label = line ? `${t.tabs.internet}, ${line.connected === false ? t.inet.state.down : t.inet.state.up}` : "";
   const restarting = state.boxRestart && state.boxRestart.phase !== "back";
+  const boxNote = restarting ? t.boxPage.restarting : state.data?.ring?.problems?.length ? t.ringNav : "";
   // the phone tab: a dot while it rings, else the number of new messages (from FRITZ!Box Telefon)
   const ringing = Boolean(state.phoneRinging);
   const unread = Number(state.phoneUnread) > 0 ? Number(state.phoneUnread) : 0;
@@ -271,7 +273,7 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
     tab("overview"),
     tab("net"),
     tab("internet", dot, label),
-    tab("box", restarting ? `<i class="dot warn" aria-hidden="true"></i>` : "", restarting ? `${t.tabs.box}, ${t.boxPage.restarting}` : ""),
+    tab("box", boxNote ? `<i class="dot warn" aria-hidden="true"></i>` : "", boxNote ? `${t.tabs.box}, ${boxNote}` : ""),
     phone ? tab("phone", phoneExtra, phoneNote ? `${t.tabs.phone}, ${phoneNote}` : "", !state.phoneFound) : "",
     bottom ? tab("devices", stale ? `<em aria-hidden="true">${stale}</em>` : "", stale ? `${t.tabs.devices}, ${fill(t.manageStale, { n: stale })}` : "") : "",
   ].join("");

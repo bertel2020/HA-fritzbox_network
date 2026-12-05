@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Übersicht: Ein Ringpuffer, der Aufmerksamkeit braucht, steht unter „Auffälligkeiten“ und markiert den Tab „Box“. „Letzte 24 Stunden“ nennt Sicherungen und Fehler, die Kachel „Box“, dass Ringpuffer laufen.
 - Geräteseite: Die feste IPv4-Adresse eines Geräts lässt sich in der FRITZ!Box festlegen, ändern und aufheben. Vorher wird geprüft, ob die Adresse ins Heimnetz passt und frei ist, danach wird aus der Box zurückgelesen. Braucht das Recht, Einstellungen zu ändern; nicht für Box, Repeater und Gäste. Mitgeschnitten an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25.
 
 ### Geändert
@@ -17,6 +18,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- „1 Geräte mit schwacher Verbindung“ heißt jetzt „1 Gerät“.
 - Ringpuffer, „Automatisch sichern“: Die drei Felder des Auslösers stehen wieder auf gleicher Höhe.
 - Wurde der Paketfilter eines Ringpuffers abgelehnt oder endete er aus einem anderen Grund, stand das nur in der Dateiliste. Die Ringpuffer-Karte sagt es jetzt selbst, ebenso eine fehlgeschlagene Sicherung.
 - Seite Mitschnitt: Rote Fehlermeldungen sind im dunklen Design besser lesbar.

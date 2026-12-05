@@ -1830,6 +1830,7 @@ export const PANEL_CSS = `
   .timeline .tev.phone .ic { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); color: var(--warn); }
   .timeline .tev.phone.bad .ic { background: var(--bad-soft); color: var(--bad); }
   .timeline .tev.box .ic { background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ok); }
+  .timeline .tev.ring.bad .ic { background: var(--warn-soft); color: var(--warn); }
   .timeline .tev .ic svg { width: 14px; height: 14px; }
   .timeline li:not(:last-child) .tev .ic::after { content: ""; position: absolute; top: 100%; left: 50%; width: 1px; height: 14px; background: var(--line); }
   .timeline .tev .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

@@ -48,6 +48,13 @@ export function collectIssues(state, t, now = Date.now()) {
   const restart = state?.boxRestart?.phase;
   if (restart === "late") add("bad", "box-late", o.restartLate, t.boxPage.restart.late, "box", t.tabs.box);
   else if (restart === "down") add("info", "box-restart", o.restarting, t.boxPage.restart.inProgress, "box", t.tabs.box);
+  // the ring buffers of the box and its repeaters that need a look
+  for (const p of data?.ring?.problems ?? []) {
+    const r = o.ring;
+    const state = r.states[p.state] ?? r.states.stopped;
+    const values = { name: p.name || r.box, error: p.error ?? "", entity: p.trigger ?? "" };
+    add("warn", `ring-${p.state}`, fill(state.title, values), fill(state.detail, values), "capture", r.link);
+  }
   // the radios and the mesh, as the radio check on the Wi-Fi page sees them
   for (const f of radioCheck(data).findings) {
     const level = f.kind === "busy" ? utilizationLevel(f.percent) : f.kind === "weak" ? "info" : "warn";
@@ -163,6 +170,14 @@ export function todayEvents(state, t, now = Date.now()) {
     if (c.at < since || c.at > now + 60000) continue;
     items.push({ at: c.at, kind: "phone", bad: !c.registered, text: fill(c.registered ? o.lineUp : o.lineDown, { number: lineNumber(c.number, state.phoneLines) }), href: pageHash("phone") });
   }
+  // what the ring buffers did: saved, ended, not saved
+  for (const e of data?.ring?.events ?? []) {
+    const at = Date.parse(e.time);
+    if (Number.isNaN(at) || at < since || at > now + 60000) continue;
+    const how = e.trigger ? fill(o.ringBy, { entity: e.trigger }) : (o.ringCauses[e.cause] ?? "");
+    const text = fill(o.ring[e.kind] ?? o.ring.saved, { name: e.name || t.overview.issues.ring.box });
+    items.push({ at, kind: "ring", bad: e.kind !== "saved", text: how ? `${text} (${how})` : text, href: pageHash("capture") });
+  }
   const info = state?.box && typeof state.box === "object" ? state.box : null;
   const up = info ? boxUptime(info, now) : null;
   if (up !== null && up * 1000 < DAY_MS) items.push({ at: now - up * 1000, kind: "box", text: o.boxRestarted, href: pageHash("box") });
@@ -238,7 +253,9 @@ export function overviewTiles(state, t, { now = Date.now(), language } = {}) {
       : [];
     const model = (data.nodes ?? []).find((n) => n.role === "master")?.model ?? "";
     const [value, unit] = uptime === null ? ["–", ""] : split(formatDuration(uptime, t.inet.units).split(" ").slice(0, 2).join(" "));
-    tiles.push({ id: "box", href: pageHash("box"), label: t.tabs.box, value, unit, sub: loads.join(" · ") || model || o.notRead, tone: "", ...(Array.isArray(state?.boxSpark) && state.boxSpark.filter((p) => typeof p[1] === "number").length > 1 ? { spark: { values: state.boxSpark.map((p) => p[1]), min: 0, max: 100, pts: state.boxSpark, unit: "%" } } : { bar: typeof info?.cpu_load === "number" ? info.cpu_load : null }) });
+    const ring = data.ring;
+    const recording = ring?.running && !ring.problems?.length ? counted(o, "recording", ring.running) : "";
+    tiles.push({ id: "box", href: pageHash("box"), label: t.tabs.box, value, unit, sub: [loads.join(" · ") || model || o.notRead, recording].filter(Boolean).join(" · "), tone: "", ...(Array.isArray(state?.boxSpark) && state.boxSpark.filter((p) => typeof p[1] === "number").length > 1 ? { spark: { values: state.boxSpark.map((p) => p[1]), min: 0, max: 100, pts: state.boxSpark, unit: "%" } } : { bar: typeof info?.cpu_load === "number" ? info.cpu_load : null }) });
   }
   // the phone: the calls of today by kind and the new messages; the missed ones where today is not known
   if (state?.phoneFound) {
@@ -297,7 +314,7 @@ function consumersHtml(state, t, language, now) {
   return `<section class="card sec" aria-labelledby="ov-consumers">${head}${list ? `<ul class="consumers">${list}</ul>` : `<p class="hint">${escapeHtml(o.none)}</p>`}<p class="more"><a class="tlink" href="${escapeHtml(pageHash("volume"))}">${escapeHtml(o.more)} ›</a></p></section>`;
 }
 
-const TODAY_ICONS = { internet: "globe", device: "network", box: "router", phone: "phone" };
+const TODAY_ICONS = { internet: "globe", device: "network", box: "router", phone: "phone", ring: "download" };
 
 /** The time of an event: the clock for today, the weekday with it for the day before. */
 function eventClock(at, now, language) {

@@ -97,7 +97,8 @@ function radioLine(radio, t) {
 /** What one finding of the radio check says, "Repeater, 5 GHz: the radio is 78 % busy …". */
 export function radioFindingText(f, t) {
   const band = t.bandGroups[f.band] ?? f.band ?? "";
-  return fill(t.diag.radio.findings[f.kind], { node: f.node, band, percent: f.percent, dbm: f.dbm, n: f.n });
+  const findings = t.diag.radio.findings;
+  return fill((f.n === 1 && findings[`${f.kind}One`]) || findings[f.kind], { node: f.node, band, percent: f.percent, dbm: f.dbm, n: f.n });
 }
 
 /** The card; nothing where the box tells no access points. */

@@ -1034,3 +1034,47 @@ def test_the_names_of_the_interfaces_are_those_of_the_panel():
     assert name("2-1", "1. Internet") == "1. Internet"
     assert name("1-lan", repeater=True) == "Netzwerk des Repeaters"
     assert name("1-ath0", "ath0", repeater=True, language="fr") == "ath0"
+
+
+async def test_the_overview_tells_of_ring_buffers(hass, fake_client, entry):
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    assert manager.overview() == {"running": 0, "problems": [], "events": []}
+
+    hass.states.async_set("binary_sensor.door", "off", {"friendly_name": "Door"})
+    now = dt_util.utcnow()
+    manager.last_saves[""] = {
+        "time": now.isoformat(),
+        "cause": "trigger",
+        "trigger": "binary_sensor.door",
+    }
+    manager.failures = [
+        {"time": now.isoformat(), "ring": True, "cause": "filter", "source": None},
+        {"time": (now - timedelta(days=2)).isoformat(), "ring": True, "cause": "button"},
+        {"time": now.isoformat(), "ring": False},
+    ]
+    manager.set_problem("filter_refused", "no")
+
+    told = manager.overview()
+
+    assert [p["state"] for p in told["problems"]] == ["filter_refused"]
+    assert [(e["kind"], e["trigger"]) for e in told["events"]] == [
+        ("saved", "Door"),
+        ("ended", None),
+    ]
+
+
+async def test_the_panel_hears_of_a_ring_buffer_at_once(hass, hass_ws_client, fake_client, entry):
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/subscribe_topology", "entry_id": entry.entry_id}
+    )
+    await client.receive_json()
+    assert (await client.receive_json())["event"]["ring"]["problems"] == []
+
+    manager.set_problem("stopped", "gone")
+
+    told = (await client.receive_json())["event"]["ring"]["problems"]
+    assert [p["state"] for p in told] == ["stopped"]
