@@ -411,7 +411,9 @@ def test_a_filtered_ring_forgets_old_packets_while_nothing_arrives(tmp_path):
     assert _count(tmp_path / "y.pcap") == 1
 
 
-async def test_a_ring_buffer_ends_when_the_box_refuses_its_filter(hass, fake_client, entry):
+async def test_a_ring_buffer_ends_when_the_box_refuses_its_filter(
+    hass, hass_ws_client, fake_client, entry
+):
     asked = []
 
     def capture(interface, path, seconds, max_bytes, stop, progress, sink=None, bpf=""):
@@ -428,6 +430,12 @@ async def test_a_ring_buffer_ends_when_the_box_refuses_its_filter(hass, fake_cli
     assert not manager.ring_active
     [failure] = manager.failure_list()
     assert (failure["cause"], failure["bpf"]) == ("filter", "hostt a")
+    client = await hass_ws_client(hass)
+    status = (await _call(client, STATUS, entry_id=entry.entry_id))["result"]
+    assert status["ring_problem"] == {
+        "state": "filter_refused",
+        "error": "the box refused the packet filter",
+    }
 
 
 async def test_the_ring_buffer_of_the_options_starts_with_its_filter(hass, fake_client, entry):

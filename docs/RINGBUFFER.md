@@ -178,6 +178,8 @@ host 192.168.178.21 and not port 22
 | Could not start | device busy, over 500 MB or invalid settings | check the settings, start again |
 | Trigger set, no ring buffer runs | nothing would be saved; also shown when you run the buffer only at times on purpose | switch on or clear the trigger |
 
+A refused filter, an unexpected end, a failed start and a failed save are also said by the ring buffer card of the panel.
+
 ## Limits and privacy
 
 - Crash or power loss: what the buffer holds is lost.

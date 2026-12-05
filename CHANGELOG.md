@@ -2,6 +2,17 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Geändert
+
+- Ringpuffer-Karte: Bei mehreren Geräten nennt die Überschrift, wessen Aufzeichnung man einstellt; unter den laufenden Puffern steht die Box immer oben. Ist die Wartezeit des Auslösers zu lang, nennt die Meldung den Puffer, der sie begrenzt.
+
+### Behoben
+
+- Wurde der Paketfilter eines Ringpuffers abgelehnt oder endete er aus einem anderen Grund, stand das nur in der Dateiliste. Die Ringpuffer-Karte sagt es jetzt selbst, ebenso eine fehlgeschlagene Sicherung.
+- Seite Mitschnitt: Rote Fehlermeldungen sind im dunklen Design besser lesbar.
+
 ## 1.22.0 – 2026-12-04
 
 ### Neu

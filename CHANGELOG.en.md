@@ -2,6 +2,17 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Changed
+
+- Ring buffer card: with several devices the heading names whose recording is being set; among the running buffers the box is always on top. Where the wait of the trigger is too long, the message names the buffer that limits it.
+
+### Fixed
+
+- Where the packet filter of a ring buffer was refused, or the buffer ended for another reason, only the list of files said so. The ring buffer card says it itself now, as it does for a save that failed.
+- Capture page: red error messages are easier to read in the dark theme.
+
 ## 1.22.0 – 2026-12-04
 
 ### New

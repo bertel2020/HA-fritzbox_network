@@ -1692,6 +1692,12 @@ def ws_latency_switch(
     connection.send_result(msg["id"], _latency_state(found[1]))
 
 
+def _ring_problem(manager: CaptureManager) -> dict[str, str | None] | None:
+    """Why the ring buffer of a recorder needs a look, for its card."""
+    problem = manager.ring_problem
+    return {"state": problem[0], "error": problem[1]} if problem else None
+
+
 def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
     """The state of the captures; runs in a worker thread."""
     manager = hass.data[KEY_CAPTURES][entry_id]
@@ -1704,6 +1710,7 @@ def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
                 "login_refused": repeater.login_refused,
                 "job": repeater.job.as_dict() if repeater.job else None,
                 "ring": repeater.ring_state(),
+                "ring_problem": _ring_problem(repeater),
                 "ring_config": repeater.ring_config,
                 "interfaces": [
                     {**i, "slug": interface_slug(i["id"])} for i in repeater.interfaces()
@@ -1719,6 +1726,7 @@ def _capture_state(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
         ],
         "detecting": manager.detecting,
         "ring": manager.ring_state(),
+        "ring_problem": _ring_problem(manager),
         "url": VIEW_URL.replace("{entry_id}", entry_id).replace("{name}", ""),
         "limits": {
             "min_seconds": MIN_SECONDS,

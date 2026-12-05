@@ -97,7 +97,7 @@ export function captureDefaults(limits) {
 export function captureSource(capture, source) {
   const repeater = (capture?.repeaters ?? []).find((r) => r.source === source);
   if (repeater) return repeater;
-  return { source: "", name: "", interfaces: capture?.interfaces ?? [], job: capture?.job ?? null, ring: capture?.ring ?? null };
+  return { source: "", name: "", interfaces: capture?.interfaces ?? [], job: capture?.job ?? null, ring: capture?.ring ?? null, ring_problem: capture?.ring_problem ?? null };
 }
 
 /** The interface to start with: the LAN when the box has one, else the first; of a repeater the first
@@ -445,18 +445,26 @@ export function stateChoices(entity) {
 
 /** The longest wait after the trigger, in seconds: what comes before it must still be in every ring buffer that runs. */
 export function triggerLimit(capture) {
-  const running = [capture, ...(capture?.repeaters ?? [])].filter((x) => x?.ring?.active).map((x) => x.ring.minutes);
-  const minutes = running.length ? Math.min(...running) : (capture?.ring_config?.minutes ?? capture?.limits?.ring_minutes ?? 5);
-  return { minutes, max: Math.max(0, Math.min(capture?.limits?.ring_max_after ?? 300, minutes * 60 - 10)) };
+  const running = [capture, ...(capture?.repeaters ?? [])].filter((x) => x?.ring?.active);
+  const shortest = running.reduce((a, b) => (!a || b.ring.minutes < a.ring.minutes ? b : a), null);
+  const minutes = shortest ? shortest.ring.minutes : (capture?.ring_config?.minutes ?? capture?.limits?.ring_minutes ?? 5);
+  // whose ring buffer sets the limit: a repeater, or "" for the box
+  const source = shortest?.source ?? "";
+  return { minutes, source, running: Boolean(shortest), max: Math.max(0, Math.min(capture?.limits?.ring_max_after ?? 300, minutes * 60 - 10)) };
 }
 
 /** What is wrong with the wait of the trigger, as a sentence; "" if nothing. */
-function afterError(after, capture, r) {
-  const { max } = triggerLimit(capture);
+function afterError(after, capture, c) {
+  const r = c.ring;
+  const { max, minutes, source, running } = triggerLimit(capture);
   const text = String(after ?? "").trim();
   if (!/^\d+$/.test(text)) return fill(r.afterNumber, { max });
   if (Number(text) <= max) return "";
-  return max < (capture?.limits?.ring_max_after ?? 300) ? fill(r.afterLong, { max }) : fill(r.afterNumber, { max });
+  if (max >= (capture?.limits?.ring_max_after ?? 300)) return fill(r.afterNumber, { max });
+  // with repeaters the sentence has to say which ring buffer is the short one
+  if (!(capture?.repeaters ?? []).length) return fill(r.afterLong, { max });
+  const name = captureSource(capture, source).name || c.box;
+  return fill(running ? r.afterLongRunning : r.afterLongSet, { max, minutes, name });
 }
 
 /** The block of the trigger that saves the ring buffers, one for all of them. */
@@ -481,7 +489,7 @@ function renderTrigger(capture, ctx) {
   const custom = !choices.stateless && (Boolean(form.custom) || Boolean(wanted && !choices.values.includes(wanted)));
   const picked = custom ? CUSTOM_STATE : wanted;
   const options = [option("", r.triggerAny, picked), ...choices.values.map((v) => option(v, named(v), picked)), choices.stateless ? "" : option(CUSTOM_STATE, r.triggerCustom, picked)].join("");
-  const wrong = afterError(form.after, capture, r);
+  const wrong = afterError(form.after, capture, t.inet.capture);
   let missing = "";
   if (!typed) missing = r.needEntity;
   else if (!chosen && entities.length) missing = r.triggerUnknown;
@@ -516,6 +524,16 @@ function renderTrigger(capture, ctx) {
       ${saved.entity && !running ? `<p class="hint">${escapeHtml(r.triggerIdle)}</p>` : ""}</div>`;
 }
 
+const PROBLEMS = ["filter_refused", "stopped", "start_failed", "save_failed"]; // the others are said elsewhere on the card
+
+/** Why a ring buffer ended or was not saved, as a note; "" if nothing of that. `name` tells whose, where it is not the chosen one. */
+function problemNote(recorder, name, r) {
+  const problem = recorder.ring_problem;
+  if (!PROBLEMS.includes(problem?.state)) return "";
+  const words = fill(r.problems[problem.state], { error: problem.error ?? "" });
+  return `<p class="bad rgnote" role="alert">${name ? `<b>${escapeHtml(name)}:</b> ` : ""}${escapeHtml(words)}</p>`;
+}
+
 /** What is wrong with the settings of a ring buffer, as a sentence; "" if nothing. */
 function settingsError(form, limits, c) {
   const r = c.ring;
@@ -539,11 +557,14 @@ function renderRing(capture, ctx) {
   const lim = capture.limits;
   const other = chosen.job?.state === "running" || (!chosen.source && Boolean(ctx.detecting || capture.detecting));
   const all = [captureSource(capture, ""), ...repeaters];
-  const runs = all.filter((x) => x.ring?.active).sort((a, b) => (b.source === chosen.source) - (a.source === chosen.source));
+  const runs = all.filter((x) => x.ring?.active); // the box first, as in the choice of the source
   const status = runs.length
     ? `<span class="chip ok">${escapeHtml(r.on)}</span>`
     : `<span class="chip">${escapeHtml(r.off)}</span>`;
   const running = runs.map((x) => ringRunning(x.ring, x.source, repeaters.length ? x.name || c.box : "", t, language)).join("");
+  const nameOf = (x) => (x.source ? (x.name ?? x.source) : c.box);
+  // the chosen one is told by the buttons, the others at the top of the card
+  const elsewhere = all.filter((x) => x.source !== chosen.source).map((x) => problemNote(x, nameOf(x), r)).join("");
   const sources = repeaters.length
     ? `<label class="field"><span class="label">${escapeHtml(c.source)}</span><select id="rg-src" data-k="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
     : "";
@@ -560,7 +581,10 @@ function renderRing(capture, ctx) {
     button("cap-ring-config", r.saveSettings, "", !form.dirty || Boolean(wrong)),
     form.dirty ? button("cap-ring-discard", r.discard) : "",
   ].join("");
-  const settings = `<div class="ringset"><div class="rghead"><span class="label">${escapeHtml(r.recording)}</span></div>
+  const heading = repeaters.length
+    ? `<span class="label">${escapeHtml(`${r.recording}: ${nameOf(chosen)}`)}</span><small>${escapeHtml(r.recordingOwn)}</small>`
+    : `<span class="label">${escapeHtml(r.recording)}</span>`;
+  const settings = `<div class="ringset"><div class="rghead">${heading}</div>
       <div class="capform rgform">${sources}
       <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
       <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
@@ -569,12 +593,14 @@ function renderRing(capture, ctx) {
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
       ${refused ? refusedNote(c) : ""}
+      ${problemNote(chosen, "", r)}
       ${!ring.active && other ? `<small>${escapeHtml(r.busyHint)}</small>` : ""}
       <div class="capbtns">${buttons}</div></div>`;
   const pending = ctx.saveOnEnd;
   const saveOnEnd = pending ?? capture.ring_save_on_end !== false;
   return `<section class="card sec"><div class="chead"><h2 class="label">${escapeHtml(r.title)}</h2>${status}</div>
     <p class="hint">${escapeHtml(r.lead)}</p>
+    ${elsewhere}
     ${running}
     ${settings}
     ${renderTrigger(capture, ctx)}

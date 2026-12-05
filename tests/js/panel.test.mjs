@@ -2239,6 +2239,33 @@ test("the ring buffer card says that the trigger waits while no ring buffer runs
   assert.doesNotMatch(none, /cap-ring-trigger-remove/);
 });
 
+test("the ring buffer card says why one ended, keeps the box first and names whose settings and limit it is", () => {
+  const held = (minutes) => ({ active: true, interface: "1-lan", minutes, seconds: 1, bytes: 1 });
+  const repeater = { source: "aa:bb:cc:00:00:09", name: "Repeater Flur", job: null, ring: { active: false }, ring_problem: { state: "filter_refused", error: "x" }, interfaces: [{ id: "1-lan", label: "lan", group: "lan" }] };
+  const status = { job: null, files: [], url: "/x/", repeaters: [repeater], ring: { active: false }, ring_problem: null, interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], limits: { ring_max_after: 300 }, ring_config: { interface: "1-lan", minutes: 8, mb: 100, filter: "" }, ring_trigger: { entity: null, after: 30 } };
+  const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits) };
+
+  // a refused filter of the other one is said at the top, of the chosen one by its buttons
+  const beside = capture.renderCapture(status, ctx);
+  assert.match(beside, /<p class="bad rgnote" role="alert"><b>Repeater Flur:<\/b> Der Ringpuffer ist beendet: Der Paketfilter wurde abgelehnt/);
+  assert.match(beside, /Aufzeichnung: FRITZ!Box<\/span><small>gilt nur für dieses Gerät/);
+  const own = capture.renderCapture(status, { ...ctx, ringForm: capture.ringDefaults(status, repeater.source) });
+  assert.match(own, /<p class="bad rgnote" role="alert">Der Ringpuffer ist beendet[\s\S]*data-act="cap-ring-start"/);
+  assert.match(own, /Aufzeichnung: Repeater Flur</);
+  assert.doesNotMatch(capture.renderCapture({ ...status, repeaters: [{ ...repeater, ring_problem: { state: "trigger_without_ring" } }] }, ctx), /role="alert"/);
+
+  // the box stays first, also while the repeater is chosen
+  const both = { ...status, ring: held(8), repeaters: [{ ...repeater, ring: held(5), ring_problem: null }] };
+  const running = capture.renderCapture(both, { ...ctx, ringForm: capture.ringDefaults(both, repeater.source) });
+  assert.ok(running.indexOf('data-k="cap-ring-save-"') < running.indexOf(`data-k="cap-ring-save-${repeater.source}"`));
+
+  // a wait that is too long names the ring buffer that sets the limit
+  const form = { triggerForm: { entity: "binary_sensor.nas", state: "", after: 300, dirty: true } };
+  assert.match(capture.renderCapture(both, { ...ctx, ...form }), /Höchstens 290 s: Der laufende Ringpuffer von Repeater Flur hält 5 min\./);
+  const idle = { ...status, ring_config: { ...status.ring_config, minutes: 3 } };
+  assert.match(capture.renderCapture(idle, { ...ctx, ...form }), /Höchstens 170 s: Der Ringpuffer von FRITZ!Box ist auf 3 min eingestellt\./);
+});
+
 test("the ring buffer card shows the settings, offers to save what was changed and to restart", () => {
   const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], limits: {}, ring: { active: true, interface: "1-lan", minutes: 5, seconds: 1, bytes: 1, outdated: true }, ring_config: { interface: "1-eth7", minutes: 9, mb: 100, filter: "" }, ring_trigger: { entity: null, state: null, after: 30 } };
   const ctx = { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), entities: [{ id: "binary_sensor.nas", name: "NAS erreichbar", state: "on" }, { id: "light.flur", name: "Flur", state: "off" }] };

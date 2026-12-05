@@ -178,6 +178,8 @@ host 192.168.178.21 and not port 22
 | Konnte nicht starten | Gerät belegt, über 500 MB oder ungültige Werte | Werte prüfen, neu starten |
 | Auslöser gesetzt, kein Ringpuffer läuft | es würde nichts gesichert; erscheint auch, wenn du den Puffer absichtlich nur zeitweise laufen lässt | einschalten oder Auslöser leeren |
 
+Filter abgelehnt, unerwartet beendet, nicht gestartet und nicht gesichert nennt auch die Ringpuffer-Karte im Panel.
+
 ## Grenzen und Datenschutz
 
 - Absturz oder Stromausfall: Der Inhalt des Puffers ist verloren.
