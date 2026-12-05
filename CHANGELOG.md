@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Geändert
 
 - Ringpuffer-Karte: Bei mehreren Geräten nennt die Überschrift, wessen Aufzeichnung man einstellt; unter den laufenden Puffern steht die Box immer oben. Ist die Wartezeit des Auslösers zu lang, nennt die Meldung den Puffer, der sie begrenzt.
+- Seite Mitschnitt, Ringpuffer übersichtlicher: Oben steht jedes aufnehmende Gerät mit seinem Zustand (läuft, aus, Anmeldung abgelehnt), die Box zuerst, mit den Knöpfen des laufenden Puffers und dem Grund, warum einer endete. Darunter folgen die „Einstellungen je Gerät“ mit der Gerätewahl, dann der aufklappbare Abschnitt „Automatisch sichern“, der für alle Ringpuffer gilt und zugeklappt den gespeicherten Auslöser als Satz zeigt. Die Knöpfe sind eindeutiger: „Einstellungen speichern“, „Einstellungen speichern und neu starten“, „Beenden und sichern“. Laufende Mitschnitte stehen mit Repeatern ebenfalls mit der Box zuerst.
 
 ### Behoben
 

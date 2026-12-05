@@ -29,16 +29,16 @@ The same requirements as for a [capture](USER-GUIDE.md#side-panel): the box user
 ## Quick start
 
 1. Sidebar **FRITZ!Box → Box → Capture**, card **Ring buffer**.
-2. Under **Recording** choose the interface (mostly `1-lan`), the time span and the largest size, a packet filter if wished.
+2. Under **Settings** choose the interface (mostly `1-lan`), the time span and the largest size, a packet filter if wished. With repeaters the section is called **Settings per device**; there you first choose the device at **Settings for**. Above it each device is listed with its state, the box first.
 3. **Start ring buffer**.
 4. When something goes wrong: **Save now**.
-5. To save automatically, choose the entity under **Save automatically**, the state at **Save when it** and the seconds at **Keep recording**, then **Save trigger**.
+5. To save automatically, unfold **Save automatically** (folded, it shows the saved trigger as a sentence; it applies to all ring buffers), choose the entity, the state at **Save when it** and the seconds at **Keep recording**, then **Save trigger**.
 
 ## Settings
 
 ![One set of settings for panel and device](images/ringpuffer/en-werte.svg)
 
-Panel and device show and change the same values. Changes count **from the next start**; while the buffer runs with old values the panel offers **Restart now (saves first)**. When you change something in the panel while the buffer runs, **Save and restart** does it too.
+Panel and device show and change the same values. Changes count **from the next start**; while the buffer runs with old values the panel offers **Restart now (saves first)**. When you change something in the panel while the buffer runs, **Save settings and restart** does it too.
 
 | Setting | Limits | Preset | Panel | Device |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ Panel and device show and change the same values. Changes count **from the next 
 | `ring buffer, by <entity>` | trigger | keeps running |
 | ring buffer, by action | `fritzbox_network.ring_save` | keeps running |
 | ring buffer, by button | button or “Save now” | keeps running |
-| ring buffer, saved on ending it | switch off, “Save and stop” | off |
+| ring buffer, saved on ending it | switch off, “Stop and save” | off |
 | ring buffer, saved on reload of the integration | reload, saving the options | comes back |
 | ring buffer, saved on stop of Home Assistant | stop or restart of Home Assistant | comes back |
 

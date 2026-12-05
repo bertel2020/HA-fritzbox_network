@@ -29,16 +29,16 @@ Voraussetzungen wie beim [Mitschnitt](USER-GUIDE.de.md#seitenpanel): Der Box-Ben
 ## Schnellstart
 
 1. Seitenleiste **FRITZ!Box → Box → Mitschnitt**, Karte **Ringpuffer**.
-2. Unter **Aufzeichnung** die Schnittstelle (meist `1-lan`), den Zeitraum und die Höchstgröße wählen, auf Wunsch einen Paketfilter.
+2. Unter **Einstellungen** die Schnittstelle (meist `1-lan`), den Zeitraum und die Höchstgröße wählen, auf Wunsch einen Paketfilter. Mit Repeatern heißt der Abschnitt **Einstellungen je Gerät**; dort wählst du zuerst bei **Einstellungen für** das Gerät. Darüber steht jedes Gerät mit seinem Zustand, die Box zuerst.
 3. **Ringpuffer starten**.
 4. Wenn etwas schiefgeht: **Jetzt sichern**.
-5. Zum automatischen Sichern unter **Automatisch sichern** die Entität wählen, bei **Sichern, wenn sie** den Zustand und bei **Danach noch aufzeichnen** die Sekunden, dann **Auslöser speichern**.
+5. Zum automatischen Sichern **Automatisch sichern** aufklappen (zugeklappt steht dort der gespeicherte Auslöser als Satz; er gilt für alle Ringpuffer), die Entität wählen, bei **Sichern, wenn sie** den Zustand und bei **Danach noch aufzeichnen** die Sekunden, dann **Auslöser speichern**.
 
 ## Einstellen
 
 ![Ein Satz Einstellungen für Panel und Gerät](images/ringpuffer/de-werte.svg)
 
-Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem nächsten Start**; läuft der Puffer mit alten Werten, bietet das Panel **Jetzt neu starten (sichert vorher)** an. Änderst du bei laufendem Puffer etwas im Panel, geht auch **Speichern und neu starten**.
+Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem nächsten Start**; läuft der Puffer mit alten Werten, bietet das Panel **Jetzt neu starten (sichert vorher)** an. Änderst du bei laufendem Puffer etwas im Panel, geht auch **Einstellungen speichern und neu starten**.
 
 | Einstellung | Grenzen | Vorbelegt | Panel | Gerät |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | `Ringpuffer, durch <entity>` | Auslöser | läuft weiter |
 | Ringpuffer, per Aktion | `fritzbox_network.ring_save` | läuft weiter |
 | Ringpuffer, per Knopf | Knopf oder „Jetzt sichern“ | läuft weiter |
-| Ringpuffer, beim Beenden gesichert | Schalter aus, „Sichern und beenden“ | aus |
+| Ringpuffer, beim Beenden gesichert | Schalter aus, „Beenden und sichern“ | aus |
 | Ringpuffer, beim Neuladen der Integration gesichert | Neuladen, Optionen speichern | kommt wieder |
 | Ringpuffer, beim Stopp von Home Assistant gesichert | Stopp oder Neustart von Home Assistant | kommt wieder |
 

@@ -643,7 +643,7 @@ export const PANEL_CSS = `
   .ringset { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .rghead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
   .rghead small { color: var(--muted); font-size: 12px; }
-  .capform.rgform { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+  .capform.rgform { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); align-items: start; }
   .rgform .field small, .rgentity small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
   .rgform select, .rgentity input { width: 100%; height: 42px; min-width: 0; }
   .rgentity { margin-top: 8px; }
@@ -850,6 +850,35 @@ export const PANEL_CSS = `
   ul.logrows { margin-top: 10px; max-height: 420px; overflow: auto; }
   ul.logrows .pmap { white-space: nowrap; }
   .capbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* the ring buffers by recorder, the box first: a soft panel like the form of a single capture */
+  .rgdevs { list-style: none; margin: 12px 0 0; padding: 4px 16px; background: var(--soft); border-radius: 14px; }
+  div.rgdevs { padding: 12px 16px; }
+  div.rgdevs .ringrun { margin: 0; }
+  .rgdev { padding: 10px 0; border-top: 1px solid var(--line); }
+  .rgdev:first-child { border-top: 0; }
+  .rgdevhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+  /* the name keeps room for a few words; a long state then moves below it instead of squeezing it */
+  .rgdevhead b { font-weight: 500; flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+  .rgdevhead .ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-hover); flex: none; }
+  .rgdevhead .ico svg.i { width: 18px; height: 18px; }
+  .rgdev .ringrun { margin: 10px 0 2px 42px; }
+  .rgdev p.bad.rgnote { margin: 8px 0 2px 42px; }
+  @container app (max-width: 600px) { .rgdev .ringrun, .rgdev p.bad.rgnote { margin-left: 0; } }
+  .rgtitle { font-size: 15px; font-weight: 500; margin: 0; color: var(--text); }
+  .rgsrc { display: grid; gap: 4px; max-width: 420px; margin-top: 10px; }
+  .rgsrc select { width: 100%; height: 42px; min-width: 0; }
+  .rgauto > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 4px 0; border-radius: 8px; }
+  .rgauto > summary::-webkit-details-marker { display: none; }
+  .rgsum { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .rgsum small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .rgauto .chev { color: var(--muted); display: inline-grid; transition: transform .15s; transform: rotate(-90deg); }
+  .rgauto[open] .chev { transform: none; }
+  .rgauto[open] .rgsum small { display: none; }
+  .rgscope { margin: 10px 0 0; font-size: 13px; }
+  .rgend { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .rgend > small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .ringset .capbtns .btn { white-space: normal; text-align: center; }
+  .capbtns .btn.sm svg.i { width: 16px; height: 16px; }
   .ringrun { margin: 12px 0; }
   .ringrun + .ringrun, .capform ~ .ringrun { border-top: 1px solid var(--line); padding-top: 12px; }
   .ringrun p { margin: 0 0 8px; }
