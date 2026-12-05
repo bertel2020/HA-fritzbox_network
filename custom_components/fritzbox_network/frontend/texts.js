@@ -1016,7 +1016,6 @@ const en = {
   overview: {
     title: "Overview",
     lead: "Everything important at a glance.",
-    refresh: "Refresh",
     tilesLabel: "Status",
     tiles: {
       up: "Connected",
@@ -2909,7 +2908,6 @@ const de = {
   overview: {
     title: "Übersicht",
     lead: "Alles Wichtige auf einen Blick.",
-    refresh: "Aktualisieren",
     tilesLabel: "Status",
     tiles: {
       up: "Verbunden",

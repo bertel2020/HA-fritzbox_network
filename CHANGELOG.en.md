@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Overview: the button “Refresh” above the tiles is gone, the tiles move up. The quick action “Read the devices again” reads at once and fetches the same data.
 - Capture page, layout: capture and ring buffer share one grid. Duration, time span and maximum size are short fields with their unit inside, “Start recording” stands below all fields, “Detect Wi-Fi bands” is a text button at the interface (explained under “How does it work?” too). The trigger is one row, the buttons of the list of files a column of their own.
 - Ring buffer card: with several devices the heading names whose recording is being set; among the running buffers the box is always on top. Where the wait of the trigger is too long, the message names the buffer that limits it.
 - Capture page, a clearer ring buffer card: at the top each recording device is listed with its state (running, off, login refused), the box first, with the buttons of a running buffer and why one ended. Below come the “Settings per device” with the choice of the device, then the folding section “Save automatically”, which applies to all ring buffers and, folded, shows the saved trigger as a sentence. The buttons are clearer: “Save settings”, “Save settings and restart”, “Stop and save”. With repeaters, running captures also list the box first.

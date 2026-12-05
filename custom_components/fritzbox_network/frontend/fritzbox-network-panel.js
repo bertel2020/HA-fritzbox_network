@@ -2301,8 +2301,6 @@ class FritzboxNetworkPanel extends HTMLElement {
       return;
     } else if (ds.act === "palette") {
       return this._openPalette();
-    } else if (ds.act === "ov-refresh") {
-      return this._loadOverview({ force: true });
     } else if (ds.act === "ov-traffic") {
       state.ovTrafficDays = [7, 30].includes(Number(ds.ovdays)) ? Number(ds.ovdays) : 1;
       this._renderOverview();
@@ -3051,7 +3049,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     this._set(
       "overview-view",
-      renderOverview(state, { t: this._t, language: this._hass?.language, now: Date.now(), canWrite: Boolean(state.data?.can_write), busy: this._overviewBusy, rescanBusy: this._rescanBusy, guestBusy: state.wlanBusy.has("guest") })
+      renderOverview(state, { t: this._t, language: this._hass?.language, now: Date.now(), canWrite: Boolean(state.data?.can_write), rescanBusy: this._rescanBusy, guestBusy: state.wlanBusy.has("guest") })
     );
   }
 
