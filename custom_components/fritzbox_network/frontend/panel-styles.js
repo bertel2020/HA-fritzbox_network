@@ -1715,6 +1715,8 @@ export const PANEL_CSS = `
   .ph-act .icon-btn:hover, .ph-num .icon-btn:hover { background: var(--accent-soft); color: var(--accent-hover); }
   .ph-chev { color: var(--muted); display: inline-grid; transition: transform .15s; }
   .ph-main[aria-expanded="true"] ~ .ph-act .ph-chev { transform: rotate(180deg); }
+  .ph-chevbtn { width: 36px; height: 36px; place-items: center; border-radius: 8px; }
+  .ph-chevbtn:hover { background: var(--soft); }
   .ph-norec { font-size: 12px; color: var(--muted); white-space: nowrap; }
   .ph-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .ph-chips .label { margin-right: 4px; }

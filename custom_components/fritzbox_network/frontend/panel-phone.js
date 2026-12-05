@@ -353,7 +353,7 @@ function callRow(c, model, ctx) {
       <button class="ph-main" data-act="ph-row" data-ph-key="${esc(key)}" data-k="ph-r-${esc(key)}" aria-expanded="${open}" aria-controls="ph-d-${esc(c.id)}"${hide ? ` aria-label="${esc(p.privacy.hidden)}"` : ""}>
         <span class="ph-name"><span>${hide ? hiddenName(t) : esc(name)}</span>${hide ? "" : chips}</span>
         <span class="ph-meta">${esc(meta)}</span></button>
-      <span class="ph-act">${dialBtn}<span class="ph-chev" aria-hidden="true">${ic("chev")}</span></span></div>${detail}</div>`;
+      <span class="ph-act">${dialBtn}<button class="ph-chev ph-chevbtn" data-act="ph-row" data-ph-key="${esc(key)}" tabindex="-1" aria-hidden="true">${ic("chev")}</button></span></div>${detail}</div>`;
 }
 
 function callCard(model, ctx) {

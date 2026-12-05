@@ -25,6 +25,7 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Phone, call list: the arrow at the right of a row opens and closes the details.
 - Ring buffer: each buffer waits after the trigger no longer than it holds; a discarded or ended one takes its waiting save along.
 - Capture page: the device search copes with keyboards that compose characters, keeps its place in the list across updates and closes when the focus leaves it. For a repeater capture the overview names the Wi-Fi band again.
 - “1 devices on a weak connection” now reads “1 device”.
