@@ -2315,6 +2315,8 @@ test("the ring buffer card shows the settings, offers to save what was changed a
   assert.match(long, /Länger als der Puffer – das Ereignis wäre nicht mehr drin\. Höchstens 290 s\./);
   assert.match(long, /data-act="cap-ring-trigger" disabled/);
   assert.match(capture.renderCapture(status, form({ entity: "binary_sensor.nas", after: "abc" })), /Gib ganze Sekunden von 0 bis 290 an\./);
+  // what is wrong with the wait stands below the row of the trigger, and the field points to it
+  assert.match(capture.renderCapture(status, form({ entity: "binary_sensor.nas", after: "abc" })), /id="rg-trig-after"[^>]*aria-describedby="rg-trig-wrong"[\s\S]*<\/label>\s*<\/div>\s*<small class="bad rgwrong" id="rg-trig-wrong" role="alert">/);
 
   const changed = capture.renderCapture(status, { ...ctx, ringForm: { ...capture.ringDefaults(status), minutes: "40", dirty: true } });
   assert.match(changed, /data-act="cap-ring-config" disabled/); // 40 minutes are too many
@@ -2368,7 +2370,9 @@ test("the capture page shows the ring buffer before the kept files", () => {
   const html = capture.renderCapture(status, { t: texts.panelTexts("de"), language: "de", canWrite: true, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
   const at = (words) => html.indexOf(words);
   assert.ok(at('id="cap-if"') < at('id="rg-if"') && at('id="rg-if"') < at("capexisting") && at("capexisting") < at("a.pcap"));
-  assert.match(html, /<label class="field wide">.*?id="cap-if"/s);
+  assert.match(html, /<div class="field c7"><label class="label" for="cap-if">/);
+  // the filter belongs to the capture: the start comes after it
+  assert.ok(html.indexOf('id="cap-bpf"') < html.indexOf('data-act="cap-start"'));
 });
 
 test("the arrow keys walk from the field of the trigger through the entities offered", () => {

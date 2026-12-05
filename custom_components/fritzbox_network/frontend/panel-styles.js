@@ -630,8 +630,25 @@ export const PANEL_CSS = `
   ul.ports { list-style: none; margin: 0; padding: 0; font-size: 13px; }
   ul.ports li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--line); }
   ul.ports li:first-child { border-top: 0; }
-  .capform { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; margin: 8px 0; }
-  .capform input[type="number"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); padding: 0 12px; min-width: 0; }
+  /* the one grid of both capture forms: twelve columns, short fields for short values */
+  .capform { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: start; margin: 8px 0 0; }
+  .capform > .field { display: grid; gap: 4px; align-content: start; min-width: 0; margin: 0; }
+  .capform > .field > .label, .capform .capbpf > .label, .trigrow .label { display: block; margin: 0; line-height: 16px; }
+  .capform > .c2 { grid-column: span 2; } .capform > .c3 { grid-column: span 3; } .capform > .c4 { grid-column: span 4; } .capform > .c5 { grid-column: span 5; } .capform > .c7 { grid-column: span 7; }
+  .capform > .c8 { grid-column: span 8; min-width: 0; }
+  .capform select { width: 100%; height: 42px; min-width: 0; }
+  .capform small, .trigrow small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .unit { display: flex; align-items: center; height: 42px; border: 1px solid var(--input-line); border-radius: var(--control-radius); background: var(--surface); }
+  .unit:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .unit:has([aria-invalid="true"]) { border-color: var(--bad); }
+  .unit:has(:disabled) { opacity: .55; }
+  .capform .unit input[type], .trigrow .unit input[type] { flex: 1; width: 100%; min-width: 0; height: 40px; border: 0; border-radius: 0; background: transparent; color: inherit; padding: 0 8px 0 12px; outline: 0; }
+  .unit i { font-style: normal; color: var(--muted); font-size: 13px; padding-right: 12px; }
+  .linkbtn { justify-self: start; border: 0; background: none; padding: 2px 0; color: var(--accent-hover); font: inherit; font-size: 12px; cursor: pointer; }
+  .linkbtn:disabled { opacity: .5; cursor: default; }
+  .capbtns.capfoot, .ringset .capbtns.capfoot { margin-top: 14px; gap: 8px; }
+  .capfoot .btn { min-height: 42px; justify-content: center; }
+  .capfoot .btn.p { min-width: 200px; }
   .caprun { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 12px; align-items: center; margin: 8px 0; }
   .caprun > .label { grid-column: 1 / -1; }
   .caprun .meter { display: block; margin: 0; }
@@ -643,16 +660,17 @@ export const PANEL_CSS = `
   .ringset { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .rghead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
   .rghead small { color: var(--muted); font-size: 12px; }
-  .capform.rgform { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); align-items: start; }
-  .rgform .field small, .rgentity small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
-  .rgform select, .rgentity input { width: 100%; height: 42px; min-width: 0; }
-  .rgentity { margin-top: 8px; }
-  .rgentity .label { display: block; margin-bottom: 4px; }
+  .ringset > .capform { margin-top: 12px; }
+  .trigrow { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); gap: 12px; align-items: start; margin-top: 10px; }
+  .trigrow.custom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trigrow > * { display: grid; gap: 4px; align-content: start; min-width: 0; margin: 0; }
+  .trigrow select, .rgentity input { width: 100%; height: 42px; min-width: 0; }
   .rgrow { display: flex; gap: 6px; align-items: center; }
   .rgrow input { flex: 1; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; }
   .rgclear { min-width: 42px; height: 42px; font-size: 18px; }
   .ringset .rgsentence { margin: 8px 0 0; }
-  .ringset .bad, .rgform small.bad, .rgentity small.bad { color: var(--bad); }
+  .ringset .bad, .trigrow small.bad { color: var(--bad); }
+  .ringset small.rgwrong { display: block; font-size: 12px; margin-top: 6px; }
   .rghelp { margin-top: 14px; }
   .rghelp summary { cursor: pointer; color: var(--muted); }
   .ringset > small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
@@ -665,14 +683,15 @@ export const PANEL_CSS = `
   .ringset small .bad { color: var(--bad); }
   .rgcheck { display: flex; gap: 10px; align-items: center; cursor: pointer; }
   .capform input[type="text"] { width: 100%; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; min-width: 0; }
-  .capbpf { display: grid; gap: 4px; margin-top: 10px; }
+  .capbpf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 10px; }
   .capbpf small { color: var(--muted); font-size: 12px; }
   .capbpf small.bad { color: var(--bad); }
   .bpfrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bpfrow input { flex: 1 1 280px; min-width: 0; height: 42px; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; font-family: var(--code-font-family, ui-monospace, monospace); font-size: 13px; }
   .bpfrow input[aria-invalid="true"] { border-color: var(--bad); }
   .bpfrow input:disabled { opacity: .55; }
-  .bpfrow select { flex: 0 1 240px; min-width: 0; }
+  .bpfrow select { flex: 0 1 220px; width: auto; min-width: 0; height: 42px; }
+  .capform .capbpf { margin: 0; }
   /* the name of a trigger entity is long: its chip wraps */
   .capmain .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; }
   .capmain .chip.proto { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -865,8 +884,6 @@ export const PANEL_CSS = `
   .rgdev p.bad.rgnote { margin: 8px 0 2px 42px; }
   @container app (max-width: 600px) { .rgdev .ringrun, .rgdev p.bad.rgnote { margin-left: 0; } }
   .rgtitle { font-size: 15px; font-weight: 500; margin: 0; color: var(--text); }
-  .rgsrc { display: grid; gap: 4px; max-width: 420px; margin-top: 10px; }
-  .rgsrc select { width: 100%; height: 42px; min-width: 0; }
   .rgauto > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 4px 0; border-radius: 8px; }
   .rgauto > summary::-webkit-details-marker { display: none; }
   .rgsum { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -880,29 +897,40 @@ export const PANEL_CSS = `
   .ringset .capbtns .btn { white-space: normal; text-align: center; }
   .capbtns .btn.sm svg.i { width: 16px; height: 16px; }
   .ringrun { margin: 12px 0; }
-  .ringrun + .ringrun, .capform ~ .ringrun { border-top: 1px solid var(--line); padding-top: 12px; }
+  .ringrun + .ringrun { border-top: 1px solid var(--line); padding-top: 12px; }
   .ringrun p { margin: 0 0 8px; }
   .ringrun .meter { display: block; margin: 0 0 6px; }
   .ringrun .capbtns { margin-top: 8px; }
   .subtabs { margin-bottom: var(--gap); }
-  .detectrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 8px; }
-  .detectrow small { color: var(--muted); flex: 1 1 260px; }
   .capsum { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .capsum ul.ports { margin-bottom: 10px; }
   .capstart { background: var(--soft); border-radius: 14px; padding: 14px 16px; margin: 10px 0 6px; }
-  .capstart .capform { margin: 0; }
-  .capstart .capform .field.wide { grid-column: span 2; }
-  @container app (max-width: 600px) { .capstart .capform .field.wide, .capstart .capform .field.src { grid-column: 1 / -1; } }
+  .capstart > .capform { margin: 0; }
   .capex summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
   .capex small { display: block; }
   .capstart p.bad a, .ringset p.bad a { color: inherit; }
   .capstart p.bad { color: var(--bad); margin: 8px 0 0; }
   p.bad.rgnote { color: var(--bad); margin: 8px 0; }
-  .detectrow { padding: 0 4px; }
   /* the column may not grow with a long filter, which would widen the whole page on a phone */
   ul.capfiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  li.capfile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  li.capfile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   li.capfile:hover { background: var(--soft); }
+  /* narrow: two fields beside each other where they are short, and the buttons of a file below it */
+  @container app (max-width: 900px) {
+    .capform > .c3, .capform > .c5, .capform > .c7 { grid-column: span 6; }
+    .capform > .c4, .capform > .c8 { grid-column: 1 / -1; }
+    .capform > .num { grid-column: span 6; }
+    .trigrow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .trigrow > .rgentity { grid-column: 1 / -1; }
+    li.capfile { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container app (max-width: 600px) {
+    .capform > .c3, .capform > .c5, .capform > .c7 { grid-column: 1 / -1; }
+    .trigrow, .trigrow.custom { grid-template-columns: minmax(0, 1fr); }
+    .bpfrow select { flex: 1 1 100%; }
+    .capfoot .btn.p { flex: 1 1 100%; }
+    li.capfile .capbtns .btn { flex: 1 1 auto; justify-content: center; min-width: max-content; padding-inline: 8px; }
+    li.capfile .capbtns .btn svg.i { display: none; }
+  }
   .capmain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
   .capmain b { font-size: 14px; font-weight: 500; }
   .capmain code { font-size: 12px; color: var(--muted); }

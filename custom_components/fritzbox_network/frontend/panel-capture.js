@@ -508,14 +508,14 @@ function renderTrigger(capture, ctx) {
   const text = (id, value, extra = "") => `<input type="text" id="${id}" data-k="${id}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(value)}"${extra} />`;
   const span = wrong ? "" : fill(r.triggerWindow, { before: triggerLimit(capture).minutes * 60 - seconds, after: seconds });
   const button = (act, words, cls = "", off = false) => `<button class="btn${cls}" data-k="${act}" data-act="${act}"${off ? " disabled" : ""}>${escapeHtml(words)}</button>`;
-  const html = `<div class="rgentity"><label class="label" for="rg-trig">${escapeHtml(r.triggerEntity)}</label>
+  const html = `<div class="trigrow${custom ? " custom" : ""}"><div class="rgentity"><label class="label" for="rg-trig">${escapeHtml(r.triggerEntity)}</label>
         <div class="rgrow">${text("rg-trig", form.entity, ` role="combobox" aria-expanded="${Boolean(picks)}" aria-controls="rg-picks" placeholder="${escapeHtml(r.triggerSearch)}"${unknown ? ' aria-invalid="true"' : ""}`)}${clear}</div>
         ${picks ? `<div class="rgpicks" id="rg-picks" role="listbox">${picks}</div>` : ""}${below}</div>
-      <div class="capform rgform">
         <label class="field"><span class="label">${escapeHtml(r.triggerState)}</span><select id="rg-trig-pick" data-k="rg-trig-pick"${typed ? "" : " disabled"}>${options}</select>${choices.numeric ? `<small>${escapeHtml(r.triggerNumeric)}</small>` : ""}</label>
         ${custom ? `<label class="field"><span class="label">${escapeHtml(r.triggerValue)}</span>${text("rg-trig-state", wanted)}<small>${escapeHtml(r.triggerValueHint)}</small></label>` : ""}
-        <label class="field"><span class="label">${escapeHtml(r.triggerAfter)}</span>${text("rg-trig-after", form.after, ` inputmode="numeric"${wrong ? ' aria-invalid="true"' : ""}`)}${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : `<small>${escapeHtml(span)}</small>`}</label>
+        <label class="field num"><span class="label">${escapeHtml(r.triggerAfter)}</span><span class="unit">${text("rg-trig-after", form.after, ` inputmode="numeric"${wrong ? ' aria-invalid="true" aria-describedby="rg-trig-wrong"' : ""}`)}<i>s</i></span>${wrong ? "" : `<small>${escapeHtml(span)}</small>`}</label>
       </div>
+      ${wrong ? `<small class="bad rgwrong" id="rg-trig-wrong" role="alert">${escapeHtml(wrong)}</small>` : ""}
       ${sentence ? `<p class="rgsentence">${escapeHtml(sentence)}</p>` : ""}
       <div class="capbtns">${button("cap-ring-trigger", r.triggerSave, form.dirty && valid ? " p" : "", !(form.dirty && valid))}${saved.entity ? button("cap-ring-trigger-remove", r.triggerRemove) : ""}${form.dirty ? button("cap-ring-trigger-discard", r.discard) : ""}</div>
       ${form.dirty && missing ? `<small>${escapeHtml(missing)}</small>` : ""}
@@ -576,14 +576,14 @@ function renderRing(capture, ctx) {
   else if (runs.length) running = `<div class="rgdevs">${ringRunning(runs[0].ring, "", "", t, language)}</div>`;
   // the recorder whose settings follow stands apart from them, so it is clear they belong to it alone
   const sources = repeaters.length
-    ? `<label class="field rgsrc"><span class="label">${escapeHtml(r.settingsFor)}</span><select id="rg-src" data-k="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
+    ? `<label class="field c3"><span class="label">${escapeHtml(r.settingsFor)}</span><select id="rg-src" data-k="rg-src">${option("", c.box, chosen.source)}${repeaters.map((x) => option(x.source, x.name ?? x.source, chosen.source)).join("")}</select></label>`
     : "";
   // a setting made elsewhere may name an interface the list does not have: it stays chosen
   const interfaces = !form.interface || chosen.interfaces.some((i) => i.id === form.interface) ? chosen.interfaces : [...chosen.interfaces, { id: form.interface, label: form.interface, group: "lan" }];
   const wrong = settingsError(form, lim, c);
   const refused = Boolean(chosen.login_refused);
   const maxMb = lim.ring_max_mb ?? 500;
-  const number = (id, label, value, hint) => `<label class="field"><span class="label">${escapeHtml(label)}</span><input type="text" inputmode="numeric" id="${id}" data-k="${id}" value="${escapeHtml(value)}" /><small>${escapeHtml(hint)}</small></label>`;
+  const number = (id, label, unit, value, hint) => unitField(id, label, unit, `value="${escapeHtml(value)}" type="text" inputmode="numeric"`, hint);
   const button = (act, words, cls = "", off = false) => `<button class="btn${cls}" data-k="${act}" data-act="${act}"${off ? " disabled" : ""}>${escapeHtml(words)}</button>`;
   const buttons = [
     ring.active ? "" : button("cap-ring-start", r.start, " p", other || refused || Boolean(wrong)),
@@ -595,18 +595,17 @@ function renderRing(capture, ctx) {
     ? `<h3 class="rgtitle">${escapeHtml(r.settingsEach)}</h3>`
     : `<h3 class="rgtitle">${escapeHtml(r.settingsTitle)}</h3>`;
   const settings = `<div class="ringset"><div class="rghead">${heading}</div>
-      ${sources}
-      <div class="capform rgform">
-      <label class="field"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
-      ${number("rg-min", r.minutes, form.minutes, fill(r.minutesHint, { min: lim.ring_min_minutes ?? 1, max: lim.ring_max_minutes ?? 30 }))}${number("rg-mb", r.size, form.mb, fill(r.sizeHint, { max: maxMb }))}</div>
-      ${filterField("rg", form, clients, c, t, false)}
+      <div class="capform">${sources}
+      <label class="field ${repeaters.length ? "c5" : "c7"}"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
+      <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
+      ${number("rg-min", r.minutes, "min", form.minutes, fill(r.minutesHint, { min: lim.ring_min_minutes ?? 1, max: lim.ring_max_minutes ?? 30 }))}${number("rg-mb", r.size, "MB", form.mb, fill(r.sizeHint, { max: maxMb }))}
+      <div class="c8">${filterField("rg", form, clients, c, t, false)}</div></div>
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
       ${refused ? refusedNote(c) : ""}
       ${problemNote(chosen, r)}
       ${!ring.active && other ? `<small>${escapeHtml(r.busyHint)}</small>` : ""}
-      <div class="capbtns">${buttons}</div></div>`;
+      <div class="capbtns capfoot">${buttons}</div></div>`;
   const pending = ctx.saveOnEnd;
   const saveOnEnd = pending ?? capture.ring_save_on_end !== false;
   // what saves every ring buffer, folded to the sentence of the trigger: it is set once and then only read
@@ -622,6 +621,11 @@ function renderRing(capture, ctx) {
     ${settings}
     ${auto}
     <details class="rghelp" data-keep="rg-help"><summary data-k="rg-help">${escapeHtml(r.help)}</summary><p class="hint">${escapeHtml(r.hint)}</p><p class="hint">${escapeHtml(fill(r.shared, { mb: maxMb }))}</p></details></section>`;
+}
+
+/** A short number with its unit inside the field; `hint` stands below it. */
+function unitField(id, label, unit, attrs, hint = "") {
+  return `<label class="field c2 num"><span class="label">${escapeHtml(label)}</span><span class="unit"><input id="${id}" data-k="${id}" ${attrs} /><i>${unit}</i></span>${hint ? `<small>${escapeHtml(hint)}</small>` : ""}</label>`;
 }
 
 /** The card: the form, or the running capture, and the kept files. `capture` is null while loading. */
@@ -641,20 +645,24 @@ export function renderCapture(capture, ctx) {
   const refused = Boolean(chosen.login_refused);
   const hasAccessPoints = !chosen.source && capture.interfaces.some((i) => /^1-vap\d+$/.test(i.id));
   const sources = repeaters.length
-    ? `<label class="field src"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
+    ? `<label class="field c3"><span class="label">${escapeHtml(c.source)}</span><select id="cap-src">${option("", c.box, chosen.source)}${repeaters.map((r) => option(r.source, r.name ?? r.source, chosen.source)).join("")}</select></label>`
     : "";
   const lim = capture.limits;
   const off = blocked ? " disabled" : "";
+  // the detection renames the interfaces, so it stands below their choice
+  const detect = hasAccessPoints
+    ? `<button type="button" class="linkbtn" data-k="cap-detect" title="${escapeHtml(c.detectHint)}" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button>`
+    : "";
+  // the same grid as the settings of a ring buffer: what is recorded, how much of it, then the start
   const controls = `<div class="capstart"><div class="capform">${sources}
-      <label class="field wide"><span class="label">${escapeHtml(c.interface)}</span><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
-      <label class="field"><span class="label">${escapeHtml(c.seconds)}</span><input type="number" id="cap-sec" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off} /></label>
-      <label class="field"><span class="label">${escapeHtml(c.size)}</span><input type="number" id="cap-mb" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off} /></label>
-      <button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div>
-      ${filterField("cap", form, clients, c, t, blocked)}
+      <div class="field ${repeaters.length ? "c5" : "c7"}"><label class="label" for="cap-if">${escapeHtml(c.interface)}</label><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select>${detect}</div>
+      <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
+      ${unitField("cap-sec", c.seconds, "s", `type="number" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off}`)}
+      ${unitField("cap-mb", c.size, "MB", `type="number" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off}`)}
+      <div class="c8">${filterField("cap", form, clients, c, t, blocked)}</div></div>
       ${refused ? refusedNote(c) : ""}
-      ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}</div>
-    ${hasAccessPoints ? `<div class="detectrow"><button class="btn sm" data-act="cap-detect"${blocked || detecting ? " disabled" : ""}>${escapeHtml(detecting ? c.detecting : c.detect)}</button><small>${escapeHtml(c.detectHint)}</small></div>` : ""}`;
+      ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}
+      <div class="capbtns capfoot"><button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>`;
   // with repeaters each running capture is named, the box first, whichever is chosen above
   const jobs = repeaters.length
     ? [captureSource(capture, ""), ...repeaters]
@@ -677,7 +685,7 @@ export function renderCapture(capture, ctx) {
   return `<section class="card sec"><div class="chead"><h2 class="label">${escapeHtml(c.title)}</h2></div>
     ${controls}
     ${jobs}
-    ${noteHtml(t.diag.note, c.hint)}${form.mac ? `${hintNote(c.deviceHint, t)}` : ""}</section>
+    ${noteHtml(t.diag.note, c.hint, ...(hasAccessPoints ? [c.detectHint] : []))}${form.mac ? `${hintNote(c.deviceHint, t)}` : ""}</section>
     ${renderRing(capture, { ...ctx, form: ctx.ringForm ?? ringDefaults(capture) })}
     ${files}`;
 }
