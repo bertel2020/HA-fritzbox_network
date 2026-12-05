@@ -11,6 +11,7 @@
 - [Saving](#saving)
 - [The trigger](#the-trigger)
 - [Automations](#automations)
+- [In the overview and menu](#in-the-overview-and-menu)
 - [In the panel](#in-the-panel)
 - [Entities](#entities)
 - [Packet filter](#packet-filter)
@@ -46,7 +47,7 @@ Panel and device show and change the same values. Changes count **from the next 
 | Duration | 1 to 30 minutes | 5 | yes | yes |
 | Size limit | 1 to 500 MB, all buffers together at most 500 MB | 100 | yes | yes |
 | Packet filter | up to 512 characters, 255 on the device | empty | yes | yes |
-| Only traffic of (one device) | applied when saving | all | yes | no |
+| Only traffic of (one device, searched in the panel by name, IP or MAC) | applied when saving | all | yes | no |
 | Trigger (one for all) | entity, state, 0 to 1790 s (shorter than the time span) | none, 30 s | yes | no, automation |
 | Save on reload and stop | for all buffers | on | yes | switch on the box |
 
@@ -70,6 +71,8 @@ Panel and device show and change the same values. Changes count **from the next 
 | ring buffer, saved on ending it | switch off, “Stop and save” | off |
 | ring buffer, saved on reload of the integration | reload, saving the options | comes back |
 | ring buffer, saved on stop of Home Assistant | stop or restart of Home Assistant | comes back |
+
+**Ending without a file:** **Discard** in the ring buffer card ends a running buffer after asking, without saving. What it holds and a save that still waits are gone; files saved before stay. It is in the panel only, the switch saves when turned off.
 
 Reload and stop save only while **Save on reload and stop** is on (checkbox in the panel or switch on the device of the box).
 
@@ -108,6 +111,16 @@ The action fails when none runs. Switch on and off with `switch.turn_on` and `sw
 The blueprint **Save the ring buffer on an event** asks for entity, state and wait. Unlike the built-in trigger it never counts a change **from** unavailable. Do not set up both for the same event.
 
 [![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/ring_buffer_save.yaml)
+
+## In the overview and menu
+
+| State | Mark at the **Box** tab | Overview |
+|---|---|---|
+| A ring buffer needs a look | orange dot | listed under **What stands out**, with device and reason |
+| A single capture is running | red, pulsing dot | stands first, with the time left |
+| Ring buffers are running | blue ring | the **Box** tile says so |
+
+Where several apply, the upper row counts. **Last 24 hours** names for each device the last save with its trigger and the last capture, and what failed.
 
 ## In the panel
 

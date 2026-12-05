@@ -11,6 +11,7 @@
 - [Sichern](#sichern)
 - [Der Auslöser](#der-auslöser)
 - [Automationen](#automationen)
+- [In Übersicht und Menü](#in-übersicht-und-menü)
 - [Im Panel](#im-panel)
 - [Entitäten](#entitäten)
 - [Paketfilter](#paketfilter)
@@ -46,7 +47,7 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | Dauer | 1 bis 30 Minuten | 5 | ja | ja |
 | Größenlimit | 1 bis 500 MB, alle Puffer zusammen höchstens 500 MB | 100 | ja | ja |
 | Paketfilter | bis 512 Zeichen, am Gerät bis 255 | leer | ja | ja |
-| Nur Verkehr von (ein Gerät) | wird beim Sichern angewandt | alle | ja | nein |
+| Nur Verkehr von (ein Gerät, im Panel suchbar nach Name, IP oder MAC) | wird beim Sichern angewandt | alle | ja | nein |
 | Auslöser (einer für alle) | Entität, Zustand, 0 bis 1790 s (kürzer als der Zeitraum) | keiner, 30 s | ja | nein, Automation |
 | Beim Neuladen und Stopp sichern | gilt für alle Puffer | an | ja | Schalter an der Box |
 
@@ -70,6 +71,8 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | Ringpuffer, beim Beenden gesichert | Schalter aus, „Beenden und sichern“ | aus |
 | Ringpuffer, beim Neuladen der Integration gesichert | Neuladen, Optionen speichern | kommt wieder |
 | Ringpuffer, beim Stopp von Home Assistant gesichert | Stopp oder Neustart von Home Assistant | kommt wieder |
+
+**Beenden ohne Datei:** **Verwerfen** in der Ringpuffer-Karte beendet einen laufenden Puffer nach einer Rückfrage, ohne zu sichern. Das Gehaltene und eine noch wartende Sicherung sind dann weg; früher gesicherte Dateien bleiben. Das geht nur im Panel, der Schalter sichert beim Ausschalten.
 
 Beim Neuladen und beim Stopp wird nur gesichert, solange **Beim Neuladen und Stopp sichern** an ist (Häkchen im Panel oder Schalter am Gerät der Box).
 
@@ -108,6 +111,16 @@ Läuft keiner, meldet die Aktion einen Fehler. Ein- und ausgeschaltet wird mit `
 Der Blueprint **Ringpuffer bei einem Ereignis sichern** fragt Entität, Zustand und Wartezeit ab. Anders als der eingebaute Auslöser zählt er einen Wechsel **aus** „nicht verfügbar“ nie. Richte nicht beides für dasselbe Ereignis ein.
 
 [![Blueprint importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/ring_buffer_save.yaml)
+
+## In Übersicht und Menü
+
+| Zustand | Zeichen am Tab **Box** | Übersicht |
+|---|---|---|
+| Ein Ringpuffer braucht Aufmerksamkeit | oranger Punkt | steht unter **Auffälligkeiten**, mit Gerät und Grund |
+| Ein einzelner Mitschnitt läuft | roter, pulsierender Punkt | steht ganz oben mit der Restzeit |
+| Ringpuffer laufen | blauer Ring | die Kachel **Box** sagt es |
+
+Treffen mehrere zu, gilt die obere Zeile. **Letzte 24 Stunden** nennt je Gerät die letzte Sicherung samt Auslöser und den letzten Mitschnitt, außerdem Fehlschläge.
 
 ## Im Panel
 
