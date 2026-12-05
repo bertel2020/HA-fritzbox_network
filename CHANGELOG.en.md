@@ -25,6 +25,8 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Ring buffer: each buffer waits after the trigger no longer than it holds; a discarded or ended one takes its waiting save along.
+- Capture page: the device search copes with keyboards that compose characters, keeps its place in the list across updates and closes when the focus leaves it. For a repeater capture the overview names the Wi-Fi band again.
 - “1 devices on a weak connection” now reads “1 device”.
 - Ring buffer, “Save automatically”: the three fields of the trigger are level again.
 - Where the packet filter of a ring buffer was refused, or the buffer ended for another reason, only the list of files said so. The ring buffer card says it itself now, as it does for a save that failed.

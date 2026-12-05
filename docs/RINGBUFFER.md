@@ -81,7 +81,7 @@ Reload and stop save only while **Save on reload and stop** is on (checkbox in t
 - In the panel you search the entity by name or id and pick it from the list below the field; its current state is shown below. **×** empties the field.
 - It saves **every** running buffer.
 - **Save when it** offers the states that fit the entity, with the translation and the internal value, such as “Off (off)”. **changes (any change)** takes every change. With **Other value …** you enter the internal value yourself. There are no thresholds for numbers: use an automation with `fritzbox_network.ring_save` for that.
-- **Keep recording** is the time between the event and the save, so the file shows what happened afterwards too. Example: with a time span of 5 minutes and 30 seconds it holds about 270 s before and 30 s after. At most 10 s less than the time span, so 1790 s with 30 minutes. While a save waits, no second one is added.
+- **Keep recording** is the time between the event and the save, so the file shows what happened afterwards too. Example: with a time span of 5 minutes and 30 seconds it holds about 270 s before and 30 s after. At most 10 s less than the time span, so 1790 s with 30 minutes. While a save waits, no second one is added. A ring buffer with a shorter time span, for example on a repeater, saves earlier (10 s less than it holds), so the moment of the event is in every file. One that is ended or discarded during the wait is not saved.
 - **Remove trigger** switches it off.
 - Being unavailable or unknown alone triggers nothing. `on` → unavailable → `off` counts, `on` → unavailable → `on` does not.
 
@@ -94,7 +94,7 @@ The action `fritzbox_network.ring_save` (“Save ring buffer”) saves without e
 | none | the buffer of the box |
 | target: device or ring buffer entity | exactly that one, also of a repeater |
 | `all: true` | every running one |
-| `delay: 0` to `300` | records on first; a second call during the wait adds nothing |
+| `delay: 0` to `1790` | records on first; a second call during the wait adds nothing. The wait is at most 10 s shorter than the ring buffer holds, so the moment of the call stays in the file |
 
 ```yaml
 action: fritzbox_network.ring_save

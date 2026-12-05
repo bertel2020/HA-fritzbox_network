@@ -40,14 +40,14 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, cleanBpf, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { renderHints } from "./panel-hints.js";
 import { enablePlan, isIpv4, renderDevice } from "./panel-device.js";
-import { pickOptions } from "./panel-devpick.js";
+import { pickOptions, renderPickList } from "./panel-devpick.js";
 import { deviceEntities, offRows, usesOf } from "./panel-entities.js";
 import { openDialog, openFormDialog, openPasswordDialog, showToast } from "./panel-dialogs.js";
 import { sinceText } from "./panel-phone.js";
@@ -497,7 +497,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.addEventListener("focusin", (event) => this._onPlotFocus(event));
     this.shadowRoot.addEventListener("focusout", (event) => {
       if (event.target?.classList?.contains("plot")) this._hidePlots();
+      this._onDevBlur(event);
     });
+    // a press in the list of a device field must not take the focus from the field
+    this.shadowRoot.addEventListener("mousedown", (event) => {
+      if (event.target?.closest?.(".clist")) event.preventDefault();
+    });
+    this.shadowRoot.addEventListener("compositionstart", () => (this._composing = true));
+    this.shadowRoot.addEventListener("compositionend", () => this._endComposition());
     this.shadowRoot.addEventListener("pointerout", (event) => {
       if (!event.relatedTarget?.closest?.(".plot, .vbar")) this._hidePlots();
     });
@@ -1507,21 +1514,31 @@ class FritzboxNetworkPanel extends HTMLElement {
   _set(id, html) {
     const el = this.shadowRoot.querySelector(`#${id}`);
     if (!el || this._html[id] === html) return;
-    this._html[id] = html;
     const active = this.shadowRoot.activeElement;
     const ds = active && el.contains(active) ? active.dataset : null;
+    // a character being composed would be written into the field again and again: wait for its end
+    if (this._composing && ds?.devpick) return void (this._deferred = true);
     const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : null;
+    // the open list of a device field stays where it was scrolled to
+    const list = el.querySelector?.(".clist");
+    const scrolled = list ? [list.id, list.scrollTop] : null;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
     const caret = again && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     // what was folded open stays open
     const open = [...(el.querySelectorAll?.("details[data-keep][open]") ?? [])].map((d) => d.dataset.keep);
+    this._html[id] = html;
+    // taking the focused element away tells of a lost focus: that is not the reader leaving
+    this._drawing = true;
     el.innerHTML = html;
     for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
     const back = again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
+    this._drawing = false;
     if (caret) back?.setSelectionRange?.(...caret);
+    const redrawn = scrolled?.[0] ? el.querySelector(`#${scrolled[0]}`) : null;
+    if (redrawn) redrawn.scrollTop = scrolled[1];
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -1606,6 +1623,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._readPhone();
     this._renderCallBar(ready);
     const tab = state.tab;
+    if (tab !== "capture") state.devPick = null; // an open list does not wait on another page
     state.lastPage[groupOf(tab)] = tab;
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
@@ -2005,6 +2023,47 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.querySelector(`#${id}-list [aria-selected="true"]`)?.scrollIntoView?.({ block: "nearest" });
   }
 
+  /** Takes what is typed into a device field: only the list is written, the field stays as it is. */
+  _typeDevPick(input) {
+    const pick = { id: input.id, query: input.value, at: 0 };
+    this._state.devPick = pick;
+    const box = input.closest?.(".combo");
+    if (!box?.insertAdjacentHTML) return this._update();
+    const adds = pick.id.endsWith("-bpf-add");
+    const form = pick.id.startsWith("rg-") ? this._state.ringForm : this._state.captureForm;
+    const data = this._state.data;
+    const added = new Set(cleanBpf(form?.bpf).split(" or ").map((part) => part.replace(/^host /, "")));
+    const list = renderPickList(
+      { ...pick, label: input.getAttribute("aria-label"), clients: data?.clients ?? [], nodes: adds ? (data?.nodes ?? []) : [], adds, added },
+      this._t
+    );
+    box.querySelector(".clist")?.remove();
+    box.insertAdjacentHTML("beforeend", list.html);
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", `${pick.id}-list`);
+    if (list.active) input.setAttribute("aria-activedescendant", list.active);
+    else input.removeAttribute("aria-activedescendant");
+    // the page as drawn last is no longer what is there: the next drawing writes it anew
+    if (this._html) delete this._html["capture-view"];
+  }
+
+  /** A composed character is complete: what waited to be drawn is drawn now. */
+  _endComposition() {
+    this._composing = false;
+    if (!this._deferred) return;
+    this._deferred = false;
+    this._update();
+  }
+
+  /** The focus leaves a device field, for whatever reason: its list goes. */
+  _onDevBlur(event) {
+    if (this._drawing || !this._state.devPick) return;
+    const combo = event.target?.closest?.(".combo");
+    if (!combo || combo.contains(event.relatedTarget)) return;
+    this._composing = false;
+    this._closeDevPick();
+  }
+
   /** The list of a device field goes away; the page need not be drawn for that. */
   _closeDevPick() {
     const pick = this._state.devPick;
@@ -2247,7 +2306,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onInput(event) {
     const el = event.target;
     if (el.id === "pal-q") return this._palSearch(el.value);
-    if (el.dataset?.devpick) return this._openDevPick(el.id, el.value);
+    if (el.dataset?.devpick) return this._typeDevPick(el);
     if (el.id === "cap-bpf") {
       this._state.captureForm.bpf = el.value;
       this._rememberForms();

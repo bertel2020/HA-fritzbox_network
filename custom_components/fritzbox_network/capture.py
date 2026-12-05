@@ -485,7 +485,7 @@ class SegmentWriter:
                 self._segments = []
 
 
-@dataclass
+@dataclass(eq=False)  # a ring buffer is itself: saves that wait are kept by it
 class Ring:
     """The ring buffer that runs now: what it records and how long it holds."""
 
@@ -501,6 +501,10 @@ class Ring:
     bpf: str = ""  # the packet filter the box applies
     origin: str = "panel"  # who started it: autostart, switch or panel
     since: datetime | None = None
+
+    def wait(self, seconds: float) -> float:
+        """A wait before a save, cut so that what happened before it is still held."""
+        return max(0, min(seconds, self.minutes * 60 - 10))
 
 
 @dataclass
@@ -646,7 +650,10 @@ class CaptureManager:
             "name": self.source_name,
             "interface": {
                 **(listed or {"id": job.interface, "label": job.interface}),
-                "band": (self.main or self).bands.get(job.interface),
+                # the bands found are those of the box; a repeater tells its own with the interface
+                "band": (listed or {}).get("band")
+                if self.source
+                else self.bands.get(job.interface),
             },
             "device": job.device_name,
             "seconds": job.seconds,
@@ -884,18 +891,26 @@ class CaptureManager:
 
         A change of it (to the chosen state, or any) saves what the ring buffers of the box and
         of its repeaters hold after the wait; a second change in the meantime does not add one.
-        That the entity is unavailable or unknown for a while is no change.
+        Each waits no longer than it holds, so the moment of the change is still in its file, and
+        only the ring buffer that ran at the change is saved: one ended or discarded meanwhile is
+        not, nor one started in its place. That the entity is unavailable or unknown for a while
+        is no change.
         """
         self.unwatch_trigger()
         trigger = self.ring_trigger
         entity, wanted, after = trigger["entity"], trigger["state"], trigger["after"]
         if not entity:
             return
-        pending: list[Callable[[], None]] = []
+        # the saves that wait, each for the ring buffer that ran at the change
+        pending: dict[Ring, Callable[[], None]] = {}
 
-        async def save(_now: Any) -> None:
-            pending.clear()
-            await self.async_save_rings(entity)
+        def schedule(manager: CaptureManager, ring: Ring) -> None:
+            async def save(_now: Any) -> None:
+                pending.pop(ring, None)
+                if manager.ring is ring:
+                    await manager.async_save_triggered(entity)
+
+            pending[ring] = async_call_later(self._hass, ring.wait(after), save)
 
         present = self._hass.states.get(entity)
         # the last state that said something
@@ -918,12 +933,13 @@ class CaptureManager:
                     return  # only a change of the state counts, not of an attribute
                 if wanted and new.state != wanted:
                     return
-            if any(m.ring_active for m in self.family) and not pending:
-                pending.append(async_call_later(self._hass, after, save))
+            for manager in self.family:
+                if manager.ring is not None and manager.ring not in pending:
+                    schedule(manager, manager.ring)
 
         @callback
         def cancel() -> None:
-            for undo in pending:
+            for undo in pending.values():
                 undo()
             pending.clear()
 
@@ -1305,24 +1321,18 @@ class CaptureManager:
         for manager in self.family:
             await manager.async_ring_stop(cause)
 
-    async def async_save_rings(self, trigger: str) -> None:
-        """Save every ring buffer that runs, after the trigger entity changed.
-
-        One that cannot be saved does not keep the others from it.
-        """
-        for manager in self.family:
-            if not manager.ring_active:
-                continue
-            try:
-                await manager.async_ring_save(trigger=trigger)
-            except ValueError as err:
-                # nobody waits for this save: say it where it is seen (the panel lists it too)
-                _LOGGER.warning(
-                    "The ring buffer was not saved after %s changed (%s): %s",
-                    trigger,
-                    manager.source_name or "box",
-                    err,
-                )
+    async def async_save_triggered(self, trigger: str) -> None:
+        """Save this ring buffer after the trigger entity changed; a failure is only logged."""
+        try:
+            await self.async_ring_save(trigger=trigger)
+        except ValueError as err:
+            # nobody waits for this save: say it where it is seen (the panel lists it too)
+            _LOGGER.warning(
+                "The ring buffer was not saved after %s changed (%s): %s",
+                trigger,
+                self.source_name or "box",
+                err,
+            )
 
     async def _ring_run(self, ring: Ring) -> None:
         def work() -> str | None:
@@ -1514,7 +1524,8 @@ class CaptureManager:
 
     @callback
     def async_save_later(self, delay: float) -> None:
-        """Save the ring buffer after a wait, to catch what follows an event. While one save
+        """Save the ring buffer after a wait, to catch what follows an event. The wait is no
+        longer than the ring buffer holds, or the event would be gone from it. While one save
         waits, another is not added. A ring buffer that ends before drops it: ending saves."""
         if self._cancel_later is not None or self.ring is None:
             return
@@ -1529,7 +1540,7 @@ class CaptureManager:
                 # nobody waits for this save: say it where it is seen (the panel lists it too)
                 _LOGGER.warning("The ring buffer was not saved after the wait: %s", err)
 
-        self._cancel_later = async_call_later(self._hass, delay, save)
+        self._cancel_later = async_call_later(self._hass, self.ring.wait(delay), save)
 
     @callback
     def _drop_later(self) -> None:

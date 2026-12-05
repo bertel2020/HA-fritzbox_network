@@ -15,7 +15,9 @@ from custom_components.fritzbox_network import pcap
 from custom_components.fritzbox_network.api import FilterRejected
 from custom_components.fritzbox_network.capture import (
     KEY_CAPTURES,
+    CaptureManager,
     InvalidFilter,
+    Job,
     SegmentWriter,
     clean_bpf,
     meta_path,
@@ -1129,3 +1131,54 @@ async def test_the_panel_hears_when_a_capture_starts_and_ends(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert told[-1]["captures"] == []
     assert [e["kind"] for e in told[-1]["events"]] == ["capture_saved"]
+
+
+async def test_each_ring_buffer_waits_no_longer_than_it_holds(hass, fake_client, entry):
+    _holding(fake_client)
+    hass.states.async_set("binary_sensor.door", "off")
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 30, 10 * 1048576)
+    manager.async_set_trigger("binary_sensor.door", "on", 1500)
+    # the long one ends, a short one takes its place: the trigger keeps its long wait
+    await manager.async_ring_stop(discard=True)
+    manager.ring_start("1-lan", 1, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    hass.states.async_set("binary_sensor.door", "on")
+    await hass.async_block_till_done(wait_background_tasks=False)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=55))
+    await hass.async_block_till_done(wait_background_tasks=False)
+    await _until(hass, lambda: len(manager.files()) == 1)
+
+    assert manager.files()[0]["cause"] == "trigger"
+    await manager.async_ring_stop(discard=True)
+
+
+async def test_a_discarded_ring_buffer_takes_its_waiting_save_along(hass, fake_client, entry):
+    _holding(fake_client)
+    hass.states.async_set("binary_sensor.door", "off")
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    manager.async_set_trigger("binary_sensor.door", "on", 30)
+    await _until(hass, lambda: _holds(hass, entry))
+    hass.states.async_set("binary_sensor.door", "on")
+    await hass.async_block_till_done(wait_background_tasks=False)
+
+    await manager.async_ring_stop(discard=True)
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=40))
+    await hass.async_block_till_done(wait_background_tasks=False)
+
+    assert manager.files() == []
+    await manager.async_ring_stop(discard=True)
+
+
+def test_a_repeater_capture_keeps_the_band_of_its_interface():
+    repeater = CaptureManager(None, "e", None, source="aa:bb", main=CaptureManager(None, "e", None))
+    repeater._interfaces = [{"id": "1-ath0", "label": "ath0", "band": "5ghz"}]
+    repeater.job = Job("1-ath0", "x.pcap", time.monotonic(), 60, 1)
+
+    assert repeater._running_capture()["interface"]["band"] == "5ghz"

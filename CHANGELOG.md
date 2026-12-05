@@ -25,6 +25,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Ringpuffer: Jeder Puffer wartet nach dem Auslöser höchstens so lange, wie er hält; ein verworfener oder beendeter Puffer nimmt seine wartende Sicherung mit.
+- Seite Mitschnitt: Die Gerätesuche verträgt Tastaturen mit Zeichenkomposition, behält beim Aktualisieren die Position in der Liste und schließt, wenn der Fokus sie verlässt. Bei einem Repeater-Mitschnitt nennt die Übersicht wieder das WLAN-Band.
 - „1 Geräte mit schwacher Verbindung“ heißt jetzt „1 Gerät“.
 - Ringpuffer, „Automatisch sichern“: Die drei Felder des Auslösers stehen wieder auf gleicher Höhe.
 - Wurde der Paketfilter eines Ringpuffers abgelehnt oder endete er aus einem anderen Grund, stand das nur in der Dateiliste. Die Ringpuffer-Karte sagt es jetzt selbst, ebenso eine fehlgeschlagene Sicherung.

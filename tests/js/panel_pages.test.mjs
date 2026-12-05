@@ -1312,3 +1312,19 @@ test("the field of a device marks the match, tells online and offline and what i
   assert.doesNotMatch(html, /Tablet/);
   assert.match(pick.renderDevicePick({ id: "x", label: "L", placeholder: "P", clients, pick: { id: "x", query: "zzz", at: 0 } }, t), /Kein Gerät gefunden/);
 });
+
+test("the device list closes when the focus leaves, not when the page is drawn, and on another page", () => {
+  const { p } = makePanel({}, "capture");
+  p._update = () => {};
+  const combo = { contains: (x) => x === "inside" };
+  const leave = (relatedTarget) => p._onDevBlur({ target: { closest: () => combo }, relatedTarget });
+  p._state.devPick = { id: "cap-dev", query: "", at: 0 };
+  p._drawing = true;
+  leave(null);
+  assert.ok(p._state.devPick);
+  p._drawing = false;
+  leave("inside");
+  assert.ok(p._state.devPick);
+  leave(null);
+  assert.equal(p._state.devPick, null);
+});

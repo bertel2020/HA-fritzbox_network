@@ -523,7 +523,8 @@ async def test_the_trigger_and_an_unload_save_both_ring_buffers(
     await _holds(hass, manager)
     await _holds(hass, repeater)
 
-    await manager.async_save_rings("binary_sensor.nas")
+    for recorder in manager.family:
+        await recorder.async_save_triggered("binary_sensor.nas")
     saved = await _kept(hass, manager)
     assert sorted(str(f["source"]) for f in saved) == sorted([REPEATER, "None"])
     assert {f["cause"] for f in saved} == {"trigger"}
