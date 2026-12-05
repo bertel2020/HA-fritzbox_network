@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from homeassistant.util import dt as dt_util
+import pytest
 
 from custom_components.fritzbox_network.const import DOMAIN
 
@@ -414,3 +415,27 @@ async def test_a_fixed_address_is_set_only_where_it_fits(hass, hass_ws_client, f
         fixed=False,
     )
     assert answer["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize("result", ["failed", "refused", "unverified"])
+async def test_a_doubtful_write_forgets_what_was_read(
+    hass, hass_ws_client, fake_client, entry, result
+):
+    coordinator = await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    fake_client.reservation_result = result
+    # a time that no read can have: whatever stands there afterwards was read anew
+    coordinator.ip_reservations[LAN] = (float("inf"), False)
+
+    await _call(
+        client,
+        RESERVATION,
+        entry_id=entry.entry_id,
+        mac=LAN,
+        expected_ip="192.168.178.30",
+        ip="192.168.178.30",
+        fixed=True,
+    )
+    await hass.async_block_till_done()
+
+    assert coordinator.ip_reservations.get(LAN, (0, None))[0] != float("inf")

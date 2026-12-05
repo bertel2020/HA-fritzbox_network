@@ -511,3 +511,15 @@ def test_no_address_is_written_that_must_not_be(entries, result):
     assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.20", True) == result
 
     assert _methods(client) == ["GET"]
+
+
+@pytest.mark.parametrize(
+    ("other_fixed", "fixed", "result"),
+    [("1", True, "taken"), ("0", True, "saved"), ("1", False, "saved")],
+)
+def test_the_present_address_is_not_fixed_twice(other_fixed, fixed, result):
+    other = _fixable(UID="landevice8", mac="02:00:00:00:00:08", static_dhcp=other_fixed)
+    stored = _fixable(static_dhcp="1" if fixed else "0")
+    client = _box(_listing(_fixable(), other), MagicMock(status_code=200), _listing(stored, other))
+
+    assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.10", fixed) == result

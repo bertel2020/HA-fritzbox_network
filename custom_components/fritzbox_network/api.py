@@ -1089,9 +1089,10 @@ class FritzNetworkClient:
         The interface writes the four fields of its "home network" tab at once, so the two that
         are not about the address are sent back as the entry has them right before. Nothing is
         written unless the box lists the device once, still with ``expected_ip``, and no other
-        entry has ``ip``. "saved" only once the entry read afterwards says so; else "refused",
-        "unverified" (written, but not read back), "missing", "ambiguous", "locked", "changed",
-        "taken" or "unsupported" (the entry lacks a field, another firmware).
+        entry has ``ip``; the present address may stand at another entry, as long as that one
+        does not have it fixed. "saved" only once the entry read afterwards says so; else
+        "refused", "unverified" (written, but not read back), "missing", "ambiguous", "locked",
+        "changed", "taken" or "unsupported" (the entry lacks a field, another firmware).
         """
         with self._lock:
             listed = self._web_rest("GET", LANDEVICE_PATH).json()["landevice"]
@@ -1107,7 +1108,12 @@ class FritzNetworkClient:
                 return "unsupported"
             if entry["ip"] != expected_ip:
                 return "changed"
-            if ip != expected_ip and any(d is not entry and d.get("ip") == ip for d in listed):
+            # another address must be nobody's; the present one may stand at an old entry too,
+            # but not be fixed twice
+            others = [d for d in listed if d is not entry and d.get("ip") == ip]
+            if others and (
+                ip != expected_ip or (fixed and any(d.get("static_dhcp") == "1" for d in others))
+            ):
                 return "taken"
             body = {key: entry[key] for key in RESERVATION_FIELDS}
             body |= {"static_dhcp": "1" if fixed else "0", "ip": ip}

@@ -1226,3 +1226,27 @@ test("the timed reading does not draw the page while a choice is open or a butto
   p._pressAt = 0;
   assert.equal(p._inUse(), false);
 });
+
+test("a reservation read that was asked before the address changed is dropped", async () => {
+  const releases = [];
+  const { p } = makePanel({ "device/ip": () => new Promise((resolve) => releases.push(resolve)) }, "net");
+  p._selected = () => ({ mac: "aa:bb" });
+  p._renderDetail = () => {};
+
+  const old = p._maybeLoadIp();
+  // what a change of the address does with the reads on their way
+  p._state.ip = null;
+  p._ipGeneration = (p._ipGeneration ?? 0) + 1;
+  p._ipBusy = false;
+  const fresh = p._maybeLoadIp();
+
+  releases[0]({ reservation: { fixed: false } });
+  await old;
+  assert.equal(p._state.ip, null);
+  assert.equal(p._ipBusy, true); // the newer read is still on its way
+
+  releases[1]({ reservation: { fixed: true } });
+  await fresh;
+  assert.deepEqual(p._state.ip.reservation, { fixed: true });
+  assert.equal(p._ipBusy, false);
+});

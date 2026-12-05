@@ -1209,7 +1209,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return "failed"
         if result == "saved":
             self.ip_reservations[mac] = (time.monotonic(), fixed)
-            await self.async_request_refresh()
+        elif result in ("failed", "refused", "unverified"):
+            # the box may have taken some of it: forget what was read, the next poll asks first
+            self.ip_reservations.pop(mac, None)
+        else:
+            return result
+        await self.async_request_refresh()
         return result
 
     def _forget_host(self, mac: str) -> None:

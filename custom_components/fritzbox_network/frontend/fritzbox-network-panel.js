@@ -1873,14 +1873,17 @@ class FritzboxNetworkPanel extends HTMLElement {
     const known = this._state.ip;
     if (!client || this._ipBusy || (known?.mac === client.mac && Date.now() - known.at < HISTORY_REFRESH_MS)) return;
     this._ipBusy = true;
+    const generation = this._ipGeneration;
+    let reservation = null;
     try {
-      const { reservation } = await this._ws("device/ip", { mac: client.mac });
-      this._state.ip = { mac: client.mac, reservation, at: Date.now() };
+      ({ reservation } = await this._ws("device/ip", { mac: client.mac }));
     } catch {
-      this._state.ip = { mac: client.mac, reservation: null, at: Date.now() };
-    } finally {
-      this._ipBusy = false;
+      // the box did not tell: the page shows no state
     }
+    // asked before the address was changed: the answer is old, and a newer read has its own mark
+    if (generation !== this._ipGeneration) return;
+    this._ipBusy = false;
+    this._state.ip = { mac: client.mac, reservation, at: Date.now() };
     if (this._selected()?.mac === client.mac) this._renderDetail();
   }
 
@@ -2934,6 +2937,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     // whatever came of it, ask the box again how the address is now
     this._state.ip = null;
+    this._ipGeneration = (this._ipGeneration ?? 0) + 1;
+    this._ipBusy = false;
     delete this._state.routesFixed[client.mac];
     if (this._state.addr?.fixed) delete this._state.addr.fixed[client.mac];
     this._renderDetail();
