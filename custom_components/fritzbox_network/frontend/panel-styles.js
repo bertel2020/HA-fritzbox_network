@@ -670,8 +670,8 @@ export const PANEL_CSS = `
   .rgrow input { flex: 1; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; }
   .rgclear { min-width: 42px; height: 42px; font-size: 18px; }
   .ringset .rgsentence { margin: 8px 0 0; }
-  /* ends a ring buffer without a save: quiet, and apart from the buttons that keep something */
-  .btn.rgdrop { margin-left: auto; background: transparent; border-color: transparent; color: var(--bad); }
+  /* ends a ring buffer without a save: quiet beside the buttons that keep something, a little apart */
+  .btn.rgdrop { margin-left: 12px; background: transparent; border-color: transparent; color: var(--bad); }
   .ringset .bad, .trigrow small.bad { color: var(--bad); }
   .ringset small.rgwrong { display: block; font-size: 12px; margin-top: 6px; }
   .rghelp { margin-top: 14px; }
