@@ -401,6 +401,7 @@ Which values the box gives depends on the model and the connection; what it does
 | Priority | Switch |
 | Access profile | Choice among the profiles of the box, when the box supplies profiles |
 | Wake on LAN | button **Wake**; only for devices that are offline |
+| Fixed IPv4 address | **Set …**, **Change …** and **Remove**; asks first. The address must lie in the home network and must not be listed for another device; afterwards it is read back from the box. After a change of address the device keeps the old one until it asks again, for example after reconnecting. Not for the box, repeaters and guests. It uses the web interface of the box; the request was recorded on a 7590 AX with FRITZ!OS 8.25, other versions may differ |
 | Rename | Dialog; calls the `set_name` action and needs the device tracker for it |
 | In Home Assistant | opens the device in the settings |
 

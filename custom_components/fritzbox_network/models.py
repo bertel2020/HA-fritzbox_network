@@ -751,6 +751,27 @@ def check_address_range(network: dict[str, Any], first: str, last: str) -> str |
     return None
 
 
+def check_fixed_address(network: dict[str, Any], address: str) -> str | None:
+    """Why an address cannot be given to a device of this network; None when it can.
+
+    The codes: "invalid" (not an address), "outside" (not in the network), "edge" (network or
+    broadcast address), "gateway" (the address of the box).
+    """
+    try:
+        net = ipaddress.ip_network(f"{network['gateway']}/{network['mask']}", strict=False)
+        wanted = ipaddress.IPv4Address(address)
+        box = ipaddress.IPv4Address(network["gateway"])
+    except (KeyError, ValueError, TypeError):
+        return "invalid"
+    if wanted not in net:
+        return "outside"
+    if wanted in (net.network_address, net.broadcast_address):
+        return "edge"
+    if wanted == box:
+        return "gateway"
+    return None
+
+
 def parse_ip_form(form: Any) -> dict[str, Any] | None:
     """What the edit form of a device (data.lua, page edit_device) says about its IPv4 address.
 

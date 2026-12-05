@@ -45,7 +45,7 @@ import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { renderHints } from "./panel-hints.js";
-import { enablePlan, renderDevice } from "./panel-device.js";
+import { enablePlan, isIpv4, renderDevice } from "./panel-device.js";
 import { deviceEntities, offRows, usesOf } from "./panel-entities.js";
 import { openDialog, openFormDialog, openPasswordDialog, showToast } from "./panel-dialogs.js";
 import { sinceText } from "./panel-phone.js";
@@ -2404,6 +2404,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._deviceAction("wake_on_lan", undefined, t.toastWol);
     } else if (ds.act === "rename") {
       return this._rename();
+    } else if (ds.act === "res-set" || ds.act === "res-lift") {
+      return this._changeReservation(ds.act === "res-lift");
     } else if (ds.act === "remove") {
       return this._removeDevice();
     } else if (ds.act === "remove-row") {
@@ -2897,6 +2899,44 @@ class FritzboxNetworkPanel extends HTMLElement {
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
     }
+  }
+
+  /** Sets, changes or lifts the fixed address of the open device in the box; asks first. */
+  async _changeReservation(lift) {
+    const t = this._t;
+    const r = t.reservation;
+    const client = this._selected();
+    if (!client?.ip) return;
+    const fixed = Boolean(this._state.ip?.reservation?.fixed);
+    const answer = await openDialog(
+      this.shadowRoot,
+      t,
+      lift
+        ? { title: fill(r.liftTitle, { name: client.name }), body: r.liftBody, ok: r.liftOk, danger: true }
+        : { title: fill(r.setTitle, { name: client.name }), body: r.setBody, field: { label: r.field, value: client.ip }, ok: r.setOk }
+    );
+    if (!answer) return;
+    const ip = lift ? client.ip : answer;
+    if (!lift && fixed && ip === client.ip) return;
+    if (!isIpv4(ip)) {
+      showToast(this.shadowRoot, r.result.invalid);
+      return;
+    }
+    try {
+      const { result } = await this._ws("device/reservation", { mac: client.mac, expected_ip: client.ip, ip, fixed: !lift });
+      if (result === "saved") {
+        showToast(this.shadowRoot, lift ? r.result.lifted : ip === client.ip ? r.result.saved : fill(r.result.savedNew, { ip }));
+      } else {
+        showToast(this.shadowRoot, r.result[result] ?? r.result.failed);
+      }
+    } catch (err) {
+      showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+    // whatever came of it, ask the box again how the address is now
+    this._state.ip = null;
+    delete this._state.routesFixed[client.mac];
+    if (this._state.addr?.fixed) delete this._state.addr.fixed[client.mac];
+    this._renderDetail();
   }
 
   /** Removes one offline device from Home Assistant (the same as on the tidy-up page): the one of the list row, else the open one. */

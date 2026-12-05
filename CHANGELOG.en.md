@@ -4,6 +4,10 @@ All notable changes to this integration are recorded here.
 
 ## Unreleased
 
+### New
+
+- Device page: the fixed IPv4 address of a device can be set, changed and removed in the FRITZ!Box. Before, it is checked that the address fits the home network and is free; afterwards it is read back from the box. Needs the right to change settings; not for the box, repeaters and guests. The request was recorded on a FRITZ!Box 7590 AX with FRITZ!OS 8.25.
+
 ### Changed
 
 - Overview: the button “Refresh” above the tiles is gone, the tiles move up. The quick action “Read the devices again” reads at once and fetches the same data.

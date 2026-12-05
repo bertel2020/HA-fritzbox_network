@@ -15,6 +15,7 @@ HIDE = f"{DOMAIN}/devices/hide"
 UNHIDE = f"{DOMAIN}/devices/unhide"
 BOX_STATE = f"{DOMAIN}/devices/box_state"
 BOX_DELETE = f"{DOMAIN}/devices/box_delete"
+RESERVATION = f"{DOMAIN}/device/reservation"
 PREVIEW = f"{DOMAIN}/filter/preview"
 APPLY = f"{DOMAIN}/filter/apply"
 
@@ -369,3 +370,47 @@ async def test_refresh_asks_the_box_now_and_needs_an_administrator(
     client = await hass_ws_client(hass)
     denied = await _call(client, f"{DOMAIN}/refresh", entry_id=entry.entry_id)
     assert denied["error"]["code"] == "unauthorized"
+
+
+async def test_a_fixed_address_is_set_only_where_it_fits(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    async def ask(mac, ip, fixed=True, expected="192.168.178.30"):
+        answer = await _call(
+            client,
+            RESERVATION,
+            entry_id=entry.entry_id,
+            mac=mac,
+            expected_ip=expected,
+            ip=ip,
+            fixed=fixed,
+        )
+        return answer["result"]["result"]
+
+    assert await ask(BOX, "192.168.178.40") == "locked"
+    assert await ask("02:99:99:99:99:99", "192.168.178.40") == "missing"
+    assert await ask(LAN, "192.168.179.40") == "outside"
+    assert await ask(LAN, "192.168.178.255") == "edge"
+    assert await ask(LAN, "192.168.178.1") == "gateway"
+    assert await ask(LAN, "192.168.178.40", fixed=False) == "invalid"
+    fake_client.network = None
+    assert await ask(LAN, "192.168.178.40") == "unchecked"
+    assert not [c for c in fake_client.calls if c[0] == "reservation"]
+
+    # the same address needs no look at the network
+    assert await ask(LAN, "192.168.178.30") == "saved"
+    assert coordinator.ip_reservations[LAN][1] is True
+
+    fake_client.writable = False
+    coordinator.can_write = False
+    answer = await _call(
+        client,
+        RESERVATION,
+        entry_id=entry.entry_id,
+        mac=LAN,
+        expected_ip="192.168.178.30",
+        ip="192.168.178.30",
+        fixed=False,
+    )
+    assert answer["error"]["code"] == "unauthorized"

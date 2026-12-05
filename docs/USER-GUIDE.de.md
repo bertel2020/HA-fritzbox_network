@@ -401,6 +401,7 @@ Welche Werte die Box liefert, hängt von Modell und Anschluss ab; was sie nicht 
 | Priorisierung | Schalter |
 | Zugangsprofil | Auswahl der Profile der Box, wenn die Box Profile liefert |
 | Wake on LAN | Knopf **Aufwecken**; nur für Geräte, die offline sind |
+| Feste IPv4-Adresse | **Festlegen …**, **Ändern …** und **Aufheben**; fragt vorher. Die Adresse muss im Heimnetz liegen und darf bei keinem anderen Gerät eingetragen sein; danach wird aus der Box zurückgelesen. Nach einem Adresswechsel behält das Gerät die alte, bis es neu anfragt, zum Beispiel nach erneutem Verbinden. Nicht für Box, Repeater und Gäste. Läuft über die Weboberfläche der Box; mitgeschnitten an einer 7590 AX mit FRITZ!OS 8.25, andere Versionen können abweichen |
 | Umbenennen | Dialog; ruft die Aktion `set_name` auf und braucht dafür den Gerätetracker |
 | In Home Assistant | öffnet das Gerät in den Einstellungen |
 

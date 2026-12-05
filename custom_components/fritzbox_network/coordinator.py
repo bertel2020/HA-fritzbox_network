@@ -1195,6 +1195,23 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             await self.async_request_refresh()
         return result
 
+    async def async_set_reservation(self, mac: str, expected_ip: str, ip: str, fixed: bool) -> str:
+        """Set or lift the fixed IPv4 address of a device in the box.
+
+        Returns what ``set_box_reservation`` says, "failed" when the box could not be asked.
+        """
+        try:
+            result = await self.hass.async_add_executor_job(
+                self.client.set_box_reservation, mac, expected_ip, ip, fixed
+            )
+        except (*_FETCH_ERRORS, requests.RequestException, TypeError) as err:
+            _LOGGER.warning("Setting the fixed IP of %s failed: %s", mac, err)
+            return "failed"
+        if result == "saved":
+            self.ip_reservations[mac] = (time.monotonic(), fixed)
+            await self.async_request_refresh()
+        return result
+
     def _forget_host(self, mac: str) -> None:
         """Take a device the box no longer lists out of Home Assistant."""
         self._deleted_at[mac] = time.monotonic()

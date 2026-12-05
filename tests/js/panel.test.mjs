@@ -2405,3 +2405,21 @@ test("the capture page names its files for a screen reader, folds the examples a
   assert.match(html, /<b>1-ath0<\/b>(?!<code>)/);
   assert.equal(capture.interfaceLabel({ id: "1-ath0", label: "1-ath0", repeater: true }, t), "1-ath0");
 });
+
+test("the fixed address can be set once the box has said how it is", () => {
+  const client = { ...data.clients[0], ip: "192.0.2.10", guest: false };
+  const ctx = { t, now: NOW, data: { ...data, can_write: true }, hass, threshold: -75 };
+  const page = (reservation) => device.renderDevice(client, { ...ctx, ip: { mac: client.mac, reservation } });
+
+  assert.match(device.renderDevice(client, ctx), /data-act="res-set"[^>]*disabled/);
+  assert.match(page(null), /data-act="res-set"[^>]*disabled/);
+  assert.match(page({ fixed: true, editable: false }), /data-act="res-lift"[^>]*disabled/);
+  assert.doesNotMatch(page({ fixed: false }), /data-act="res-set"[^>]*disabled/);
+  assert.doesNotMatch(page({ fixed: false }), /data-act="res-lift"/);
+  assert.doesNotMatch(page({ fixed: true }), /data-act="res-lift"[^>]*disabled/);
+});
+
+test("only a dotted IPv4 address is sent", () => {
+  assert.ok(device.isIpv4("192.0.2.10"));
+  for (const text of ["192.0.2", "192.0.2.256", "192.0.2.010", "a.b.c.d", ""]) assert.ok(!device.isIpv4(text), text);
+});

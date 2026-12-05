@@ -449,3 +449,65 @@ def test_the_digest_login_of_tr064_does_not_replace_the_web_session(call):
     call(client)
 
     assert sent == ["AVM-SID sid"]
+
+
+def _fixable(**data):
+    return _entry(
+        **{
+            "ip": "192.0.2.10",
+            "static_dhcp": "0",
+            "ipv6_ifid": "::1",
+            "allow_pcp_and_upnp": "1",
+            **data,
+        }
+    )
+
+
+def test_a_fixed_address_is_written_with_the_other_fields_kept_and_read_back():
+    stored = _fixable(ip="192.0.2.20", static_dhcp="1")
+    client = _box(_listing(_fixable()), MagicMock(status_code=200), _listing(stored))
+    client._reservation_list = (0.0, {MAC: False})
+
+    assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.20", True) == "saved"
+
+    assert _methods(client) == ["GET", "PUT", "GET"]
+    put = client._fc.session.request.call_args_list[1]
+    assert put.args[1].endswith("/api/v0/generic/landevice/landevice/landevice7")
+    assert put.kwargs["json"] == {
+        "static_dhcp": "1",
+        "ipv6_ifid": "::1",
+        "allow_pcp_and_upnp": "1",
+        "ip": "192.0.2.20",
+    }
+    assert client._reservation_list is None
+
+
+def test_an_address_the_box_does_not_take_counts_as_refused():
+    client = _box(_listing(_fixable()), MagicMock(status_code=200), _listing(_fixable()))
+
+    assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.10", True) == "refused"
+
+
+def test_a_write_that_cannot_be_read_back_is_unverified():
+    client = _box(_listing(_fixable()), MagicMock(status_code=200), requests.ConnectionError("x"))
+
+    assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.10", True) == "unverified"
+
+
+@pytest.mark.parametrize(
+    ("entries", "result"),
+    [
+        ([], "missing"),
+        ([_fixable(), _fixable(UID="landevice8")], "ambiguous"),
+        ([_fixable(UID="../other")], "locked"),
+        ([_entry(ip="192.0.2.10")], "unsupported"),
+        ([_fixable(ip="192.0.2.11")], "changed"),
+        ([_fixable(), _fixable(mac="02:00:00:00:00:08", ip="192.0.2.20")], "taken"),
+    ],
+)
+def test_no_address_is_written_that_must_not_be(entries, result):
+    client = _box(_listing(*entries))
+
+    assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.20", True) == result
+
+    assert _methods(client) == ["GET"]

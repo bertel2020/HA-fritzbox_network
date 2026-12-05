@@ -80,6 +80,7 @@ from .models import (
     MeshNode,
     MeshTopology,
     check_address_range,
+    check_fixed_address,
     client_uid,
     is_private_mac,
     mac_id,
@@ -98,6 +99,7 @@ HIDE_COMMAND = f"{DOMAIN}/devices/hide"
 UNHIDE_COMMAND = f"{DOMAIN}/devices/unhide"
 BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
 BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
+RESERVATION_COMMAND = f"{DOMAIN}/device/reservation"
 RECONNECT_COMMAND = f"{DOMAIN}/internet/reconnect"
 REFRESH_COMMAND = f"{DOMAIN}/refresh"
 REBOOT_COMMAND = f"{DOMAIN}/box/reboot"
@@ -944,6 +946,49 @@ async def ws_device_ip(
         found[1].client.get_ip_reservation, format_mac(msg["mac"])
     )
     connection.send_result(msg["id"], {"reservation": reservation})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): RESERVATION_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("mac"): _mac,
+        vol.Required("expected_ip"): _ipv4,
+        vol.Required("ip"): _ipv4,
+        vol.Required("fixed"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_box_errors
+async def ws_device_reservation(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or lift the fixed IPv4 address of one device in the box."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    if not coordinator.can_write:
+        _no_rights(connection, msg)
+        return
+    mac, expected, ip = msg["mac"], msg["expected_ip"], msg["ip"]
+    host = coordinator.all_hosts.get(mac)
+    result = None
+    if host is None:
+        result = "missing"
+    elif host.guest or mac in _mesh_macs(coordinator):
+        result = "locked"
+    elif ip != expected:
+        # another address only together with the reservation, and only one that fits the network
+        if not msg["fixed"]:
+            result = "invalid"
+        elif (network := await hass.async_add_executor_job(coordinator.client.get_network)) is None:
+            result = "unchecked"
+        else:
+            result = check_fixed_address(network, ip)
+    if result is None:
+        result = await coordinator.async_set_reservation(mac, expected, ip, msg["fixed"])
+    connection.send_result(msg["id"], {"result": result})
 
 
 @websocket_api.websocket_command(
@@ -2238,6 +2283,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_unhide_devices)
     websocket_api.async_register_command(hass, ws_box_device_state)
     websocket_api.async_register_command(hass, ws_box_delete_device)
+    websocket_api.async_register_command(hass, ws_device_reservation)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_ports)
     websocket_api.async_register_command(hass, ws_routes)

@@ -59,7 +59,34 @@ function switchButton(id, label, on, reason) {
 }
 
 /** The controls of the device. They work at the box itself, so they need no entity in Home Assistant. */
-function controlsCard(client, data, canWrite, t) {
+/** Whether a text is an IPv4 address in the dotted form. */
+export function isIpv4(text) {
+  const parts = String(text).split(".");
+  return parts.length === 4 && parts.every((p) => /^(0|[1-9]\d{0,2})$/.test(p) && Number(p) <= 255);
+}
+
+/** Why the fixed address of a device cannot be set here, or "": the box must have said how it is. */
+function reservationReason(client, canWrite, ip, t) {
+  const blocked = blockedReason(client, canWrite, t);
+  if (blocked) return blocked;
+  if (client.guest) return t.reservation.guest;
+  if (ip?.mac !== client.mac) return t.reservation.reading;
+  if (!ip.reservation) return t.reservation.unknown;
+  return ip.reservation.editable === false ? t.reservation.locked : "";
+}
+
+/** Set, change or lift the address the box always gives the device. */
+function reservationRow(client, canWrite, ip, t) {
+  const r = t.reservation;
+  const reason = reservationReason(client, canWrite, ip, t);
+  const fixed = ip?.mac === client.mac && Boolean(ip.reservation?.fixed);
+  const button = (act, label) =>
+    `<button class="btn sm" data-act="${act}" data-k="${act}" ${reason ? "disabled" : ""}>${escapeHtml(label)}</button>`;
+  const hint = reason || fill(fixed ? r.hintFixed : r.hintAuto, { ip: client.ip });
+  return controlRow(r.title, hint, fixed ? `${button("res-set", r.change)}${button("res-lift", r.lift)}` : button("res-set", r.set));
+}
+
+function controlsCard(client, data, canWrite, ip, t) {
   const reason = blockedReason(client, canWrite, t);
   const blocked = isBlocked(client);
   const status = `<div class="inet-status ${blocked ? "bad" : "ok"}"><span class="dot" aria-hidden="true"></span><span>${escapeHtml(
@@ -82,7 +109,7 @@ function controlsCard(client, data, canWrite, t) {
     t.wolHint,
     `<button class="btn sm" data-act="wol" data-k="wol" ${wolReason || client.online ? "disabled" : ""}>${escapeHtml(t.wake)}</button>`
   );
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${profile}${priority}${wol}</section>`;
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${profile}${priority}${reservationRow(client, canWrite, ip, t)}${wol}</section>`;
 }
 
 function bandName(band, t) {
@@ -251,7 +278,7 @@ export function renderDevice(client, ctx) {
     <div class="dsecs">
       <section class="card sec wide facts t-net"><div class="chead"><span class="label">${escapeHtml(t.connection)}</span></div>${pathHtml(client, data, t, ctx.threshold)}${tilesHtml(client, data, t)}</section>
       ${trendSection(client, ctx)}
-      ${controlsCard(client, data, canWrite, t)}
+      ${controlsCard(client, data, canWrite, ctx.ip, t)}
       <section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.master)}</span></div><dl>${master}</dl>
         ${groupsSection(client, data, t)}
         ${notes.length ? noteHtml(t.hintLabel, ...notes) : ""}</section>

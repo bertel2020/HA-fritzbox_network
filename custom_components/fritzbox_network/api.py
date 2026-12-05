@@ -170,6 +170,8 @@ class NoMatch(ValueError):
 VPN_UID_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
 LANDEVICE_PATH = "/api/v0/generic/landevice"
 LANDEVICE_UID_RE = re.compile(r"landevice[0-9]{1,12}")
+# what the "home network" tab of a device writes in one request
+RESERVATION_FIELDS = ("static_dhcp", "ipv6_ifid", "allow_pcp_and_upnp", "ip")
 
 
 def _keep_headers(request: requests.PreparedRequest) -> requests.PreparedRequest:
@@ -1008,7 +1010,9 @@ class FritzNetworkClient:
                 response.raise_for_status()
                 return
 
-    def _web_rest(self, method: str, path: str) -> requests.Response:
+    def _web_rest(
+        self, method: str, path: str, body: dict[str, str] | None = None
+    ) -> requests.Response:
         """One call of the REST interface of the web interface, with the session id as AVM-SID.
 
         A session the box has dropped is renewed once. The caller holds the lock.
@@ -1019,6 +1023,7 @@ class FritzNetworkClient:
             response = self._connection.session.request(
                 method,
                 f"{base}{path}",
+                json=body,
                 headers={
                     "Authorization": f"AVM-SID {sid}",
                     "Accept": "*/*",
@@ -1077,6 +1082,48 @@ class FritzNetworkClient:
                 return "refused"
             self._web_uids.pop(mac, None)
             return "deleted"
+
+    def set_box_reservation(self, mac: str, expected_ip: str, ip: str, fixed: bool) -> str:
+        """Set or lift the fixed IPv4 address of one device, as the web interface of the box does.
+
+        The interface writes the four fields of its "home network" tab at once, so the two that
+        are not about the address are sent back as the entry has them right before. Nothing is
+        written unless the box lists the device once, still with ``expected_ip``, and no other
+        entry has ``ip``. "saved" only once the entry read afterwards says so; else "refused",
+        "unverified" (written, but not read back), "missing", "ambiguous", "locked", "changed",
+        "taken" or "unsupported" (the entry lacks a field, another firmware).
+        """
+        with self._lock:
+            listed = self._web_rest("GET", LANDEVICE_PATH).json()["landevice"]
+            own = [d for d in listed if d.get("mac") and format_mac(str(d["mac"])) == mac]
+            if not own:
+                return "missing"
+            if len(own) > 1:
+                return "ambiguous"
+            entry = own[0]
+            if not LANDEVICE_UID_RE.fullmatch(str(entry.get("UID"))):
+                return "locked"
+            if any(not isinstance(entry.get(key), str) for key in RESERVATION_FIELDS):
+                return "unsupported"
+            if entry["ip"] != expected_ip:
+                return "changed"
+            if ip != expected_ip and any(d is not entry and d.get("ip") == ip for d in listed):
+                return "taken"
+            body = {key: entry[key] for key in RESERVATION_FIELDS}
+            body |= {"static_dhcp": "1" if fixed else "0", "ip": ip}
+            # what was read before no longer holds, whatever the box makes of the write
+            self._reservations.pop(mac, None)
+            self._reservation_list = None
+            self._web_rest("PUT", f"{LANDEVICE_PATH}/landevice/{entry['UID']}", body)
+            try:
+                now = self._box_entries(mac)
+            except (requests.RequestException, ValueError, KeyError, TypeError) as err:
+                _LOGGER.debug("The fixed IP of %s could not be read back: %s", mac, err)
+                return "unverified"
+            stored = len(now) == 1 and all(
+                now[0].get(key) == body[key] for key in ("static_dhcp", "ip")
+            )
+            return "saved" if stored else "refused"
 
     def get_port_forwardings(self) -> list[dict[str, Any]] | None:
         """The port forwardings set in the box (and those of IPv6), read from its web interface.
