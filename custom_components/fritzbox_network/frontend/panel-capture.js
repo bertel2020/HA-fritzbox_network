@@ -173,13 +173,14 @@ function refusedNote(c) {
 }
 
 /** The field of the packet filter with the helper that adds a device, what is wrong with it and examples. */
-function filterField(prefix, form, clients, c, t, disabled) {
+function filterField(prefix, form, clients, c, t, disabled, nodes = []) {
   const f = c.filter;
   const allowed = filterAllowed(form.interface);
   const off = disabled || !allowed ? " disabled" : "";
   const error = allowed ? checkBpf(form.bpf, c) : "";
   const tags = twinTags(clients, t);
-  const hosts = clients.filter((d) => /^\d+\.\d+\.\d+\.\d+$/.test(d.ip ?? ""));
+  // the box and the repeaters first, then the devices
+  const hosts = [...nodes, ...clients].filter((d) => /^\d+\.\d+\.\d+\.\d+$/.test(d.ip ?? ""));
   const add = hosts.length
     ? `<select id="${prefix}-bpf-add" data-k="${prefix}-bpf-add" aria-label="${escapeHtml(f.add)}"${off}>${option("", f.add, "")}${hosts.map((d) => option(d.ip, `${tags[d.mac] ? `${d.name} (${tags[d.mac]})` : d.name} · ${d.ip}`, "")).join("")}</select>`
     : "";
@@ -397,6 +398,19 @@ function failureLine(failure, t, language, clients, interfaces) {
     <span class="capbtns"><button class="btn sm" data-act="cap-dismiss" data-id="${escapeHtml(failure.id)}">${escapeHtml(c.dismiss)}</button></span></li>`;
 }
 
+const NAME_RE = /^(?:r([0-9a-f]{6})x)?([a-z0-9]+)_(\d{8}-\d{6})(?:-([0-9a-f]{12}))?(-ring)?\.pcap$/;
+
+/** The name a kept capture is downloaded as: the date first, then the box or the repeater that recorded it. */
+export function downloadName(file) {
+  const found = NAME_RE.exec(file?.name ?? "");
+  if (!found) return file?.name ?? "capture.pcap";
+  const [, repeater, slug, stamp, device, ring] = found;
+  const words = (text) => String(text ?? "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const recorder = repeater ? words(file.source_name) || `Repeater-${repeater}` : "Box";
+  const only = device ? `_${words(file.device_name) || device}` : "";
+  return `${stamp}_${recorder}_${slug}${only}${ring ?? ""}.pcap`;
+}
+
 /** The kept captures and the failed ones, newest first. */
 export function captureItems(capture) {
   const files = (capture.files ?? []).map((f) => ({ kind: "file", time: f.time, item: f }));
@@ -482,7 +496,7 @@ export function triggerLimit(capture) {
   const minutes = shortest ? shortest.ring.minutes : (capture?.ring_config?.minutes ?? capture?.limits?.ring_minutes ?? 5);
   // whose ring buffer sets the limit: a repeater, or "" for the box
   const source = shortest?.source ?? "";
-  return { minutes, source, running: Boolean(shortest), max: Math.max(0, Math.min(capture?.limits?.ring_max_after ?? 300, minutes * 60 - 10)) };
+  return { minutes, source, running: Boolean(shortest), max: Math.max(0, Math.min(capture?.limits?.ring_max_after ?? 1790, minutes * 60 - 10)) };
 }
 
 /** What is wrong with the wait of the trigger, as a sentence; "" if nothing. */
@@ -492,7 +506,7 @@ function afterError(after, capture, c) {
   const text = String(after ?? "").trim();
   if (!/^\d+$/.test(text)) return fill(r.afterNumber, { max });
   if (Number(text) <= max) return "";
-  if (max >= (capture?.limits?.ring_max_after ?? 300)) return fill(r.afterNumber, { max });
+  if (max >= (capture?.limits?.ring_max_after ?? 1790)) return fill(r.afterNumber, { max });
   // with repeaters the sentence has to say which ring buffer is the short one
   if (!(capture?.repeaters ?? []).length) return fill(r.afterLong, { max });
   const name = captureSource(capture, source).name || c.box;
@@ -631,7 +645,7 @@ function renderRing(capture, ctx) {
       <label class="field ${repeaters.length ? "c5" : "c7"}"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
       <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
       ${number("rg-min", r.minutes, "min", form.minutes, fill(r.minutesHint, { min: lim.ring_min_minutes ?? 1, max: lim.ring_max_minutes ?? 30 }))}${number("rg-mb", r.size, "MB", form.mb, fill(r.sizeHint, { max: maxMb }))}
-      <div class="c8">${filterField("rg", form, clients, c, t, false)}</div></div>
+      <div class="c8">${filterField("rg", form, clients, c, t, false, ctx.nodes)}</div></div>
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
       ${refused ? refusedNote(c) : ""}
@@ -691,7 +705,7 @@ export function renderCapture(capture, ctx) {
       <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
       ${unitField("cap-sec", c.seconds, "s", `type="number" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off}`)}
       ${unitField("cap-mb", c.size, "MB", `type="number" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off}`)}
-      <div class="c8">${filterField("cap", form, clients, c, t, blocked)}</div></div>
+      <div class="c8">${filterField("cap", form, clients, c, t, blocked, ctx.nodes)}</div></div>
       ${refused ? refusedNote(c) : ""}
       ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}
       <div class="capbtns capfoot"><button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>`;

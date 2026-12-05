@@ -40,7 +40,7 @@ import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderRoutes } from "./panel-routes.js";
-import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults } from "./panel-capture.js";
+import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
@@ -1174,7 +1174,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         if (!response.ok) throw new Error(String(response.status));
         const link = document.createElement("a");
         link.href = URL.createObjectURL(await response.blob());
-        link.download = ds.name;
+        link.download = downloadName(state.capture.files.find((f) => f.name === ds.name) ?? { name: ds.name });
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
       }
@@ -1740,6 +1740,7 @@ class FritzboxNetworkPanel extends HTMLElement {
           saveOnEnd: state.ringSaveOnEnd,
           detecting: state.captureDetecting,
           clients: state.data?.clients ?? [],
+          nodes: state.data?.nodes ?? [],
           summary: state.captureSummary,
         })
     );

@@ -47,7 +47,7 @@ Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem
 | Größenlimit | 1 bis 500 MB, alle Puffer zusammen höchstens 500 MB | 100 | ja | ja |
 | Paketfilter | bis 512 Zeichen, am Gerät bis 255 | leer | ja | ja |
 | Nur Verkehr von (ein Gerät) | wird beim Sichern angewandt | alle | ja | nein |
-| Auslöser (einer für alle) | Entität, Zustand, 0 bis 300 s (kürzer als der Zeitraum) | keiner, 30 s | ja | nein, Automation |
+| Auslöser (einer für alle) | Entität, Zustand, 0 bis 1790 s (kürzer als der Zeitraum) | keiner, 30 s | ja | nein, Automation |
 | Beim Neuladen und Stopp sichern | gilt für alle Puffer | an | ja | Schalter an der Box |
 
 ## An und aus
@@ -81,7 +81,7 @@ Beim Neuladen und beim Stopp wird nur gesichert, solange **Beim Neuladen und Sto
 - Die Entität suchst du im Panel nach Name oder ID und wählst sie aus der Liste darunter; darunter steht ihr aktueller Zustand. **×** leert das Feld.
 - Er sichert **alle** laufenden Puffer.
 - **Sichern, wenn sie** bietet die Zustände an, die zur Entität passen, mit Übersetzung und internem Wert, etwa „Aus (off)“. **wechselt (jede Änderung)** nimmt jeden Wechsel. Über **Anderer Wert …** gibst du den internen Wert selbst an. Bei Zahlenwerten gibt es keine Schwellen: Dafür eine Automation mit `fritzbox_network.ring_save`.
-- **Danach noch aufzeichnen** ist die Zeit zwischen Ereignis und Sichern, damit die Datei auch zeigt, was danach geschah. Beispiel: Bei 5 Minuten Zeitraum und 30 Sekunden enthält sie etwa 270 s davor und 30 s danach. Möglich sind höchstens 300 s und mindestens 10 s weniger als der Zeitraum.
+- **Danach noch aufzeichnen** ist die Zeit zwischen Ereignis und Sichern, damit die Datei auch zeigt, was danach geschah. Beispiel: Bei 5 Minuten Zeitraum und 30 Sekunden enthält sie etwa 270 s davor und 30 s danach. Möglich sind höchstens 10 s weniger als der Zeitraum, bei 30 Minuten also 1790 s. Solange eine Sicherung wartet, kommt keine zweite dazu.
 - **Auslöser entfernen** schaltet ihn ab.
 - „Nicht verfügbar“ oder „unbekannt“ allein löst nichts aus. `on` → nicht verfügbar → `off` zählt, `on` → nicht verfügbar → `on` nicht.
 

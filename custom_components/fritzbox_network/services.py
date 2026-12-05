@@ -21,6 +21,7 @@ from .capture import (
     MAX_BYTES,
     MAX_SECONDS,
     MIN_SECONDS,
+    RING_MAX_AFTER,
     CaptureManager,
     InvalidFilter,
 )
@@ -63,7 +64,7 @@ RING_KEYS = (
     KEY_RING_LAST_SAVE,
 )
 # the longest an action may ask to wait before the save, like the follow-up time of the options
-MAX_SAVE_DELAY = 300
+MAX_SAVE_DELAY = RING_MAX_AFTER
 SERVICE_REMOVE_VPN = "remove_unavailable_vpn"
 SERVICE_SET_ROUTE = "set_route"
 SERVICE_SET_GUEST_PASSWORD = "set_guest_wifi_password"

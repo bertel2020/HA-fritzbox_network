@@ -245,6 +245,20 @@ DEVICE_ACTIONS = {
 }
 
 
+def _node_ip(coordinator: FritzNetworkCoordinator, node: MeshNode) -> str | None:
+    """The IPv4 address of the box or a repeater: of its host entry, for the box else the one
+    the integration reaches it at."""
+    for host in coordinator.all_hosts.values():
+        if host.ip and {host.mac, *host.mac_list} & node.macs:
+            return host.ip
+    if node.role != "master":
+        return None
+    try:
+        return str(ipaddress.IPv4Address(coordinator.config_entry.data[CONF_HOST]))
+    except ValueError:
+        return None
+
+
 def _uplink(mesh: MeshTopology, node: MeshNode) -> dict[str, Any] | None:
     """How a repeater reaches the mesh: by cable or Wi-Fi, with band and signal.
 
@@ -342,6 +356,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "mac": n.mac,
                 "name": coordinator.node_name(n),
                 "role": n.role,
+                "ip": _node_ip(coordinator, n),
                 "model": n.model,
                 "firmware": n.firmware,
                 "mesh_version": n.meshd_version,

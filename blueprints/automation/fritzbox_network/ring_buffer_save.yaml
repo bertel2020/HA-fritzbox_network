@@ -28,7 +28,7 @@ blueprint:
       selector:
         number:
           min: 0
-          max: 300
+          max: 1790
           unit_of_measurement: s
     all_buffers:
       name: All ring buffers

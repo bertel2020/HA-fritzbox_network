@@ -2349,7 +2349,7 @@ test("the states a trigger offers follow the kind of the entity", () => {
   assert.deepEqual([of("sensor.t", "21.5", { unit_of_measurement: "°C" }).numeric, of("sensor.t", "21.5", { unit_of_measurement: "°C" }).values], [true, []]);
   assert.equal(of("button.x", "2026-12-04T10:00:00Z").stateless, true);
   assert.equal(capture.triggerLimit({ ring_config: { minutes: 1 } }).max, 50);
-  assert.equal(capture.triggerLimit({ ring_config: { minutes: 30 } }).max, 300);
+  assert.equal(capture.triggerLimit({ ring_config: { minutes: 30 } }).max, 1790);
 });
 
 test("a repeater that refuses the login says so and starts nothing", () => {
@@ -2439,4 +2439,15 @@ test("the analysis of a capture puts the own device first, names services and ca
   assert.match(html, /<b>Notebook<\/b><code>2001:db8:7::10<\/code>[\s\S]*<b>shop\.example\.com<\/b>[\s\S]*>HTTPS<\/span><small>TCP 443<\/small>[\s\S]*75 %/);
   assert.match(html, /<span class="chip">TCP 12345<\/span><\/span>/);
   assert.match(html, /&lt;img&gt;/);
+});
+
+test("a download is named by date and recorder, and the box and the repeaters can be added to a filter", () => {
+  assert.equal(capture.downloadName({ name: "1lan_20261204-201500.pcap" }), "20261204-201500_Box_1lan.pcap");
+  assert.equal(capture.downloadName({ name: "r000009x1ath0_20261204-201500-ring.pcap", source_name: "FRITZ!Repeater Büro" }), "20261204-201500_FRITZ-Repeater-Büro_1ath0-ring.pcap");
+  assert.equal(capture.downloadName({ name: "r000009x1lan_20261204-201500-aabbccddee01.pcap", device_name: "NAS/1" }), "20261204-201500_Repeater-000009_1lan_NAS-1.pcap");
+  assert.equal(capture.downloadName({ name: "other.pcap" }), "other.pcap");
+  const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {} };
+  const nodes = [{ mac: "aa:bb:cc:00:00:01", name: "FRITZ!Box", role: "master", ip: "192.168.178.1" }, { mac: "aa:bb:cc:00:00:09", name: "Repeater", role: "slave", ip: null }];
+  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients: [{ mac: "aa:bb:cc:dd:ee:01", name: "NAS", ip: "192.168.178.21" }], nodes, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
+  assert.match(html, /<option value="192\.168\.178\.1">FRITZ!Box · 192\.168\.178\.1<\/option><option value="192\.168\.178\.21">NAS/);
 });

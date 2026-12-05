@@ -115,7 +115,7 @@ ORIGIN_SWITCH = "switch"
 ORIGIN_PANEL = "panel"
 ORIGIN_RESTART = "restart"
 # the longest the trigger may wait before it saves
-RING_MAX_AFTER = 300
+RING_MAX_AFTER = RING_MAX_MINUTES * 60 - 10  # what came before must still be held
 # states that say nothing about what the trigger entity watches
 NO_STATE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 SAVED_JUST_NOW = "the ring buffer was saved a moment ago"

@@ -47,7 +47,7 @@ Panel and device show and change the same values. Changes count **from the next 
 | Size limit | 1 to 500 MB, all buffers together at most 500 MB | 100 | yes | yes |
 | Packet filter | up to 512 characters, 255 on the device | empty | yes | yes |
 | Only traffic of (one device) | applied when saving | all | yes | no |
-| Trigger (one for all) | entity, state, 0 to 300 s (shorter than the time span) | none, 30 s | yes | no, automation |
+| Trigger (one for all) | entity, state, 0 to 1790 s (shorter than the time span) | none, 30 s | yes | no, automation |
 | Save on reload and stop | for all buffers | on | yes | switch on the box |
 
 ## On and off
@@ -81,7 +81,7 @@ Reload and stop save only while **Save on reload and stop** is on (checkbox in t
 - In the panel you search the entity by name or id and pick it from the list below the field; its current state is shown below. **×** empties the field.
 - It saves **every** running buffer.
 - **Save when it** offers the states that fit the entity, with the translation and the internal value, such as “Off (off)”. **changes (any change)** takes every change. With **Other value …** you enter the internal value yourself. There are no thresholds for numbers: use an automation with `fritzbox_network.ring_save` for that.
-- **Keep recording** is the time between the event and the save, so the file shows what happened afterwards too. Example: with a time span of 5 minutes and 30 seconds it holds about 270 s before and 30 s after. At most 300 s, and at least 10 s less than the time span.
+- **Keep recording** is the time between the event and the save, so the file shows what happened afterwards too. Example: with a time span of 5 minutes and 30 seconds it holds about 270 s before and 30 s after. At most 10 s less than the time span, so 1790 s with 30 minutes. While a save waits, no second one is added.
 - **Remove trigger** switches it off.
 - Being unavailable or unknown alone triggers nothing. `on` → unavailable → `off` counts, `on` → unavailable → `on` does not.
 

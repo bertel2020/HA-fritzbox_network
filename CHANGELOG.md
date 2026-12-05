@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Ringpuffer: Nach dem Auslöser lässt sich länger aufzeichnen, bis 10 s weniger als der Zeitraum (höchstens 1790 s statt 300), auch in der Aktion `ring_save` und im Blueprint (dafür neu importieren).
+- Mitschnitt: Heruntergeladene Dateien beginnen mit Datum und Uhrzeit und nennen das aufnehmende Gerät (`Box` oder den Namen des Repeaters).
+- Paketfilter: „Gerät hinzufügen“ bietet auch die Box und die Repeater an.
 - Ringpuffer-Karte: **Verwerfen** beendet einen laufenden Puffer nach einer Rückfrage, ohne eine Datei zu sichern.
 - Übersicht: Ein Ringpuffer, der Aufmerksamkeit braucht, steht unter „Auffälligkeiten“ und markiert den Tab „Box“. „Letzte 24 Stunden“ nennt Sicherungen und Fehler, die Kachel „Box“, dass Ringpuffer laufen.
 - Geräteseite: Die feste IPv4-Adresse eines Geräts lässt sich in der FRITZ!Box festlegen, ändern und aufheben. Vorher wird geprüft, ob die Adresse ins Heimnetz passt und frei ist, danach wird aus der Box zurückgelesen. Braucht das Recht, Einstellungen zu ändern; nicht für Box, Repeater und Gäste. Mitgeschnitten an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25.

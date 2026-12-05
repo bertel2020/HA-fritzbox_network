@@ -1097,3 +1097,14 @@ async def test_a_discarded_ring_buffer_ends_without_a_file(
     assert manager.files() == []
     assert manager.last_save is None
     assert manager.rings["on"] == []  # it does not come back
+
+
+async def test_the_box_and_the_repeaters_have_an_address_for_the_packet_filter(
+    hass, hass_ws_client, fake_client, entry
+):
+    from custom_components.fritzbox_network.websocket_api import build_topology
+
+    await _setup(hass, entry)
+    nodes = build_topology(hass, entry.runtime_data)["nodes"]
+    master = next(n for n in nodes if n["role"] == "master")
+    assert master["ip"]

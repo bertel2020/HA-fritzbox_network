@@ -6,6 +6,9 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Ring buffer: it can record on longer after the trigger, up to 10 s less than the time span (at most 1790 s instead of 300), also in the action `ring_save` and the blueprint (import it again for that).
+- Capture: downloaded files begin with date and time and name what recorded them (`Box` or the name of the repeater).
+- Packet filter: “Add a device” offers the box and the repeaters too.
 - Ring buffer card: **Discard** ends a running buffer after asking, without saving a file.
 - Overview: a ring buffer that needs a look is listed under “What stands out” and marks the “Box” tab. “Last 24 hours” names saves and failures, the “Box” tile that ring buffers run.
 - Device page: the fixed IPv4 address of a device can be set, changed and removed in the FRITZ!Box. Before, it is checked that the address fits the home network and is free; afterwards it is read back from the box. Needs the right to change settings; not for the box, repeaters and guests. The request was recorded on a FRITZ!Box 7590 AX with FRITZ!OS 8.25.
