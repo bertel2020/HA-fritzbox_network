@@ -1078,3 +1078,22 @@ async def test_the_panel_hears_of_a_ring_buffer_at_once(hass, hass_ws_client, fa
 
     told = (await client.receive_json())["event"]["ring"]["problems"]
     assert [p["state"] for p in told] == ["stopped"]
+
+
+async def test_a_discarded_ring_buffer_ends_without_a_file(
+    hass, hass_ws_client, fake_client, entry
+):
+    _holding(fake_client)
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    manager.ring_start("1-lan", 5, 10 * 1048576)
+    await _until(hass, lambda: _holds(hass, entry))
+
+    reply = await _call(client, RING_STOP, entry_id=entry.entry_id, discard=True)
+
+    assert reply["result"] == {"saved": None, "held": True}
+    assert not manager.ring_active
+    assert manager.files() == []
+    assert manager.last_save is None
+    assert manager.rings["on"] == []  # it does not come back

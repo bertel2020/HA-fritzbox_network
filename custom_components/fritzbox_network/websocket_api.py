@@ -2009,6 +2009,7 @@ async def ws_ring_save_on_end(
         vol.Required("type"): RING_STOP_COMMAND,
         vol.Required("entry_id"): str,
         vol.Optional("source"): str,
+        vol.Optional("discard", default=False): bool,
     }
 )
 @websocket_api.require_admin
@@ -2016,13 +2017,13 @@ async def ws_ring_save_on_end(
 async def ws_ring_stop(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """End the ring buffer; what it holds is saved first."""
+    """End the ring buffer; what it holds is saved first, unless it is to be discarded."""
     if _loaded_coordinator(hass, connection, msg) is None:
         return
     if (manager := _capture_source(hass, connection, msg)) is None:
         return
     held = manager.ring is not None and manager.ring.writer.status()["bytes"] > 0
-    saved = await manager.async_ring_stop()
+    saved = await manager.async_ring_stop(discard=msg["discard"])
     connection.send_result(msg["id"], {"saved": saved, "held": held})
 
 

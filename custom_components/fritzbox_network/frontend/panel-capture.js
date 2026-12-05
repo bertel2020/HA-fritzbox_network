@@ -416,7 +416,7 @@ function ringRunning(ring, source, name, t, language) {
       ${ring.bpf && !ring.bytes && !ring.error ? `<p class="hint">${escapeHtml(t.inet.capture.filter.waiting)}</p>` : ""}
       ${ring.error ? `<p class="hint">${escapeHtml(fill(source ? r.errorRepeater : r.error, { error: ring.error }))}</p>` : ""}
       ${ring.outdated ? `<p class="hint">${escapeHtml(r.outdated)} <button class="btn sm"${key("cap-ring-restart")}>${escapeHtml(r.restart)}</button></p>` : ""}
-      <div class="capbtns"><button class="btn p"${key("cap-ring-save")}>${escapeHtml(r.save)}</button><button class="btn"${key("cap-ring-stop")}>${escapeHtml(r.stop)}</button></div></div>`;
+      <div class="capbtns"><button class="btn p"${key("cap-ring-save")}>${escapeHtml(r.save)}</button><button class="btn"${key("cap-ring-stop")}>${escapeHtml(r.stop)}</button><button class="btn rgdrop"${key("cap-ring-drop")} aria-haspopup="dialog">${escapeHtml(r.drop)}</button></div></div>`;
 }
 
 const PICKS = 8; // entities offered below the field of the trigger at once

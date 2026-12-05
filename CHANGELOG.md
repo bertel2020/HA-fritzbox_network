@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Ringpuffer-Karte: **Verwerfen** beendet einen laufenden Puffer nach einer Rückfrage, ohne eine Datei zu sichern.
 - Übersicht: Ein Ringpuffer, der Aufmerksamkeit braucht, steht unter „Auffälligkeiten“ und markiert den Tab „Box“. „Letzte 24 Stunden“ nennt Sicherungen und Fehler, die Kachel „Box“, dass Ringpuffer laufen.
 - Geräteseite: Die feste IPv4-Adresse eines Geräts lässt sich in der FRITZ!Box festlegen, ändern und aufheben. Vorher wird geprüft, ob die Adresse ins Heimnetz passt und frei ist, danach wird aus der Box zurückgelesen. Braucht das Recht, Einstellungen zu ändern; nicht für Box, Repeater und Gäste. Mitgeschnitten an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25.
 

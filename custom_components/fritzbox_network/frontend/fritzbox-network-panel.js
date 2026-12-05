@@ -1,6 +1,7 @@
 /* FRITZ!Box Cockpit panel: the whole network in the sidebar, for administrators. */
 
 import {
+  formatBytes,
   STALE_STEPS,
   SUB_LABELS,
   WEAK_SIGNAL_DBM,
@@ -1137,6 +1138,20 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else if (ds.act === "cap-ring-stop") {
         const ended = await this._ws("capture/ring_stop", ds.source ? { source: ds.source } : {});
         showToast(this.shadowRoot, ended?.saved ? c.ring.toastSaved : ended?.held ? c.ring.toastNotSaved : c.ring.toastNothing);
+        await this._loadCapture();
+      } else if (ds.act === "cap-ring-drop") {
+        const from = captureSource(state.capture, ds.source ?? "");
+        const ring = from.ring;
+        if (!ring?.active) return;
+        const ok = await openDialog(this.shadowRoot, t, {
+          title: fill(c.ring.dropTitle, { name: from.name || c.box }),
+          body: fill(c.ring.dropBody, { seconds: Math.round(ring.seconds), size: formatBytes(ring.bytes, this._hass?.language) }),
+          ok: c.ring.dropOk,
+          danger: true,
+        });
+        if (!ok) return;
+        await this._ws("capture/ring_stop", { ...(ds.source ? { source: ds.source } : {}), discard: true });
+        showToast(this.shadowRoot, c.ring.toastDropped);
         await this._loadCapture();
       } else if (ds.act === "cap-ring-save") {
         state.capture = await this._ws("capture/ring_save", ds.source ? { source: ds.source } : {});

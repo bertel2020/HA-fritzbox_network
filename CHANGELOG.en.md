@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Ring buffer card: **Discard** ends a running buffer after asking, without saving a file.
 - Overview: a ring buffer that needs a look is listed under “What stands out” and marks the “Box” tab. “Last 24 hours” names saves and failures, the “Box” tile that ring buffers run.
 - Device page: the fixed IPv4 address of a device can be set, changed and removed in the FRITZ!Box. Before, it is checked that the address fits the home network and is free; afterwards it is read back from the box. Needs the right to change settings; not for the box, repeaters and guests. The request was recorded on a FRITZ!Box 7590 AX with FRITZ!OS 8.25.
 

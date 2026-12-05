@@ -1224,8 +1224,10 @@ class CaptureManager:
         if self.ring is not None:
             self.ring.stop.set()
 
-    async def async_ring_stop(self, cause: str = "stop") -> str | None:
+    async def async_ring_stop(self, cause: str = "stop", *, discard: bool = False) -> str | None:
         """End the ring buffer, and keep what it holds as a capture file first.
+
+        With ``discard`` nothing is saved: what it holds, and a save that still waits, are gone.
 
         With the cause "stop" it was ended on purpose and does not come back; after a reload or
         restart it does. Waits until the box is free again, so it can be started anew at once.
@@ -1237,7 +1239,7 @@ class CaptureManager:
         if ring is None:
             return None
         name = None
-        if ring.writer.status()["bytes"]:
+        if not discard and ring.writer.status()["bytes"]:
             try:
                 name = await self.async_ring_save(cause=cause)
             except ValueError as err:

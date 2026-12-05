@@ -1250,3 +1250,20 @@ test("a reservation read that was asked before the address changed is dropped", 
   assert.deepEqual(p._state.ip.reservation, { fixed: true });
   assert.equal(p._ipBusy, false);
 });
+
+test("a ring buffer is discarded only after the question, and then without a save", async () => {
+  const held = { active: true, interface: "1-lan", minutes: 5, seconds: 5, bytes: 4096 };
+  const { p, calls, root } = makePanel({ "capture/ring_stop": { saved: null, held: true } }, "capture");
+  p._state.capture = { ring: held, repeaters: [] };
+  p._loadCapture = async () => {};
+
+  const asking = p._onCapture({ act: "cap-ring-drop" });
+  root.els["#dialog"].querySelector("#dlg-no").onclick();
+  await asking;
+  assert.deepEqual(typesOf(calls), []);
+
+  const again = p._onCapture({ act: "cap-ring-drop" });
+  root.els["#dialog"].querySelector("#dlg-yes").onclick();
+  await again;
+  assert.equal(calls.at(-1).discard, true);
+});
