@@ -1081,6 +1081,12 @@ class FritzboxNetworkPanel extends HTMLElement {
           state.captureDetecting = false;
           this._update();
         }
+      } else if (ds.act === "cap-sum-close") {
+        const name = state.captureSummary?.name;
+        state.captureSummary = null;
+        this._update();
+        // back to the file it was about
+        this.shadowRoot.querySelector(`[data-act="cap-sum"][data-name="${CSS.escape(name ?? "")}"]`)?.focus();
       } else if (ds.act === "cap-sum") {
         state.captureSummary = { name: ds.name, data: await this._ws("capture/summary", { name: ds.name }) };
         this._update();

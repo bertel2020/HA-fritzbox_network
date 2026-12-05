@@ -176,3 +176,69 @@ def test_senders_and_receivers_can_be_counted_apart(tmp_path):
 
     assert pcap.macs(source, receivers=False) == {"aa:bb:cc:dd:ee:01": 1, "aa:bb:cc:dd:ee:02": 1}
     assert pcap.macs(source, senders=False) == {"aa:bb:cc:dd:ee:02": 1, "aa:bb:cc:dd:ee:03": 1}
+
+
+def _reply(name, *addresses):
+    """A DNS answer: the question, then an alias and the addresses it leads to."""
+    labels = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0"
+    out = struct.pack(">HHHHHH", 1, 0x8180, 1, len(addresses) + 1, 0, 0) + labels
+    out += struct.pack(">HH", 1, 1) + struct.pack(">HHHIH", 0xC00C, 5, 1, 60, 2) + b"\xc0\x0c"
+    for raw in addresses:
+        out += struct.pack(">HHHIH", 0xC00C, 1 if len(raw) == 4 else 28, 1, 60, len(raw)) + raw
+    return out
+
+
+def _hello(name):
+    host = name.encode()
+    entry = struct.pack(">HBH", len(host) + 3, 0, len(host)) + host
+    extensions = struct.pack(">HH", 10, 2) + b"\0\0" + struct.pack(">HH", 0, len(entry)) + entry
+    body = b"\x03\x03" + b"r" * 32 + b"\0" + struct.pack(">HH", 2, 0x1301) + b"\x01\0"
+    body += struct.pack(">H", len(extensions)) + extensions
+    shake = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + struct.pack(">H", len(shake)) + shake
+
+
+def test_a_dns_answer_and_a_tls_hello_tell_names():
+    four, six = bytes((93, 184, 216, 34)), bytes.fromhex("20010db8000000000000000000000001")
+    assert pcap.dns_answers(_reply("Example.org", four, six)) == [
+        ("93.184.216.34", "example.org"),
+        ("2001:db8::1", "example.org"),
+    ]
+    assert pcap.dns_answers(_dns("example.org")) == []  # a question is no answer
+    assert pcap.dns_answers(_reply("<b>.org", four)) == []  # not a host name
+    assert pcap.tls_server_name(_hello("Shop.Example.com")) == "shop.example.com"
+    assert pcap.tls_server_name(_hello("<img src=x>")) is None
+    assert pcap.tls_server_name(b"GET / HTTP/1.1" * 8) is None
+    # cut off anywhere, neither reader fails
+    for whole in (_reply("example.org", four, six), _hello("example.org")):
+        for end in range(len(whole)):
+            pcap.dns_answers(whole[:end])
+            pcap.tls_server_name(whole[:end])
+
+
+def test_a_summary_keeps_the_names_and_who_sends_ipv6(tmp_path):
+    def six(mac, source, target, proto, payload):
+        head = struct.pack(">IHBB", 0x60000000, len(payload), proto, 64)
+        addresses = bytes.fromhex(source) + bytes.fromhex(target)
+        return B + mac + b"\x86\xdd" + head + addresses + payload
+
+    box, server = (192, 168, 1, 1), (93, 184, 216, 34)
+    client = (192, 168, 1, 10)
+    tcp = struct.pack(">HH", 40000, 443) + b"\0" * 8 + b"\x50" + b"\0" * 7
+    own = "2a0079c0000000010000000000000010"
+    far = [f"26000000000000{n:02x}0000000000000001" for n in range(5)]
+    path = tmp_path / "lan_20261104-101500.pcap"
+    _file(
+        path,
+        [
+            _frame(B, A, box, client, 17, _udp(53, 5000, _reply("example.org", bytes(server)))),
+            _frame(A, B, client, server, 6, tcp + _hello("www.example.org")),
+            six(A, own, far[0], 17, _udp(5000, 443, b"x")),
+            *[six(B, address, own, 17, _udp(443, 5000, b"x")) for address in far],
+        ],
+    )
+    summary = pcap.summarize(path)
+    assert summary.resolved == {"93.184.216.34": "example.org"}
+    assert list(summary.servers.values()) == [("93.184.216.34", "www.example.org")]
+    assert summary.senders["2a00:79c0:0:1::10"] == "aa:bb:cc:dd:ee:01"
+    assert summary.routers == {"aa:bb:cc:dd:ee:02"}  # it sends for many networks

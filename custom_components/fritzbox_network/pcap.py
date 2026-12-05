@@ -1,7 +1,8 @@
 """A small reader for pcap files: filter a capture to one device and summarize what is in it.
 
 Only what the panel needs: Ethernet frames (also with a VLAN tag), ARP, IPv4 and IPv6 with TCP or
-UDP, and the names asked for in DNS queries. Anything else is counted but not looked into.
+UDP, the names asked for in DNS queries, and what tells the name behind an address: DNS answers
+and the server name of a TLS connection. Anything else is counted but not looked into.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 import ipaddress
 from pathlib import Path
+import re
 import struct
 
 LINKTYPE_ETHERNET = 1
@@ -38,6 +40,12 @@ PROTO_TCP = 6
 PROTO_UDP = 17
 MAX_FLOWS = 200_000
 MAX_DNS = 5_000
+MAX_NAMES = 20_000  # addresses a name or a sender is kept for
+# a sender of global IPv6 addresses from more networks than this forwards them: it is a router
+ROUTER_NETWORKS = 3
+# what a file says a name is gets shown: only what a host name can be
+HOST_RE = re.compile(r"(?=.{1,253}$)[a-z0-9_-]+(\.[a-z0-9_-]+)*")
+DNS_A, DNS_AAAA = 1, 28
 
 
 class PcapError(ValueError):
@@ -76,6 +84,11 @@ class Summary:
     flows: Counter = field(default_factory=Counter)
     flow_packets: Counter = field(default_factory=Counter)
     dns: Counter = field(default_factory=Counter)
+    # what the file tells about names: by address from DNS answers, by conversation from TLS
+    resolved: dict[str, str] = field(default_factory=dict)
+    servers: dict[tuple, tuple[str, str]] = field(default_factory=dict)  # flow -> (address, name)
+    senders: dict[str, str] = field(default_factory=dict)  # IPv6 address -> MAC it was sent from
+    routers: set[str] = field(default_factory=set)  # MACs that send for many networks
     unknown: Counter = field(default_factory=Counter)
 
 
@@ -189,6 +202,88 @@ def dns_query(payload: bytes) -> str | None:
     return ".".join(labels).lower() or None
 
 
+def _host_name(raw: str) -> str | None:
+    name = raw.lower()
+    return name if HOST_RE.fullmatch(name) else None
+
+
+def _skip_name(payload: bytes, at: int) -> int:
+    """Where what follows a name of a DNS message begins."""
+    while at < len(payload):
+        size = payload[at]
+        if size == 0:
+            return at + 1
+        if size & 0xC0:
+            return at + 2  # a pointer ends the name
+        at += 1 + size
+    return len(payload)
+
+
+def dns_answers(payload: bytes) -> list[tuple[str, str]]:
+    """(address, name asked for) of the addresses a DNS answer gives; [] if it is none.
+
+    The name is the one of the question, not the one a chain of aliases ends at.
+    """
+    if len(payload) < 13 or not payload[2] & 0x80:
+        return []
+    questions, answers = struct.unpack(">HH", payload[4:8])
+    if questions != 1 or not answers:
+        return []
+    labels = []
+    at = 12
+    while at < len(payload) and (size := payload[at]):
+        if size & 0xC0 or at + 1 + size > len(payload):
+            return []
+        labels.append(payload[at + 1 : at + 1 + size].decode("ascii", "replace"))
+        at += 1 + size
+    name = _host_name(".".join(labels))
+    if name is None:
+        return []
+    at += 5  # the end of the name, type and class
+    found = []
+    for _ in range(min(answers, 50)):
+        at = _skip_name(payload, at)
+        if at + 10 > len(payload):
+            break
+        kind, _class, _ttl, length = struct.unpack(">HHIH", payload[at : at + 10])
+        data = payload[at + 10 : at + 10 + length]
+        at += 10 + length
+        if kind == DNS_A and len(data) == 4:
+            found.append((str(ipaddress.IPv4Address(data)), name))
+        elif kind == DNS_AAAA and len(data) == 16:
+            found.append((str(ipaddress.IPv6Address(data)), name))
+    return found
+
+
+def tls_server_name(payload: bytes) -> str | None:
+    """The server a TLS ClientHello asks for, or None.
+
+    A hello may be longer than one packet; what of it stands in this one is read.
+    """
+    # a handshake record that begins a ClientHello
+    if len(payload) < 44 or payload[0] != 0x16 or payload[1] != 0x03 or payload[5] != 0x01:
+        return None
+    at = 43  # record and handshake header, version and random
+    try:
+        at += 1 + payload[at]  # session id
+        at += 2 + struct.unpack(">H", payload[at : at + 2])[0]  # cipher suites
+        at += 1 + payload[at]  # compression methods
+        at += 2  # length of the extensions
+        while at + 4 <= len(payload):
+            kind, length = struct.unpack(">HH", payload[at : at + 4])
+            at += 4
+            if kind == 0:  # server_name: list length, type 0 (host), name length, name
+                if payload[at + 2] != 0:
+                    return None
+                size = struct.unpack(">H", payload[at + 3 : at + 5])[0]
+                raw = payload[at + 5 : at + 5 + size]
+                return _host_name(raw.decode("ascii", "replace")) if len(raw) == size else None
+            at += length
+    except (IndexError, struct.error):
+        return None
+    return None
+
+
 def stats(path: Path) -> tuple[int, float | None, float | None]:
     """How many packets a capture holds and the times of the first and the last one.
 
@@ -238,6 +333,7 @@ def summarize(path: Path) -> Summary:
     """Count a capture: protocols, the conversations by volume and the names asked for."""
     reader = Reader(path)
     summary = Summary()
+    networks: dict[str, set[str]] = {}
     first = last = None
     for packet in reader.packets():
         summary.packets += 1
@@ -253,12 +349,36 @@ def summarize(path: Path) -> Summary:
             key = (pair[0], pair[1], frame.protocol, _server_port(frame))
             summary.flows[key] += packet.length
             summary.flow_packets[key] += 1
+            if frame.protocol == "tcp" and len(summary.servers) < MAX_NAMES:
+                if name := tls_server_name(frame.payload):
+                    summary.servers[key] = (frame.dst_ip, name)
+        if frame.src_mac and frame.src_ip and ":" in frame.src_ip:
+            _note_sender(summary, networks, frame.src_mac, frame.src_ip)
+        if frame.protocol == "udp" and frame.src_port == 53:
+            for address, name in dns_answers(frame.payload):
+                if len(summary.resolved) < MAX_NAMES:
+                    summary.resolved[address] = name
         if frame.protocol == "udp" and frame.dst_port == 53 and len(summary.dns) < MAX_DNS:
             if name := dns_query(frame.payload):
                 summary.dns[name] += 1
     if first is not None and last is not None:
         summary.seconds = round(last - first, 2)
+    summary.routers = {mac for mac, seen in networks.items() if len(seen) > ROUTER_NETWORKS}
     return summary
+
+
+def _note_sender(summary: Summary, networks: dict[str, set[str]], mac: str, address: str) -> None:
+    if address not in summary.senders and len(summary.senders) < MAX_NAMES:
+        summary.senders[address] = mac
+        if ipaddress.IPv6Address(address).is_global:
+            seen = networks.setdefault(mac, set())
+            if len(seen) <= ROUTER_NETWORKS:
+                seen.add(_network(address))
+
+
+def _network(address: str) -> str:
+    """The /64 network of an IPv6 address."""
+    return str(ipaddress.IPv6Network(f"{address}/64", strict=False).network_address)
 
 
 def macs(path: Path, *, senders: bool = True, receivers: bool = True) -> Counter[str]:

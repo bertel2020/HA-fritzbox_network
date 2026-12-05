@@ -904,7 +904,39 @@ export const PANEL_CSS = `
   .ringrun .capbtns { margin-top: 8px; }
   .subtabs { margin-bottom: var(--gap); }
   .capsum { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .capsum ul.ports { margin-bottom: 10px; }
+  .sumtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
+  .protobar { display: flex; gap: 2px; height: 10px; border-radius: 6px; overflow: hidden; }
+  .protobar i { min-width: 3px; }
+  .capsum .s0 { background: var(--accent); } .capsum .s1 { background: light-dark(#7c5cc4, #b7a0ee); } .capsum .s2 { background: var(--warn); } .capsum .s3 { background: var(--ok); } .capsum .s4 { background: var(--muted); }
+  .protoleg { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; padding: 0; font-size: 13px; }
+  .protoleg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+  .protoleg b { font-weight: 500; } .protoleg small { color: var(--muted); }
+  .sumh { font-size: 15px; font-weight: 500; margin: 20px 0 6px; }
+  .fhead, ul.flows li { display: grid; grid-template-columns: minmax(0, 4fr) 18px minmax(0, 5fr) 120px 90px; gap: 2px 12px; align-items: center; padding-inline: 12px; }
+  .fhead { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-bottom: 4px; }
+  .fhead span:last-child { text-align: right; }
+  ul.flows, ul.dnsgrid { list-style: none; margin: 0; padding: 0; }
+  ul.flows li { padding-block: 9px 8px; border-radius: 10px; }
+  ul.flows li:nth-child(odd) { background: var(--soft); }
+  .fend { display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .fend b { font-weight: 500; font-size: 14px; }
+  .fend code, .fsvc small, .fsize small { color: var(--muted); font-size: 11.5px; }
+  .farrow { color: var(--muted); }
+  .fsvc { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+  .fsize { display: grid; justify-items: end; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .fbar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); }
+  .fbar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+  ul.dnsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 0 28px; }
+  ul.dnsgrid li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-content: start; padding: 7px 0; font-size: 13px; }
+  .dname { overflow-wrap: anywhere; } .dn { color: var(--muted); font-variant-numeric: tabular-nums; }
+  @container app (max-width: 700px) {
+    .fhead, ul.flows .farrow { display: none; }
+    ul.flows li { grid-template-columns: minmax(0, 1fr) auto; }
+    ul.flows .fend { grid-column: 1; }
+    ul.flows .farrow + .fend::before { content: "↔"; color: var(--muted); font-size: 12px; }
+    ul.flows .fsize { grid-column: 2; grid-row: 1; } ul.flows .fsvc { grid-column: 2; grid-row: 2; justify-items: end; }
+    .sumtiles { gap: 6px; } .sumtiles .pftile { padding: 8px 10px; } .sumtiles .pftile b { font-size: 16px; }
+  }
   .capstart { background: var(--soft); border-radius: 14px; padding: 14px 16px; margin: 10px 0 6px; }
   .capstart > .capform { margin: 0; }
   .capex summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }

@@ -274,24 +274,56 @@ function result(job, t, language) {
   return `<p class="hint">${escapeHtml(fill(c.done, { size: formatBytes(job.bytes, language), reason: c.reasons[job.reason] ?? "" }))}</p>`;
 }
 
-/** A summary of one capture: the volume, the protocols, the biggest conversations and the DNS names. */
+const SERVICES = { "tcp/22": "SSH", "tcp/53": "DNS", "udp/53": "DNS", "tcp/80": "HTTP", "udp/123": "NTP", "tcp/443": "HTTPS", "udp/443": "QUIC", "tcp/445": "SMB", "tcp/853": "DNS over TLS", "tcp/1883": "MQTT", "udp/5353": "mDNS", "tcp/8123": "Home Assistant", "tcp/8883": "MQTT", "tcp/49000": "TR-064", "tcp/49443": "TR-064" };
+const PRIVATE_RE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe80:)/i;
+
+/** One side of a conversation as the table shows it. */
+function side(flow, key) {
+  return { ip: flow[key], name: flow[`${key}_name`] ?? null, own: Boolean(flow[`${key}_own`]), node: Boolean(flow[`${key}_node`]) };
+}
+
+/** The two sides of a conversation, the device of the home network first: before the box and the repeaters, and before what is outside. */
+export function flowSides(flow) {
+  const rank = (x) => (x.own ? (x.node ? 2 : 3) : PRIVATE_RE.test(x.ip) ? 1 : 0);
+  const a = side(flow, "a");
+  const b = side(flow, "b");
+  return rank(b) > rank(a) ? [b, a] : [a, b];
+}
+
+/** What a kept capture contains: the totals, the protocols, the biggest conversations and the names asked for. */
 function summaryBlock(summary, t, language) {
-  const c = t.inet.capture.summary;
-  const who = (ip, name) => (name ? `${name} (${ip})` : ip);
-  const protocols = Object.entries(summary.data.protocols)
-    .map(([name, n]) => `${name.toUpperCase()} ${n}`)
-    .join(" · ");
-  const flows = summary.data.flows
-    .map(
-      (f) =>
-        `<li><span class="pdesc">${escapeHtml(who(f.a, f.a_name))} ↔ ${escapeHtml(who(f.b, f.b_name))}<small> ${escapeHtml(f.protocol.toUpperCase())}${f.port ? ` ${f.port}` : ""}</small></span><span class="pmap">${escapeHtml(formatBytes(f.bytes, language))}</span></li>`
-    )
+  const capture = t.inet.capture;
+  const c = capture.summary;
+  const d = summary.data;
+  const num = (n) => Number(n).toLocaleString(language || "en");
+  const share = (n, of) => `${(of ? (n / of) * 100 : 0).toLocaleString(language || "en", { maximumFractionDigits: of && n / of < 0.1 ? 1 : 0 })} %`;
+  const protocols = Object.entries(d.protocols).sort((x, y) => y[1] - x[1]);
+  const counted = protocols.reduce((sum, [, n]) => sum + n, 0);
+  const label = (key) => (key === "other" ? c.other : key.toUpperCase());
+  const bar = protocols.map(([, n], i) => `<i class="s${i % 5}" style="flex:${Number(n)}"></i>`).join("");
+  const legend = protocols.map(([key, n], i) => `<li><i class="s${i % 5}" aria-hidden="true"></i><b>${escapeHtml(label(key))}</b> ${num(n)} <small>${share(n, counted)}</small></li>`).join("");
+  const tile = (value, words) => `<div class="pftile"><b>${escapeHtml(value)}</b><small>${escapeHtml(words)}</small></div>`;
+  const end = (x) => `<span class="fend"><b>${escapeHtml(x.name ?? x.ip)}</b><code>${escapeHtml(x.name ? x.ip : c.noName)}</code></span>`;
+  const meter = (part) => `<span class="fbar" aria-hidden="true"><i style="width:${Math.max(1, part * 100)}%"></i></span>`;
+  const biggest = Math.max(1, ...d.flows.map((f) => f.bytes));
+  const flows = d.flows
+    .map((f) => {
+      const [one, two] = flowSides(f);
+      const raw = `${f.protocol.toUpperCase()}${f.port ? ` ${f.port}` : ""}`;
+      const service = SERVICES[`${f.protocol}/${f.port}`];
+      return `<li>${end(one)}<span class="farrow" aria-hidden="true">↔</span>${end(two)}<span class="fsvc"><span class="chip">${escapeHtml(service ?? raw)}</span>${service ? `<small>${escapeHtml(raw)}</small>` : ""}</span><span class="fsize">${escapeHtml(formatBytes(f.bytes, language))}<small>${share(f.bytes, d.bytes)}</small></span>${meter(f.bytes / biggest)}</li>`;
+    })
     .join("");
-  const dns = summary.data.dns.map((d) => `<li><span class="pdesc">${escapeHtml(d.name)}</span><span class="pmap">${d.count}×</span></li>`).join("");
-  return `<div class="capsum"><span class="label">${escapeHtml(fill(c.title, { name: summary.name }))}</span>
-    <p class="hint">${escapeHtml(fill(c.totals, { packets: summary.data.packets, size: formatBytes(summary.data.bytes, language), seconds: summary.data.seconds }))} · ${escapeHtml(protocols)}</p>
-    <span class="label">${escapeHtml(c.flows)}</span>${flows ? `<ul class="ports">${flows}</ul>` : `<p class="hint">${escapeHtml(c.none)}</p>`}
-    <span class="label">${escapeHtml(c.dns)}</span>${dns ? `<ul class="ports">${dns}</ul>` : `<p class="hint">${escapeHtml(c.noDns)}</p>`}
+  const most = Math.max(1, ...d.dns.map((x) => x.count));
+  const dns = d.dns.map((x) => `<li><span class="dname">${escapeHtml(x.name)}</span><span class="dn">${num(x.count)}×</span>${meter(x.count / most)}</li>`).join("");
+  const head = c.columns.map((words) => `<span>${escapeHtml(words)}</span>`);
+  return `<div class="capsum"><div class="chead"><h3 class="rgtitle">${escapeHtml(c.title)}</h3><button class="btn sm" data-act="cap-sum-close" data-k="cap-sum-close">${escapeHtml(c.close)}</button></div>
+    <p class="hint">${escapeHtml(summary.name)}</p>
+    <div class="sumtiles">${tile(num(d.packets), c.packets)}${tile(formatBytes(d.bytes, language), c.size)}${tile(captureSpan(d.seconds, capture), c.duration)}</div>
+    ${counted ? `<div class="protobar" aria-hidden="true">${bar}</div><ul class="protoleg">${legend}</ul>` : ""}
+    <h4 class="sumh">${escapeHtml(c.flows)}</h4>
+    ${flows ? `<div class="fhead" aria-hidden="true">${head[0]}<span></span>${head.slice(1).join("")}</div><ul class="flows">${flows}</ul>` : `<p class="hint">${escapeHtml(c.none)}</p>`}
+    <h4 class="sumh">${escapeHtml(c.dns)}</h4>${dns ? `<ul class="dnsgrid">${dns}</ul>` : `<p class="hint">${escapeHtml(c.noDns)}</p>`}
     <p class="hint">${escapeHtml(c.hint)}</p></div>`;
 }
 

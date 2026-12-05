@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Auswertung eines Mitschnitts: Kennzahlen als Kacheln, die Protokolle als Balken, die Verbindungen als Tabelle mit dem Gerät links, Dienstnamen und Anteilen, die DNS-Namen mehrspaltig; sie lässt sich schließen. Eigene Geräte werden auch bei IPv6 benannt (über die MAC-Adresse), Gegenstellen nach den DNS-Antworten und TLS-Verbindungen in der Datei. Nach außen wird nichts gefragt.
 - Übersicht: Der Knopf „Aktualisieren“ über den Kacheln entfällt, die Kacheln rücken nach oben. Sofort neu liest die Schnellaktion „Geräte neu einlesen“, die dieselben Daten mitholt.
 - Seite Mitschnitt, Anordnung: Mitschnitt und Ringpuffer sind im gleichen Raster aufgebaut. Dauer, Zeitraum und Höchstgröße sind kurze Felder mit der Einheit darin, „Aufzeichnung starten“ steht unter allen Feldern, „WLAN-Bänder erkennen“ als Textknopf bei der Schnittstelle (die Erklärung auch unter „Wie funktioniert das?“). Der Auslöser steht in einer Zeile, die Knöpfe der Dateiliste in einer festen Spalte.
 - Ringpuffer-Karte: Bei mehreren Geräten nennt die Überschrift, wessen Aufzeichnung man einstellt; unter den laufenden Puffern steht die Box immer oben. Ist die Wartezeit des Auslösers zu lang, nennt die Meldung den Puffer, der sie begrenzt.

@@ -452,3 +452,33 @@ async def test_a_filter_that_cannot_be_applied_is_refused(
             DOMAIN, "capture", {"interface": interface, "filter": bpf}, blocking=True
         )
     assert not [c for c in fake_client.calls if c[0] == "capture"]
+
+
+async def test_the_summary_names_both_ends_of_a_conversation(hass, fake_client, entry):
+    from custom_components.fritzbox_network import pcap
+    from custom_components.fritzbox_network.websocket_api import _namer
+
+    await _setup(hass, entry)
+    coordinator = entry.runtime_data
+    mesh = coordinator.data.mesh
+    nodes = {mac for node in mesh.nodes.values() for mac in node.macs}
+    others = {n.lower() for n in nodes}
+    host = next(h for h in coordinator.all_hosts.values() if h.ip and h.mac.lower() not in others)
+    box = next(iter(mesh.master.macs))
+    flow = ("a", "b", "tcp", 443)
+    summary = pcap.Summary(
+        senders={"2a00:79c0::10": host.mac.lower(), "2600::1": box.lower(), "fe80::1": box.lower()},
+        resolved={"2600::1": "cdn.example.com", "93.184.216.34": "example.org"},
+        servers={flow: ("93.184.216.34", "www.example.org")},
+    )
+    name_of = _namer(coordinator, summary)
+
+    assert name_of(host.ip, flow)["name"] == host.name
+    assert name_of("2a00:79c0::10", flow) == {"name": host.name, "own": True, "node": False}
+    # what the box sends on from outside is not the box
+    assert name_of("2600::1", flow) == {"name": "cdn.example.com", "own": False, "node": False}
+    assert (
+        name_of("93.184.216.34", flow)["name"] == "www.example.org"
+    )  # the connection says it best
+    assert name_of("93.184.216.34", ("other",))["name"] == "example.org"
+    assert name_of("203.0.113.1", flow)["name"] is None

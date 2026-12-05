@@ -1282,7 +1282,7 @@ test("the capture card narrows to a device and shows the summary of a file", () 
   const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, summary, form: { ...capture.captureDefaults(status.limits), mac: "aa:bb:cc:dd:ee:01" } });
   assert.match(html, /<option value="aa:bb:cc:dd:ee:01" selected>Fernseher/);
   assert.match(html, /<span class="chip">Fernseher<\/span>/);
-  assert.match(html, /Fernseher \(192\.168\.1\.10\) ↔ 8\.8\.8\.8/);
+  assert.match(html, /<b>Fernseher<\/b><code>192\.168\.1\.10<\/code>[\s\S]*<b>8\.8\.8\.8<\/b><code>ohne Namen<\/code>/);
   assert.match(html, /example\.org/);
   assert.match(html, /Auf der Internetseite/);
 });
@@ -2422,4 +2422,21 @@ test("the fixed address can be set once the box has said how it is", () => {
 test("only a dotted IPv4 address is sent", () => {
   assert.ok(device.isIpv4("192.0.2.10"));
   for (const text of ["192.0.2", "192.0.2.256", "192.0.2.010", "a.b.c.d", ""]) assert.ok(!device.isIpv4(text), text);
+});
+
+test("the analysis of a capture puts the own device first, names services and can be closed", () => {
+  const flow = { a: "2001:db8::1", a_name: "shop.example.com", a_own: false, b: "2001:db8:7::10", b_name: "Notebook", b_own: true, protocol: "tcp", port: 443, bytes: 750, packets: 3 };
+  const box = { a: "192.168.178.1", a_name: "FRITZ!Box", a_own: true, a_node: true, b: "192.168.178.20", b_name: "NAS", b_own: true, protocol: "tcp", port: 12345, bytes: 250, packets: 1 };
+  assert.equal(capture.flowSides(flow)[0].name, "Notebook");
+  assert.equal(capture.flowSides(box)[0].name, "NAS");
+  assert.equal(capture.flowSides({ a: "8.8.8.8", b: "192.168.178.5" })[0].ip, "192.168.178.5");
+  const status = { job: null, files: [], interfaces: [], ring: { active: false }, limits: {} };
+  const summary = { name: "a.pcap", data: { packets: 4, bytes: 1000, seconds: 125, protocols: { tcp: 3, other: 1 }, flows: [flow, box, { ...flow, a_name: "<img>" }], dns: [{ name: "example.org", count: 2 }] } };
+  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients: [], form: capture.captureDefaults(status.limits), summary });
+  assert.match(html, /data-act="cap-sum-close"/);
+  assert.match(html, /<b>2 min 5 s<\/b>|<b>2 Min[^<]*5 s<\/b>/);
+  assert.match(html, /<b>Sonstige<\/b> 1 <small>25 %/);
+  assert.match(html, /<b>Notebook<\/b><code>2001:db8:7::10<\/code>[\s\S]*<b>shop\.example\.com<\/b>[\s\S]*>HTTPS<\/span><small>TCP 443<\/small>[\s\S]*75 %/);
+  assert.match(html, /<span class="chip">TCP 12345<\/span><\/span>/);
+  assert.match(html, /&lt;img&gt;/);
 });

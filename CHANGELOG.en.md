@@ -11,6 +11,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Analysis of a capture: totals as tiles, the protocols as a bar, the conversations as a table with the device on the left, names of services and shares, the DNS names in columns; it can be closed. Own devices are named with IPv6 too (by their MAC address), other ends after the DNS answers and TLS connections in the file. Nothing is asked outside.
 - Overview: the button “Refresh” above the tiles is gone, the tiles move up. The quick action “Read the devices again” reads at once and fetches the same data.
 - Capture page, layout: capture and ring buffer share one grid. Duration, time span and maximum size are short fields with their unit inside, “Start recording” stands below all fields, “Detect Wi-Fi bands” is a text button at the interface (explained under “How does it work?” too). The trigger is one row, the buttons of the list of files a column of their own.
 - Ring buffer card: with several devices the heading names whose recording is being set; among the running buffers the box is always on top. Where the wait of the trigger is too long, the message names the buffer that limits it.

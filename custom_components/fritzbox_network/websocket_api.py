@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 import requests
 import voluptuous as vol
 
-from . import migration
+from . import migration, pcap
 from .capture import (
     DEFAULT_BYTES,
     DEFAULT_SECONDS,
@@ -2085,6 +2085,36 @@ async def ws_capture_bands(
     connection.send_result(msg["id"], {**state, **result})
 
 
+def _namer(coordinator: FritzNetworkCoordinator, summary: pcap.Summary) -> Callable:
+    """The name of an address in a conversation: {name, own, node}.
+
+    Devices of the home network are known to the box, by IPv4 address or (for IPv6) by the MAC
+    they send from; others get the name the file tells itself. Nothing is asked outside.
+    """
+    hosts = coordinator.all_hosts.values()
+    mesh = coordinator.data.mesh if coordinator.data else None
+    nodes = {mac for node in mesh.nodes.values() for mac in node.macs} if mesh else set()
+    by_ip = {h.ip: h for h in hosts if h.ip}
+    by_mac = {mac.lower(): h for h in hosts for mac in (h.mac, *h.mac_list)}
+
+    def name_of(address: str, flow: tuple) -> dict[str, Any]:
+        host = by_ip.get(address)
+        if host is None and (mac := summary.senders.get(address)):
+            # the box and the repeaters send what comes from outside with their own MAC: only
+            # their link-local addresses are theirs for sure; without the mesh none are known
+            local = ipaddress.ip_address(address).is_link_local
+            if local or (mesh and mac not in nodes and mac not in summary.routers):
+                host = by_mac.get(mac)
+        if host is not None:
+            node = any(m.lower() in nodes for m in (host.mac, *host.mac_list))
+            return {"name": host.name, "own": True, "node": node}
+        server = summary.servers.get(flow)
+        name = server[1] if server and server[0] == address else summary.resolved.get(address)
+        return {"name": name, "own": False, "node": False}
+
+    return name_of
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): CAPTURE_SUMMARY_COMMAND,
@@ -2105,20 +2135,22 @@ async def ws_capture_summary(
     if summary is None:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such capture")
         return
-    names = {h.ip: h.name for h in found[1].all_hosts.values() if h.ip}
-    flows = [
-        {
-            "a": a,
-            "b": b,
-            "a_name": names.get(a),
-            "b_name": names.get(b),
-            "protocol": protocol,
-            "port": port,
-            "bytes": size,
-            "packets": summary.flow_packets[(a, b, protocol, port)],
-        }
-        for (a, b, protocol, port), size in summary.flows.most_common(10)
-    ]
+    name_of = _namer(found[1], summary)
+    flows = []
+    for key, size in summary.flows.most_common(10):
+        a, b, protocol, port = key
+        flows.append(
+            {
+                "a": a,
+                "b": b,
+                **{f"a_{what}": value for what, value in name_of(a, key).items()},
+                **{f"b_{what}": value for what, value in name_of(b, key).items()},
+                "protocol": protocol,
+                "port": port,
+                "bytes": size,
+                "packets": summary.flow_packets[key],
+            }
+        )
     connection.send_result(
         msg["id"],
         {
