@@ -678,6 +678,30 @@ export const PANEL_CSS = `
   .rghelp summary { cursor: pointer; color: var(--muted); }
   .ringset > small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .ringset .capbtns { margin-top: 10px; }
+  /* a field that picks a device by typing, with the list below it */
+  .combo { position: relative; min-width: 0; }
+  .bpfrow .combo { flex: 0 0 300px; }
+  .combo .cbox { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 6px 0 12px; border: 1px solid var(--input-line); border-radius: var(--control-radius); background: var(--surface); }
+  .combo .cbox:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .combo .cbox:has(input:disabled) { opacity: .55; }
+  .combo .cbox > svg { color: var(--muted); flex: none; }
+  .combo .cbox input.cin { flex: 1; width: 100%; min-width: 0; height: 40px; border: 0; border-radius: 0; background: transparent; color: inherit; padding: 0; outline: 0; font: inherit; text-overflow: ellipsis; }
+  .combo .cx { width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; flex: none; cursor: pointer; }
+  .combo .clist { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: max(100%, min(360px, calc(100vw - 64px))); max-height: 340px; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .combo .clist li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .combo .clist li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combo .clist li small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .combo .clist li i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .combo .clist li i.on { background: var(--sig-good); }
+  .combo .clist li.all i { visibility: hidden; }
+  .combo .clist li.off .nm { color: var(--muted); }
+  .combo .clist li[aria-selected="true"], .combo .clist li:hover { background: var(--accent-soft); }
+  .combo .clist li.none { display: block; padding: 12px 10px; cursor: default; background: none; color: var(--muted); }
+  .combo mark { background: none; color: var(--accent-hover); font-weight: 600; }
+  .combo .in { color: var(--ok); font-weight: 600; }
+  :host([compact]) .bpfrow { flex-wrap: wrap; }
+  :host([compact]) .bpfrow .combo { flex: 1 1 100%; }
+  :host([compact]) .combo .clist { width: 100%; max-height: min(340px, 40vh); }
   .rgpicks { display: grid; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 4px; }
   .rgpick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .rgpick:first-child { border-top: 0; }

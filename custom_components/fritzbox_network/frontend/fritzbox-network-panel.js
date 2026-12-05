@@ -47,6 +47,7 @@ import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { renderHints } from "./panel-hints.js";
 import { enablePlan, isIpv4, renderDevice } from "./panel-device.js";
+import { pickOptions } from "./panel-devpick.js";
 import { deviceEntities, offRows, usesOf } from "./panel-entities.js";
 import { openDialog, openFormDialog, openPasswordDialog, showToast } from "./panel-dialogs.js";
 import { sinceText } from "./panel-phone.js";
@@ -320,6 +321,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       routes: null,
       routesSel: null,
       routesFixed: {},
+      devPick: null, // the open list of a field that picks a device: { id, query, at }
       capture: null,
       captureForm: captureDefaults(null),
       ringForm: ringDefaults(null),
@@ -1297,7 +1299,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     Object.assign(this._state, {
       history: null, traffic: null, trafficYear: null, trend: null, ip: null,
       vpnHistory: null, addr: addrState(), capture: null, captureSummary: null,
-      check: null, latency: null, boxHistory: null, boxSpark: null, log: null, routesSel: null, routesFixed: {}, wlanError: "",
+      check: null, latency: null, boxHistory: null, boxSpark: null, log: null, routesSel: null, routesFixed: {}, wlanError: "", devPick: null,
     });
     // a device chosen for a capture belongs to the old box, and so does every mark of a running action
     Object.assign(this._state, {
@@ -1741,6 +1743,7 @@ class FritzboxNetworkPanel extends HTMLElement {
           detecting: state.captureDetecting,
           clients: state.data?.clients ?? [],
           nodes: state.data?.nodes ?? [],
+          devPick: state.devPick,
           summary: state.captureSummary,
         })
     );
@@ -1971,8 +1974,72 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   /** Whether the user is just using a control that drawing anew would take away from under them. */
   _inUse(now = Date.now()) {
+    if (this._state.devPick && this._state.tab === "capture") return true;
     if (this._pressAt && now - this._pressAt < 5000) return true;
     return this.shadowRoot.activeElement?.tagName === "SELECT" && now - (this._selectAt ?? 0) < 30000;
+  }
+
+  /** Opens the list of a field that picks a device, or takes what is typed into it. */
+  _openDevPick(id, query = "", at = 0) {
+    this._state.devPick = { id, query, at };
+    this._update();
+    this.shadowRoot.querySelector(`#${id}-list [aria-selected="true"]`)?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** The list of a device field goes away; the page need not be drawn for that. */
+  _closeDevPick() {
+    const pick = this._state.devPick;
+    if (!pick) return;
+    this._state.devPick = null;
+    const input = this.shadowRoot.querySelector(`#${pick.id}`);
+    this.shadowRoot.querySelector(`#${pick.id}-list`)?.remove?.();
+    if (input) {
+      input.value = input.dataset?.label ?? "";
+      input.setAttribute("aria-expanded", "false");
+    }
+    // the page as drawn last is no longer what is there: the next drawing writes it anew
+    if (this._html) delete this._html["capture-view"];
+  }
+
+  /** What the list of a device field offers, as it is drawn. */
+  _devOptions(pick) {
+    const adds = pick.id.endsWith("-bpf-add");
+    const data = this._state.data;
+    return pickOptions({ clients: data?.clients ?? [], nodes: adds ? (data?.nodes ?? []) : [], query: pick.query, adds }, this._t);
+  }
+
+  /** A device chosen in one of the fields: the one to narrow to, or one more address for the filter. */
+  _pickDevice(id, value) {
+    const ring = id.startsWith("rg-");
+    const form = ring ? this._state.ringForm : this._state.captureForm;
+    if (id.endsWith("-bpf-add")) form.bpf = addHost(form.bpf, value);
+    else form.mac = value;
+    if (ring) form.dirty = true;
+    this._state.devPick = null;
+    this._rememberForms();
+    this._update();
+  }
+
+  /** The keys of a device field: the arrows go through the list, Enter picks, Escape and Tab close it. */
+  _onDevKey(event) {
+    const id = event.target.id;
+    const pick = this._state.devPick?.id === id ? this._state.devPick : null;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!pick) return this._openDevPick(id);
+      const n = this._devOptions(pick).length;
+      return n ? this._openDevPick(id, pick.query, (pick.at + (event.key === "ArrowDown" ? 1 : -1) + n) % n) : undefined;
+    }
+    if (!pick) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const option = this._devOptions(pick)[pick.at];
+      return option ? this._pickDevice(id, option.value) : undefined;
+    }
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      this._closeDevPick();
+    }
   }
 
   /** The list below the field of the trigger goes away; the page need not be drawn for that. */
@@ -1987,6 +2054,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const root = this.shadowRoot;
     const state = this._state;
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
+    if (event.target?.dataset?.devpick && !event.ctrlKey && !event.metaKey && !event.altKey) return this._onDevKey(event);
     if (event.key === "Escape" && state.tab === "capture" && state.triggerForm?.open) {
       if (event.target?.classList?.contains("rgpick")) root.querySelector("#rg-trig")?.focus();
       return this._closePicks();
@@ -2095,6 +2163,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onChange(event) {
     const el = event.target;
+    if (el.dataset?.devpick) return; // what is typed there only searches
     if (el.dataset?.aown) return this._onAddressOwn(el);
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
     if (el.name === "color" && el.closest("#a-blockform")) return this._onGroupInput(el);
@@ -2117,22 +2186,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._state.triggerForm = { ...this._state.triggerForm, state: custom ? "" : el.value, custom, dirty: true, open: false };
       return this._update();
     }
-    if (el.id === "cap-bpf-add" || el.id === "rg-bpf-add") {
-      const form = el.id === "rg-bpf-add" ? this._state.ringForm : this._state.captureForm;
-      form.bpf = addHost(form.bpf, el.value);
-      if (el.id === "rg-bpf-add") form.dirty = true;
-      el.value = "";
-      this._rememberForms();
-      return this._update();
-    }
-    if (el.id === "cap-if" || el.id === "cap-sec" || el.id === "cap-mb" || el.id === "cap-dev") {
+    if (el.id === "cap-if" || el.id === "cap-sec" || el.id === "cap-mb") {
       const form = this._state.captureForm;
       if (el.id === "cap-if") form.interface = el.value;
-      else if (el.id === "cap-dev") {
-        form.mac = el.value;
-        this._rememberForms();
-        return this._update();
-      }
       else form[el.id === "cap-sec" ? "seconds" : "mb"] = Number(el.value);
       this._rememberForms();
       // the filter field depends on the interface
@@ -2143,8 +2199,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._state.ringForm = ringDefaults(this._state.capture, el.value);
       return this._update();
     }
-    if (el.id === "rg-if" || el.id === "rg-dev") {
-      Object.assign(this._state.ringForm, { [el.id === "rg-if" ? "interface" : "mac"]: el.value, dirty: true });
+    if (el.id === "rg-if") {
+      Object.assign(this._state.ringForm, { interface: el.value, dirty: true });
       return this._update();
     }
     if (el.id === "sort") {
@@ -2172,6 +2228,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onInput(event) {
     const el = event.target;
     if (el.id === "pal-q") return this._palSearch(el.value);
+    if (el.dataset?.devpick) return this._openDevPick(el.id, el.value);
     if (el.id === "cap-bpf") {
       this._state.captureForm.bpf = el.value;
       this._rememberForms();
@@ -2222,6 +2279,15 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onClick(event) {
     const t = this._t;
     if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();
+    const option = event.target.closest?.("[data-dp-value]");
+    if (option) return this._pickDevice(option.dataset.dp, option.dataset.dpValue);
+    const cleared = event.target.closest?.("[data-dp-clear]");
+    if (cleared) return this._pickDevice(cleared.dataset.dpClear, "");
+    if (event.target.dataset?.devpick) {
+      if (this._state.devPick?.id !== event.target.id) this._openDevPick(event.target.id);
+      return;
+    }
+    if (this._state.devPick && !event.target.closest?.(".combo")) this._closeDevPick();
     // the "⋯" menu of the device closes on a click outside it and once an entry is chosen
     for (const more of this.shadowRoot.querySelectorAll("details.moremenu[open]")) {
       if (!more.contains(event.target) || event.target.closest?.(".mitem")) more.open = false;

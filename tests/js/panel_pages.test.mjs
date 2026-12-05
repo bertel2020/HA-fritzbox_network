@@ -1142,7 +1142,7 @@ test("the packet filter is taken while typing and goes with the start", async ()
   p._state.captureForm = { source: "", interface: "1-lan", seconds: 60, mb: 10, mac: "", bpf: "" };
   p._state.ringForm = { source: "", interface: "2-1", minutes: 5, mb: 10, mac: "", bpf: "arp" };
   p._onInput({ target: { id: "cap-bpf", value: "tcp port 443 " } });
-  p._onChange({ target: { id: "cap-bpf-add", value: "192.168.178.21", dataset: {} } });
+  p._pickDevice("cap-bpf-add", "192.168.178.21");
   assert.equal(p._state.captureForm.bpf, "tcp port 443 or host 192.168.178.21");
   await p._onCapture({ act: "cap-start" });
   clearTimeout(p._captureTimer);
@@ -1266,4 +1266,49 @@ test("a ring buffer is discarded only after the question, and then without a sav
   root.els["#dialog"].querySelector("#dlg-yes").onclick();
   await again;
   assert.equal(calls.at(-1).discard, true);
+});
+
+test("a device is found by typing and picked with the keys", () => {
+  const { p } = makePanel({}, "capture");
+  p._update = () => {};
+  p._state.captureForm = { source: "", interface: "1-lan", seconds: 60, mb: 10, mac: "", bpf: "" };
+  p._state.ringForm = { source: "", interface: "1-lan", minutes: 5, mb: 10, mac: "", bpf: "" };
+  p._state.data = {
+    nodes: [{ mac: "aa:00", name: "FRITZ!Box", ip: "192.168.178.1" }],
+    clients: [
+      { mac: "aa:01", name: "Anker-Solarbank", ip: "192.168.178.77", online: true },
+      { mac: "aa:02", name: "Drucker", ip: "192.168.178.38", online: false },
+    ],
+  };
+  const key = (id, name) => p._onKey({ target: { id, dataset: { devpick: "one" } }, key: name, preventDefault() {} });
+
+  p._onInput({ target: { id: "cap-dev", value: "solar", dataset: { devpick: "one" } } });
+  key("cap-dev", "Enter");
+  assert.equal(p._state.captureForm.mac, "aa:01");
+  assert.equal(p._state.devPick, null);
+  // the change event of the field must not take what was typed for a device
+  p._onChange({ target: { id: "cap-dev", value: "solar", dataset: { devpick: "one" } } });
+  assert.equal(p._state.captureForm.mac, "aa:01");
+
+  // by address, into the filter of the ring buffer; the box is offered there too
+  p._onInput({ target: { id: "rg-bpf-add", value: ".38", dataset: { devpick: "add" } } });
+  key("rg-bpf-add", "Enter");
+  assert.equal(p._state.ringForm.bpf, "host 192.168.178.38");
+  assert.equal(p._state.ringForm.dirty, true);
+  key("rg-bpf-add", "ArrowDown");
+  assert.equal(p._devOptions(p._state.devPick)[0].value, "192.168.178.1");
+  key("rg-bpf-add", "Escape");
+  assert.equal(p._state.devPick, null);
+});
+
+test("the field of a device marks the match, tells online and offline and what is in the filter", async () => {
+  const pick = await import(`${base}panel-devpick.js`);
+  const clients = [{ mac: "aa:02", name: "<Drucker>", ip: "192.168.178.38", online: false }, { mac: "aa:01", name: "Tablet", ip: "192.168.178.9", online: true }];
+  assert.deepEqual(pick.pickOptions({ clients }, t).map((o) => o.value), ["", "aa:01", "aa:02"]);
+  const html = pick.renderDevicePick({ id: "x", label: "L", placeholder: "P", clients, adds: true, added: new Set(["192.168.178.38"]), pick: { id: "x", query: "druck", at: 0 } }, t);
+  assert.match(html, /&lt;<mark>Druck<\/mark>er&gt;/);
+  assert.match(html, /class="off"/);
+  assert.match(html, /im Filter/);
+  assert.doesNotMatch(html, /Tablet/);
+  assert.match(pick.renderDevicePick({ id: "x", label: "L", placeholder: "P", clients, pick: { id: "x", query: "zzz", at: 0 } }, t), /Kein Gerät gefunden/);
 });

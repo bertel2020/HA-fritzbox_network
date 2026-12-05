@@ -1280,7 +1280,7 @@ test("the capture card narrows to a device and shows the summary of a file", () 
     data: { packets: 4, bytes: 4000, seconds: 3, protocols: { udp: 4 }, flows: [{ a: "192.168.1.10", b: "8.8.8.8", a_name: "Fernseher", b_name: null, protocol: "udp", port: 53, bytes: 900, packets: 2 }], dns: [{ name: "example.org", count: 2 }] },
   };
   const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, summary, form: { ...capture.captureDefaults(status.limits), mac: "aa:bb:cc:dd:ee:01" } });
-  assert.match(html, /<option value="aa:bb:cc:dd:ee:01" selected>Fernseher/);
+  assert.match(html, /id="cap-dev" [^>]*value="Fernseher"/);
   assert.match(html, /<span class="chip">Fernseher<\/span>/);
   assert.match(html, /<b>Fernseher<\/b><code>192\.168\.1\.10<\/code>[\s\S]*<b>8\.8\.8\.8<\/b><code>ohne Namen<\/code>/);
   assert.match(html, /example\.org/);
@@ -2210,7 +2210,8 @@ test("a packet filter is checked, goes along on home network interfaces only and
   const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, form });
   assert.match(html, /id="cap-bpf" [^>]*value="host a or"[^>]*aria-invalid="true"/);
   assert.match(html, /data-act="cap-start" disabled/);
-  assert.match(html, /<option value="192\.168\.178\.21">NAS · 192\.168\.178\.21/);
+  const offered = capture.renderCapture(status, { t, language: "de", canWrite: true, clients, form: { ...form, bpf: "" }, devPick: { id: "cap-bpf-add", query: "", at: 0 } });
+  assert.match(offered, /data-dp-value="192\.168\.178\.21"[^>]*>.*?<span class="nm">NAS<\/span><small>192\.168\.178\.21/);
   assert.match(html, /id="rg-bpf" [^>]*value="udp port 53"/);
   assert.match(html, /data-act="cap-ring-start">/);
   assert.match(html, /class="chip proto" title="host 192[^"]+">Filter: host 192\.168\.178\.21 or host 192\.168\.178\.…</);
@@ -2448,6 +2449,7 @@ test("a download is named by date and recorder, and the box and the repeaters ca
   assert.equal(capture.downloadName({ name: "other.pcap" }), "other.pcap");
   const status = { job: null, files: [], interfaces: [{ id: "1-lan", label: "lan", group: "lan" }], ring: { active: false }, limits: {} };
   const nodes = [{ mac: "aa:bb:cc:00:00:01", name: "FRITZ!Box", role: "master", ip: "192.168.178.1" }, { mac: "aa:bb:cc:00:00:09", name: "Repeater", role: "slave", ip: null }];
-  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients: [{ mac: "aa:bb:cc:dd:ee:01", name: "NAS", ip: "192.168.178.21" }], nodes, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" } });
-  assert.match(html, /<option value="192\.168\.178\.1">FRITZ!Box · 192\.168\.178\.1<\/option><option value="192\.168\.178\.21">NAS/);
+  const html = capture.renderCapture(status, { t, language: "de", canWrite: true, clients: [{ mac: "aa:bb:cc:dd:ee:01", name: "NAS", ip: "192.168.178.21" }], nodes, form: { ...capture.captureDefaults(status.limits), interface: "1-lan" }, devPick: { id: "cap-bpf-add", query: "", at: 0 } });
+  // the box first, then the devices; a node without an address cannot go into a filter
+  assert.deepEqual([...html.matchAll(/data-dp-value="([^"]*)"/g)].map((m) => m[1]), ["192.168.178.1", "192.168.178.21"]);
 });

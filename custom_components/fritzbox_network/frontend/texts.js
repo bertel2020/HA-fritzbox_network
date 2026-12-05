@@ -524,11 +524,13 @@ const en = {
     },
     capture: {
       title: "Packet capture",
+      pick: { none: "No device found", clear: "Clear the choice", inFilter: "in the filter", online: "online", offline: "offline" },
       filter: {
         label: "Packet filter (optional)",
         ringLabel: "Packet filter (optional, applied by the box)",
         placeholder: "e.g. host 192.168.178.21 and tcp port 443",
         add: "Add a device …",
+        addLabel: "Add a device to the filter",
         clear: "Clear",
         hint: "The box filters before recording (syntax of tcpdump). Empty = everything.",
         ringHint: "Saves memory: only matching packets get into the buffer, so it holds more minutes.",
@@ -2475,11 +2477,13 @@ const de = {
     },
     capture: {
       title: "Paketmitschnitt",
+      pick: { none: "Kein Gerät gefunden", clear: "Auswahl aufheben", inFilter: "im Filter", online: "online", offline: "offline" },
       filter: {
         label: "Paketfilter (optional)",
         ringLabel: "Paketfilter (optional, filtert an der Box)",
         placeholder: "z. B. host 192.168.178.21 and tcp port 443",
         add: "Gerät hinzufügen …",
+        addLabel: "Gerät zum Filter hinzufügen",
         clear: "Leeren",
         hint: "Die Box filtert vor der Aufnahme (Syntax wie bei tcpdump). Leer = alles.",
         ringHint: "Spart Arbeitsspeicher: Nur passende Pakete kommen in den Puffer, so reicht er für mehr Minuten.",

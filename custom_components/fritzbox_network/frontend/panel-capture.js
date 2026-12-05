@@ -1,6 +1,7 @@
 /* The packet capture of the internet page: choose an interface and a time, record, download the pcap. */
 
-import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml, twinTags } from "./shared.js";
+import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml } from "./shared.js";
+import { renderDevicePick } from "./panel-devpick.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
@@ -173,16 +174,16 @@ function refusedNote(c) {
 }
 
 /** The field of the packet filter with the helper that adds a device, what is wrong with it and examples. */
-function filterField(prefix, form, clients, c, t, disabled, nodes = []) {
+function filterField(prefix, form, clients, c, t, disabled, nodes = [], pick = null) {
   const f = c.filter;
   const allowed = filterAllowed(form.interface);
   const off = disabled || !allowed ? " disabled" : "";
   const error = allowed ? checkBpf(form.bpf, c) : "";
-  const tags = twinTags(clients, t);
   // the box and the repeaters first, then the devices
   const hosts = [...nodes, ...clients].filter((d) => /^\d+\.\d+\.\d+\.\d+$/.test(d.ip ?? ""));
+  const added = new Set(cleanBpf(form.bpf).split(" or ").map((part) => part.replace(/^host /, "")));
   const add = hosts.length
-    ? `<select id="${prefix}-bpf-add" data-k="${prefix}-bpf-add" aria-label="${escapeHtml(f.add)}"${off}>${option("", f.add, "")}${hosts.map((d) => option(d.ip, `${tags[d.mac] ? `${d.name} (${tags[d.mac]})` : d.name} · ${d.ip}`, "")).join("")}</select>`
+    ? renderDevicePick({ id: `${prefix}-bpf-add`, label: f.addLabel, placeholder: f.add, clients, nodes, adds: true, added, pick, disabled: Boolean(off) }, t)
     : "";
   const clear = form.bpf && !off ? `<button class="btn sm" data-act="cap-bpf-clear" data-form="${prefix}">${escapeHtml(f.clear)}</button>` : "";
   const note = !allowed ? f.notHere : error || (prefix === "rg" ? f.ringHint : f.hint);
@@ -251,11 +252,6 @@ function interfaceOptions(interfaces, chosen, c, t) {
 }
 
 /** The options of a device choice: the name, with the link where two devices share a name. */
-function deviceOptions(clients, chosen, t) {
-  const tags = twinTags(clients, t);
-  return clients.map((d) => option(d.mac, tags[d.mac] ? `${d.name} (${tags[d.mac]})` : d.name, chosen)).join("");
-}
-
 function option(value, label, chosen) {
   return `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label)}</option>`;
 }
@@ -643,9 +639,9 @@ function renderRing(capture, ctx) {
   const settings = `<div class="ringset"><div class="rghead">${heading}</div>
       <div class="capform">${sources}
       <label class="field ${repeaters.length ? "c5" : "c7"}"><span class="label">${escapeHtml(r.interface)}</span><select id="rg-if" data-k="rg-if">${interfaceOptions(interfaces, form.interface, c, t)}</select></label>
-      <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(r.device)}</span><select id="rg-dev" data-k="rg-dev">${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select><small>${escapeHtml(r.deviceHint)}</small></label>
+      <div class="field ${repeaters.length ? "c4" : "c5"}"><label class="label" for="rg-dev">${escapeHtml(r.device)}</label>${renderDevicePick({ id: "rg-dev", label: r.device, placeholder: c.allDevices, clients, chosen: form.mac, pick: ctx.devPick }, t)}<small>${escapeHtml(r.deviceHint)}</small></div>
       ${number("rg-min", r.minutes, "min", form.minutes, fill(r.minutesHint, { min: lim.ring_min_minutes ?? 1, max: lim.ring_max_minutes ?? 30 }))}${number("rg-mb", r.size, "MB", form.mb, fill(r.sizeHint, { max: maxMb }))}
-      <div class="c8">${filterField("rg", form, clients, c, t, false, ctx.nodes)}</div></div>
+      <div class="c8">${filterField("rg", form, clients, c, t, false, ctx.nodes, ctx.devPick)}</div></div>
       ${form.dirty ? `<p class="hint">${escapeHtml(r.changed)}</p>` : ""}
       ${wrong ? `<small class="bad" role="alert">${escapeHtml(wrong)}</small>` : ""}
       ${refused ? refusedNote(c) : ""}
@@ -702,10 +698,10 @@ export function renderCapture(capture, ctx) {
   // the same grid as the settings of a ring buffer: what is recorded, how much of it, then the start
   const controls = `<div class="capstart"><div class="capform">${sources}
       <div class="field ${repeaters.length ? "c5" : "c7"}"><label class="label" for="cap-if">${escapeHtml(c.interface)}</label><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select>${detect}</div>
-      <label class="field ${repeaters.length ? "c4" : "c5"}"><span class="label">${escapeHtml(c.device)}</span><select id="cap-dev"${off}>${option("", c.allDevices, form.mac)}${deviceOptions(clients, form.mac, t)}</select></label>
+      <div class="field ${repeaters.length ? "c4" : "c5"}"><label class="label" for="cap-dev">${escapeHtml(c.device)}</label>${renderDevicePick({ id: "cap-dev", label: c.device, placeholder: c.allDevices, clients, chosen: form.mac, pick: ctx.devPick, disabled: blocked }, t)}</div>
       ${unitField("cap-sec", c.seconds, "s", `type="number" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off}`)}
       ${unitField("cap-mb", c.size, "MB", `type="number" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off}`)}
-      <div class="c8">${filterField("cap", form, clients, c, t, blocked, ctx.nodes)}</div></div>
+      <div class="c8">${filterField("cap", form, clients, c, t, blocked, ctx.nodes, ctx.devPick)}</div></div>
       ${refused ? refusedNote(c) : ""}
       ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}
       <div class="capbtns capfoot"><button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>`;
