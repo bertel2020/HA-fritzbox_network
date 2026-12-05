@@ -17,6 +17,7 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Ring buffer, “Save automatically”: the three fields of the trigger are level again.
 - Where the packet filter of a ring buffer was refused, or the buffer ended for another reason, only the list of files said so. The ring buffer card says it itself now, as it does for a save that failed.
 - Capture page: red error messages are easier to read in the dark theme.
 

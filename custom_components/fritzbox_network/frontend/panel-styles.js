@@ -664,6 +664,7 @@ export const PANEL_CSS = `
   .trigrow { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); gap: 12px; align-items: start; margin-top: 10px; }
   .trigrow.custom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trigrow > * { display: grid; gap: 4px; align-content: start; min-width: 0; margin: 0; }
+  .trigrow > .field { margin: 0; } /* the general .field has a margin above, the entity column has none */
   .trigrow select, .rgentity input { width: 100%; height: 42px; min-width: 0; }
   .rgrow { display: flex; gap: 6px; align-items: center; }
   .rgrow input { flex: 1; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: inherit; padding: 0 12px; }

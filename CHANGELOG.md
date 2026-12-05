@@ -17,6 +17,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Ringpuffer, „Automatisch sichern“: Die drei Felder des Auslösers stehen wieder auf gleicher Höhe.
 - Wurde der Paketfilter eines Ringpuffers abgelehnt oder endete er aus einem anderen Grund, stand das nur in der Dateiliste. Die Ringpuffer-Karte sagt es jetzt selbst, ebenso eine fehlgeschlagene Sicherung.
 - Seite Mitschnitt: Rote Fehlermeldungen sind im dunklen Design besser lesbar.
 
