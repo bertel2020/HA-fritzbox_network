@@ -1933,6 +1933,16 @@ export const PANEL_CSS = `
   .issue .ic.bad { background: var(--bad-soft); color: var(--bad); }
   .issue .ic.warn { background: var(--warn-soft); color: var(--warn); }
   .issue .ic.info { background: var(--accent-soft); color: var(--accent-hover); }
+  /* a capture that runs: red as a recording, not the orange of something wrong */
+  .issue .ic.rec { background: var(--bad-soft); color: var(--bad); }
+  .recline { display: block; height: 4px; max-width: 320px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .recline i { display: block; height: 100%; background: var(--bad); }
+  nav .dot.rec { background: var(--bad); animation: recpulse 1.6s ease-in-out infinite; }
+  /* a ring rather than a dot, so it differs without its colour too */
+  nav .dot.buf { background: var(--surface); border: 2px solid var(--accent); width: 9px; height: 9px; }
+  #nav .ni .dot.buf { width: 9px; height: 9px; }
+  @keyframes recpulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { nav .dot.rec { animation: none; } }
   .issue .what { min-width: 0; }
   .issue b { display: block; font-weight: 500; }
   .issue small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }

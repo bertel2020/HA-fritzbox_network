@@ -579,6 +579,8 @@ class CaptureManager:
         # or restart), the trigger that saves them, and what was saved from one last
         self.rings: dict[str, Any] = _read_rings(None)
         self.last_saves: dict[str, dict[str, Any]] = {}
+        # the capture of each recorder that was kept last, by the MAC of the repeater ("" the box)
+        self.last_captures: dict[str, dict[str, Any]] = {}
         # the addresses and the name of a device of the box, to narrow a ring buffer to it
         self.host_info: Callable[[str], tuple[tuple[str, ...], str | None]] | None = None
         self._trigger_undo: list[Callable[[], None]] = []
@@ -634,11 +636,29 @@ class CaptureManager:
             return ("trigger_without_ring", None)
         return None
 
-    def overview(self) -> dict[str, Any]:
-        """What the overview of the panel says of the ring buffers of the box and its repeaters.
+    def _running_capture(self) -> dict[str, Any]:
+        """The capture of this recorder that runs now, for the overview of the panel."""
+        job = self.job
+        assert job is not None
+        listed = next((i for i in self._interfaces or [] if i["id"] == job.interface), None)
+        left = max(0.0, job.seconds - (time.monotonic() - job.started))
+        return {
+            "name": self.source_name,
+            "interface": {
+                **(listed or {"id": job.interface, "label": job.interface}),
+                "band": (self.main or self).bands.get(job.interface),
+            },
+            "device": job.device_name,
+            "seconds": job.seconds,
+            "ends": (dt_util.utcnow() + timedelta(seconds=left)).isoformat(),
+        }
 
-        How many run, those that need a look (see ``ring_problem``), and of the last day the
-        last save of each and the saves and ring buffers that failed. Read from memory only.
+    def overview(self) -> dict[str, Any]:
+        """What the overview of the panel says of the captures of the box and its repeaters.
+
+        The captures that run, how many ring buffers do, those that need a look (see
+        ``ring_problem``), and of the last day the last capture and ring buffer save of each
+        and what failed. Read from memory only.
         """
         since = (dt_util.utcnow() - timedelta(days=1)).isoformat()
         family = self.family
@@ -679,7 +699,30 @@ class CaptureManager:
             for f in self.failures
             if f.get("ring") and str(f.get("time", "")) > since
         ]
+        events += [
+            {
+                "time": kept["time"],
+                "name": m.source_name,
+                "kind": "capture_saved",
+                "seconds": kept.get("seconds"),
+                "bytes": kept.get("bytes"),
+            }
+            for m in family
+            if (kept := (self.main or self).last_captures.get(m._key))  # noqa: SLF001
+            and str(kept.get("time", "")) > since
+        ]
+        events += [
+            {
+                "time": f["time"],
+                "name": self.name_of(f.get("source"), f.get("source_name")),
+                "kind": "capture_failed",
+                "error": f.get("error"),
+            }
+            for f in self.failures
+            if not f.get("ring") and str(f.get("time", "")) > since
+        ]
         return {
+            "captures": [m._running_capture() for m in family if m.running],  # noqa: SLF001
             "running": sum(m.ring_active for m in family),
             "problems": problems,
             "events": events,
@@ -905,6 +948,8 @@ class CaptureManager:
             manager.bands = {k: v for k, v in stored["bands"].items() if INTERFACE_RE.match(k)}
         if isinstance(stored, dict) and isinstance(kept := stored.get("last_saves"), dict):
             manager.last_saves = {k: v for k, v in kept.items() if isinstance(v, dict)}
+        if isinstance(stored, dict) and isinstance(kept := stored.get("last_captures"), dict):
+            manager.last_captures = {k: v for k, v in kept.items() if isinstance(v, dict)}
         manager.rings = _read_rings(stored)
         if isinstance(stored, dict) and isinstance(stored.get("failures"), list):
             manager.failures = [f for f in stored["failures"] if isinstance(f, dict)][
@@ -966,6 +1011,7 @@ class CaptureManager:
             "failures": self.failures,
             "rings": self.rings,
             "last_saves": self.last_saves,
+            "last_captures": self.last_captures,
         }
 
     @callback
@@ -1155,6 +1201,7 @@ class CaptureManager:
         job.stop = threading.Event()
         self.job = job
         self._task = self._hass.async_create_task(self._run(job))
+        self._notify()
         return job
 
     def stop(self) -> None:
@@ -1537,6 +1584,13 @@ class CaptureManager:
         try:
             job.reason = await self._hass.async_add_executor_job(work)
             job.state = "done"
+            box = self.main or self
+            box.last_captures[self._key] = {
+                "time": dt_util.utcnow().isoformat(),
+                "seconds": round(min(time.monotonic() - job.started, job.seconds)),
+                "bytes": job.bytes,
+            }
+            box.keep()
         except Exception as err:  # noqa: BLE001 - whatever the box or the disk did, the panel shows it
             _LOGGER.warning("The capture on %s failed: %s", job.interface, err)
             job.state = "failed"
@@ -1552,6 +1606,7 @@ class CaptureManager:
                 lambda: [p.unlink(missing_ok=True) for p in (path, meta_path(path))]
             )
         await self._hass.async_add_executor_job(self._prune)
+        self._notify()
 
     def _prune(self) -> None:
         """Keep the newest captures; their small files of details go with them."""

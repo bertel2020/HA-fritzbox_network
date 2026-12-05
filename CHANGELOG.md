@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- Laufende Mitschnitte sind von überall zu sehen: ein roter Punkt am Tab „Box“ (läuft nur ein Ringpuffer, ein blauer Ring), in der Übersicht ein Hinweis mit Restzeit und danach der Eintrag „gespeichert“ oder „fehlgeschlagen“ in „Letzte 24 Stunden“.
 - Seite Mitschnitt: Die Geräte in „Nur Verkehr von“ und „Gerät hinzufügen“ lassen sich suchen, nach Teil des Namens, IP-Adresse oder MAC. Online-Geräte stehen oben, was schon im Filter steht, ist markiert.
 - Ringpuffer: Nach dem Auslöser lässt sich länger aufzeichnen, bis 10 s weniger als der Zeitraum (höchstens 1790 s statt 300), auch in der Aktion `ring_save` und im Blueprint (dafür neu importieren).
 - Mitschnitt: Heruntergeladene Dateien beginnen mit Datum und Uhrzeit und nennen das aufnehmende Gerät (`Box` oder den Namen des Repeaters).

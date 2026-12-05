@@ -401,3 +401,30 @@ test("a ring buffer that needs a look is a finding, a mark at Box and an event o
 test("one weak device is named in the singular", () => {
   assert.match(texts.panelTexts("de").diag.radio.findings.weakOne, /1 Gerät mit/);
 });
+
+test("a running capture is shown first, counts down, marks Box in red and is no finding", async () => {
+  const captures = [{ name: null, interface: { id: "1-lan", label: "lan" }, device: "NAS", seconds: 60, ends: new Date(NOW + 42000).toISOString() }];
+  const data = { clients: [], nodes: [], ring: { captures, running: 0, problems: [], events: [] } };
+  const html = overview.renderOverview({ data }, { t, language: "de", now: NOW });
+  assert.match(html, /Mitschnitt läuft auf FRITZ!Box/);
+  assert.match(html, /Gesamtes Heimnetz · nur „NAS“ · <span class="recleft">noch 42 s/);
+  assert.match(html, /<i style="width:30%">/);
+  assert.deepEqual(overview.collectIssues({ data }, t, NOW), []);
+  assert.deepEqual(overview.captureProgress(captures[0].ends, 60, NOW + 100000), { left: 0, percent: 100 });
+  const events = [{ time: new Date(NOW - 1000).toISOString(), name: null, kind: "capture_failed", error: "no packet matched the filter" }];
+  const [event] = overview.todayEvents({ data: { ...data, ring: { ...data.ring, events } } }, t, NOW);
+  assert.equal(event.bad, true);
+  assert.match(event.text, /^Mitschnitt auf FRITZ!Box fehlgeschlagen: /);
+});
+
+test("the mark at Box tells what is wrong first, then a capture, then a running ring buffer", async () => {
+  globalThis.HTMLElement ??= class {};
+  const panel = await import(`${base}fritzbox-network-panel.js`);
+  const mark = (ring) => /data-tab="box"[\s\S]*?<\/button>/.exec(panel.renderNav({ tab: "overview", data: { ring } }, t))[0];
+  const capture = { seconds: 60, ends: new Date(NOW).toISOString(), interface: { id: "1-lan" } };
+  assert.match(mark({ running: 1, problems: [], captures: [] }), /aria-label="Box, ein Ringpuffer läuft"/);
+  assert.match(mark({ running: 1, problems: [], captures: [] }), /class="dot buf"/);
+  assert.match(mark({ running: 1, problems: [], captures: [capture] }), /class="dot rec"/);
+  assert.match(mark({ running: 1, problems: [{}], captures: [capture] }), /class="dot warn"/);
+  assert.doesNotMatch(mark({ running: 0, problems: [], captures: [] }), /class="dot/);
+});

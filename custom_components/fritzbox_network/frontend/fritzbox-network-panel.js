@@ -61,7 +61,7 @@ import { AddressMethods } from "./panel-address-methods.js";
 import { ChartMethods } from "./panel-chart-methods.js";
 import { mixin } from "./panel-mixin.js";
 import { PhoneMethods } from "./panel-phone-methods.js";
-import { renderOverview } from "./panel-overview.js";
+import { captureProgress, renderOverview } from "./panel-overview.js";
 import { paletteEntries, paletteItem, paletteMove, renderPalette, renderPaletteList, searchPalette } from "./panel-palette.js";
 
 const DOMAIN = "fritzbox_network";
@@ -248,7 +248,7 @@ const NAV_ICONS = { overview: "home", net: "network", internet: "globe", box: "r
 
 /**
  * The tabs. Internet carries a dot for the state of the line, Box one while it restarts or a ring
- * buffer needs a look, Phone
+ * buffer needs a look (red while a capture runs, a blue ring while only a ring buffer does), Phone
  * one while it rings or else the number of new messages. Manage is no tab: it is the gear of the
  * header (renderManage). The phone tab is there while FRITZ!Box Telefon is found; without it, the
  * top bar keeps a paler tab (until it is hidden in this browser) and the bar at the bottom has none.
@@ -265,7 +265,12 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
   const dot = line ? `<i class="dot ${line.connected === false ? "" : "on"}" aria-hidden="true"></i>` : "";
   const label = line ? `${t.tabs.internet}, ${line.connected === false ? t.inet.state.down : t.inet.state.up}` : "";
   const restarting = state.boxRestart && state.boxRestart.phase !== "back";
-  const boxNote = restarting ? t.boxPage.restarting : state.data?.ring?.problems?.length ? t.ringNav : "";
+  const wrong = restarting ? t.boxPage.restarting : state.data?.ring?.problems?.length ? t.ringNav : "";
+  // a capture that runs marks the tab too; something wrong goes before it
+  const capturing = !wrong && state.data?.ring?.captures?.length ? t.captureNav : "";
+  // a ring buffer often runs for days: a quiet ring, behind both of the others
+  const buffering = !wrong && !capturing && state.data?.ring?.running ? t.ringRunNav : "";
+  const boxNote = wrong || capturing || buffering;
   // the phone tab: a dot while it rings, else the number of new messages (from FRITZ!Box Telefon)
   const ringing = Boolean(state.phoneRinging);
   const unread = Number(state.phoneUnread) > 0 ? Number(state.phoneUnread) : 0;
@@ -275,7 +280,7 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
     tab("overview"),
     tab("net"),
     tab("internet", dot, label),
-    tab("box", boxNote ? `<i class="dot warn" aria-hidden="true"></i>` : "", boxNote ? `${t.tabs.box}, ${boxNote}` : ""),
+    tab("box", boxNote ? `<i class="dot ${wrong ? "warn" : capturing ? "rec" : "buf"}" aria-hidden="true"></i>` : "", boxNote ? `${t.tabs.box}, ${boxNote}` : ""),
     phone ? tab("phone", phoneExtra, phoneNote ? `${t.tabs.phone}, ${phoneNote}` : "", !state.phoneFound) : "",
     bottom ? tab("devices", stale ? `<em aria-hidden="true">${stale}</em>` : "", stale ? `${t.tabs.devices}, ${fill(t.manageStale, { n: stale })}` : "") : "",
   ].join("");
@@ -551,6 +556,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("keydown", this._onGlobalKey);
     this._clock = setInterval(() => this._tick(), 5000);
     this._callClock = setInterval(() => this._tickCall(), 1000);
+    this._recClock = setInterval(() => this._tickRecording(), 1000);
     this._resize?.observe(this);
     if (this._hass && !this._started) this._start();
     if (this._state.boxRestart?.phase === "down") this._pollRestart();
@@ -563,6 +569,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("keydown", this._onGlobalKey);
     clearInterval(this._clock);
     clearInterval(this._callClock);
+    clearInterval(this._recClock);
     clearTimeout(this._enableTimer);
     clearTimeout(this._captureTimer);
     clearTimeout(this._latencyTimer);
@@ -1563,6 +1570,18 @@ class FritzboxNetworkPanel extends HTMLElement {
     for (const el of els) {
       const text = sinceText(el.dataset.phSince, now);
       if (text && el.textContent !== text) el.textContent = text;
+    }
+  }
+
+  /** Counts the running captures of the overview down in place: nothing else is drawn anew for it. */
+  _tickRecording(now = Date.now()) {
+    if (this._state.tab !== "overview") return;
+    for (const row of this.shadowRoot.querySelectorAll("[data-rec-ends]")) {
+      const { left, percent } = captureProgress(row.dataset.recEnds, Number(row.dataset.recSeconds), now);
+      const text = row.querySelector(".recleft");
+      const bar = row.querySelector(".recline i");
+      if (text) text.textContent = fill(this._t.overview.issues.recording.left, { n: left });
+      if (bar) bar.style.width = `${percent}%`;
     }
   }
 

@@ -8,6 +8,7 @@ import { internetHints } from "./panel-internet.js";
 import { radioCheck, radioFindingText, utilizationLevel } from "./panel-radio.js";
 import { routesModel } from "./panel-routes.js";
 import { mergePortRules } from "./panel-ports.js";
+import { errorText, interfaceName } from "./panel-capture.js";
 import { shortNumber } from "./phone-model.js";
 
 const LEVELS = { bad: 0, warn: 1, info: 2 };
@@ -149,7 +150,7 @@ export function topConsumers(traffic, clients, days, now = new Date(), limit = T
  * "internet", "device" or "box". From what the pages know already: the events of the connection,
  * the devices that came new, a restart of the box (from its uptime, once it is read).
  */
-export function todayEvents(state, t, now = Date.now()) {
+export function todayEvents(state, t, now = Date.now(), language) {
   const o = t.overview.today;
   const data = state?.data ?? null;
   const since = now - DAY_MS;
@@ -174,6 +175,12 @@ export function todayEvents(state, t, now = Date.now()) {
   for (const e of data?.ring?.events ?? []) {
     const at = Date.parse(e.time);
     if (Number.isNaN(at) || at < since || at > now + 60000) continue;
+    if (e.kind === "capture_saved" || e.kind === "capture_failed") {
+      const failed = e.kind === "capture_failed";
+      const values = { name: e.name || t.overview.issues.ring.box, seconds: e.seconds ?? 0, size: formatBytes(e.bytes ?? 0, language), error: errorText(e.error, t.inet.capture) };
+      items.push({ at, kind: "ring", bad: failed, text: fill(failed ? o.captureFailed : o.captureSaved, values), href: pageHash("capture") });
+      continue;
+    }
     const how = e.trigger ? fill(o.ringBy, { entity: e.trigger }) : (o.ringCauses[e.cause] ?? "");
     const text = fill(o.ring[e.kind] ?? o.ring.saved, { name: e.name || t.overview.issues.ring.box });
     items.push({ at, kind: "ring", bad: e.kind !== "saved", text: how ? `${text} (${how})` : text, href: pageHash("capture") });
@@ -254,7 +261,8 @@ export function overviewTiles(state, t, { now = Date.now(), language } = {}) {
     const model = (data.nodes ?? []).find((n) => n.role === "master")?.model ?? "";
     const [value, unit] = uptime === null ? ["–", ""] : split(formatDuration(uptime, t.inet.units).split(" ").slice(0, 2).join(" "));
     const ring = data.ring;
-    const recording = ring?.running && !ring.problems?.length ? counted(o, "recording", ring.running) : "";
+    const rings = ring?.running && !ring.problems?.length ? counted(o, "recording", ring.running) : "";
+    const recording = [ring?.captures?.length ? o.capturing : "", rings].filter(Boolean).join(" · ");
     tiles.push({ id: "box", href: pageHash("box"), label: t.tabs.box, value, unit, sub: [loads.join(" · ") || model || o.notRead, recording].filter(Boolean).join(" · "), tone: "", ...(Array.isArray(state?.boxSpark) && state.boxSpark.filter((p) => typeof p[1] === "number").length > 1 ? { spark: { values: state.boxSpark.map((p) => p[1]), min: 0, max: 100, pts: state.boxSpark, unit: "%" } } : { bar: typeof info?.cpu_load === "number" ? info.cpu_load : null }) });
   }
   // the phone: the calls of today by kind and the new messages; the missed ones where today is not known
@@ -368,6 +376,24 @@ function tileHtml(tile) {
     <span class="s">${dot}<span>${escapeHtml(tile.sub)}</span></span><span class="sgo" aria-hidden="true">${ic("chev")}</span></a>`;
 }
 
+/** The seconds a running capture has left, and how much of it has passed in percent. */
+export function captureProgress(ends, seconds, now = Date.now()) {
+  const left = Math.max(0, Math.ceil((Date.parse(ends) - now) / 1000) || 0);
+  const percent = seconds > 0 ? Math.round(Math.max(0, Math.min(100, ((seconds - left) / seconds) * 100))) : 0;
+  return { left, percent };
+}
+
+/** A capture that runs now: where, what, how long still; the panel counts the seconds down in place. */
+function captureHtml(capture, t, now) {
+  const r = t.overview.issues.recording;
+  const { left, percent } = captureProgress(capture.ends, capture.seconds, now);
+  const detail = [interfaceName(capture.interface, t), capture.device ? fill(r.device, { name: capture.device }) : ""].filter(Boolean).join(" · ");
+  return `<li class="issue" data-rec-ends="${escapeHtml(capture.ends)}" data-rec-seconds="${Number(capture.seconds)}"><span class="ic rec" aria-hidden="true">${ic("record")}</span>
+    <span class="what"><b>${escapeHtml(fill(r.title, { name: capture.name || t.overview.issues.ring.box }))}</b><small>${escapeHtml(detail)} · <span class="recleft">${escapeHtml(fill(r.left, { n: left }))}</span></small>
+    <span class="recline" aria-hidden="true"><i style="width:${percent}%"></i></span></span>
+    <a class="tlink" href="${escapeHtml(pageHash("capture"))}">${escapeHtml(t.overview.issues.ring.link)} ›</a></li>`;
+}
+
 function issueHtml(issue) {
   return `<li class="issue"><span class="ic ${issue.level}" aria-hidden="true">${ic(ISSUE_ICONS[issue.level])}</span>
     <span class="what"><b>${escapeHtml(issue.title)}</b>${issue.detail ? `<small>${escapeHtml(issue.detail)}</small>` : ""}</span>
@@ -385,9 +411,11 @@ export function renderOverview(state, ctx) {
   const tiles = overviewTiles(state, t, ctx);
   // the title is for screen readers only: the tiles start right below the header. Reading anew is a quick action
   const head = `<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(o.title)}</h1>`;
-  const list = issues.length
-    ? `<ul class="issues">${issues.map(issueHtml).join("")}</ul>`
-    : `<p class="allgood"><span class="chip ok"><i class="dot on" aria-hidden="true"></i>${escapeHtml(o.allGood)}</span></p>`;
+  // what records right now stands first; it is wanted, so it is no finding and does not count as one
+  const captures = state?.data?.ring?.captures ?? [];
+  const rows = [...captures.map((c) => captureHtml(c, t, ctx.now ?? Date.now())), ...issues.map(issueHtml)];
+  const good = issues.length ? "" : `<p class="allgood"><span class="chip ok"><i class="dot on" aria-hidden="true"></i>${escapeHtml(o.allGood)}</span></p>`;
+  const list = `${rows.length ? `<ul class="issues">${rows.join("")}</ul>` : ""}${good}`;
   const row = (icon, act, key, label, aria = "") => `<li><button class="qrow" data-act="${act}" data-k="${key}"${aria}><span class="ic" aria-hidden="true">${ic(icon)}</span><span class="qt">${escapeHtml(label)}</span><span class="qgo" aria-hidden="true">${ic("chev")}</span></button></li>`;
   const guest = state?.wlan && typeof state.wlan === "object" ? state.wlan.guest : null;
   const guestRow = guest
@@ -404,7 +432,7 @@ export function renderOverview(state, ctx) {
     <section class="tiles5" aria-label="${escapeHtml(o.tilesLabel)}">${tiles.map(tileHtml).join("")}</section>
     <div class="ovcols">
       <section class="card sec" aria-labelledby="ov-issues"><h2 class="label" id="ov-issues">${escapeHtml(o.issuesTitle)}${issues.length ? ` <span class="chip">${issues.length}</span>` : ""}</h2>${list}
-        ${todayHtml(todayEvents(state, t, ctx.now ?? Date.now()), t, ctx.now ?? Date.now(), ctx.language)}</section>
+        ${todayHtml(todayEvents(state, t, ctx.now ?? Date.now(), ctx.language), t, ctx.now ?? Date.now(), ctx.language)}</section>
       <div class="ovside">${consumersHtml(state, t, ctx.language, ctx.now ?? Date.now())}${quick}</div>
     </div>`;
 }

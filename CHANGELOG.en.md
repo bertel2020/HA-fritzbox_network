@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- Running captures show from everywhere: a red dot at the “Box” tab (a blue ring while only a ring buffer runs), a note with the time left in the overview, and afterwards “saved” or “failed” in “Last 24 hours”.
 - Capture page: the devices in “Only traffic of” and “Add a device” can be searched by part of the name, IP address or MAC. Devices online come first, what is in the filter already is marked.
 - Ring buffer: it can record on longer after the trigger, up to 10 s less than the time span (at most 1790 s instead of 300), also in the action `ring_save` and the blueprint (import it again for that).
 - Capture: downloaded files begin with date and time and name what recorded them (`Box` or the name of the repeater).

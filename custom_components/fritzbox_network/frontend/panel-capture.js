@@ -194,7 +194,7 @@ function filterField(prefix, form, clients, c, t, disabled, nodes = [], pick = n
 }
 
 /** What the box and Home Assistant say about a filter, in the words of the panel; other errors stay as they are. */
-function errorText(error, c) {
+export function errorText(error, c) {
   if (error === "the box refused the packet filter") return c.filter.refused;
   if (error === "no packet matched the filter") return c.filter.noMatch;
   return error ?? "";

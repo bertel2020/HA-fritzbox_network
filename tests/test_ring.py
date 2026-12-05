@@ -1039,7 +1039,7 @@ def test_the_names_of_the_interfaces_are_those_of_the_panel():
 async def test_the_overview_tells_of_ring_buffers(hass, fake_client, entry):
     await _setup(hass, entry)
     manager = hass.data[KEY_CAPTURES][entry.entry_id]
-    assert manager.overview() == {"running": 0, "problems": [], "events": []}
+    assert manager.overview() == {"captures": [], "running": 0, "problems": [], "events": []}
 
     hass.states.async_set("binary_sensor.door", "off", {"friendly_name": "Door"})
     now = dt_util.utcnow()
@@ -1051,16 +1051,17 @@ async def test_the_overview_tells_of_ring_buffers(hass, fake_client, entry):
     manager.failures = [
         {"time": now.isoformat(), "ring": True, "cause": "filter", "source": None},
         {"time": (now - timedelta(days=2)).isoformat(), "ring": True, "cause": "button"},
-        {"time": now.isoformat(), "ring": False},
+        {"time": now.isoformat(), "ring": False, "error": "no"},
     ]
     manager.set_problem("filter_refused", "no")
 
     told = manager.overview()
 
     assert [p["state"] for p in told["problems"]] == ["filter_refused"]
-    assert [(e["kind"], e["trigger"]) for e in told["events"]] == [
+    assert [(e["kind"], e.get("trigger")) for e in told["events"]] == [
         ("saved", "Door"),
         ("ended", None),
+        ("capture_failed", None),
     ]
 
 
@@ -1108,3 +1109,23 @@ async def test_the_box_and_the_repeaters_have_an_address_for_the_packet_filter(
     nodes = build_topology(hass, entry.runtime_data)["nodes"]
     master = next(n for n in nodes if n["role"] == "master")
     assert master["ip"]
+
+
+async def test_the_panel_hears_when_a_capture_starts_and_ends(
+    hass, hass_ws_client, fake_client, entry
+):
+    await _setup(hass, entry)
+    manager = hass.data[KEY_CAPTURES][entry.entry_id]
+    told = []
+    manager.async_add_listener(lambda: told.append(manager.overview()))
+
+    manager.start("1-lan", 60, 10 * 1048576)
+
+    running = told[0]["captures"]
+    assert [(c["interface"]["id"], c["seconds"], c["name"]) for c in running] == [
+        ("1-lan", 60, None)
+    ]
+    manager.stop()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert told[-1]["captures"] == []
+    assert [e["kind"] for e in told[-1]["events"]] == ["capture_saved"]
