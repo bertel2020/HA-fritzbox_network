@@ -23,7 +23,8 @@ class AddressNotes:
     notes: {ip: text}, names: {mac: display name}, marks: [ips planned; older data, the panel turns
     them into entries], muted: [ids of the hints the user switched off], blocks: [{id, name, from,
     to, color}] the address groups, entries: [{id, name, from, to, kind, note}] the manual entries,
-    all as last octets.
+    all as last octets. In a network larger than a /24, a block or entry outside the /24 of the box
+    also has net: the first address of its /24 ("192.168.7.0").
     """
 
     def __init__(self, store: Store, data: dict[str, Any]) -> None:

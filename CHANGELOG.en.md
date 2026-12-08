@@ -2,6 +2,12 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- Addresses page: in networks larger than a /24 (for example /21) you can choose the block that map and list show. Until now only the /24 around the box was visible. The DHCP range counts for the whole network, also when changing it ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
+
 ## 1.23.0 – 2026-12-05
 
 ### New

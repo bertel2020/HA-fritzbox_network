@@ -2,7 +2,7 @@
 
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
-import { blockOf, displayName, linkText } from "./panel-addresses.js";
+import { areaOf, blockOf, displayName, intToIp, linkText, poolText } from "./panel-addresses.js";
 
 // the colours of the own blocks, as hex, for the sheet (a printer has no theme)
 const BLOCK_HEX = { "--b1": "#0f8b8d", "--b2": "#d9730d", "--b3": "#c2417c", "--b4": "#4f8a10", "--b5": "#6b5b95" };
@@ -23,10 +23,8 @@ function isoLocal(value) {
 
 /** A file name like "adressraum-192-168-79-0-24-2026-11-02.csv". */
 export function fileName(m, extension, now = new Date()) {
-  return `adressraum-${m.baseText.replace(/\./g, "-")}0-${m.prefix}-${dateStamp(now)}.${extension}`;
+  return `adressraum-${m.baseText.replace(/\./g, "-")}0-${m.wider ? 24 : m.prefix}-${dateStamp(now)}.${extension}`;
 }
-
-const areaOf = (m, n, a) => (m.cells[n].pool ? a.areaPool : m.hasPool ? (n < m.poolFrom ? a.areaLow : a.areaHigh) : a.areaWhole);
 
 /**
  * One row per address that is not unusable: free addresses only when asked for. The kind is
@@ -117,12 +115,14 @@ export function toJson(m, own, rows, { mac = true, now = new Date() } = {}) {
     {
       generated: now.toISOString(),
       network: {
-        address: `${m.baseText}0/${m.prefix}`,
+        address: `${m.netText}/${m.prefix}`,
         mask: m.mask,
         gateway: m.gateway,
         dhcp: m.dhcp,
-        dhcp_range: m.hasPool ? { from: `${m.baseText}${m.poolFrom}`, to: `${m.baseText}${m.poolTo}` } : null,
+        dhcp_range: m.pool ? { from: intToIp(m.pool.start), to: intToIp(m.pool.end) } : null,
       },
+      // the addresses and the numbers of a larger network are those of one block of it
+      ...(m.wider ? { shown: `${m.baseText}0/24` } : {}),
       summary: { usable: m.usable, used: m.used, online: m.online, fixed: m.fixed, free: m.free },
       addresses,
       own: { notes: own.notes, names: mac ? own.names : {}, entries: own.entries, hidden_hints: own.muted, blocks: own.blocks },
@@ -180,7 +180,7 @@ const PRINT_CSS = `
   .bar div { display: grid; place-items: center; font-size: 7.3pt; color: #4b5563; white-space: nowrap; overflow: hidden; }
   .bar .low, .bar .high { background: #ece4f8; color: #5b34a0; }
   .bar .pool { background: #dfeaf5; color: #0a4f7e; }
-  .bar .whole { background: #eef1f4; }
+  .bar .whole, .bar .outside { background: #eef1f4; }
   .meter { display: inline-block; vertical-align: middle; width: 26mm; height: 2.4mm; border-radius: 1.2mm; background: #e5e9ee; overflow: hidden; margin-right: 2mm; }
   .meter i { display: inline-block; height: 100%; }
   .map { break-inside: avoid; }
@@ -306,16 +306,18 @@ function listHtml(m, own, t, { mac, poolNames }) {
 export function printSheet({ m, own, t, language, opts, now = new Date() }) {
   const a = t.addr;
   const when = new Intl.DateTimeFormat(language, { dateStyle: "long", timeStyle: "short" }).format(now);
+  const net = `${m.netText}/${m.prefix}`;
+  const shown = m.wider ? `${net} · ${m.baseText}0/24` : net;
   return `<!doctype html><html lang="${escapeHtml(language || "de")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(a.title)} ${escapeHtml(m.baseText)}0/${m.prefix}</title><style>${PRINT_CSS}</style></head><body>
+<title>${escapeHtml(a.title)} ${escapeHtml(shown)}</title><style>${PRINT_CSS}</style></head><body>
 <div class="toolbar"><span>${escapeHtml(a.print.toolbarHint)}</span><button id="print">${escapeHtml(a.print.toolbar)}</button></div>
 <main class="sheet">
-  <header class="top"><div><h1>${escapeHtml(a.title)}</h1><p>${escapeHtml(m.baseText)}0/${m.prefix} · ${escapeHtml(m.gatewayName)}</p></div>
+  <header class="top"><div><h1>${escapeHtml(a.title)}</h1><p>${escapeHtml(shown)} · ${escapeHtml(m.gatewayName)}</p></div>
     <div class="when"><b>${escapeHtml(fill(a.print.stand, { when }))}</b>${escapeHtml(a.print.source)}</div></header>
   <div class="stats">
-    ${stat(a.tiles.net, `${m.baseText}0/${m.prefix}`, fill(a.tiles.mask, { mask: m.mask }))}
+    ${stat(a.tiles.net, net, fill(a.tiles.mask, { mask: m.mask }))}
     ${stat(a.tiles.gateway, m.gateway ?? "–", fill(a.tiles.gatewaySub, { name: m.gatewayName, dhcp: m.dhcp ? a.on : a.off }))}
-    ${stat(a.tiles.pool, m.hasPool ? `.${m.poolFrom} – .${m.poolTo}` : a.tiles.noPool, m.hasPool ? fill(a.print.poolSize, { n: m.poolSize }) : "")}
+    ${stat(a.tiles.pool, m.pool ? poolText(m) : a.tiles.noPool, m.pool ? fill(a.print.poolSize, { n: m.poolSize }) : "")}
     ${stat(a.print.usable, String(m.usable), `.${m.first} – .${m.last}`)}
   </div>
   ${zonesHtml(m, t)}

@@ -216,6 +216,7 @@ OWN_ADDRESSES_SCHEMA = vol.Schema(
                     vol.Required("from"): _OCTET,
                     vol.Required("to"): _OCTET,
                     vol.Required("color"): vol.In(BLOCK_COLORS),
+                    vol.Optional("net"): _ipv4,
                 }
             ],
             vol.Length(max=50),
@@ -229,6 +230,7 @@ OWN_ADDRESSES_SCHEMA = vol.Schema(
                     vol.Required("to"): _OCTET,
                     vol.Required("kind"): vol.In(ENTRY_KINDS),
                     vol.Optional("note", default=""): vol.All(str, vol.Length(max=300)),
+                    vol.Optional("net"): _ipv4,
                 }
             ],
             vol.Length(max=200),

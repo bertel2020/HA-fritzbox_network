@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- Seite Adressen: In Netzen größer als /24 (zum Beispiel /21) lässt sich der Block wählen, den Karte und Liste zeigen. Bisher war nur das /24 um die Box zu sehen. Der DHCP-Bereich zählt für das ganze Netz, auch beim Ändern ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
+
 ## 1.23.0 – 2026-12-05
 
 ### Neu

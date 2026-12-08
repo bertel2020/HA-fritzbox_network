@@ -1,4 +1,4 @@
-/* The address page of the panel: the whole /24 around the box, who has which address, what is free. */
+/* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { fill } from "./texts.js";
@@ -49,69 +49,123 @@ export function normalizeOwn(own) {
 }
 export { emptyOwn };
 
+const blockStart = (n) => (n & 0xffffff00) >>> 0;
+const MAX_LISTED_BLOCKS = 256;
+
 /**
- * Everything the page shows, worked out from what the box says: the 256 addresses of the /24 around
- * the gateway with their state, the numbers for the tiles, the zones and the hints.
+ * The own entries and groups of one /24 block. Those without `net` belong to the block of the box,
+ * so that what was noted before there were blocks stays where it was.
+ */
+export function ownOfBlock(own, base, home) {
+  const here = (item) => (item.net ? ipToInt(item.net) === base : base === home);
+  return { ...own, blocks: (own.blocks ?? []).filter(here), entries: (own.entries ?? []).filter(here) };
+}
+
+/**
+ * The /24 blocks of a network larger than a /24, each with what stands in it. Very large networks
+ * list only the blocks that have something in them.
+ */
+function blockList({ netStart, netEnd, home, shown, devices, pool, own }) {
+  const first = blockStart(netStart);
+  const total = (blockStart(netEnd) - first) / 256 + 1;
+  const count = new Map();
+  for (const ip of devices.keys()) count.set(blockStart(ip), (count.get(blockStart(ip)) ?? 0) + 1);
+  let bases;
+  if (total <= MAX_LISTED_BLOCKS) bases = Array.from({ length: total }, (_, i) => first + i * 256);
+  else {
+    const noted = [...(own.entries ?? []), ...(own.blocks ?? [])].map((x) => ipToInt(x.net)).filter((n) => n !== null && n >= first && n <= netEnd);
+    bases = [...new Set([home, shown, ...count.keys(), ...(pool ? [blockStart(pool.start), blockStart(pool.end)] : []), ...noted])].sort((a, b) => a - b);
+  }
+  return bases.map((base) => ({
+    base,
+    net: intToIp(base),
+    devices: count.get(base) ?? 0,
+    box: base === home,
+    pool: Boolean(pool && pool.start <= base + 255 && pool.end >= base),
+  }));
+}
+
+/**
+ * Everything the page shows, worked out from what the box says: the 256 addresses of one /24 block
+ * with their state, the numbers for the tiles, the zones and the hints. `block` ("192.168.7.0")
+ * picks the block of a larger network; without it, or outside the network, it is the one of the box.
+ * The DHCP range counts for the whole network, whichever block is shown.
  * `fixed` is {mac: {fixed} | null}, filled while the page reads the reservations.
  * Returns null where the box does not tell its network.
  */
-export function addressModel({ network, clients, nodes, fixed, own }) {
+export function addressModel({ network, clients, nodes, fixed, own, block }) {
   const mask = ipToInt(network?.mask);
   const prefix = prefixOf(network?.mask);
   const gateway = ipToInt(network?.gateway);
   const firstClient = (clients ?? []).map((c) => ipToInt(c.ip)).find((n) => n !== null);
   const anchor = gateway ?? ipToInt(network?.pool_from) ?? firstClient;
   if (mask === null || prefix === null || anchor === null || anchor === undefined) return null;
-  const base = (anchor & 0xffffff00) >>> 0;
   const netStart = (anchor & mask) >>> 0;
   const netEnd = (netStart | ~mask) >>> 0;
+  const wider = prefix < 24;
+  const home = blockStart(anchor);
+  const asked = ipToInt(block);
+  const base = wider && asked !== null && asked >= blockStart(netStart) && asked <= netEnd ? blockStart(asked) : home;
+  const inNetwork = (n) => n !== null && (wider ? n >= netStart && n <= netEnd : blockStart(n) === base);
   const octet = (ip) => {
     const n = ipToInt(ip);
-    return n !== null && (n & 0xffffff00) >>> 0 === base ? n & 255 : null;
+    return n !== null && blockStart(n) === base ? n & 255 : null;
   };
   const gatewayOctet = octet(network.gateway);
   const master = (nodes ?? []).find((n) => n.role === "master");
+  const reservedAll = new Set((network.reserved ?? []).map(ipToInt).filter(inNetwork));
   const reserved = new Set((network.reserved ?? []).map(octet).filter((n) => n !== null));
+  const mine = ownOfBlock(own, base, home);
   const entryAt = new Map();
-  for (const e of own.entries ?? []) for (let n = e.from; n <= e.to; n++) if (!entryAt.has(n)) entryAt.set(n, e);
+  for (const e of mine.entries) for (let n = e.from; n <= e.to; n++) if (!entryAt.has(n)) entryAt.set(n, e);
   for (const ip of own.marks ?? []) {
     const n = octet(ip);
     if (n !== null && !entryAt.has(n)) entryAt.set(n, { id: `m${n}`, name: "", from: n, to: n, kind: "plan", note: "" });
   }
-  const poolFrom = octet(network.pool_from);
-  const poolTo = octet(network.pool_to);
-  const hasPool = poolFrom !== null && poolTo !== null && poolFrom <= poolTo;
 
-  const devices = new Map();
-  const duplicates = new Map();
+  // every device of the network by its address, whichever block it is in
+  const everyone = new Map();
+  const twins = new Map();
   for (const c of clients ?? []) {
-    const n = octet(c.ip);
-    if (n === null) continue;
+    const at = ipToInt(c.ip);
+    if (!inNetwork(at)) continue;
     const reservation = fixed?.[c.mac] ?? null;
+    const isBox = at === gateway;
     const device = {
-      n,
+      n: at & 255,
+      at,
       ip: c.ip,
       mac: c.mac,
       id: c.id,
-      name: n === gatewayOctet ? (master?.name ?? c.name) : c.name,
+      name: isBox ? (master?.name ?? c.name) : c.name,
       vendor: c.vendor ?? null,
       online: Boolean(c.online),
       lastOnline: c.last_online ?? null,
       linkType: c.link_type ?? null,
       band: c.band ?? null,
       port: c.port ?? null,
-      kind: n === gatewayOctet ? "box" : reservation?.fixed ? "fix" : "dyn",
+      kind: isBox ? "box" : reservation?.fixed ? "fix" : "dyn",
       fixedKnown: reservation !== null && reservation !== undefined,
     };
-    if (devices.has(n)) duplicates.set(n, [devices.get(n), device]);
-    else devices.set(n, device);
+    if (everyone.has(at)) twins.set(at, [everyone.get(at), device]);
+    else everyone.set(at, device);
   }
-  if (gatewayOctet !== null && !devices.has(gatewayOctet)) {
-    devices.set(gatewayOctet, {
-      n: gatewayOctet, ip: network.gateway, mac: master?.mac ?? null, id: null, name: master?.name ?? "FRITZ!Box",
+  if (inNetwork(gateway) && !everyone.has(gateway)) {
+    everyone.set(gateway, {
+      n: gateway & 255, at: gateway, ip: network.gateway, mac: master?.mac ?? null, id: null, name: master?.name ?? "FRITZ!Box",
       vendor: "AVM", online: true, lastOnline: null, linkType: null, band: null, port: null, kind: "box", fixedKnown: true,
     });
   }
+  const devices = new Map([...everyone].filter(([at]) => blockStart(at) === base).map(([at, d]) => [at & 255, d]));
+  const duplicates = new Map([...twins].filter(([at]) => blockStart(at) === base).map(([at, list]) => [at & 255, list]));
+
+  // the DHCP range of the box, and the part of it that falls into the block shown
+  const from = ipToInt(network.pool_from);
+  const to = ipToInt(network.pool_to);
+  const pool = inNetwork(from) && inNetwork(to) && from <= to ? { start: from, end: to } : null;
+  const hasPool = Boolean(pool && pool.start <= base + 255 && pool.end >= base);
+  const poolFrom = hasPool ? Math.max(0, pool.start - base) : null;
+  const poolTo = hasPool ? Math.min(255, pool.end - base) : null;
 
   const cells = [];
   for (let n = 0; n < 256; n++) {
@@ -130,44 +184,81 @@ export function addressModel({ network, clients, nodes, fixed, own }) {
   }
   const usable = cells.filter((c) => c.state !== "na");
   const used = usable.filter((c) => c.device);
-  const poolCells = cells.filter((c) => c.pool && c.state !== "na");
-  const poolUsed = poolCells.filter((c) => c.device).length;
-  // the lowest address of the range that nobody has and nothing holds back
-  const firstFree = poolCells.find((c) => c.state === "free")?.n ?? null;
+
+  let poolSize = 0;
+  let poolUsed = 0;
+  let firstFree = null;
+  if (pool) {
+    const low = Math.max(pool.start, netStart + 1);
+    const high = Math.min(pool.end, netEnd - 1);
+    poolSize = Math.max(0, high - low + 1);
+    poolUsed = [...everyone.keys()].filter((at) => at >= low && at <= high).length;
+    // the lowest address of the range that nobody has and nothing holds back
+    const taken = new Set([...everyone.keys(), ...reservedAll]);
+    for (const e of own.entries ?? []) {
+      const at = e.net ? ipToInt(e.net) : home;
+      for (let n = e.from; n <= e.to; n++) taken.add(at + n);
+    }
+    let at = low;
+    while (at <= high && taken.has(at)) at++;
+    if (at <= high) firstFree = at - base;
+  }
   const first = usable[0]?.n ?? 1;
   const last = usable[usable.length - 1]?.n ?? 254;
 
   const model = {
     base,
     baseText: intToIp(base).replace(/\d+$/, ""),
+    home,
+    netStart,
+    netEnd,
+    netText: intToIp(netStart),
     prefix,
     mask: network.mask,
     gateway: network.gateway,
+    gatewayAt: gateway,
     gatewayOctet,
     gatewayName: master?.name ?? "FRITZ!Box",
     dhcp: Boolean(network.dhcp),
+    pool,
     hasPool,
     poolFrom,
     poolTo,
     reserved,
     cells,
     devices,
+    everyone,
     duplicates,
     usable: usable.length,
     used: used.length,
     online: used.filter((c) => c.device.online).length,
     fixed: used.filter((c) => c.device.kind === "fix" || c.device.kind === "box").length,
     reservedFree: cells.filter((c) => c.state === "res" || c.state === "hold" || c.state === "ext").length,
-    poolSize: poolCells.length,
+    poolSize,
     poolUsed,
     firstFree,
-    wider: prefix < 24,
+    wider,
+    blocks: wider ? blockList({ netStart, netEnd, home, shown: base, devices: everyone, pool, own }) : [],
     first,
     last,
   };
   model.free = model.usable - model.used - model.reservedFree;
   model.zones = zonesOf(model);
   return model;
+}
+
+/** The DHCP range as text: short where it lies in the block shown, with whole addresses where not. */
+export function poolText(m) {
+  const { start, end } = m.pool;
+  if (blockStart(start) === m.base && blockStart(end) === m.base) return `.${start & 255} – .${end & 255}`;
+  return `${intToIp(start)} – ${blockStart(start) === blockStart(end) ? `.${end & 255}` : intToIp(end)}`;
+}
+
+/** Where an address of the block lies in relation to the DHCP range. */
+export function areaOf(m, n, a) {
+  if (m.cells[n].pool) return a.areaPool;
+  if (m.hasPool) return n < m.poolFrom ? a.areaLow : a.areaHigh;
+  return m.pool ? a.areaOutside : a.areaWhole;
 }
 
 function zonesOf(m) {
@@ -183,7 +274,7 @@ function zonesOf(m) {
       dynamic: devs.filter((c) => c.device.kind === "dyn").length,
     };
   };
-  if (!m.hasPool) return [zone("whole", m.first, m.last)];
+  if (!m.hasPool) return [zone(m.pool ? "outside" : "whole", m.first, m.last)];
   return [
     m.poolFrom > m.first ? zone("low", m.first, m.poolFrom - 1) : null,
     zone("pool", m.poolFrom, m.poolTo),
@@ -195,33 +286,35 @@ function zonesOf(m) {
 export function addressHints(m, { fixedKnown }) {
   const hints = [];
   const at = (n) => `${m.baseText}${n}`;
+  // a hint switched off in one block stays on in the others; the block of the box keeps its old ids
+  const inBlock = m.base === m.home ? "" : `@${intToIp(m.base)}`;
   for (const [n, list] of m.duplicates) {
-    hints.push({ id: `dup:${n}`, level: "bad", key: "dup", values: { ip: at(n), names: list.map((d) => d.name).join(", ") }, n });
+    hints.push({ id: `dup:${n}${inBlock}`, level: "bad", key: "dup", values: { ip: at(n), names: list.map((d) => d.name).join(", ") }, n });
   }
   if (!m.dhcp) hints.push({ id: "dhcp-off", level: "warn", key: "dhcpOff", values: {}, n: null });
   for (const n of [...m.reserved].sort((a, b) => a - b)) {
-    if (!m.devices.has(n)) hints.push({ id: `res:${n}`, level: "warn", key: "reserved", values: { ip: at(n) }, n });
+    if (!m.devices.has(n)) hints.push({ id: `res:${n}${inBlock}`, level: "warn", key: "reserved", values: { ip: at(n) }, n });
   }
   for (const cell of m.cells) {
     if (cell.entry?.kind === "hold" && cell.device) {
-      hints.push({ id: `entry:${cell.n}`, level: "warn", key: "entryConflict", values: { ip: at(cell.n), entry: cell.entry.name || at(cell.n), name: cell.device.name }, n: cell.n });
+      hints.push({ id: `entry:${cell.n}${inBlock}`, level: "warn", key: "entryConflict", values: { ip: at(cell.n), entry: cell.entry.name || at(cell.n), name: cell.device.name }, n: cell.n });
     }
   }
   const fixedInPool = [...m.devices.values()].filter((d) => d.kind === "fix" && m.cells[d.n].pool);
   for (const d of fixedInPool) {
-    hints.push({ id: `pool-fix:${d.n}`, level: "warn", key: "poolFixed", values: { name: d.name, ip: at(d.n) }, n: d.n });
+    hints.push({ id: `pool-fix:${d.n}${inBlock}`, level: "warn", key: "poolFixed", values: { name: d.name, ip: at(d.n) }, n: d.n });
   }
   const offlineFixed = [...m.devices.values()].filter((d) => d.kind === "fix" && !d.online);
   if (offlineFixed.length) {
     hints.push({
-      id: "offline-fix",
+      id: `offline-fix${inBlock}`,
       level: "info",
       key: offlineFixed.length === 1 ? "offlineFixedOne" : "offlineFixed",
       values: { n: offlineFixed.length, list: offlineFixed.map((d) => `.${d.n}`).join(", ") },
       n: offlineFixed[0].n,
     });
   }
-  if (m.hasPool && m.poolSize) {
+  if (m.pool && m.poolSize) {
     const percent = Math.round((m.poolUsed / m.poolSize) * 100);
     hints.push({
       id: "pool-usage",
@@ -236,32 +329,50 @@ export function addressHints(m, { fixedKnown }) {
   return hints.sort((a, b) => order[a.level] - order[b.level]);
 }
 
+/** The two fields of the DHCP range as they stand for the range of the box. */
+export function poolDraftOf(m) {
+  if (!m?.pool) return { first: "", last: "" };
+  const text = (at) => (m.wider ? intToIp(at) : String(at & 255));
+  return { first: text(m.pool.start), last: text(m.pool.end) };
+}
+
 /**
- * What a new DHCP range (last octets, as typed) would mean: null while nothing is typed, else
- * { error } with the key of the problem, or { size, used, outside, fixedInside, tooSmall, same }
- * with the devices it touches.
+ * What a new DHCP range would mean, as typed: last octets in a /24, whole addresses in a larger
+ * network. Null while nothing is typed, else { error } with the key of the problem, or
+ * { first, last, from, to, size, used, outside, fixedInside, tooSmall, same } with the devices of
+ * the whole network it touches; `from` and `to` are for texts, `first` and `last` for the box.
  */
 export function poolChange(m, first, last) {
-  const a = Number(first);
-  const b = Number(last);
-  if (String(first).trim() === "" || String(last).trim() === "") return null;
-  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > 254 || a > b) return { error: "range" };
-  if (m.cells[a].state === "na" || m.cells[b].state === "na") return { error: "outside" };
-  if (m.gatewayOctet !== null && a <= m.gatewayOctet && m.gatewayOctet <= b) return { error: "gateway" };
-  const inside = (n) => n >= a && n <= b;
-  const devices = [...m.devices.values()].filter((d) => d.kind !== "box");
+  const texts = [first, last].map((v) => String(v).trim());
+  if (texts.some((v) => v === "")) return null;
+  let a;
+  let b;
+  if (m.wider) {
+    [a, b] = texts.map(ipToInt);
+    if (a === null || b === null || a > b) return { error: "rangeWide" };
+  } else {
+    const [x, y] = texts.map(Number);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 1 || y > 254 || x > y) return { error: "range" };
+    [a, b] = [m.base + x, m.base + y];
+  }
+  if (a <= m.netStart || b >= m.netEnd) return { error: "outside" };
+  if (m.gatewayAt !== null && a <= m.gatewayAt && m.gatewayAt <= b) return { error: "gateway" };
+  const inside = (d) => d.at >= a && d.at <= b;
+  const devices = [...m.everyone.values()].filter((d) => d.kind !== "box");
   const dynamic = devices.filter((d) => d.kind === "dyn");
-  const outside = dynamic.filter((d) => !inside(d.n));
-  const size = m.cells.filter((c) => inside(c.n) && c.state !== "na").length;
+  const size = b - a + 1;
   return {
-    from: a,
-    to: b,
+    first: intToIp(a),
+    last: intToIp(b),
+    from: m.wider ? intToIp(a) : `.${a & 255}`,
+    to: m.wider ? intToIp(b) : `.${b & 255}`,
     size,
-    used: devices.filter((d) => inside(d.n)).length,
-    outside,
-    fixedInside: devices.filter((d) => d.kind === "fix" && inside(d.n)),
+    used: devices.filter(inside).length,
+    outside: dynamic.filter((d) => !inside(d)),
+    fixedInside: devices.filter((d) => d.kind === "fix" && inside(d)),
+    dynamic: dynamic.length,
     tooSmall: size < dynamic.length,
-    same: m.hasPool && a === m.poolFrom && b === m.poolTo,
+    same: Boolean(m.pool && a === m.pool.start && b === m.pool.end),
   };
 }
 
@@ -273,7 +384,7 @@ const namesOf = (list, t) => {
 function poolCard(m, ctx) {
   const { t, addr } = ctx;
   const p = t.addr.pool;
-  const draft = addr.poolDraft ?? { first: m.hasPool ? String(m.poolFrom) : "", last: m.hasPool ? String(m.poolTo) : "" };
+  const draft = addr.poolDraft ?? poolDraftOf(m);
   const change = poolChange(m, draft.first, draft.last);
   const line = (level, text) => `<div class="ahint ${level} flat"><span class="hbody"><span aria-hidden="true">${{ warn: "⚠", info: "ℹ", bad: "⛔" }[level]}</span><span>${text}</span></span></div>`;
   let preview = "";
@@ -282,15 +393,15 @@ function poolCard(m, ctx) {
     preview = `<p class="hint">${escapeHtml(fill(p.preview, { from: change.from, to: change.to, size: change.size, used: change.used }))}</p>`;
     if (change.outside.length) preview += line("warn", fill(p.outside, { n: change.outside.length, names: escapeHtml(namesOf(change.outside, t)) }));
     if (change.fixedInside.length) preview += line("info", fill(p.fixedInside, { n: change.fixedInside.length, names: escapeHtml(namesOf(change.fixedInside, t)) }));
-    if (change.tooSmall) preview += line("bad", fill(p.tooSmall, { n: [...m.devices.values()].filter((d) => d.kind === "dyn").length }));
+    if (change.tooSmall) preview += line("bad", fill(p.tooSmall, { n: change.dynamic }));
   }
   const ok = change && !change.error && !change.same && !change.tooSmall;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(p.title)}</span></div><p class="hint">${escapeHtml(p.lead)}</p>
-    <form class="poolform" id="a-poolform" autocomplete="off">
-      <span class="mono poolbase">${escapeHtml(m.baseText)}</span>
-      <div class="afield"><label for="a-pf">${escapeHtml(p.from)}</label><input id="a-pf" data-k="a-pf" inputmode="numeric" value="${escapeHtml(draft.first)}"></div>
+    <form class="poolform${m.wider ? " wide" : ""}" id="a-poolform" autocomplete="off">
+      ${m.wider ? "" : `<span class="mono poolbase">${escapeHtml(m.baseText)}</span>`}
+      <div class="afield"><label for="a-pf">${escapeHtml(m.wider ? p.fromWide : p.from)}</label><input id="a-pf" data-k="a-pf" inputmode="${m.wider ? "decimal" : "numeric"}" value="${escapeHtml(draft.first)}"></div>
       <span class="poolbase">–</span>
-      <div class="afield"><label for="a-pt">${escapeHtml(p.to)}</label><input id="a-pt" data-k="a-pt" inputmode="numeric" value="${escapeHtml(draft.last)}"></div>
+      <div class="afield"><label for="a-pt">${escapeHtml(m.wider ? p.toWide : p.to)}</label><input id="a-pt" data-k="a-pt" inputmode="${m.wider ? "decimal" : "numeric"}" value="${escapeHtml(draft.last)}"></div>
       <button class="btn p" type="submit" ${ok ? "" : "disabled"}>${escapeHtml(p.apply)}</button>
       <button class="btn" type="button" data-apool="reset" ${addr.poolDraft ? "" : "disabled"}>${escapeHtml(p.reset)}</button></form>
     ${change?.same ? `<p class="hint">${escapeHtml(p.same)}</p>` : preview}</section>`;
@@ -310,7 +421,7 @@ function exportCard(m, ctx) {
   const check = (key, label) =>
     `<label class="acheck"><input type="checkbox" data-aopt="${key}" ${opts[key] ? "checked" : ""}><span>${escapeHtml(label)}</span></label>`;
   const incomplete = addr.progress ? `<p class="hint">${escapeHtml(fill(e.incomplete, addr.progress))}</p>` : "";
-  return `<section class="card sec" id="a-export"><div class="chead"><span class="label">${escapeHtml(e.title)}</span></div><p class="hint">${escapeHtml(e.lead)}</p>
+  return `<section class="card sec" id="a-export"><div class="chead"><span class="label">${escapeHtml(e.title)}</span></div><p class="hint">${escapeHtml(e.lead)}</p>${m.wider ? `<p class="hint">${escapeHtml(fill(e.oneBlock, { net: `${m.baseText}0` }))}</p>` : ""}
     <div class="aopts">${check("free", e.optFree)}${check("mac", e.optMac)}${check("map", e.optMap)}${check("poolNames", e.optPoolNames)}</div>${incomplete}
     <div class="btn-row"><button class="btn" data-aexport="csv" data-k="x-csv">${escapeHtml(e.csv)}</button>
       <button class="btn" data-aexport="json" data-k="x-json">${escapeHtml(e.json)}</button>
@@ -341,10 +452,16 @@ export function parseRange(text) {
   return { from, to: m[2] === undefined ? from : Number(m[2]) };
 }
 
+/** Whether a typed range names another /24 than the one shown. */
+export function otherBlock(text, base) {
+  return (String(text ?? "").match(/\d{1,3}\.\d{1,3}\.\d{1,3}\.(?=\d)/g) ?? []).some((prefix) => prefix !== base);
+}
+
 /** What the form says about what is typed so far: { ok, text } with text empty while nothing is typed. */
 export function groupPreview(own, base, draft, a) {
   const text = String(draft?.range ?? "").trim();
   if (!text) return { ok: false, text: "" };
+  if (otherBlock(text, base)) return { ok: false, text: fill(a.otherBlock, { net: `${base}0` }) };
   const range = parseRange(text);
   const problem = range ? checkBlock(own, { name: String(draft?.name ?? "").trim() || "x", ...range, id: draft?.id }) : { key: "errRange" };
   if (problem) return { ok: false, text: fill(a.groups[problem.key === "errRange" ? "errRangeOnly" : problem.key], problem.values ?? {}) };
@@ -366,6 +483,7 @@ export function checkEntry(own, { from, to, kind, id }) {
 export function entryPreview(m, own, draft, a) {
   const text = String(draft?.range ?? "").trim();
   if (!text) return { ok: false, text: "" };
+  if (otherBlock(text, m.baseText)) return { ok: false, text: fill(a.otherBlock, { net: `${m.baseText}0` }) };
   const range = parseRange(text);
   const problem = range ? checkEntry(own, { ...range, kind: draft.kind, id: draft.id }) : { key: "errRange" };
   if (problem) return { ok: false, text: fill(a.entries[problem.key === "errRange" ? "errRangeOnly" : problem.key], problem.values ?? {}) };
@@ -420,19 +538,20 @@ function usageTile(m, a) {
 /** The text under the range: how much is used and free, and the first address that is free. */
 export function poolSub(m, a, percent) {
   const text = fill(a.tiles.poolSub, { n: m.poolSize, used: m.poolUsed, free: m.poolSize - m.poolUsed, percent });
-  return m.firstFree === null ? text : `${text} · ${fill(a.tiles.poolFirstFree, { ip: `${m.baseText}${m.firstFree}` })}`;
+  return m.firstFree === null ? text : `${text} · ${fill(a.tiles.poolFirstFree, { ip: intToIp((m.base + m.firstFree) >>> 0) })}`;
 }
 
 function tiles(m, t) {
   const a = t.addr;
   const percent = m.poolSize ? Math.round((m.poolUsed / m.poolSize) * 100) : 0;
+  // whole addresses of a larger network are too long for the big figures
   const tile = (label, value, sub, meter = "", cls = "") =>
-    `<div class="tile${cls}"><span class="label">${escapeHtml(label)}</span><b>${escapeHtml(value)}</b>${meter}<small>${escapeHtml(sub)}</small></div>`;
+    `<div class="tile${cls}"><span class="label">${escapeHtml(label)}</span><b${m.wider && value.length > 13 ? ' class="long"' : ""}>${escapeHtml(value)}</b>${meter}<small>${escapeHtml(sub)}</small></div>`;
   const meter = (share, color) => `<div class="ameter"><i style="width:${Math.min(100, share * 100).toFixed(1)}%;background:${color}"></i></div>`;
   return `<section class="card sec facts bare t-net"><div class="tiles atiles">
-    ${tile(a.tiles.net, `${m.baseText}0/${m.prefix}`, fill(a.tiles.mask, { mask: m.mask }))}
+    ${tile(a.tiles.net, `${m.netText}/${m.prefix}`, fill(a.tiles.mask, { mask: m.mask }))}
     ${tile(a.tiles.gateway, m.gateway ?? "–", fill(a.tiles.gatewaySub, { name: m.gatewayName, dhcp: m.dhcp ? a.on : a.off }))}
-    ${tile(a.tiles.pool, m.hasPool ? `.${m.poolFrom} – .${m.poolTo}` : a.tiles.noPool, m.hasPool ? poolSub(m, a, percent) : "", m.hasPool ? meter(m.poolUsed / (m.poolSize || 1), percent >= 80 ? "var(--warn)" : "var(--accent)") : "")}
+    ${tile(a.tiles.pool, m.pool ? poolText(m) : a.tiles.noPool, m.pool ? poolSub(m, a, percent) : "", m.pool ? meter(m.poolUsed / (m.poolSize || 1), percent >= 80 ? "var(--warn)" : "var(--accent)") : "")}
     ${usageTile(m, a)}
   </div></section>`;
 }
@@ -665,10 +784,10 @@ function detail(m, ctx) {
       ${cell.state === "na" ? "" : ownFields(m, sel, null, own, t)}${actions}`;
   }
   const fixed = d.kind !== "dyn";
-  const where = cell.pool ? a.areaPool : m.hasPool && sel < m.poolFrom ? a.areaLow : m.hasPool ? a.areaHigh : a.areaWhole;
+  const where = areaOf(m, sel, a);
   const seen = d.online ? t.nowText : whenText(d.lastOnline, now, t);
   const kind = d.kind === "box" ? badge("fix", a.kindBox) : fixed ? badge("fix", a.kindFixed) : badge("dyn", d.fixedKnown ? a.kindDynamic : a.kindDynamicMaybe);
-  const warnPool = d.kind === "fix" && cell.pool ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${escapeHtml(fill(a.poolFixedAdvice, { from: m.poolFrom }))}</span></span></div>` : "";
+  const warnPool = d.kind === "fix" && cell.pool ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${escapeHtml(fill(a.poolFixedAdvice, { from: m.wider ? intToIp(m.pool?.start ?? 0) : `.${m.poolFrom}` }))}</span></span></div>` : "";
   const warnOff = d.kind === "fix" && !d.online ? `<div class="ahint info flat"><span class="hbody"><span aria-hidden="true">ℹ</span><span>${escapeHtml(fill(a.offlineFixedAdvice, { when: seen }))}</span></span></div>` : "";
   return `<h2><span class="mono">${ip}</span> ${d.online ? badge("ok", a.online) : badge("", a.offline)}</h2>
     <div class="big">${escapeHtml(displayName(d, own))}</div>
@@ -775,19 +894,35 @@ function zonesCard(m, t, language) {
     <div class="abar">${bar}</div><div class="azones">${rows}</div>${hintNote(a.zonesNote, t)}</section>`;
 }
 
+/** The choice of the /24 block, for a network larger than that. */
+function blockPicker(m, t) {
+  if (!m.wider) return "";
+  const b = t.addr.block;
+  const options = m.blocks
+    .map((x) => {
+      const what = [x.devices === 1 ? b.deviceOne : x.devices ? fill(b.devices, { n: x.devices }) : "", x.pool ? b.pool : "", x.box ? b.box : ""].filter(Boolean).join(", ");
+      return `<option value="${x.net}"${x.base === m.base ? " selected" : ""}>${escapeHtml(what ? `${x.net} · ${what}` : x.net)}</option>`;
+    })
+    .join("");
+  return `<section class="card sec ablock"><div class="afield"><label for="a-net">${escapeHtml(b.label)}</label><select id="a-net" data-k="a-net">${options}</select></div>
+    <p class="hint">${escapeHtml(fill(b.hint, { net: `${m.netText}/${m.prefix}` }))}</p></section>`;
+}
+
 /**
  * The page. ctx: { t, language, now, addr, clients, nodes, canWrite } with addr the state of the page: { status, network,
- * own, fixed, filter, query, view, sel, blockMessage, progress }.
+ * own, fixed, filter, query, view, sel, block, blockMessage, progress }.
  */
 export function renderAddresses(ctx) {
   const { t, addr, clients, nodes } = ctx;
   const a = t.addr;
+  const all = addr.own ?? emptyOwn();
+  const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block }) : null;
+  // the entries and groups of the block shown; without a network there are none to sort into blocks
+  const own = model ? ownOfBlock(all, model.base, model.home) : all;
   const back = `${ctx.subTabs ?? ""}<div class="phead"><div class="pheadrow"><h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>
-    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button>${groupsButton(addr.own ?? emptyOwn(), t)}<button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
+    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button>${groupsButton(own, t)}<button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
   if (addr.status === "loading") return `${back}${loadingCard(t)}`;
   if (addr.status === "failed") return `${back}${errorCard(t, a.failed, { retry: "addr-retry" })}`;
-  const own = addr.own ?? emptyOwn();
-  const model = addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own });
   if (!model) return `${back}<div class="card"><div class="empty"><b>${escapeHtml(a.noNetwork)}</b></div></div>`;
   const hints = addressHints(model, { fixedKnown: fixedKnownOf(addr.fixed) });
   const c = { ...ctx, own, sort: addr.sort, filter: addr.filter, query: addr.query, sel: addr.sel, hints, blockMessage: addr.blockMessage, groupDraft: addr.groupDraft, entryDraft: addr.entryDraft, entryMessage: addr.entryMessage };
@@ -795,8 +930,7 @@ export function renderAddresses(ctx) {
     (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`
   ).join("");
   const progress = addr.progress ? `<p class="hint">${escapeHtml(fill(a.reading, addr.progress))}</p>` : "";
-  const wider = model.wider ? `<p class="hint">${escapeHtml(fill(a.wider, { base: `${model.baseText}0/24`, prefix: model.prefix }))}</p>` : "";
-  return `${back}${progress}${wider}${tiles(model, t)}${hintsCard(model, hints, own, t)}
+  return `${back}${progress}${blockPicker(model, t)}${tiles(model, t)}${hintsCard(model, hints, own, t)}
     <div class="alayout">
       <section class="card sec"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
           <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>

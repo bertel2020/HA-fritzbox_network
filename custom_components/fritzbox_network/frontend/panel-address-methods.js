@@ -4,7 +4,7 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
-import { BLOCK_COLORS, ENTRY_KINDS, addressModel, checkBlock, checkEntry, emptyOwn, entryPreview, groupPreview, normalizeOwn, parseRange, poolChange, renderAddresses } from "./panel-addresses.js";
+import { BLOCK_COLORS, ENTRY_KINDS, addressModel, checkBlock, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
 import { fill } from "./texts.js";
@@ -122,7 +122,7 @@ export class AddressMethods {
     const m = this._addressModel();
     const line = this.shadowRoot.querySelector("#a-eprev");
     if (!m || !line) return;
-    const preview = entryPreview(m, addr.own ?? emptyOwn(), addr.entryDraft, this._t.addr);
+    const preview = entryPreview(m, this._blockOwn(m), addr.entryDraft, this._t.addr);
     line.textContent = preview.text || this._t.addr.entries.rangeHint;
     line.classList.toggle("ok", preview.ok);
   }
@@ -133,17 +133,19 @@ export class AddressMethods {
     const own = addr.own ?? emptyOwn();
     const data = new FormData(form);
     const id = data.get("id") ? Number(data.get("id")) : null;
+    const m = this._addressModel();
+    const foreign = m !== null && otherBlock(data.get("range"), m.baseText);
     const range = parseRange(String(data.get("range") ?? ""));
     const entry = { id, kind: data.get("kind"), ...(range ?? { from: NaN, to: NaN }) };
-    const problem = checkEntry(own, entry);
+    const problem = foreign ? null : checkEntry(this._blockOwn(m), entry);
     addr.entryDraft = { id, kind: entry.kind, name: String(data.get("name") ?? ""), range: String(data.get("range") ?? ""), note: String(data.get("note") ?? "") };
-    if (problem) {
-      addr.entryMessage = fill(this._t.addr.entries[problem.key], problem.values ?? {});
+    if (foreign || problem) {
+      addr.entryMessage = foreign ? fill(this._t.addr.otherBlock, { net: `${m.baseText}0` }) : fill(this._t.addr.entries[problem.key], problem.values ?? {});
       this._leaveField();
       this._renderAddresses();
       return;
     }
-    const saved = { id: id ?? Date.now(), name: String(data.get("name") ?? "").trim(), from: entry.from, to: entry.to, kind: ENTRY_KINDS.includes(entry.kind) ? entry.kind : "hold", note: String(data.get("note") ?? "").trim() };
+    const saved = { id: id ?? Date.now(), name: String(data.get("name") ?? "").trim(), from: entry.from, to: entry.to, kind: ENTRY_KINDS.includes(entry.kind) ? entry.kind : "hold", note: String(data.get("note") ?? "").trim(), ...this._blockMark(m) };
     own.entries = id ? own.entries.map((x) => (x.id === id ? saved : x)) : [...own.entries, saved];
     addr.own = own;
     this._saveOwn();
@@ -164,7 +166,7 @@ export class AddressMethods {
     const m = this._addressModel();
     const line = this.shadowRoot.querySelector("#a-bprev");
     if (!m || !line) return;
-    const preview = groupPreview(addr.own ?? emptyOwn(), m.baseText, addr.groupDraft, this._t.addr);
+    const preview = groupPreview(this._blockOwn(m), m.baseText, addr.groupDraft, this._t.addr);
     line.textContent = preview.text || this._t.addr.groups.rangeHint;
     line.classList.toggle("ok", preview.ok);
   }
@@ -345,13 +347,31 @@ export class AddressMethods {
   /** The model of the page as the clients and the box say it now. */
   _addressModel() {
     const addr = this._state.addr;
-    return addressModel({ network: addr.network, clients: this._state.data?.clients ?? [], nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn() });
+    return addressModel({ network: addr.network, clients: this._state.data?.clients ?? [], nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block });
   }
 
-  /** The range the box hands out now, as last octets for the fields. */
+  /** The entries and groups of the block shown. */
+  _blockOwn(m) {
+    const own = this._state.addr.own ?? emptyOwn();
+    return m ? ownOfBlock(own, m.base, m.home) : own;
+  }
+
+  /** What marks a new entry or group as one of another block than the box's. */
+  _blockMark(m) {
+    return m && m.base !== m.home ? { net: intToIp(m.base) } : {};
+  }
+
+  /** Another /24 block of a larger network: what was open on the one before is closed. */
+  _onAddressBlock(el) {
+    const addr = this._state.addr;
+    addr.block = el.value;
+    addr.sel = null;
+    this._update();
+  }
+
+  /** The range the box hands out now, as the fields take it. */
   _currentPool() {
-    const m = this._addressModel();
-    return { first: m?.hasPool ? String(m.poolFrom) : "", last: m?.hasPool ? String(m.poolTo) : "" };
+    return poolDraftOf(this._addressModel());
   }
 
   /** The new DHCP range, after the user has seen which devices it touches. */
@@ -365,13 +385,13 @@ export class AddressMethods {
     const ok = await openDialog(this.shadowRoot, t, {
       title: t.addr.pool.dialogTitle,
       body: fill(t.addr.pool.dialogBody, { from: change.from, to: change.to }),
-      list: change.outside.map((d) => `${d.name} (${m.baseText}${d.n})`),
+      list: change.outside.map((d) => `${d.name} (${d.ip})`),
       ok: t.addr.pool.dialogOk,
       danger: change.outside.length > 0,
     });
     if (!ok) return;
     try {
-      await this._ws("address/pool", { first: `${m.baseText}${change.from}`, last: `${m.baseText}${change.to}` });
+      await this._ws("address/pool", { first: change.first, last: change.last });
       addr.poolDraft = null;
       showToast(this.shadowRoot, t.addr.pool.toastDone);
       this._leaveField();
@@ -409,14 +429,17 @@ export class AddressMethods {
     const range = parseRange(String(data.get("range") ?? ""));
     const id = data.get("id") ? Number(data.get("id")) : null;
     const block = { name, ...(range ?? { from: NaN, to: NaN }) };
-    const problem = checkBlock(own, { ...block, id });
-    if (problem) {
-      addr.blockMessage = fill(this._t.addr.groups[problem.key], problem.values ?? {});
+    const m = this._addressModel();
+    const foreign = m !== null && otherBlock(data.get("range"), m.baseText);
+    const problem = foreign ? null : checkBlock(this._blockOwn(m), { ...block, id });
+    if (foreign || problem) {
+      addr.blockMessage = foreign ? fill(this._t.addr.otherBlock, { net: `${m.baseText}0` }) : fill(this._t.addr.groups[problem.key], problem.values ?? {});
       addr.groupDraft = { id, name: String(data.get("name") ?? ""), range: String(data.get("range") ?? ""), color: data.get("color") ?? BLOCK_COLORS[0] };
     } else {
       const color = BLOCK_COLORS.includes(data.get("color")) ? data.get("color") : BLOCK_COLORS[0];
-      if (id) own.blocks = own.blocks.map((b) => (b.id === id ? { id, ...block, color } : b));
-      else own.blocks.push({ id: Date.now(), ...block, color });
+      const saved = { id: id ?? Date.now(), ...block, color, ...this._blockMark(m) };
+      if (id) own.blocks = own.blocks.map((b) => (b.id === id ? saved : b));
+      else own.blocks.push(saved);
       addr.own = own;
       addr.blockMessage = "";
       addr.groupDraft = null;

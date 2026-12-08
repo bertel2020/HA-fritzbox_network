@@ -108,6 +108,22 @@ async def test_what_the_user_notes_is_kept_and_checked(hass, hass_ws_client, fak
     saved = await _call(client, SAVE, entry_id=entry.entry_id, own={**own, "entries": [entry_row]})
     assert saved["success"] is True
     assert coordinator.addresses.data["entries"] == [entry_row]
+    # in a larger network an entry and a group say which /24 they are in
+    wide = {**entry_row, "net": "192.168.7.0"}
+    group = {**own["blocks"][0], "net": "192.168.7.0"}
+    saved = await _call(
+        client, SAVE, entry_id=entry.entry_id, own={**own, "blocks": [group], "entries": [wide]}
+    )
+    assert saved["success"] is True
+    assert coordinator.addresses.data["entries"] == [wide]
+    assert coordinator.addresses.data["blocks"] == [group]
+    refused = await _call(
+        client,
+        SAVE,
+        entry_id=entry.entry_id,
+        own={**own, "entries": [{**entry_row, "net": "seven"}]},
+    )
+    assert refused["success"] is False
     # older data without entries and without marks is still taken
     older = {k: v for k, v in own.items() if k != "marks"}
     assert (await _call(client, SAVE, entry_id=entry.entry_id, own=older))["success"] is True

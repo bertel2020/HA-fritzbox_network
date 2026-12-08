@@ -1267,6 +1267,7 @@ export const PANEL_CSS = `
   .diagrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--gap); align-items: start; }
   .diagrow > .card { margin-top: 0; }
   #addresses-view .atiles { margin-top: 0; }
+  #addresses-view .tile b.long { font-size: 18px; line-height: 1.8; }
   #addresses-view .tile b, #addresses-view .tile small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   #addresses-view .tile.wide { grid-column: span 2; }
   @media (max-width: 520px) { #addresses-view .tile.wide { grid-column: 1 / -1; } }
@@ -1435,6 +1436,9 @@ export const PANEL_CSS = `
   .poolform .afield { margin-top: 0; width: 90px; }
   .poolform .btn.p { margin-left: auto; }
   .poolform .poolbase { padding-bottom: 10px; color: var(--muted); }
+  .poolform.wide .afield { width: 150px; }
+  .ablock .afield { margin-top: 0; max-width: 360px; }
+  .ablock .hint { margin-bottom: 0; }
   .aopts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 12px; }
   .acheck { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   .abar { display: flex; height: 34px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin: 4px 0 18px; }
@@ -1443,7 +1447,7 @@ export const PANEL_CSS = `
   .abar div:hover { filter: saturate(1.5) brightness(.96); }
   .abar .z-low, .abar .z-high { background: var(--fixed-soft); color: var(--fixed); }
   .abar .z-pool { background: var(--accent-soft); color: var(--accent-hover); }
-  .abar .z-whole { background: var(--free); }
+  .abar .z-whole, .abar .z-outside { background: var(--free); }
   .azones { display: grid; gap: 14px; }
   /* box, Wi-Fi and switching over */
   .dot.warn { background: var(--warn); }

@@ -1000,6 +1000,84 @@ test("a network smaller than a /24 leaves the rest unusable, a missing gateway s
   assert.ok(addresses.addressModel({ ...lan, network: { ...lan.network, gateway: null } }));
 });
 
+// a /21 as in a box at .0.1 that hands out addresses in the last /24
+const wide = {
+  ...lan,
+  network: { mask: "255.255.248.0", gateway: "192.168.0.1", dhcp: true, pool_from: "192.168.7.10", pool_to: "192.168.7.250", reserved: ["192.168.3.9"] },
+  clients: [
+    { id: "w1", mac: "M1", ip: "192.168.0.20", name: "NAS", online: true },
+    { id: "w2", mac: "M2", ip: "192.168.3.255", name: "Edge", online: true },
+    { id: "w3", mac: "M3", ip: "192.168.7.10", name: "Phone", online: true },
+    { id: "w4", mac: "M4", ip: "192.168.7.50", name: "Wallbox", online: true },
+    { id: "w5", mac: "M5", ip: "192.168.9.5", name: "Elsewhere", online: true },
+  ],
+  fixed: { M1: { fixed: true }, M2: { fixed: false }, M3: { fixed: false }, M4: { fixed: true } },
+  own: { notes: {}, names: {}, marks: [], muted: [], blocks: [{ id: 1, name: "Home", from: 10, to: 19, color: "--b1" }], entries: [{ id: 2, name: "Held", from: 11, to: 12, kind: "hold", note: "", net: "192.168.7.0" }] },
+};
+
+test("a network larger than a /24 is shown a block at a time, the DHCP range counts for all of it", () => {
+  const home = addresses.addressModel(wide);
+  assert.equal(home.baseText, "192.168.0.");
+  assert.equal(home.netText, "192.168.0.0");
+  assert.deepEqual(home.blocks.map((b) => [b.net, b.devices, b.box, b.pool]).filter((b) => b[1] || b[2] || b[3]), [["192.168.0.0", 2, true, false], ["192.168.3.0", 1, false, false], ["192.168.7.0", 2, false, true]]);
+  assert.equal(home.blocks.length, 8);
+  assert.equal(home.hasPool, false);
+  assert.equal(addresses.poolText(home), "192.168.7.10 – .250");
+  assert.deepEqual([home.poolSize, home.poolUsed], [241, 2]);
+  // .10 is taken by a device, .11 and .12 by an entry of that block
+  assert.match(addresses.poolSub(home, t.addr, 1), /erste freie: 192\.168\.7\.13$/);
+  assert.deepEqual(home.zones.map((z) => z.id), ["outside"]);
+  // what was noted before there were blocks stays with the block of the box
+  assert.equal(home.cells[11].state, "free");
+
+  const pool = addresses.addressModel({ ...wide, block: "192.168.7.0" });
+  assert.equal(pool.baseText, "192.168.7.");
+  assert.deepEqual([pool.hasPool, pool.poolFrom, pool.poolTo], [true, 10, 250]);
+  assert.equal(addresses.poolText(pool), ".10 – .250");
+  assert.deepEqual([pool.cells[10].state, pool.cells[11].state, pool.cells[50].state, pool.cells[255].state], ["dyn", "hold", "fix", "na"]);
+  assert.deepEqual(addresses.ownOfBlock(wide.own, pool.base, pool.home).blocks, []);
+  assert.ok(addresses.addressHints(pool, { fixedKnown: true }).some((h) => h.id === "pool-fix:50@192.168.7.0"));
+
+  // .255 inside the network is an address like any other; a block outside the network is not shown
+  assert.equal(addresses.addressModel({ ...wide, block: "192.168.3.0" }).cells[255].device.name, "Edge");
+  assert.equal(addresses.addressModel({ ...wide, block: "192.168.9.0" }).baseText, "192.168.0.");
+  // a very large network lists only the blocks with something in them
+  const huge = addresses.addressModel({ ...wide, network: { ...wide.network, mask: "255.0.0.0" } });
+  assert.deepEqual(huge.blocks.map((b) => b.net), ["192.168.0.0", "192.168.3.0", "192.168.7.0", "192.168.9.0"]);
+});
+
+test("in a larger network the DHCP range is typed as whole addresses and checked against all devices", () => {
+  const m = addresses.addressModel(wide);
+  assert.deepEqual(addresses.poolDraftOf(m), { first: "192.168.7.10", last: "192.168.7.250" });
+  assert.equal(addresses.poolChange(m, "10", "250").error, "rangeWide");
+  assert.equal(addresses.poolChange(m, "192.168.9.1", "192.168.9.9").error, "outside");
+  assert.equal(addresses.poolChange(m, "192.168.0.1", "192.168.0.9").error, "gateway");
+  assert.equal(addresses.poolChange(m, "192.168.7.10", "192.168.7.250").same, true);
+  const change = addresses.poolChange(m, "192.168.6.0", "192.168.7.20");
+  assert.deepEqual([change.first, change.last, change.size], ["192.168.6.0", "192.168.7.20", 277]);
+  assert.deepEqual(change.outside.map((d) => d.ip), ["192.168.3.255"]);
+});
+
+test("the page of a larger network offers the blocks and keeps entries to the one shown", () => {
+  const addr = { status: "ready", network: wide.network, own: wide.own, fixed: wide.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, block: "192.168.7.0" };
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: wide.clients, nodes: lan.nodes, canWrite: true });
+  assert.match(html, /<option value="192\.168\.7\.0" selected>192\.168\.7\.0 · 2 Geräte, DHCP<\/option>/);
+  assert.match(html, /<option value="192\.168\.0\.0">192\.168\.0\.0 · 2 Geräte, Box<\/option>/);
+  assert.match(html, /192\.168\.0\.0\/21/);
+  assert.match(html, /class="poolform wide"/);
+  assert.doesNotMatch(html, /Gruppe Home/);
+  assert.doesNotMatch(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: lan.network }, clients: lan.clients, nodes: lan.nodes }), /id="a-net"/);
+  const m = addresses.addressModel({ ...wide, block: "192.168.7.0" });
+  const own = addresses.ownOfBlock(wide.own, m.base, m.home);
+  assert.match(addresses.entryPreview(m, own, { kind: "hold", range: "192.168.5.20" }, t.addr).text, /nicht im Block 192\.168\.7\.0/);
+  assert.equal(addresses.entryPreview(m, own, { kind: "hold", range: "192.168.7.20-.30" }, t.addr).ok, true);
+  assert.equal(addresses.groupPreview(own, m.baseText, { name: "", range: ".10-.19" }, t.addr).ok, true);
+  const json = JSON.parse(exporter.toJson(m, wide.own, exporter.addressRows(m, own, t, {}), { now: new Date("2026-11-02T10:00:00Z") }));
+  assert.deepEqual([json.network.address, json.shown], ["192.168.0.0/21", "192.168.7.0/24"]);
+  assert.deepEqual(json.network.dhcp_range, { from: "192.168.7.10", to: "192.168.7.250" });
+  assert.match(exporter.fileName(m, "csv", new Date("2026-11-02T10:00:00Z")), /^adressraum-192-168-7-0-24-/);
+});
+
 test("the hints name what stands out, the worst first", () => {
   const m = addresses.addressModel({ ...lan, clients: [...lan.clients, { id: "d6", mac: "M6", ip: "192.168.79.120", name: "Twin", online: true }] });
   const ids = addresses.addressHints(m, { fixedKnown: true }).map((h) => h.id);
