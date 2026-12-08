@@ -254,6 +254,31 @@ async def test_diagnostics_show_the_poll_time_and_hide_secrets(hass, fake_client
     assert WLAN not in str(result)
 
 
+async def test_diagnostics_show_how_the_mesh_lists_the_devices_without_their_macs(
+    hass, fake_client, entry
+):
+    await _setup(hass, entry)
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    mesh = result["mesh"]
+    assert "uid" in mesh["fields"]["link"]
+    assert len(mesh["clients"]) == len(fake_client.mesh.clients)
+    assigned = [c for c in mesh["clients"] if c["assigned"]]
+    assert assigned
+    assert any(
+        link["state"] == "CONNECTED" for i in assigned[0]["interfaces"] for link in i["links"]
+    )
+    # a device is found in the host list by the place its entry has in this file
+    found = next(c["mac"] for c in mesh["clients"] if c["mac"] and c["mac"]["host"] is not None)
+    assert found["found_in"] == "mac"
+    assert result["hosts"][found["host"]]["mac"] == "**REDACTED**"
+    text = str(mesh)
+    for client in fake_client.mesh.clients:
+        for mac in (client["mac"], *(i["mac"] for i in client["interfaces"])):
+            assert mac is None or mac not in text
+
+
 async def test_diagnostics_leave_out_the_repeater_macs(hass, fake_client, entry):
     hass.config_entries.async_update_entry(entry, options={"repeaters": [REPEATER]})
     await _setup(hass, entry)

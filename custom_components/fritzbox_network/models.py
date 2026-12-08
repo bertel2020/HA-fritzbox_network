@@ -154,6 +154,10 @@ class MeshTopology:
     links: dict[str, ClientLink] = field(default_factory=dict)
     # bytes counted per device to and from the internet: mac -> (received, sent)
     traffic: dict[str, tuple[int, int]] = field(default_factory=dict)
+    # what the box lists for the devices that are no mesh node, as it lists it, and the names of
+    # the fields of the data; for the diagnostics, where a device is not found by its MAC address
+    clients: list[dict[str, Any]] = field(default_factory=list)
+    fields: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def master(self) -> MeshNode | None:
@@ -602,6 +606,63 @@ def _wan_bytes(node: dict[str, Any]) -> tuple[int, int] | None:
     return None
 
 
+def _mesh_clients(
+    nodes: dict[str, dict[str, Any]], interfaces: dict[str, dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """The devices of the mesh data that are no mesh node, with all their links in any state,
+    and the names of the fields of nodes, interfaces and links (names only, no values)."""
+    links: dict[str, dict[str, Any]] = {
+        link["uid"]: link
+        for interface in interfaces.values()
+        for link in _dicts(interface.get("node_links"))
+        if isinstance(link.get("uid"), str)
+    }
+    fields = {
+        kind: sorted({key for item in items.values() for key in item})
+        for kind, items in (("node", nodes), ("interface", interfaces), ("link", links))
+    }
+
+    def ends(link: dict[str, Any], uid: str) -> list[dict[str, Any]]:
+        """The links of an interface as seen from it: what stands on the other side."""
+        found = []
+        for mine, other in (("1", "2"), ("2", "1")):
+            if link.get(f"node_interface_{mine}_uid") != uid:
+                continue
+            peer = nodes.get(link.get(f"node_{other}_uid")) or {}
+            peer_interface = interfaces.get(link.get(f"node_interface_{other}_uid")) or {}
+            found.append(
+                {
+                    "type": _text_or_none(link.get("type")),
+                    "state": _text_or_none(link.get("state")),
+                    "peer_role": _text_or_none(peer.get("mesh_role")),
+                    "peer_band": _band(peer_interface),
+                }
+            )
+        return found
+
+    clients = [
+        {
+            "mac": _mac(node.get("device_mac_address")),
+            "traffic_counted": _wan_bytes(node) is not None,
+            "interfaces": [
+                {
+                    "type": _text_or_none(interface.get("type")),
+                    "opmode": _text_or_none(interface.get("opmode")),
+                    "mac": _mac(interface.get("mac_address")),
+                    "links": [
+                        end for link in links.values() for end in ends(link, interface.get("uid"))
+                    ],
+                }
+                for interface in _dicts(node.get("node_interfaces"))
+                if isinstance(interface.get("uid"), str)
+            ],
+        }
+        for node in nodes.values()
+        if not node.get("is_meshed")
+    ]
+    return clients, fields
+
+
 def parse_mesh(raw: str | bytes) -> MeshTopology:
     """Parse the JSON behind ``X_AVM-DE_GetMeshListPath``."""
     data = json.loads(raw)
@@ -618,6 +679,7 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
     }
 
     topology = MeshTopology()
+    topology.clients, topology.fields = _mesh_clients(nodes_by_uid, interfaces)
     for uid, node in nodes_by_uid.items():
         node_mac = _mac(node.get("device_mac_address"))
         if node_mac and (counted := _wan_bytes(node)) is not None:

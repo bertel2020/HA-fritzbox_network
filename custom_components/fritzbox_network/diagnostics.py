@@ -12,6 +12,8 @@ from homeassistant.core import HomeAssistant
 from .capture import KEY_CAPTURES
 from .const import CONF_REPEATER_LOGINS
 from .coordinator import FritzNetworkConfigEntry
+from .models import Host, MeshTopology, is_private_mac
+from .vendor import vendor_of
 
 TO_REDACT_ENTRY = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_REPEATER_LOGINS}
 # the addresses of the connection and the servers behind it say who and where the user is
@@ -42,6 +44,42 @@ def _ring_buffers(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dict[s
         "trigger": bool(box.ring_trigger["entity"]),
         "failed_captures": [f.get("cause") for f in box.failures],
     }
+
+
+def _mesh_clients(mesh: MeshTopology, hosts: list[Host]) -> list[dict[str, Any]]:
+    """The devices of the mesh data beside the host list, without a MAC address or a name.
+
+    Each address becomes a label that is the same wherever it stands, with the place of the host
+    entry it belongs to (in "hosts" of this file) and the vendor, so that a report shows why a
+    device is not assigned to its access point.
+    """
+    by_mac = {host.mac: (index, "mac") for index, host in enumerate(hosts)}
+    for index, host in enumerate(hosts):
+        for mac in host.mac_list:
+            by_mac.setdefault(mac.lower(), (index, "mac_list"))
+    labels: dict[str, str] = {}
+
+    def address(mac: str | None) -> dict[str, Any] | None:
+        if mac is None:
+            return None
+        index, found_in = by_mac.get(mac, (None, None))
+        return {
+            "id": labels.setdefault(mac, f"mac-{len(labels) + 1}"),
+            "host": index,
+            "found_in": found_in,
+            "private": is_private_mac(mac),
+            "vendor": vendor_of(mac),
+        }
+
+    return [
+        {
+            **client,
+            "mac": address(client["mac"]),
+            "assigned": client["mac"] in mesh.links,
+            "interfaces": [{**i, "mac": address(i["mac"])} for i in client["interfaces"]],
+        }
+        for client in mesh.clients
+    ]
 
 
 async def async_get_config_entry_diagnostics(
@@ -102,6 +140,8 @@ async def async_get_config_entry_diagnostics(
                 for n in mesh.nodes.values()
             ],
             "linked_clients": len(mesh.links),
+            "fields": mesh.fields,
+            "clients": _mesh_clients(mesh, list(coordinator.all_hosts.values())),
         },
     }
 

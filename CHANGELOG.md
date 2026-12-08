@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## Unveröffentlicht
 
+### Neu
+
+- Diagnosedaten: für die Geräte aus den Mesh-Daten Schnittstellen und Verbindungen, ohne MAC-Adressen und Namen, aber mit Hersteller. Hilft, wenn ein Gerät keinem Access Point zugeordnet wird ([#8](https://github.com/bertel2020/HA-fritzbox_network/issues/8)).
+
 ### Behoben
 
 - Seite Adressen: In Netzen größer als /24 (zum Beispiel /21) lässt sich der Block wählen, den Karte und Liste zeigen. Bisher war nur das /24 um die Box zu sehen. Der DHCP-Bereich zählt für das ganze Netz, auch beim Ändern ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
