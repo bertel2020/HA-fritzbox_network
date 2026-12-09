@@ -1155,7 +1155,7 @@ export const PANEL_CSS = `
   .backdrop.open { display: grid; }
   .dialog { width: min(440px, 100%); background: var(--surface); border-radius: 16px; padding: 24px; box-shadow: 0 6px 24px rgb(0 0 0 / 28%); max-height: 90vh; overflow: auto; }
   .dialog h2 { margin-bottom: 8px; }
-  .dialog ul { margin: 8px 0; padding-left: 20px; max-height: 140px; overflow: auto; }
+  .dialog ul { margin: 8px 0; padding-left: 20px; max-height: min(40vh, 280px); overflow: auto; }
   .dialog .btn-row { justify-content: flex-end; margin-top: 20px; }
   .dialog .opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 10px 12px; margin-top: 12px; cursor: pointer; }
   .dialog .opt input { margin: 3px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--bad); }

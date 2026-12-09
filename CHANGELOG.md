@@ -22,6 +22,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Auf dem Handy sind in den Dialogen der Adressen und im Routenformular Eingabefelder, Schließen-Kreuz und Farbwahl leichter zu treffen (44 px Trefferfläche).
 - Panel: Auf dem Handy sind auf der Geräteseite „Zurück“, die Einträge des Menüs „Weitere Aktionen“ und das Eingabefeld der Dialoge (Umbenennen, feste Adresse, neue Gruppe) 44 px hoch.
 - WLAN: Im Dialog mit dem QR-Code des Gastzugangs zeigten „Passwort anzeigen“ und „Passwort kopieren“ keine Wirkung beziehungsweise liefen doppelt, weil jeder Klick zweimal verarbeitet wurde. Auf dem Handy haben außerdem die Passwortfelder 44 px Höhe.
+- Panel: Im Dialog „Box neu starten?“ war der letzte Punkt der Liste auf dem Handy abgeschnitten und nur durch Scrollen in der Liste sichtbar. Listen in Dialogen zeigen jetzt bis zu 280 px, bevor sie scrollen.
 
 ## 1.23.0 – 2026-12-05
 

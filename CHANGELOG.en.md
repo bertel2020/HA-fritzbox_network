@@ -22,6 +22,7 @@ All notable changes to this integration are recorded here.
 - Panel: on a phone the input fields, the close cross and the colour choice in the address dialogs and the route form are easier to hit (44 px area).
 - Panel: on a phone, on the device page "Back", the entries of the "More actions" menu and the input field of the dialogs (rename, fixed address, new group) are 44 px high.
 - Wi-Fi: in the dialog with the QR code of the guest network, "Show password" and "Copy password" had no effect or ran twice, because every click was handled twice. On a phone the password fields are also 44 px high.
+- Panel: in the dialog "Restart the box?" the last point of the list was cut off on a phone and only visible by scrolling inside the list. Lists in dialogs now show up to 280 px before they scroll.
 
 ## 1.23.0 – 2026-12-05
 
