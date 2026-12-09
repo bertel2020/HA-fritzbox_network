@@ -2906,7 +2906,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (!secret || secret === "loading") return;
       dialog.querySelector(".dlg-body").innerHTML = qrContent(secret, state.wlanReveal, g, state.wlan?.guest?.ssid ?? "");
       dialog.querySelectorAll("[data-act]").forEach((button) => {
-        button.onclick = async () => {
+        button.onclick = async (event) => {
+          // the dialog is inside the panel: the click would also reach the handler of the panel and act twice
+          event.stopPropagation();
           const key = button.dataset.k;
           await this._onWlanClick({ act: button.dataset.act });
           draw(dialog);

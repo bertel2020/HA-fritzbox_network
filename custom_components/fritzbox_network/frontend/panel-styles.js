@@ -221,7 +221,7 @@ export const PANEL_CSS = `
     .app .mitem, .app .moremenu > summary, .app .back { min-height: 44px; }
   }
   /* the dialog stands beside the page, not in its container: the width of the window decides */
-  @media (max-width: 600px) { #dlg-field { min-height: 44px; } }
+  @media (max-width: 600px) { #dlg-field, #dlg-pw1, #dlg-pw2 { min-height: 44px; } }
 
   .ap { margin-top: var(--gap); overflow: hidden; }
   .ap-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; min-width: 0; }
