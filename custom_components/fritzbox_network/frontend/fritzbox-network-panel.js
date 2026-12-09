@@ -1530,7 +1530,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     const ds = active && el.contains(active) ? active.dataset : null;
     // a character being composed would be written into the field again and again: wait for its end
     if (this._composing && ds?.devpick) return void (this._deferred = true);
-    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : null;
+    // the title of the page keeps the focus too: it was put there on arriving and the page may be drawn anew soon after
+    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : active?.id === "dtitle" && ds ? "#dtitle" : null;
     // the open list of a device field stays where it was scrolled to
     const list = el.querySelector?.(".clist");
     const scrolled = list ? [list.id, list.scrollTop] : null;

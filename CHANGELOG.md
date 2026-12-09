@@ -18,6 +18,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Nach einem Seitenwechsel, dem Box-Neustart und „Später“ im Migrationshinweis landet der Fokus wieder auf dem Titel der geöffneten Seite statt auf einem versteckten Titel einer früheren Seite.
 - Adressen: In einem schmalen Panel (Handy) öffnet die Seite mit der Liste statt der Karte mit 256 Zellen; wer die Karte wählt, behält sie.
 - Panel: Auf dem Handy sind die Untertabs und die Sortierköpfe der Adressliste 44 px hoch und damit leichter zu treffen.
+- Panel: Beim Blättern von Gerät zu Gerät bleibt der Fokus auf dem Titel der Seite, statt beim Neuzeichnen verloren zu gehen.
 
 ## 1.23.0 – 2026-12-05
 

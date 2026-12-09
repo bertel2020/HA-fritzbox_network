@@ -18,6 +18,7 @@ All notable changes to this integration are recorded here.
 - Panel: after paging to a page, after the box restart and after "Later" in the migration banner, the focus lands on the title of the open page again instead of a hidden title of an earlier page.
 - Addresses: in a narrow panel (phone) the page opens the list instead of the map of 256 cells; whoever picks the map keeps it.
 - Panel: on a phone the sub-tabs and the sort headers of the address list are 44 px high and easier to hit.
+- Panel: when paging from device to device the focus stays on the title of the page instead of being lost when the page is drawn again.
 
 ## 1.23.0 – 2026-12-05
 
