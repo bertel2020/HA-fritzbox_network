@@ -1893,6 +1893,10 @@ export const PANEL_CSS = `
     .btn, .btn.sm, .ph-num, .gchip, .seg button { min-height: 44px; }
     .iconbtn, .copybtn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
     .copybtn svg.i, .iconbtn svg.i { width: 20px; height: 20px; }
+    /* prefixed with .app so that they beat the rules of the single pages, which come with two classes */
+    .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
+    .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
+    .app .fmenu [role="menuitemradio"], .app .elsebtn, .app .sec > .label { min-height: 44px; }
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */
   #overview-view > * + * { margin-top: var(--gap); }

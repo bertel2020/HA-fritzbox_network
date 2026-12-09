@@ -30,6 +30,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Umsteigen: Was sich beim Übernehmen nicht übernehmen ließ, steht unter dem Hinweis „Übernommen“ mit der Entität und dem Grund (seit dem Lesen geändert, von Home Assistant abgelehnt). Beim Rückgängigmachen nennt die Meldung, wie viele sich nicht zurücksetzen ließen.
 - Umsteigen: Der Fehler „Entitäten ließen sich nicht lesen“ wird Screenreadern angesagt, und nach „Neu prüfen“ bleibt der Fokus auf dem Knopf.
 - Umsteigen: Der Reiter „Umsteigen“ bleibt, solange die Seite offen ist, auch während „Neu prüfen“ liest und wenn das Lesen fehlschlägt oder FRITZ!Box Tools fehlt (er verschwand unter dem Nutzer).
+- Panel: Auf Touchgeräten (grober Zeiger) sind auch die Filter-Chips, Umschalter, Menüeinträge und Seitenknöpfe mindestens 44 px hoch, nicht mehr nur bis 600 px Breite (Tablets).
 
 ## 1.23.0 – 2026-12-05
 
