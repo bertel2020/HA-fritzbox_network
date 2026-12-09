@@ -1759,6 +1759,8 @@ export const PANEL_CSS = `
   .ph-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph-row.miss .ph-name > span:first-child { color: var(--bad); }
   .ph-msg.new .ph-name > span:first-child { font-weight: 700; }
+  /* a message has no detail under it: name and date show whole */
+  .ph-msg .ph-name > span:first-child, .ph-msg .ph-meta { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   /* an open row shows the whole name and the line under it: the detail does not repeat them */
   .ph-main[aria-expanded="true"] .ph-name > span:first-child, .ph-main[aria-expanded="true"] .ph-meta { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .ph-masked { letter-spacing: .1em; color: var(--muted); }
@@ -1908,6 +1910,7 @@ export const PANEL_CSS = `
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
     .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
     .app .fmenu [role="menuitemradio"], .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */
   #overview-view > * + * { margin-top: var(--gap); }

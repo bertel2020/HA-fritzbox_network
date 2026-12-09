@@ -43,6 +43,7 @@ All notable changes to this integration are recorded here.
 - Phone: the card "Phone needs FRITZ!Box Phone" was wider than the screen on a phone and had no padding; the title and the names of the features now wrap instead of being cut off.
 - Panel: a button without a key of its own (paging of the tables, choosing and deleting routes, "Select all") keeps the focus when the page is drawn anew.
 - Phone: an open call row shows the whole name and the line below it (time, kind, device) over several lines instead of cutting it with "…"; the details do not repeat them.
+- Phone: the name and date of a message on the answering machine wrap instead of being cut with "…"; the play button is 44 px on touch devices.
 
 ## 1.23.0 – 2026-12-05
 
