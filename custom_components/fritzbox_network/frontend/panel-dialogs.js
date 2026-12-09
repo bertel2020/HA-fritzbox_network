@@ -102,7 +102,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
     const dialog = root.querySelector("#dialog");
     const before = root.activeElement;
     const input = (id, label, extra = "") =>
-      `<label class="field"><span class="label">${escapeHtml(label)}</span><span class="pw"><input id="${id}" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"${extra}>${id === "dlg-pw1" ? `<button type="button" class="iconbtn" id="dlg-show" aria-pressed="false" aria-controls="dlg-pw1 dlg-pw2" aria-label="${escapeHtml(p.show)}" title="${escapeHtml(p.show)}">${ic("eye")}</button>` : ""}</span></label>`;
+      `<label class="field"><span class="label">${escapeHtml(label)}</span><span class="pw"><input id="${id}" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"${extra}>${id === "dlg-pw1" ? `<button type="button" class="iconbtn" id="dlg-show" aria-pressed="false" aria-controls="dlg-pw1 dlg-pw2" aria-label="${escapeHtml(p.show)}" title="${escapeHtml(p.show)}">${ic("eye")}</button>` : `<span class="pwgap" aria-hidden="true"></span>`}</span></label>`;
     dialog.innerHTML = `
       <h2 id="dlg-title" tabindex="-1">${escapeHtml(title)}</h2>
       <div class="muted">${escapeHtml(lead)}</div>

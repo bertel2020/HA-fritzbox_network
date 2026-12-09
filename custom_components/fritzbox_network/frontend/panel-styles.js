@@ -844,7 +844,7 @@ export const PANEL_CSS = `
   .checktile.off { opacity: .75; }
   .checktile .who { display: grid; min-width: 0; }
   .checktile small { color: var(--muted); font-size: 12px; }
-  .checktile b { font-weight: 500; }
+  .checktile b { font-weight: 500; white-space: normal; overflow-wrap: anywhere; } /* the reason of a failed step is the point: all of it */
   details.explain { margin-top: 14px; }
   details.explain summary { cursor: pointer; color: var(--muted); font-size: 13px; width: fit-content; }
   details.explain summary:hover { color: var(--text); }
@@ -1202,6 +1202,8 @@ export const PANEL_CSS = `
   .who2 .who { min-width: 0; }
   .tlink { font-size: 14px; font-weight: 500; text-align: left; color: var(--text); display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .devtable tr.off .tlink { color: var(--muted); }
+  /* a link that is a sentence of its own (under a card, in a note) wraps; only a name in a table or list is cut */
+  p .tlink, .issue .tlink { white-space: normal; overflow: visible; text-overflow: clip; }
   .devtable .who small { display: block; color: var(--muted); font-size: 12px; }
   .chips2 { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
   .chips2:empty { display: none; }
@@ -1561,6 +1563,7 @@ export const PANEL_CSS = `
   .iconbtn[aria-pressed="true"] { color: var(--accent-hover); background: var(--accent-soft); }
   .dialog .field { display: grid; gap: 4px; margin-top: 12px; }
   .pw { display: flex; align-items: center; border: 1px solid var(--input-line); border-radius: var(--control-radius); background: var(--surface); padding-right: 2px; }
+  .pwgap { flex: none; width: 40px; } /* the repeat field is as wide as the first, which carries the eye button */
   .pw:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
   .pw input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; padding: 0 10px; outline: none; font: inherit; color: inherit; font-family: var(--code-font-family, ui-monospace, monospace); }
   .rules { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }

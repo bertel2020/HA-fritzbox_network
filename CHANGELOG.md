@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Panel: Der zweite Passwort-Feld-Rahmen ist so breit wie der erste (das erste trägt den Auge-Knopf).
+- Panel: Box › Status: Der Hinweis zu den Diagrammen nennt auch das Antippen, nicht nur die Maus.
+- Panel: Verbindungstest: Der Grund eines fehlgeschlagenen Schritts wird ganz angezeigt statt abgeschnitten, und das Ergebnis wird Screenreadern vorgelesen. Links, die ein ganzer Satz sind (zum Beispiel unter der Anschluss-Karte), werden umbrochen.
+- Aufräumen: Nach dem Entfernen von Geräten landet der Fokus in der Liste statt zu verschwinden, und „N entfernt“ und „M nicht entfernt“ stehen in einer Meldung statt dass die zweite die erste überdeckt. Nach dem Anwenden der Einbinden-Einstellungen bleibt der Fokus auf der Auswahl.
 - Panel: Schlägt das Lesen der Aufräum-Liste oder der Einbinden-Einstellungen fehl, steht die Meldung mit „Erneut versuchen“ auf der Seite selbst; vorher ersetzte die Fehlerseite das ganze Panel samt Navigation.
 - Panel: Links in Fließtexten (zum Beispiel das Gateway einer Route) haben die Link-Farbe des Designs statt des Browser-Blaus, das im dunklen Design kaum lesbar war.
 - Panel: Lange Gerätenamen und Herstellerangaben in der Geräteliste, der Auswahl beim Einbinden und im Aufräumen werden umbrochen statt abgeschnitten; die Seitenwahl der Geräteliste ist auf dem Telefon aufgeräumt.

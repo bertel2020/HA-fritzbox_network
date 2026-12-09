@@ -848,7 +848,7 @@ const en = {
     notReportedUsage: "This box tells no load and no RAM use.",
     history: {
       title: "Load and temperature",
-      lead: "Move the pointer over a chart to read a value.",
+      lead: "Tap or hover over a chart to read a value.",
       rangeLabel: "Span",
       ranges: { day: "Day", week: "Week", month: "Month" },
       axis: { day: ["24 h ago", "12 h ago", "now"], week: ["7 days ago", "3.5 days ago", "now"], month: ["30 days ago", "15 days ago", "now"] },
@@ -2819,7 +2819,7 @@ const de = {
     notReportedUsage: "Diese Box nennt weder Auslastung noch RAM.",
     history: {
       title: "Auslastung und Temperatur",
-      lead: "Mit der Maus über ein Diagramm fahren zeigt den Wert.",
+      lead: "Ein Diagramm antippen oder mit der Maus überfahren zeigt den Wert.",
       rangeLabel: "Zeitraum",
       ranges: { day: "Tag", week: "Woche", month: "Monat" },
       axis: { day: ["vor 24 Std.", "vor 12 Std.", "jetzt"], week: ["vor 7 Tagen", "vor 3,5 Tagen", "jetzt"], month: ["vor 30 Tagen", "vor 15 Tagen", "jetzt"] },

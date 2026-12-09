@@ -3167,14 +3167,23 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       const result = await this._ws("devices/hide", { macs });
       for (const mac of result.hidden) state.picked.delete(mac);
-      showToast(this.shadowRoot, fill(t.cleanup.toastHidden, { n: result.hidden.length }));
-      if (result.refused.length) {
-        showToast(this.shadowRoot, fill(t.cleanup.toastRefused, { n: result.refused.length }));
-      }
+      // one message: a second toast would replace the first and hide how many were removed
+      const done = fill(t.cleanup.toastHidden, { n: result.hidden.length });
+      showToast(this.shadowRoot, result.refused.length ? `${done}. ${fill(t.cleanup.toastRefused, { n: result.refused.length })}` : done);
       await this._loadCleanup();
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
     }
+    // the button that was pressed is disabled now (nothing is picked): the focus goes to the list or the page
+    this._focusFirst("#stale input[type=checkbox]", "#c-search");
+  }
+
+  /** Where the focus goes when the control that had it is gone or disabled: the first selector that matches, else the page title. */
+  _focusFirst(...selectors) {
+    const root = this.shadowRoot;
+    if (root.activeElement) return;
+    const target = selectors.map((sel) => root.querySelector(sel)).find(Boolean);
+    (target ?? pageTitle(root))?.focus({ preventScroll: true });
   }
 
   /** Sets, changes or lifts the fixed address of the open device in the box; asks first. */
@@ -3312,6 +3321,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     showToast(this.shadowRoot, t.filter.toastApplied);
     if (await this._resubscribeAfterReload()) await this._loadFilter();
+    // the apply button is disabled again (nothing differs): the focus goes to the chosen mode
+    this._focusFirst('#f-controls [data-mode][aria-pressed="true"]', "#f-controls [data-mode]");
   }
 
   /**

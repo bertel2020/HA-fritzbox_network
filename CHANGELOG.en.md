@@ -14,6 +14,10 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Panel: the repeat field of the password dialog is as wide as the first (which carries the eye button).
+- Panel: Box › Status: the note on the charts also mentions tapping, not only the mouse.
+- Panel: Connection test: the reason of a failed step is shown in full instead of cut off, and the result is announced to screen readers. Links that are a whole sentence (for example under the connection card) wrap.
+- Clean-up: after removing devices the focus lands in the list instead of vanishing, and “N removed” and “M not removed” are one message instead of the second covering the first. After applying the filter settings the focus stays on the chosen mode.
 - Panel: If reading the clean-up list or the settings of the filter page fails, the message with “Try again” appears on that page; before, the error screen replaced the whole panel including its navigation.
 - Panel: Links inside sentences (for example the gateway of a route) use the theme's link colour instead of the browser's blue, which was barely readable in the dark theme.
 - Panel: Long device names and vendor details in the device list, the picker of the filter page and the clean-up are wrapped instead of cut off; the paging of the device list is tidier on a phone.
