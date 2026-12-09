@@ -26,6 +26,7 @@ All notable changes to this integration are recorded here.
 - Panel: the placeholder in the search field of the command palette ends in "…" on narrow screens instead of being cut off in the middle of a word.
 - Panel: long automation names in the switch-over list wrap on a phone instead of being cut off, and a long confirmation dialog opens at its beginning with the question instead of at the buttons.
 - Switch-over: after "Carry over settings" and after "Undo" the focus stays on the button that takes the place of the one pressed instead of being lost.
+- Switch-over: when some entities fail while carrying over, "n of them could not be carried over" is shown together with the number that were carried over in one message (the second one replaced the first). After an error the focus stays on "Carry over settings".
 
 ## 1.23.0 – 2026-12-05
 

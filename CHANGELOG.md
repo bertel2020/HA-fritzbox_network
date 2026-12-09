@@ -26,6 +26,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Der Platzhalter im Suchfeld der Befehlspalette endet auf schmalen Bildschirmen mit „…“ statt mitten im Wort abgeschnitten zu sein.
 - Panel: Lange Namen von Automationen in der Umstiegsliste werden auf dem Handy umbrochen statt abgeschnitten, und ein langer Bestätigungsdialog öffnet am Anfang mit der Frage statt bei den Knöpfen.
 - Umsteigen: Nach „Einstellungen übernehmen“ und nach „Rückgängig“ bleibt der Fokus auf dem Knopf, der an die Stelle des gedrückten tritt, statt verloren zu gehen.
+- Umsteigen: Wenn beim Übernehmen einige Entitäten fehlschlagen, steht die Meldung „n davon ließen sich nicht übernehmen“ zusammen mit der Zahl der übernommenen in einer Meldung (die zweite verdrängte die erste). Nach einem Fehler bleibt der Fokus auf „Einstellungen übernehmen“.
 
 ## 1.23.0 – 2026-12-05
 

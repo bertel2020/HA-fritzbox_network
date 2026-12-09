@@ -3017,20 +3017,22 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!ok) return;
     try {
       const result = await this._ws("migrate/run", { token: scan.token });
-      showToast(this.shadowRoot, fill(m.toastDone, { n: result.updated }));
-      if (result.failed.length) showToast(this.shadowRoot, fill(m.toastFailed, { n: result.failed.length }));
+      // one message: a second toast would replace the first, and "of them" would name nothing
+      const done = fill(m.toastDone, { n: result.updated });
+      showToast(this.shadowRoot, result.failed.length ? `${done} ${fill(m.toastFailed, { n: result.failed.length })}` : done);
     } catch (err) {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
     await this._loadMigrate();
-    this._focusMigrate("mig-undo");
+    this._focusMigrate("mig-undo", "mig-run");
   }
 
-  /** The button that was pressed is gone with the new state: the focus goes to the one that took its place. */
-  _focusMigrate(key) {
+  /** The button that was pressed may be gone with the new state: the focus goes to the one that took its place, or stays on the one that is still there (after a failure). */
+  _focusMigrate(...keys) {
     const root = this.shadowRoot;
     if (root.activeElement) return;
-    (root.querySelector(`#migrate-view [data-k="${key}"]`) ?? pageTitle(root))?.focus({ preventScroll: true });
+    const button = keys.map((key) => root.querySelector(`#migrate-view [data-k="${key}"]`)).find(Boolean);
+    (button ?? pageTitle(root))?.focus({ preventScroll: true });
   }
 
   /** Gives the entities taken over back to FRITZ!Box Tools, from the journal of the move. */
@@ -3046,7 +3048,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
     await this._loadMigrate();
-    this._focusMigrate("mig-run");
+    this._focusMigrate("mig-run", "mig-undo");
   }
 
   _renderMigrate() {
