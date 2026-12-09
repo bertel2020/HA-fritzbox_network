@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - Seite Adressen: In Netzen größer als /24 (zum Beispiel /21) lässt sich der Block wählen, den Karte und Liste zeigen. Bisher war nur das /24 um die Box zu sehen. Der DHCP-Bereich zählt für das ganze Netz, auch beim Ändern. Die Suche findet auch Geräte und Einträge anderer Blöcke, und eine doppelt benutzte Adresse in einem anderen Block steht unter „Auffälligkeiten“ ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
 - Panel: Nach einem Seitenwechsel, dem Box-Neustart und „Später“ im Migrationshinweis landet der Fokus wieder auf dem Titel der geöffneten Seite statt auf einem versteckten Titel einer früheren Seite.
+- Adressen: In einem schmalen Panel (Handy) öffnet die Seite mit der Liste statt der Karte mit 256 Zellen; wer die Karte wählt, behält sie.
 
 ## 1.23.0 – 2026-12-05
 

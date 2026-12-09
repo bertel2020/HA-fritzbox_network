@@ -13,6 +13,9 @@ export class AddressMethods {
   _renderAddresses() {
     const root = this.shadowRoot;
     const active = root.activeElement;
+    // 256 cells are hard to hit on a phone: until the view is chosen, a narrow panel opens the list
+    const narrow = this._state.addr;
+    if (!narrow.viewChosen && narrow.view === "map" && this.clientWidth > 0 && this.clientWidth <= 600) narrow.view = "list";
     // typing a note or a name: the page is drawn again when the field is left, not under the fingers
     if (active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
     this._set(
@@ -197,7 +200,10 @@ export class AddressMethods {
       this._stepAddress(Number(ds.adnav));
       return true;
     } else if (ds.afilter) addr.filter = ds.afilter;
-    else if (ds.aview) addr.view = ds.aview;
+    else if (ds.aview) {
+      addr.view = ds.aview;
+      addr.viewChosen = true;
+    }
     else if (ds.aexport) {
       if (ds.aexport === "scroll") this.shadowRoot.querySelector("#a-export")?.scrollIntoView({ behavior: "smooth", block: "start" });
       else this._exportAddresses(ds.aexport);
