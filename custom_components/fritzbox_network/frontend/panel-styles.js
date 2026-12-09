@@ -1604,7 +1604,7 @@ export const PANEL_CSS = `
     --s-in: light-dark(#1baf7a, #199e70); --s-out: light-dark(#2a78d6, #3987e5); --s-miss: light-dark(#eb6834, #d95926); --s-spam: light-dark(#6250d6, #9085e9);
     --h0: light-dark(#eef1f4, #22272e); --h1: light-dark(#cde2fb, #163a63); --h2: light-dark(#9ec5f4, #184f95); --h3: light-dark(#6da7ec, #256abf); --h4: light-dark(#3987e5, #5598e7); --h5: light-dark(#1c5cab, #9ec5f4);
     --h-ink-lo: light-dark(#1b1f24, #e6e9ed); --h-ink-hi: light-dark(#fff, #0b1a26);
-    display: grid; gap: var(--gap); min-width: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0;
   }
   #phone-view[hidden] { display: none; }
   #phone-view .card + .card, #phone-view .two > .card, #phone-view .ph-col > .card { margin-top: 0; }
@@ -1637,6 +1637,8 @@ export const PANEL_CSS = `
   .facts .tile .gauge i { background-color: var(--tone); }
   .facts .tile b.na { font-size: 15px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
   .ph-hint .tile small { white-space: normal; overflow: visible; text-overflow: clip; }
+  .ph-hint .ihead .who b { white-space: normal; overflow: visible; text-overflow: clip; }
+  .ph-hint .tile b { white-space: normal; overflow: visible; text-overflow: clip; font-size: 17px; font-weight: 500; letter-spacing: 0; overflow-wrap: anywhere; hyphens: auto; }
   .ph-hprev { margin-top: var(--gap); opacity: .6; pointer-events: none; }
   .ph-hrow { display: grid; grid-template-columns: 22px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
   .ph-hrow small { color: var(--muted); font-size: 13px; }

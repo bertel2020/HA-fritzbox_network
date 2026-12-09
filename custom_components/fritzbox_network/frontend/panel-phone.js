@@ -896,7 +896,7 @@ function hintPage(ctx) {
   const rows = h.sample
     .map(([kind, name, when, what]) => `<div class="ph-hrow"><span class="k ${kind}" aria-hidden="true">${kind === "out" ? "↗" : "↙"}</span><b>${esc(name)}</b><small>${esc(when)}</small><small>${esc(what)}</small></div>`)
     .join("");
-  return `<section class="card ph-hint"><div class="ihead"><span class="ico">${ic("phone")}</span>
+  return `<section class="card sec ph-hint"><div class="ihead"><span class="ico">${ic("phone")}</span>
     <span class="who"><b>${esc(state === "setup" ? h.titleSetup : h.titleMissing)}</b></span></div>
     <p class="ph-hintro">${esc(state === "setup" ? h.introSetup : state === "missing" ? h.introMissing : h.introUnknown)}</p>
     <div class="ph-hstate">${pills}</div>

@@ -1533,7 +1533,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     // a character being composed would be written into the field again and again: wait for its end
     if (this._composing && ds?.devpick) return void (this._deferred = true);
     // the title of the page keeps the focus too: it was put there on arriving and the page may be drawn anew soon after
-    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : active?.id === "dtitle" && ds ? "#dtitle" : null;
+    // a button without a key of its own is found again by its action and the data it carries (page-next, route-delete of one network)
+    const sameData = ds?.act ? Object.entries(ds).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join("") : null;
+    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : active?.id === "dtitle" && ds ? "#dtitle" : sameData;
     // the open list of a device field stays where it was scrolled to
     const list = el.querySelector?.(".clist");
     const scrolled = list ? [list.id, list.scrollTop] : null;

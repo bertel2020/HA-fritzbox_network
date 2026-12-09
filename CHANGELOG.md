@@ -40,6 +40,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: „Erneut versuchen“ auf den Fehlerkarten und „Verbindung prüfen“ behalten den Fokus: Verschwindet der Knopf, während geladen oder geprüft wird, geht der Fokus beim Wiedererscheinen zurück auf ihn.
 - Box und Internet: Die Adressen „vorher“ und „jetzt“ nach „Verbindung erneuern“ stehen auf einem Handy untereinander in zwei Spalten, statt nebeneinander umzubrechen (die Liste war kein Raster). Nach „Jetzt neu starten“ geht der Fokus auf „Neu starten“ zurück, sobald die Box wieder da ist.
 - Box: „Erneut prüfen“ nach einem Neustart, der zu lange dauert, behält den Fokus, statt ihn auf die Seitenüberschrift zu schicken. Ist die Box wieder da, geht er auf „Ausblenden“.
+- Telefon: Die Karte „Telefon braucht FRITZ!Box Telefon“ war auf einem Handy breiter als der Bildschirm und hatte keinen Innenabstand; der Titel und die Namen der Funktionen brechen jetzt um, statt abgeschnitten zu werden.
+- Panel: Ein Knopf ohne eigenen Schlüssel (Seitenwechsel der Tabellen, Auswahl und Löschen bei Routen, „Alle wählen“) behält den Fokus, wenn die Seite neu gezeichnet wird.
 
 ## 1.23.0 – 2026-12-05
 
