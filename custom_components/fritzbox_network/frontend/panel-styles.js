@@ -143,6 +143,7 @@ export const PANEL_CSS = `
   .btn.d:hover { background: var(--bad-soft); }
   .btn.dp { background: var(--bad); border-color: var(--bad); color: var(--surface); }
   .btn[disabled] { opacity: .55; cursor: default; }
+  .btn.p[disabled] { opacity: 1; background: var(--soft); border-color: var(--line); color: var(--muted); }
   .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; width: 20px; flex: none; }
   .bars i { width: 3px; background: var(--line); border-radius: 1px; }
   .bars i.on { background: var(--ok); }
@@ -1875,6 +1876,8 @@ export const PANEL_CSS = `
   .ph-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   .ph-table th, .ph-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
   .ph-table th:first-child { text-align: left; }
+  .ph-table th:first-child { position: sticky; left: 0; background: var(--surface); }
+  @container app (max-width: 480px) { .ph-table { font-size: 12px; } .ph-table thead th { font-size: 11px; } .ph-table th, .ph-table td { padding: 6px 1px; } .ph-table th:first-child { padding-right: 5px; } }
   .ph-table thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
   .ph-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .ph-rank .rk { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 6px 4px; border-radius: 10px; }

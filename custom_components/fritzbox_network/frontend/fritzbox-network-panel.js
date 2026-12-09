@@ -55,6 +55,19 @@ import { WS_PARTS, localStore, readTimers } from "./phone-model.js";
 import { RESTART_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
 import { isLastNetwork, passwordRules, qrContent, randomPassword, renderWlan } from "./panel-wlan.js";
 import { bannerHidden, hasCore, hideBanner, renderBanner, renderMigrate } from "./panel-migrate.js";
+
+const MIGRATE_FAILED_KEY = "fritzbox_network_migrate_failed";
+
+/** The failed entities of the last take-over or undo, as kept for this tab. */
+function restoreMigrateFailed() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(MIGRATE_FAILED_KEY) ?? "null");
+    if (Array.isArray(saved?.list)) return { migrateFailed: saved.list, migrateFailedKind: saved.kind === "undo" ? "undo" : "run" };
+  } catch {
+    // unreadable: start empty
+  }
+  return { migrateFailed: [], migrateFailedKind: "run" };
+}
 import { pickedMacs, renderHidden, renderStale, staleList, visibleStale } from "./panel-cleanup.js";
 import { pickable, renderFilterControls, renderPicker, renderPickerHead, renderPreview } from "./panel-filter.js";
 import { AddressMethods } from "./panel-address-methods.js";
@@ -394,7 +407,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       wlanReveal: false,
       migrate: null,
       migrateFilter: "all",
-      migrateFailed: [],
+      ...restoreMigrateFailed(),
       migrateHidden: false,
       // the phone page: what FRITZ!Box Telefon is there for, and what the page shows of it
       phoneFound: false,
@@ -1351,7 +1364,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.routesDraft = null;
     clearTimeout(this._restartTimer);
     this._dropSecret();
-    Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFilter: "all", migrateHidden: false });
+    Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
+    this._setMigrateFailed([], "run");
     this._phoneStop();
     this._phoneClearTimers();
     this._state.phone = phoneUi();
@@ -3035,7 +3049,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       const result = await this._ws("migrate/run", { token: scan.token });
       // one message: a second toast would replace the first, and "of them" would name nothing
-      this._state.migrateFailed = result.failed ?? [];
+      this._setMigrateFailed(result.failed ?? [], "run");
       const done = fill(m.toastDone, { n: result.updated });
       showToast(this.shadowRoot, result.failed.length ? `${done} ${fill(m.toastFailed, { n: result.failed.length })}` : done);
     } catch (err) {
@@ -3053,6 +3067,18 @@ class FritzboxNetworkPanel extends HTMLElement {
     (button ?? pageTitle(root))?.focus({ preventScroll: true });
   }
 
+  /** Keeps the entities that failed, with what was tried, for this tab: a reload would otherwise lose which ones they were. */
+  _setMigrateFailed(list, kind) {
+    this._state.migrateFailed = list;
+    this._state.migrateFailedKind = kind;
+    try {
+      if (list.length) sessionStorage.setItem(MIGRATE_FAILED_KEY, JSON.stringify({ kind, list }));
+      else sessionStorage.removeItem(MIGRATE_FAILED_KEY);
+    } catch {
+      // storage can be blocked; the list then lives as long as the panel
+    }
+  }
+
   /** Gives the entities taken over back to FRITZ!Box Tools, from the journal of the move. */
   async _undoMigrate() {
     const t = this._t;
@@ -3061,7 +3087,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!ok) return;
     try {
       const result = await this._ws("migrate/undo");
-      this._state.migrateFailed = [];
+      this._setMigrateFailed(result.failed ?? [], "undo");
       const back = fill(m.toastUndone, { n: result.back });
       showToast(this.shadowRoot, result.failed?.length ? `${back} ${fill(m.toastUndoFailed, { n: result.failed.length })}` : back);
     } catch (err) {
@@ -3072,7 +3098,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   _renderMigrate() {
-    this._set("migrate-view", renderMigrate(this._state.migrate, { t: this._t, filter: this._state.migrateFilter, failed: this._state.migrateFailed }));
+    this._set("migrate-view", renderMigrate(this._state.migrate, { t: this._t, filter: this._state.migrateFilter, failed: this._state.migrateFailed, failedKind: this._state.migrateFailedKind }));
   }
 
   _onMigrateClick(ds) {

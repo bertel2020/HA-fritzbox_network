@@ -104,7 +104,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
     const input = (id, label, extra = "") =>
       `<label class="field"><span class="label">${escapeHtml(label)}</span><span class="pw"><input id="${id}" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"${extra}>${id === "dlg-pw1" ? `<button type="button" class="iconbtn" id="dlg-show" aria-pressed="false" aria-controls="dlg-pw1 dlg-pw2" aria-label="${escapeHtml(p.show)}" title="${escapeHtml(p.show)}">${ic("eye")}</button>` : ""}</span></label>`;
     dialog.innerHTML = `
-      <h2 id="dlg-title">${escapeHtml(title)}</h2>
+      <h2 id="dlg-title" tabindex="-1">${escapeHtml(title)}</h2>
       <div class="muted">${escapeHtml(lead)}</div>
       ${input("dlg-pw1", p.new, ' aria-describedby="dlg-rules"')}
       ${input("dlg-pw2", p.repeat)}
@@ -112,6 +112,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
       <ul class="rules" id="dlg-rules" aria-live="polite"></ul>
       ${warn ? `<div class="note">${escapeHtml(warn)}</div>` : ""}
       <p class="msg bad" id="dlg-msg" role="alert"></p>
+      <p class="muted" id="dlg-busy" role="status"></p>
       <div class="btn-row">
         <button class="btn" id="dlg-no">${escapeHtml(t.cancel)}</button>
         <button class="btn p" id="dlg-yes" disabled>${escapeHtml(p.ok)}</button>
@@ -137,6 +138,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
     const done = (value) => {
       pw1.value = "";
       pw2.value = "";
+      dialog.removeAttribute("aria-busy");
       dialog.innerHTML = "";
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
@@ -184,12 +186,20 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
       if (yes.disabled) return;
       busy = true;
       yes.textContent = p.busy;
+      dialog.querySelector("#dlg-busy").textContent = p.busy;
+      dialog.setAttribute("aria-busy", "true");
+      pw1.readOnly = pw2.readOnly = true;
       update();
+      // the pressed button is disabled now: the focus stays in the dialog, on its title
+      dialog.querySelector("#dlg-title").focus();
       try {
         await submit(pw1.value);
         done(true);
       } catch (err) {
         busy = false;
+        pw1.readOnly = pw2.readOnly = false;
+        dialog.removeAttribute("aria-busy");
+        dialog.querySelector("#dlg-busy").textContent = "";
         yes.textContent = p.ok;
         msg.textContent = fill(t.toastFailed, { error: err?.message ?? err });
         update();
@@ -284,5 +294,5 @@ export function showToast(root, message, action = null) {
   }
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show", "act"), action ? 8000 : 4500);
+  toastTimer = setTimeout(() => toast.classList.remove("show", "act"), action ? 8000 : Math.min(12000, 4500 + String(message).length * 50));
 }

@@ -14,6 +14,11 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Panel: The disabled primary button (for example “Restart”) is legible in the dark theme: a muted surface instead of a half-transparent accent colour.
+- Panel: Toasts stay up to 12 seconds depending on their length instead of a fixed 4.5 seconds.
+- Panel: While a new password is being set, the focus stays in the dialog, the fields are locked and “Setting …” is announced.
+- Moving over from FRITZ!Box Tools: the entities that could not be carried over or put back stay listed after a page reload; after an undo the note reads “… could not be put back”.
+- Phone statistics: the heat map table fits narrow screens without sideways scrolling, and the day column stays put when it does scroll.
 - Addresses page: in networks larger than a /24 (for example /21) you can choose the block that map and list show. Until now only the /24 around the box was visible. The DHCP range counts for the whole network, also when changing it. The search also finds devices and entries of other blocks, and an address used twice in another block is listed under “Things to look at” ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
 - Panel: after paging to a page, after the box restart and after "Later" in the migration banner, the focus lands on the title of the open page again instead of a hidden title of an earlier page.
 - Addresses: in a narrow panel (phone) the page opens the list instead of the map of 256 cells; whoever picks the map keeps it.

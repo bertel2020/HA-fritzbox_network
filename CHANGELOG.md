@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Panel: Der gesperrte primäre Button (zum Beispiel „Neu starten“) ist im dunklen Design lesbar: gedämpfte Fläche statt halbtransparenter Akzentfarbe.
+- Panel: Kurzmeldungen bleiben je nach Länge bis zu 12 Sekunden stehen statt fest 4,5 Sekunden.
+- Panel: Während ein neues Passwort gesetzt wird, bleibt der Fokus im Dialog, die Felder sind gesperrt und „Wird gesetzt …“ wird vorgelesen.
+- Umsteigen von FRITZ!Box Tools: Die Entitäten, die sich nicht übernehmen oder zurücksetzen ließen, bleiben nach einem Neuladen der Seite stehen; beim Zurücksetzen heißt der Hinweis „… ließen sich nicht zurücksetzen“.
+- Telefon-Statistik: Die Heatmap-Tabelle passt auf schmalen Bildschirmen ohne seitliches Scrollen, die Tagesspalte bleibt beim Scrollen stehen.
 - Seite Adressen: In Netzen größer als /24 (zum Beispiel /21) lässt sich der Block wählen, den Karte und Liste zeigen. Bisher war nur das /24 um die Box zu sehen. Der DHCP-Bereich zählt für das ganze Netz, auch beim Ändern. Die Suche findet auch Geräte und Einträge anderer Blöcke, und eine doppelt benutzte Adresse in einem anderen Block steht unter „Auffälligkeiten“ ([#9](https://github.com/bertel2020/HA-fritzbox_network/issues/9)).
 - Panel: Nach einem Seitenwechsel, dem Box-Neustart und „Später“ im Migrationshinweis landet der Fokus wieder auf dem Titel der geöffneten Seite statt auf einem versteckten Titel einer früheren Seite.
 - Adressen: In einem schmalen Panel (Handy) öffnet die Seite mit der Liste statt der Karte mit 256 Zellen; wer die Karte wählt, behält sie.

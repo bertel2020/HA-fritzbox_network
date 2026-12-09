@@ -27,6 +27,9 @@ function fakeEl() {
     getAttribute(name) {
       return this.attrs[name] ?? null;
     },
+    removeAttribute(name) {
+      delete this.attrs[name];
+    },
     querySelector(sel) {
       return (kids[sel] ??= fakeEl());
     },

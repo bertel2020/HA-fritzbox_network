@@ -95,10 +95,10 @@ function row(r, t) {
 /** The banner above the list: take over, or, once that is done, undo. */
 function actionBanner(scan, counts, ctx, rescan) {
   const m = ctx.t.migrate;
+  const failed = ctx.failed?.length
+    ? `<div class="banner" role="note">${ic("alert")}<div><b>${escapeHtml(fill(ctx.failedKind === "undo" ? m.failedUndoTitle : m.failedTitle, { n: ctx.failed.length }))}</b><ul class="mfailed">${ctx.failed.map((f) => `<li><span class="mono">${escapeHtml(f.entity_id)}</span> <span>${escapeHtml(m.failedReasons[f.reason] ?? f.reason ?? "")}</span></li>`).join("")}</ul></div></div>`
+    : "";
   if (scan.done) {
-    const failed = ctx.failed?.length
-      ? `<div class="banner" role="note">${ic("alert")}<div><b>${escapeHtml(fill(m.failedTitle, { n: ctx.failed.length }))}</b><ul class="mfailed">${ctx.failed.map((f) => `<li><span class="mono">${escapeHtml(f.entity_id)}</span> <span>${escapeHtml(m.failedReasons[f.reason] ?? f.reason ?? "")}</span></li>`).join("")}</ul></div></div>`
-      : "";
     const undo = `<button class="btn" data-act="mig-undo" data-k="mig-undo">${escapeHtml(m.undo)}</button>`;
     return `<div class="banner info" role="note">${ic("swap")}<div><b>${escapeHtml(fill(m.doneTitle, { n: scan.done.count }))}</b><span>${escapeHtml(m.doneBody)}</span></div><div class="btn-row tight">${undo}</div></div>${failed}`;
   }
