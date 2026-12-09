@@ -14,6 +14,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- Panel: Schlägt das Lesen der Aufräum-Liste oder der Einbinden-Einstellungen fehl, steht die Meldung mit „Erneut versuchen“ auf der Seite selbst; vorher ersetzte die Fehlerseite das ganze Panel samt Navigation.
+- Panel: Links in Fließtexten (zum Beispiel das Gateway einer Route) haben die Link-Farbe des Designs statt des Browser-Blaus, das im dunklen Design kaum lesbar war.
+- Panel: Lange Gerätenamen und Herstellerangaben in der Geräteliste, der Auswahl beim Einbinden und im Aufräumen werden umbrochen statt abgeschnitten; die Seitenwahl der Geräteliste ist auf dem Telefon aufgeräumt.
 - Panel: Der gesperrte primäre Button (zum Beispiel „Neu starten“) ist im dunklen Design lesbar: gedämpfte Fläche statt halbtransparenter Akzentfarbe.
 - Panel: Kurzmeldungen bleiben je nach Länge bis zu 12 Sekunden stehen statt fest 4,5 Sekunden.
 - Panel: Während ein neues Passwort gesetzt wird, bleibt der Fokus im Dialog, die Felder sind gesperrt und „Wird gesetzt …“ wird vorgelesen.

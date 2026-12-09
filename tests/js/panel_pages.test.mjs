@@ -1386,3 +1386,16 @@ test("the device list closes when the focus leaves, not when the page is drawn, 
   leave(null);
   assert.equal(p._state.devPick, null);
 });
+
+test("a failed read of the clean-up list or the filter stays on its page and the panel's error screen is not shown", async () => {
+  const { p } = makePanel({ "cleanup/list": new Error("timeout"), "filter/preview": new Error("timeout") }, "cleanup");
+  await p._loadCleanup();
+  assert.equal(p._state.cleanupFailed, true);
+  assert.equal(p._error, null);
+  await p._loadFilter();
+  assert.equal(p._state.filterFailed, true);
+  assert.equal(p._error, null);
+  const refused = makePanel({ "cleanup/list": Object.assign(new Error("No right"), { code: "unauthorized" }) }, "cleanup");
+  await refused.p._loadCleanup();
+  assert.equal(refused.p._error, "admin");
+});

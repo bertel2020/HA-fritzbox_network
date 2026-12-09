@@ -136,6 +136,8 @@ export const PANEL_CSS = `
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 18px; border-radius: var(--control-radius); font-weight: 500; white-space: nowrap; border: 1px solid var(--input-line); background: var(--surface); }
   .btn:hover { background: var(--soft); }
   .btn.p { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  /* a link inside a sentence takes the theme's link colour, not the browser's blue (unreadable on dark) */
+  a:not([class]), a:not([class]):visited { color: var(--accent-hover); }
   a.btn { text-decoration: none; }
   a.btn:not(.p) { color: var(--text); }
   .btn.p:hover { background: var(--accent-hover); }
@@ -473,6 +475,8 @@ export const PANEL_CSS = `
   .row .who { flex: 1; min-width: 0; }
   .row .who b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .who small { display: block; color: var(--muted); font-size: 12px; }
+  /* the lists where a name is picked (devices to include, stale devices): the whole name, wrapped, is what tells two apart */
+  .picker .row .who b, #stale .row .who b, #stale .row .who small { white-space: normal; overflow-wrap: anywhere; }
   input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
   .selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--accent-soft); }
   .seg { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 3px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--control-radius); max-width: 100%; }
@@ -1216,7 +1220,7 @@ export const PANEL_CSS = `
   @container app (max-width: 1000px) { .devtable .wide.num { display: none; } }
   @container app (max-width: 760px) { .devtable .wide { display: none; } }
   @container app (max-width: 520px) { .devtable .hist, .chips2 { display: none; }
-    .devtable { table-layout: fixed; } .devtable th:nth-child(4), .devtable td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
+    .devtable { table-layout: fixed; } .devtable th:nth-child(4), .devtable td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
 
   /* the head of every card: the label left, what belongs to the whole card (range, chip, button) right */
   .chead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 34px; margin-bottom: 10px; }
@@ -1227,6 +1231,9 @@ export const PANEL_CSS = `
   @container app (max-width: 600px) {
     .chead .seg button { min-height: 44px; }
     .tpager select, .tpager .btn { min-height: 44px; }
+    .tpager { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; justify-content: stretch; }
+    .tpager label { grid-column: 1 / -1; display: flex; align-items: center; }
+    .tpager label select { margin-left: 8px; }
     .switch::before { content: ""; position: absolute; inset: -6px -4px; }
     .hint a, .ahint a, dd a { display: inline-block; padding: 12px 0; margin: -12px 0; }
     .devtable th > button { padding-top: 14px; padding-bottom: 14px; }

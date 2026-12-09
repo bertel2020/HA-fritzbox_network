@@ -1637,6 +1637,7 @@ const en = {
     },
   },
   cleanup: {
+    loadFailed: "The list could not be loaded.",
     title: "Clean up",
     lead: "The box remembers every device it has ever seen. Remove devices from Home Assistant here that have not been online for a long time. Devices that are online and the box itself stay.",
     since: "Offline for at least",
@@ -1663,6 +1664,7 @@ const en = {
     toastUnhidden: "Device added again",
   },
   filter: {
+    loadFailed: "The settings could not be loaded.",
     title: "Which devices Home Assistant gets",
     lead: "Choose for which devices Home Assistant creates devices and entities. The numbers at the bottom show what changes before anything is written. This does not change what the panel lists.",
     mode: "Which devices",
@@ -3606,6 +3608,7 @@ const de = {
     },
   },
   cleanup: {
+    loadFailed: "Die Liste konnte nicht geladen werden.",
     title: "Aufräumen",
     lead: "Die Box merkt sich jedes Gerät, das sie je gesehen hat. Entferne hier Geräte aus Home Assistant, die lange nicht mehr online waren. Geräte, die online sind, und die Box selbst bleiben.",
     since: "Offline seit mindestens",
@@ -3632,6 +3635,7 @@ const de = {
     toastUnhidden: "Gerät wieder eingebunden",
   },
   filter: {
+    loadFailed: "Die Einstellungen konnten nicht geladen werden.",
     title: "Welche Geräte Home Assistant bekommt",
     lead: "Lege fest, für welche Geräte Home Assistant Geräte und Entitäten anlegt. Unten siehst du, was sich ändert, bevor etwas geschrieben wird. Was das Panel auflistet, ändert sich dadurch nicht.",
     mode: "Welche Geräte",

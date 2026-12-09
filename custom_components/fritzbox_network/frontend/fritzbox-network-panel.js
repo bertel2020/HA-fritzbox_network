@@ -343,9 +343,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state = {
       tab: route.tab,
       cleanup: null,
+      cleanupFailed: false,
       cleanupDays: null,
       picked: new Set(),
       filterPage: null,
+      filterFailed: false,
       ports: null,
       portsFilter: "all",
       routes: null,
@@ -838,12 +840,17 @@ class FritzboxNetworkPanel extends HTMLElement {
       const result = await this._ws("cleanup/list");
       const state = this._state;
       state.cleanup = result;
+      state.cleanupFailed = false;
       state.cleanupDays ??= nearestStep(result.days);
       const offered = new Set(result.devices.map((d) => d.mac));
       state.picked = new Set([...state.picked].filter((mac) => offered.has(mac)));
       this._update();
     } catch (err) {
-      this._fail(err);
+      // a list already read stays on screen; a first read that failed is said on the page, with the navigation left
+      if (err?.code === "unauthorized") return this._fail(err);
+      if (this._state.cleanup) return;
+      this._state.cleanupFailed = true;
+      this._update();
     }
   }
 
@@ -1265,6 +1272,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   async _loadFilter() {
+    this._state.filterFailed = false;
     try {
       const result = await this._ws("filter/preview");
       this._state.filterPage = {
@@ -1275,7 +1283,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       };
       this._update();
     } catch (err) {
-      this._fail(err);
+      // a refused right is the panel's own screen; any other failure stays on this page, the navigation remains
+      if (err?.code === "unauthorized") return this._fail(err);
+      this._state.filterPage = null;
+      this._state.filterFailed = true;
+      this._update();
     }
   }
 
@@ -1356,6 +1368,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.ents = null;
     this._entsBusy = false;
     this._state.cleanup = null;
+    this._state.cleanupFailed = false;
     this._state.cleanupDays = null;
     this._state.picked = new Set();
     this._state.filterPage = null;
@@ -1862,19 +1875,24 @@ class FritzboxNetworkPanel extends HTMLElement {
         (n) => `<button role="radio" aria-checked="${n === days}" data-days="${n}">${escapeHtml(fill(t.cleanup[n === 365 ? "year" : "days"], { n }))}</button>`
       ).join("")}</div>`
     );
-    this._set("stale", renderStale(state, t));
+    this._set("stale", state.cleanupFailed && !state.cleanup
+      ? `<div class="empty"><span class="bad-ico">${ic("alert")}</span><b role="alert">${escapeHtml(t.cleanup.loadFailed)}</b><div class="btn-row"><button class="btn p" data-act="cleanup-retry" data-k="cleanup-retry">${escapeHtml(t.retry)}</button></div></div>`
+      : renderStale(state, t));
     this._set("hidden", renderHidden(state, t));
   }
 
   _renderFilter() {
     const page = this._state.filterPage;
     const t = this._t;
-    this._set("f-controls", renderFilterControls(page, t));
+    const failed = !page && this._state.filterFailed;
+    this._set("f-controls", failed
+      ? `<section class="card"><div class="empty"><span class="bad-ico">${ic("alert")}</span><b role="alert">${escapeHtml(t.filter.loadFailed)}</b><div class="btn-row"><button class="btn p" data-act="filter-retry" data-k="filter-retry">${escapeHtml(t.retry)}</button></div></div></section>`
+      : renderFilterControls(page, t));
     const wrap = this.shadowRoot.querySelector("#f-picker-wrap");
     if (wrap) wrap.hidden = !page || page.draft.filter_mode === "all";
     this._set("f-picker-head", renderPickerHead(page, t));
     this._set("f-picker", renderPicker(page, t));
-    this._set("f-preview", renderPreview(page, t));
+    this._set("f-preview", failed ? "" : renderPreview(page, t));
   }
 
   /** The devices in the order of the view the device was opened from: the order for paging. */
@@ -2648,6 +2666,12 @@ class FritzboxNetworkPanel extends HTMLElement {
         page = offered.includes(state.lastPage[ds.tab]) ? state.lastPage[ds.tab] : (offered[0] ?? ds.tab);
       }
       return this._go(pageHash(page));
+    } else if (ds.act === "filter-retry") {
+      return this._loadFilter();
+    } else if (ds.act === "cleanup-retry") {
+      state.cleanupFailed = false;
+      this._update();
+      return this._loadCleanup();
     } else if (ds.act === "pick-all") {
       for (const d of visibleStale(state)) state.picked.add(d.mac);
     } else if (ds.act === "pick-none") {

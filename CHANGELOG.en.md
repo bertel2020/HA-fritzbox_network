@@ -14,6 +14,9 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- Panel: If reading the clean-up list or the settings of the filter page fails, the message with “Try again” appears on that page; before, the error screen replaced the whole panel including its navigation.
+- Panel: Links inside sentences (for example the gateway of a route) use the theme's link colour instead of the browser's blue, which was barely readable in the dark theme.
+- Panel: Long device names and vendor details in the device list, the picker of the filter page and the clean-up are wrapped instead of cut off; the paging of the device list is tidier on a phone.
 - Panel: The disabled primary button (for example “Restart”) is legible in the dark theme: a muted surface instead of a half-transparent accent colour.
 - Panel: Toasts stay up to 12 seconds depending on their length instead of a fixed 4.5 seconds.
 - Panel: While a new password is being set, the focus stays in the dialog, the fields are locked and “Setting …” is announced.
