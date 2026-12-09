@@ -37,6 +37,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Dialoge: Bei sehr wenig Platz (Handy quer mit Bildschirmtastatur) liegt ein Eingabefeld nicht mehr unter den festen Knöpfen, sondern wird darüber gescrollt.
 - WLAN-Passwort: Schlägt das Setzen fehl, steht der Fokus wieder im ersten Feld, statt verloren zu gehen (der gedrückte Knopf war während des Setzens gesperrt).
 - WLAN-Passwort: Die Eingabetaste in einem der Felder setzt das Passwort, sobald die Regeln erfüllt sind (vorher tat sie nichts).
+- Panel: „Erneut versuchen“ auf den Fehlerkarten und „Verbindung prüfen“ behalten den Fokus: Verschwindet der Knopf, während geladen oder geprüft wird, geht der Fokus beim Wiedererscheinen zurück auf ihn.
 
 ## 1.23.0 – 2026-12-05
 

@@ -37,6 +37,7 @@ All notable changes to this integration are recorded here.
 - Dialogs: with very little room (a phone in landscape with the on-screen keyboard) an input field no longer lies under the fixed buttons but is scrolled above them.
 - Wi-Fi password: when setting it fails, the focus is back in the first field instead of being lost (the button pressed was disabled while it ran).
 - Wi-Fi password: the Enter key in one of the fields sets the password once the rules are met (it did nothing before).
+- Panel: "Try again" on the error cards and "Check connection" keep the focus: when the button is gone while it loads or checks, the focus goes back to it when it returns.
 
 ## 1.23.0 – 2026-12-05
 

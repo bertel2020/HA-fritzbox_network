@@ -1540,6 +1540,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
+    // a button that was pressed and is gone while the page loads or the work runs (retry, run) gets the focus once it is back
+    const refocus = !again && !active && this._refocusKey ? `[data-k="${CSS.escape(this._refocusKey)}"]` : null;
     const caret = again && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     // what was folded open stays open
     const open = [...(el.querySelectorAll?.("details[data-keep][open]") ?? [])].map((d) => d.dataset.keep);
@@ -1550,6 +1552,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
     const back = again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
+    const returned = refocus ? el.querySelector(refocus) : null;
+    if (returned) {
+      returned.focus({ preventScroll: true });
+      if (this.shadowRoot.activeElement === returned) this._refocusKey = null;
+    }
     this._drawing = false;
     if (caret) back?.setSelectionRange?.(...caret);
     const redrawn = scrolled?.[0] ? el.querySelector(`#${scrolled[0]}`) : null;
@@ -2378,6 +2385,8 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onClick(event) {
     const t = this._t;
+    const pressed = event.target.closest?.("button[data-k]");
+    this._refocusKey = /-retry$|^check-run$/.test(pressed?.dataset.act ?? "") ? pressed.dataset.k : null;
     if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();
     const option = event.target.closest?.("[data-dp-value]");
     if (option) return this._pickDevice(option.dataset.dp, option.dataset.dpValue);

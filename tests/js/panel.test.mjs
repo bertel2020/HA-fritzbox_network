@@ -1452,7 +1452,7 @@ test("the connection card shows the steps as tiles and names what to look at", (
   const empty = { enabled: false, interval: 300, steps: ["box", "internet", "dns", "web", "ipv6"], samples: [] };
   const ctx = { t, language: "de", now: 0 };
   assert.match(check.renderConnection(null, empty, ctx), /Verbindung prüfen/);
-  assert.match(check.renderConnection("running", empty, ctx), /data-act="check-run" disabled/);
+  assert.match(check.renderConnection("running", empty, ctx), /data-act="check-run" data-k="check-run" disabled/);
   const result = {
     verdict: "dns",
     steps: [
