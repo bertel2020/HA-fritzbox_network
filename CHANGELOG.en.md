@@ -28,6 +28,7 @@ All notable changes to this integration are recorded here.
 - Switch-over: after "Carry over settings" and after "Undo" the focus stays on the button that takes the place of the one pressed instead of being lost.
 - Switch-over: when some entities fail while carrying over, "n of them could not be carried over" is shown together with the number that were carried over in one message (the second one replaced the first). After an error the focus stays on "Carry over settings".
 - Switch-over: what could not be carried over is listed under the "Carried over" note with the entity and the reason (changed since it was read, refused by Home Assistant). When undoing, the message says how many could not be put back.
+- Switch-over: the error "entities could not be read" is announced to screen readers, and after "Check again" the focus stays on the button.
 
 ## 1.23.0 – 2026-12-05
 

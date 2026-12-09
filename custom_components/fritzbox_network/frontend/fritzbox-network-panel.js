@@ -3073,7 +3073,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       (pageTitle(this.shadowRoot) ?? this.shadowRoot.querySelector("#q"))?.focus({ preventScroll: true });
       return;
     }
-    if (ds.act === "mig-rescan") return this._loadMigrate();
+    if (ds.act === "mig-rescan") return this._loadMigrate().then(() => this._focusMigrate("mig-rescan"));
     if (ds.act === "mig-run") return this._runMigrate();
     if (ds.act === "mig-undo") return this._undoMigrate();
     if (ds.act === "mig-filter") {

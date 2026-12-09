@@ -121,7 +121,7 @@ export function renderMigrate(scan, ctx) {
     return `${head}<section class="card sec" aria-busy="true"><p role="status">${escapeHtml(m.scanning)}</p></section>`;
   }
   if (scan === "failed" || typeof scan !== "object") {
-    return `${head}<div class="card"><div class="empty"><span class="bad-ico">${ic("alert")}</span><b>${escapeHtml(m.failed)}</b><div class="btn-row">${rescan}</div></div></div>`;
+    return `${head}<div class="card"><div class="empty"><span class="bad-ico">${ic("alert")}</span><b role="alert">${escapeHtml(m.failed)}</b><div class="btn-row">${rescan}</div></div></div>`;
   }
   const core = scan.core;
   if (!core) return `${head}<div class="card"><div class="empty"><b>${escapeHtml(m.empty.none)}</b><span>${escapeHtml(m.empty.noneHint)}</span></div></div>`;
