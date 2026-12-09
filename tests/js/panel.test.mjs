@@ -1106,6 +1106,14 @@ test("the page of a larger network offers the blocks and keeps entries to the on
   assert.match(exporter.fileName(m, "csv", new Date("2026-11-02T10:00:00Z")), /^adressraum-192-168-7-0-24-/);
 });
 
+test("the title to focus is the one of the page that is open, not of one that was open before", () => {
+  const title = (name, hidden) => ({ name, closest: (sel) => (sel === "[hidden]" && hidden ? {} : null) });
+  const root = { querySelectorAll: () => [title("overview", true), title("wlan", true), title("device", false)] };
+  assert.equal(panel.pageTitle(root).name, "device");
+  assert.equal(panel.pageTitle({ querySelectorAll: () => [title("overview", true)] }), null);
+  assert.equal(panel.pageTitle({ querySelectorAll: () => [] }), null);
+});
+
 test("the hints name what stands out, the worst first", () => {
   const m = addresses.addressModel({ ...lan, clients: [...lan.clients, { id: "d6", mac: "M6", ip: "192.168.79.120", name: "Twin", online: true }] });
   const ids = addresses.addressHints(m, { fixedKnown: true }).map((h) => h.id);

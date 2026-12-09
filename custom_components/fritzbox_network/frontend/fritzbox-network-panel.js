@@ -231,6 +231,14 @@ export function tabKeyTarget(tabs, from, key) {
   return to === undefined ? null : tabs[(to + tabs.length) % tabs.length];
 }
 
+/**
+ * The title of the page that is open. Every page has one with the id "dtitle", and the pages that
+ * were open before keep theirs, hidden: the first one found is not the one to focus.
+ */
+export function pageTitle(root) {
+  return [...root.querySelectorAll("#dtitle")].find((el) => !el.closest("[hidden]")) ?? null;
+}
+
 /** The pages that have a row of buttons of their own: the switch between the pages stands in that row. */
 export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
 
@@ -1983,7 +1991,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _showDevicePage() {
     const scroller = scrollerOf(this);
     if (scroller) scroller.scrollTop = 0;
-    this.shadowRoot.querySelector("#dtitle")?.focus({ preventScroll: true });
+    pageTitle(this.shadowRoot)?.focus({ preventScroll: true });
   }
 
   /** Back from a device: the list or the map where it was, the focus on the device last open. */
@@ -2783,7 +2791,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else showToast(this.shadowRoot, this._t.boxPage.restart.late);
     }
     this._update();
-    this.shadowRoot.querySelector("#dtitle")?.focus({ preventScroll: true });
+    pageTitle(this.shadowRoot)?.focus({ preventScroll: true });
   }
 
   /** The radio networks of the box, read when the page opens. */
@@ -3044,7 +3052,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.migrateHidden = true;
       showToast(this.shadowRoot, this._t.migrate.banner.toastLater);
       this._update();
-      this.shadowRoot.querySelector("#dtitle, #q")?.focus({ preventScroll: true });
+      (pageTitle(this.shadowRoot) ?? this.shadowRoot.querySelector("#q"))?.focus({ preventScroll: true });
       return;
     }
     if (ds.act === "mig-rescan") return this._loadMigrate();
