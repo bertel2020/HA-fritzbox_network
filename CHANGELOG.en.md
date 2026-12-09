@@ -44,6 +44,7 @@ All notable changes to this integration are recorded here.
 - Panel: a button without a key of its own (paging of the tables, choosing and deleting routes, "Select all") keeps the focus when the page is drawn anew.
 - Phone: an open call row shows the whole name and the line below it (time, kind, device) over several lines instead of cutting it with "…"; the details do not repeat them.
 - Phone: the name and date of a message on the answering machine wrap instead of being cut with "…"; the play button is 44 px on touch devices.
+- Phone: the line under a figure of the statistics ("Ø 6 min per call") wraps in landscape too instead of being cut with "…".
 
 ## 1.23.0 – 2026-12-05
 

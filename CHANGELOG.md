@@ -44,6 +44,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Ein Knopf ohne eigenen Schlüssel (Seitenwechsel der Tabellen, Auswahl und Löschen bei Routen, „Alle wählen“) behält den Fokus, wenn die Seite neu gezeichnet wird.
 - Telefon: Eine geöffnete Anrufzeile zeigt den ganzen Namen und die Zeile darunter (Zeit, Art, Gerät) in mehreren Zeilen, statt sie mit „…“ abzuschneiden; die Details wiederholen sie nicht.
 - Telefon: Der Name und das Datum einer Nachricht auf dem Anrufbeantworter brechen um, statt mit „…“ abgeschnitten zu werden; die Abspielen-Taste ist auf Touchgeräten 44 px groß.
+- Telefon: Die Zeile unter einer Kennzahl der Statistik („Ø 6 Min. je Gespräch“) bricht auch im Querformat um, statt mit „…“ abgeschnitten zu werden.
 
 ## 1.23.0 – 2026-12-05
 

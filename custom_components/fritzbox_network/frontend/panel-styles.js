@@ -1636,7 +1636,7 @@ export const PANEL_CSS = `
   .facts .tile.ok b { color: var(--ok); }
   .facts .tile .gauge i { background-color: var(--tone); }
   .facts .tile b.na { font-size: 15px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
-  .ph-hint .tile small { white-space: normal; overflow: visible; text-overflow: clip; }
+  #phone-view .tile small, .ph-hint .tile small { white-space: normal; overflow: visible; text-overflow: clip; }
   .ph-hint .ihead .who b { white-space: normal; overflow: visible; text-overflow: clip; }
   .ph-hint .tile b { white-space: normal; overflow: visible; text-overflow: clip; font-size: 17px; font-weight: 500; letter-spacing: 0; overflow-wrap: anywhere; hyphens: auto; }
   .ph-hprev { margin-top: var(--gap); opacity: .6; pointer-events: none; }
