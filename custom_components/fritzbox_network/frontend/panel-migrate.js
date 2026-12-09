@@ -92,7 +92,7 @@ function row(r, t) {
     ${why.length ? `<div class="why ${tone}">${why.map((w) => escapeHtml(w)).join("<br>")}</div>` : ""}</li>`;
 }
 
-/** The banner above the list: take over, or, once that is done, undo. */
+/** The banner above the list: take over, or, once that is done, undo. The undo removes its journal, so what it could not put back is listed here, after it. */
 function actionBanner(scan, counts, ctx, rescan) {
   const m = ctx.t.migrate;
   const failed = ctx.failed?.length
@@ -105,7 +105,7 @@ function actionBanner(scan, counts, ctx, rescan) {
   const run = counts.migrate
     ? `<button class="btn primary" data-act="mig-run" data-k="mig-run">${escapeHtml(m.run)}</button>`
     : "";
-  return `<div class="banner info" role="note">${ic("swap")}<div><b>${escapeHtml(m.notYet)}</b></div><div class="btn-row tight">${run}${rescan}</div></div>`;
+  return `<div class="banner info" role="note">${ic("swap")}<div><b>${escapeHtml(m.notYet)}</b></div><div class="btn-row tight">${run}${rescan}</div></div>${ctx.failedKind === "undo" ? failed : ""}`;
 }
 
 /**

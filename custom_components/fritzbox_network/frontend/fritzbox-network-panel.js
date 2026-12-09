@@ -3069,6 +3069,8 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   /** Keeps the entities that failed, with what was tried, for this tab: a reload would otherwise lose which ones they were. */
   _setMigrateFailed(list, kind) {
+    // the undo answers with plain IDs, the take-over with {entity_id, reason}
+    list = list.map((f) => (typeof f === "string" ? { entity_id: f, reason: "error" } : f));
     this._state.migrateFailed = list;
     this._state.migrateFailedKind = kind;
     try {

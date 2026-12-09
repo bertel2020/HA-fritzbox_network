@@ -1877,7 +1877,7 @@ export const PANEL_CSS = `
   .ph-table th, .ph-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
   .ph-table th:first-child { text-align: left; }
   .ph-table th:first-child { position: sticky; left: 0; background: var(--surface); }
-  @container app (max-width: 480px) { .ph-table { font-size: 12px; } .ph-table thead th { font-size: 11px; } .ph-table th, .ph-table td { padding: 6px 1px; } .ph-table th:first-child { padding-right: 5px; } }
+  @container app (max-width: 480px) { .ph-table { font-size: 12px; } .ph-table thead th { font-size: 11px; } .ph-table th, .ph-table td { padding: 6px 1px; } .ph-table th:first-child { padding-right: 5px; } .ph-table th:not(:first-child), .ph-table td { text-align: center; } .ph-table thead th:not(:first-child) { font-size: 10.5px; } }
   .ph-table thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
   .ph-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .ph-rank .rk { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 6px 4px; border-radius: 10px; }
