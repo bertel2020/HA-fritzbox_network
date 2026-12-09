@@ -2004,7 +2004,7 @@ export const PANEL_CSS = `
   .palin { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
   .palin:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
   .palin svg.i { width: 20px; height: 20px; flex: none; }
-  .palin input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); outline: none; }
+  .palin input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); outline: none; text-overflow: ellipsis; }
   .pallist { overflow: auto; padding: 0 0 8px; }
   .palgrp { display: block; padding: 12px 16px 4px; }
   .palopt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 16px; cursor: pointer; }
