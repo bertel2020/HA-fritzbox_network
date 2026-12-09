@@ -19,6 +19,7 @@ All notable changes to this integration are recorded here.
 - Addresses: in a narrow panel (phone) the page opens the list instead of the map of 256 cells; whoever picks the map keeps it.
 - Panel: on a phone the sub-tabs and the sort headers of the address list are 44 px high and easier to hit.
 - Panel: when paging from device to device the focus stays on the title of the page instead of being lost when the page is drawn again.
+- Panel: on a phone the input fields, the close cross and the colour choice in the address dialogs and the route form are easier to hit (44 px area).
 
 ## 1.23.0 – 2026-12-05
 

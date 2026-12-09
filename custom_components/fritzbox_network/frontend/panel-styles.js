@@ -1410,6 +1410,14 @@ export const PANEL_CSS = `
   .groups .ghead .hint { margin: 4px 0 0; }
   .groups .x { color: var(--muted); padding: 4px 8px; border-radius: 8px; flex: none; }
   .groups .x:hover { background: var(--bad-soft); color: var(--bad); }
+  /* on a phone a finger needs about 44 px: the look stays, the area to hit grows */
+  @container app (max-width: 600px) {
+    .routeform input:not([type="checkbox"]):not([type="radio"]), .routeform select { min-height: 44px; }
+    .groups .x { position: relative; }
+    .groups .x::after { content: ""; position: absolute; inset: -8px -4px; }
+    .groups .afield input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), .adlg .afield input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+    .swatch input { inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px); }
+  }
   .groups .ghead .x:hover { background: var(--neutral-soft); color: var(--text); }
   .agroups { list-style: none; margin: 14px 0 4px; padding: 0; max-height: 240px; overflow: auto; }
   .agroup { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
