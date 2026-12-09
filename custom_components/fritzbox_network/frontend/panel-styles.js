@@ -1543,6 +1543,8 @@ export const PANEL_CSS = `
   .qrbox { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; justify-items: center; align-content: center; gap: 12px; background: var(--soft); text-align: center; }
   .qr { width: 180px; height: 180px; background: #fff; border-radius: 10px; padding: 8px; box-sizing: border-box; }
   .qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  /* a short screen (a phone in landscape): the code smaller, so that the password under it is in view too */
+  @media (max-height: 480px) { .qr { width: 140px; height: 140px; } }
   .qrveil { width: 180px; min-height: 132px; box-sizing: border-box; border-radius: 10px; display: grid; place-items: center; gap: 6px; background: repeating-linear-gradient(45deg, var(--neutral-soft) 0 8px, var(--soft) 8px 16px); color: var(--muted); font-size: 13px; padding: 12px; }
   .secret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .secret .mono { font-size: 15px; letter-spacing: .04em; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }

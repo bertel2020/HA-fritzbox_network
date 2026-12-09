@@ -33,6 +33,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Auf Touchgeräten (grober Zeiger) sind auch die Filter-Chips, Umschalter, Menüeinträge und Seitenknöpfe mindestens 44 px hoch, nicht mehr nur bis 600 px Breite (Tablets).
 - Dialoge: Ist ein Dialog höher als der Bildschirm (etwa der Umsteigen-Dialog auf einem Handy im Querformat), bleiben seine Knöpfe am unteren Rand sichtbar, statt unter dem sichtbaren Bereich zu liegen.
 - Dialoge: Auch in den Dialogen „Adressgruppen“ und „Eintrag“ bleiben die Knöpfe auf einem flachen Bildschirm am unteren Rand sichtbar.
+- WLAN: Auf einem flachen Bildschirm (Handy quer) ist der QR-Code des Gast-Zugangs kleiner, damit das Passwort darunter ohne Scrollen im Blick ist.
 
 ## 1.23.0 – 2026-12-05
 
