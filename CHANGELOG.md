@@ -25,6 +25,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Im Dialog „Box neu starten?“ war der letzte Punkt der Liste auf dem Handy abgeschnitten und nur durch Scrollen in der Liste sichtbar. Listen in Dialogen zeigen jetzt bis zu 280 px, bevor sie scrollen.
 - Panel: Der Platzhalter im Suchfeld der Befehlspalette endet auf schmalen Bildschirmen mit „…“ statt mitten im Wort abgeschnitten zu sein.
 - Panel: Lange Namen von Automationen in der Umstiegsliste werden auf dem Handy umbrochen statt abgeschnitten, und ein langer Bestätigungsdialog öffnet am Anfang mit der Frage statt bei den Knöpfen.
+- Umsteigen: Nach „Einstellungen übernehmen“ und nach „Rückgängig“ bleibt der Fokus auf dem Knopf, der an die Stelle des gedrückten tritt, statt verloren zu gehen.
 
 ## 1.23.0 – 2026-12-05
 

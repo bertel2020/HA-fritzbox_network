@@ -3023,6 +3023,14 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
     await this._loadMigrate();
+    this._focusMigrate("mig-undo");
+  }
+
+  /** The button that was pressed is gone with the new state: the focus goes to the one that took its place. */
+  _focusMigrate(key) {
+    const root = this.shadowRoot;
+    if (root.activeElement) return;
+    (root.querySelector(`#migrate-view [data-k="${key}"]`) ?? pageTitle(root))?.focus({ preventScroll: true });
   }
 
   /** Gives the entities taken over back to FRITZ!Box Tools, from the journal of the move. */
@@ -3038,6 +3046,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
     await this._loadMigrate();
+    this._focusMigrate("mig-run");
   }
 
   _renderMigrate() {

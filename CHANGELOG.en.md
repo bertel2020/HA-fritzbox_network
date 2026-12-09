@@ -25,6 +25,7 @@ All notable changes to this integration are recorded here.
 - Panel: in the dialog "Restart the box?" the last point of the list was cut off on a phone and only visible by scrolling inside the list. Lists in dialogs now show up to 280 px before they scroll.
 - Panel: the placeholder in the search field of the command palette ends in "…" on narrow screens instead of being cut off in the middle of a word.
 - Panel: long automation names in the switch-over list wrap on a phone instead of being cut off, and a long confirmation dialog opens at its beginning with the question instead of at the buttons.
+- Switch-over: after "Carry over settings" and after "Undo" the focus stays on the button that takes the place of the one pressed instead of being lost.
 
 ## 1.23.0 – 2026-12-05
 
