@@ -35,6 +35,7 @@ All notable changes to this integration are recorded here.
 - Dialogs: the buttons of the "Address groups" and "Entry" dialogs stay visible at the lower edge on a short screen too.
 - Wi-Fi: on a short screen (a phone in landscape) the QR code of the guest access is smaller, so that the password under it is in view without scrolling.
 - Dialogs: with very little room (a phone in landscape with the on-screen keyboard) an input field no longer lies under the fixed buttons but is scrolled above them.
+- Wi-Fi password: when setting it fails, the focus is back in the first field instead of being lost (the button pressed was disabled while it ran).
 
 ## 1.23.0 – 2026-12-05
 

@@ -35,6 +35,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Dialoge: Auch in den Dialogen „Adressgruppen“ und „Eintrag“ bleiben die Knöpfe auf einem flachen Bildschirm am unteren Rand sichtbar.
 - WLAN: Auf einem flachen Bildschirm (Handy quer) ist der QR-Code des Gast-Zugangs kleiner, damit das Passwort darunter ohne Scrollen im Blick ist.
 - Dialoge: Bei sehr wenig Platz (Handy quer mit Bildschirmtastatur) liegt ein Eingabefeld nicht mehr unter den festen Knöpfen, sondern wird darüber gescrollt.
+- WLAN-Passwort: Schlägt das Setzen fehl, steht der Fokus wieder im ersten Feld, statt verloren zu gehen (der gedrückte Knopf war während des Setzens gesperrt).
 
 ## 1.23.0 – 2026-12-05
 

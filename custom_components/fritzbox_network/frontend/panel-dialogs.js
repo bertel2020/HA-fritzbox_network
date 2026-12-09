@@ -187,6 +187,8 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
         yes.textContent = p.ok;
         msg.textContent = fill(t.toastFailed, { error: err?.message ?? err });
         update();
+        // the button that was pressed was disabled while it ran and lost the focus
+        pw1.focus();
       }
     };
   });
