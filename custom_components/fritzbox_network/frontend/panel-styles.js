@@ -485,6 +485,7 @@ export const PANEL_CSS = `
   .seg.subtabs button { min-height: 36px; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .seg.subtabs button[aria-selected="true"] { background: none; box-shadow: none; color: var(--accent-hover); border-bottom-color: var(--accent); }
   .pheadrow > .subtabs { margin-bottom: 0; }
+  @container app (max-width: 600px) { .seg.subtabs button { min-height: 44px; } }
   .pheadrow:has(> .subtabs) { margin-bottom: var(--gap); }
   /* wide: the line runs under the whole row, the buttons of the page stand on it beside the pages */
   @container app (min-width: 601px) {
@@ -1369,6 +1370,7 @@ export const PANEL_CSS = `
   .atable td.vend { color: var(--muted); }
   .atable td.mono.offl { color: var(--muted); }
   .sortb { font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+  @container app (max-width: 600px) { .sortb { padding-block: 14px; margin-block: -14px; } }
   .sortb i { font-style: normal; margin-left: 4px; color: var(--accent); }
   th[aria-sort="ascending"] .sortb, th[aria-sort="descending"] .sortb { color: var(--text); }
   .zonerow td { height: 30px; padding: 4px 10px; background: var(--soft); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
