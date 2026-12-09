@@ -1704,6 +1704,7 @@ const en = {
     reading: "Reading which addresses are fixed … {done} of {total}",
     block: { label: "Address block", hint: "The network {net} is larger than 256 addresses. Map, list, notes and groups show one block at a time; the DHCP range counts for the whole network.", devices: "{n} devices", deviceOne: "1 device", pool: "DHCP", box: "box" },
     otherBlock: "That address is not in the block {net}. Choose its block first.",
+    elsewhere: { title: "Also found in other blocks ({n})", more: "and {n} more. Narrow the search." },
     tiles: {
       net: "Network",
       mask: "Mask {mask}",
@@ -1731,6 +1732,7 @@ const en = {
     hintShowAgain: "show again",
     hints: {
       dup: "<b>{ip} is used twice</b> ({names}). Two devices with the same address disturb each other.",
+      dupElsewhere: "<b>{ip} is used twice</b> in the block {net} ({names}). Click to go there.",
       dhcpOff: "<b>The DHCP server of the box is off.</b> Devices only get the addresses you set by hand.",
       reserved: "<b>{ip} is reserved in the box</b>, but no known device has it. An old reservation can go.",
       entryConflict: "<b>{ip}</b> is reserved by your entry \"{entry}\", but the box gave it to {name}.",
@@ -3667,6 +3669,7 @@ const de = {
     reading: "Lese, welche Adressen fest sind … {done} von {total}",
     block: { label: "Adressblock", hint: "Das Netz {net} ist größer als 256 Adressen. Karte, Liste, Notizen und Gruppen zeigen immer einen Block; der DHCP-Bereich zählt für das ganze Netz.", devices: "{n} Geräte", deviceOne: "1 Gerät", pool: "DHCP", box: "Box" },
     otherBlock: "Diese Adresse liegt nicht im Block {net}. Wähle zuerst ihren Block.",
+    elsewhere: { title: "Auch in anderen Blöcken gefunden ({n})", more: "und {n} weitere. Grenze die Suche ein." },
     tiles: {
       net: "Netz",
       mask: "Maske {mask}",
@@ -3694,6 +3697,7 @@ const de = {
     hintShowAgain: "wieder anzeigen",
     hints: {
       dup: "<b>{ip} wird doppelt benutzt</b> ({names}). Zwei Geräte mit derselben Adresse stören sich gegenseitig.",
+      dupElsewhere: "<b>{ip} wird doppelt benutzt</b>, im Block {net} ({names}). Klicken, um dorthin zu wechseln.",
       dhcpOff: "<b>Der DHCP-Server der Box ist aus.</b> Geräte bekommen nur Adressen, die du von Hand setzt.",
       reserved: "<b>{ip} ist in der Box reserviert</b>, aber kein bekanntes Gerät hat sie. Eine alte Reservierung kann weg.",
       entryConflict: "<b>{ip}</b> ist durch deinen Eintrag „{entry}“ reserviert, die Box hat sie aber {name} gegeben.",

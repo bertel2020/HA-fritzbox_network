@@ -1046,6 +1046,34 @@ test("a network larger than a /24 is shown a block at a time, the DHCP range cou
   assert.deepEqual(huge.blocks.map((b) => b.net), ["192.168.0.0", "192.168.3.0", "192.168.7.0", "192.168.9.0"]);
 });
 
+test("a search and the hints reach the other blocks of a larger network", () => {
+  const twin = { ...wide, clients: [...wide.clients, { id: "w6", mac: "M6", ip: "192.168.3.255", name: "Twin", online: true }] };
+  const m = addresses.addressModel(twin);
+  const hint = addresses.addressHints(m, { fixedKnown: true }).find((h) => h.key === "dupElsewhere");
+  assert.deepEqual([hint.id, hint.level, hint.n, hint.jump], ["dup:255@192.168.3.0", "bad", null, { net: "192.168.3.0", n: 255 }]);
+  // the block of the box keeps the id it had; in a /24 there is nothing elsewhere
+  const away = addresses.addressModel({ ...twin, block: "192.168.7.0", clients: [...twin.clients, { id: "w7", mac: "M7", ip: "192.168.0.20", name: "Twin2", online: true }] });
+  assert.ok(addresses.addressHints(away, { fixedKnown: true }).some((h) => h.id === "dup:20"));
+  assert.equal(addresses.addressModel(lan).elsewhereDuplicates.length, 0);
+
+  const own = { ...wide.own, notes: { "192.168.3.255": "Keller" }, names: { M2: "Hobbyraum" } };
+  assert.deepEqual(addresses.elsewhere(m, own, "").length, 0);
+  assert.deepEqual(addresses.elsewhere(m, own, "wallbox").map((r) => [r.ip, r.net, r.n]), [["192.168.7.50", "192.168.7.0", 50]]);
+  assert.deepEqual(addresses.elsewhere(m, own, "held").map((r) => r.ip), ["192.168.7.11"]);
+  assert.deepEqual(addresses.elsewhere(m, own, "hobby").map((r) => r.ip), ["192.168.3.255"]);
+  assert.deepEqual(addresses.elsewhere(m, own, "keller").map((r) => r.ip), ["192.168.3.255"]);
+  // what is in the block shown is found by the page itself
+  assert.deepEqual(addresses.elsewhere(m, own, "nas"), []);
+  assert.deepEqual(addresses.elsewhere(addresses.addressModel(lan), lan.own, "wall"), []);
+
+  const addr = { status: "ready", network: wide.network, own, fixed: wide.fixed, filter: "all", query: "wallbox", view: "map", sel: null, blockMessage: "", progress: null };
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: wide.clients, nodes: lan.nodes });
+  assert.match(html, /Auch in anderen Blöcken gefunden \(1\)/);
+  assert.match(html, /<button class="elsebtn" data-ablock="192\.168\.7\.0" data-an="50"/);
+  const hints = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, query: "" }, clients: twin.clients, nodes: lan.nodes });
+  assert.match(hints, /data-ablock="192\.168\.3\.0" data-an="255"[^>]*>[\s\S]*wird doppelt benutzt<\/b>, im Block 192\.168\.3\.0/);
+});
+
 test("in a larger network the DHCP range is typed as whole addresses and checked against all devices", () => {
   const m = addresses.addressModel(wide);
   assert.deepEqual(addresses.poolDraftOf(m), { first: "192.168.7.10", last: "192.168.7.250" });

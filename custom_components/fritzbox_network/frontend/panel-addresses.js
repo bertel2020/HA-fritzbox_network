@@ -158,6 +158,10 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
   }
   const devices = new Map([...everyone].filter(([at]) => blockStart(at) === base).map(([at, d]) => [at & 255, d]));
   const duplicates = new Map([...twins].filter(([at]) => blockStart(at) === base).map(([at, list]) => [at & 255, list]));
+  // the same address twice in another block of the network: the page shows one block, the hint finds it
+  const elsewhereDuplicates = [...twins]
+    .filter(([at]) => blockStart(at) !== base)
+    .map(([at, list]) => ({ n: at & 255, net: intToIp(blockStart(at)), ip: intToIp(at), names: list.map((d) => d.name).join(", "), home: blockStart(at) === home }));
 
   // the DHCP range of the box, and the part of it that falls into the block shown
   const from = ipToInt(network.pool_from);
@@ -229,6 +233,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     devices,
     everyone,
     duplicates,
+    elsewhereDuplicates,
     usable: usable.length,
     used: used.length,
     online: used.filter((c) => c.device.online).length,
@@ -290,6 +295,9 @@ export function addressHints(m, { fixedKnown }) {
   const inBlock = m.base === m.home ? "" : `@${intToIp(m.base)}`;
   for (const [n, list] of m.duplicates) {
     hints.push({ id: `dup:${n}${inBlock}`, level: "bad", key: "dup", values: { ip: at(n), names: list.map((d) => d.name).join(", ") }, n });
+  }
+  for (const d of m.elsewhereDuplicates) {
+    hints.push({ id: `dup:${d.n}${d.home ? "" : `@${d.net}`}`, level: "bad", key: "dupElsewhere", values: { ip: d.ip, names: d.names, net: d.net }, n: null, jump: { net: d.net, n: d.n } });
   }
   if (!m.dhcp) hints.push({ id: "dhcp-off", level: "warn", key: "dhcpOff", values: {}, n: null });
   for (const n of [...m.reserved].sort((a, b) => a - b)) {
@@ -512,6 +520,41 @@ function matches(m, cell, ctx) {
   return hay.toLowerCase().includes(query.toLowerCase());
 }
 
+/**
+ * What a search finds in the other blocks of a larger network: devices by address, name, vendor and
+ * note, and entries by name and note. [{ ip, net, n, name }] by address; empty for a /24 or no search.
+ */
+export function elsewhere(m, own, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!m.wider || !q) return [];
+  const found = [];
+  for (const d of m.everyone.values()) {
+    if (blockStart(d.at) === m.base) continue;
+    const name = own.names?.[d.mac] || d.name;
+    if (`${d.ip} ${name} ${d.name} ${d.vendor ?? ""} ${own.notes?.[d.ip] ?? ""}`.toLowerCase().includes(q)) found.push({ ip: d.ip, net: intToIp(blockStart(d.at)), n: d.at & 255, name });
+  }
+  for (const e of own.entries ?? []) {
+    const base = e.net ? ipToInt(e.net) : m.home;
+    if (base === null || base === m.base) continue;
+    const ip = intToIp((base + e.from) >>> 0);
+    if (`${ip} ${e.name} ${e.note ?? ""}`.toLowerCase().includes(q)) found.push({ ip, net: intToIp(base), n: e.from, name: e.name });
+  }
+  return found.sort((a, b) => ipToInt(a.ip) - ipToInt(b.ip));
+}
+
+const SHOWN_ELSEWHERE = 8;
+
+function elsewhereList(list, t) {
+  if (!list.length) return "";
+  const x = t.addr.elsewhere;
+  const rows = list
+    .slice(0, SHOWN_ELSEWHERE)
+    .map((r) => `<li><button class="elsebtn" data-ablock="${escapeHtml(r.net)}" data-an="${r.n}" data-k="else-${escapeHtml(r.ip)}"><span class="mono">${escapeHtml(r.ip)}</span><span>${escapeHtml(r.name || t.addr.nobody)}</span></button></li>`)
+    .join("");
+  const more = list.length > SHOWN_ELSEWHERE ? `<p class="hint">${escapeHtml(fill(x.more, { n: list.length - SHOWN_ELSEWHERE }))}</p>` : "";
+  return `<div class="aelse"><span class="label">${escapeHtml(fill(x.title, { n: list.length }))}</span><ul>${rows}</ul>${more}</div>`;
+}
+
 function countFor(m, filter, ctx) {
   return m.cells.filter((c) => matches(m, c, { ...ctx, filter, query: "" })).length;
 }
@@ -564,7 +607,7 @@ function hintsCard(m, hints, own, t) {
     ? shown
         .map((h) => {
           const values = Object.fromEntries(Object.entries(h.values).map(([k, v]) => [k, escapeHtml(String(v))]));
-          return `<div class="ahint ${h.level}"><button class="hbody" data-ahint="${escapeHtml(h.id)}" ${h.n === null ? "disabled" : `data-an="${h.n}"`}><span aria-hidden="true">${{ bad: "⛔", warn: "⚠", info: "ℹ" }[h.level]}</span><span>${fill(a.hints[h.key], values)}</span></button>
+          return `<div class="ahint ${h.level}"><button class="hbody" data-ahint="${escapeHtml(h.id)}" ${h.jump ? `data-ablock="${escapeHtml(h.jump.net)}" data-an="${h.jump.n}"` : h.n === null ? "disabled" : `data-an="${h.n}"`}><span aria-hidden="true">${{ bad: "⛔", warn: "⚠", info: "ℹ" }[h.level]}</span><span>${fill(a.hints[h.key], values)}</span></button>
             <button class="hx" data-amute="${escapeHtml(h.id)}" title="${escapeHtml(a.hintHideTitle)}">${escapeHtml(a.hintHide)}</button></div>`;
         })
         .join("")
@@ -935,6 +978,7 @@ export function renderAddresses(ctx) {
       <section class="card sec"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
           <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
         <label class="search"><span class="sr">${escapeHtml(a.search)}</span><input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
+        ${elsewhereList(elsewhere(model, all, addr.query), t)}
         ${addr.view === "map" ? mapView(model, c) : listView(model, c)}</section>
     </div>
     ${zonesCard(model, t, ctx.language)}${ctx.canWrite && model.dhcp ? poolCard(model, c) : ""}${exportCard(model, c)}${detailDialog(model, c)}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;

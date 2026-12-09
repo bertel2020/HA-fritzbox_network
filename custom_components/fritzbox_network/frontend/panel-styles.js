@@ -1439,6 +1439,11 @@ export const PANEL_CSS = `
   .poolform.wide .afield { width: 150px; }
   .ablock .afield { margin-top: 0; max-width: 360px; }
   .ablock .hint { margin-bottom: 0; }
+  .aelse { margin: 0 0 12px; }
+  .aelse ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+  .elsebtn { display: flex; gap: 12px; align-items: baseline; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 8px; text-align: left; background: var(--soft); }
+  .elsebtn:hover { background: var(--accent-soft); }
+  .elsebtn .mono { color: var(--muted); flex: none; }
   .aopts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 12px; }
   .acheck { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   .abar { display: flex; height: 34px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin: 4px 0 18px; }

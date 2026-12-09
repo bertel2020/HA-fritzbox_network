@@ -180,6 +180,12 @@ export class AddressMethods {
       if (addr.sel === n) return true;
       addr.sel = n;
       this._focusDetail = true;
+    } else if (ds.ablock !== undefined && ds.ahint === undefined) {
+      // a hit of the search in another block: go there and open the address
+      addr.block = ds.ablock;
+      addr.query = "";
+      addr.sel = Number(ds.an);
+      this._focusDetail = true;
     } else if (ds.asort) {
       const same = addr.sort?.key === ds.asort;
       addr.sort = { key: ds.asort, dir: same ? -(addr.sort.dir ?? 1) : 1 };
@@ -199,6 +205,7 @@ export class AddressMethods {
     else if (ds.apool === "reset") addr.poolDraft = null;
     else if (ds.ahint) {
       if (ds.an === undefined) return true;
+      if (ds.ablock !== undefined) addr.block = ds.ablock;
       addr.sel = Number(ds.an);
       this._focusDetail = true;
     } else if (ds.amute) {
