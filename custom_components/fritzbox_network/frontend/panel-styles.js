@@ -1759,6 +1759,8 @@ export const PANEL_CSS = `
   .ph-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph-row.miss .ph-name > span:first-child { color: var(--bad); }
   .ph-msg.new .ph-name > span:first-child { font-weight: 700; }
+  /* an open row shows the whole name and the line under it: the detail does not repeat them */
+  .ph-main[aria-expanded="true"] .ph-name > span:first-child, .ph-main[aria-expanded="true"] .ph-meta { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .ph-masked { letter-spacing: .1em; color: var(--muted); }
   .ph-act { display: flex; gap: 2px; align-items: center; }
   .ph-act .icon-btn, .ph-num .icon-btn { color: var(--accent); }

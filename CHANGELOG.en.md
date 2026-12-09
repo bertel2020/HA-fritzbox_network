@@ -42,6 +42,7 @@ All notable changes to this integration are recorded here.
 - Box: "Check again" after a restart that takes too long keeps the focus instead of sending it to the page heading. Once the box is back it goes to "Hide".
 - Phone: the card "Phone needs FRITZ!Box Phone" was wider than the screen on a phone and had no padding; the title and the names of the features now wrap instead of being cut off.
 - Panel: a button without a key of its own (paging of the tables, choosing and deleting routes, "Select all") keeps the focus when the page is drawn anew.
+- Phone: an open call row shows the whole name and the line below it (time, kind, device) over several lines instead of cutting it with "…"; the details do not repeat them.
 
 ## 1.23.0 – 2026-12-05
 
