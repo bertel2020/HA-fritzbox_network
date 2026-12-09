@@ -1158,7 +1158,8 @@ export const PANEL_CSS = `
   .dialog ul { margin: 8px 0; padding-left: 20px; max-height: min(40vh, 280px); overflow: auto; }
   .dialog .btn-row { justify-content: flex-end; margin-top: 20px; }
   /* in a long dialog (a short, wide screen) the buttons stay at the lower edge instead of below the fold */
-  .dialog:not(.adlg) > .btn-row { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0 24px; margin: 8px 0 -24px; }
+  .dialog.groups .groupform > .btn-row,
+  .dialog:not(.adlg) > .btn-row { position: sticky; bottom: -24px; z-index: 3; background: var(--surface); padding: 12px 24px 24px; margin: 8px -24px -24px; }
   .dialog .opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 10px 12px; margin-top: 12px; cursor: pointer; }
   .dialog .opt input { margin: 3px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--bad); }
   .dialog .opt small { display: block; font-size: 12px; color: var(--muted); }

@@ -32,6 +32,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Umsteigen: Der Reiter „Umsteigen“ bleibt, solange die Seite offen ist, auch während „Neu prüfen“ liest und wenn das Lesen fehlschlägt oder FRITZ!Box Tools fehlt (er verschwand unter dem Nutzer).
 - Panel: Auf Touchgeräten (grober Zeiger) sind auch die Filter-Chips, Umschalter, Menüeinträge und Seitenknöpfe mindestens 44 px hoch, nicht mehr nur bis 600 px Breite (Tablets).
 - Dialoge: Ist ein Dialog höher als der Bildschirm (etwa der Umsteigen-Dialog auf einem Handy im Querformat), bleiben seine Knöpfe am unteren Rand sichtbar, statt unter dem sichtbaren Bereich zu liegen.
+- Dialoge: Auch in den Dialogen „Adressgruppen“ und „Eintrag“ bleiben die Knöpfe auf einem flachen Bildschirm am unteren Rand sichtbar.
 
 ## 1.23.0 – 2026-12-05
 
