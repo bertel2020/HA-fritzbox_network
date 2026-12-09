@@ -34,6 +34,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Dialoge: Ist ein Dialog höher als der Bildschirm (etwa der Umsteigen-Dialog auf einem Handy im Querformat), bleiben seine Knöpfe am unteren Rand sichtbar, statt unter dem sichtbaren Bereich zu liegen.
 - Dialoge: Auch in den Dialogen „Adressgruppen“ und „Eintrag“ bleiben die Knöpfe auf einem flachen Bildschirm am unteren Rand sichtbar.
 - WLAN: Auf einem flachen Bildschirm (Handy quer) ist der QR-Code des Gast-Zugangs kleiner, damit das Passwort darunter ohne Scrollen im Blick ist.
+- Dialoge: Bei sehr wenig Platz (Handy quer mit Bildschirmtastatur) liegt ein Eingabefeld nicht mehr unter den festen Knöpfen, sondern wird darüber gescrollt.
 
 ## 1.23.0 – 2026-12-05
 

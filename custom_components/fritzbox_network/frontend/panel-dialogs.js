@@ -35,6 +35,8 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     // a long dialog opens at its beginning, with the question; the focus does not scroll it to the buttons
     (input ?? no).focus({ preventScroll: true });
     dialog.scrollTop = 0;
+    // on a very short screen the field may lie under the buttons at the lower edge: then it is scrolled into view
+    input?.scrollIntoView?.({ block: "nearest" });
     input?.select();
     let open = true;
     if (box) {

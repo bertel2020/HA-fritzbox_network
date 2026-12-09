@@ -1155,6 +1155,8 @@ export const PANEL_CSS = `
   .backdrop.open { display: grid; }
   .dialog { width: min(440px, 100%); background: var(--surface); border-radius: 16px; padding: 24px; box-shadow: 0 6px 24px rgb(0 0 0 / 28%); max-height: 90vh; overflow: auto; }
   .dialog h2 { margin-bottom: 8px; }
+  /* a field that gets the focus is scrolled above the buttons that stay at the lower edge, not under them */
+  .dialog { scroll-padding-bottom: 96px; }
   .dialog ul { margin: 8px 0; padding-left: 20px; max-height: min(40vh, 280px); overflow: auto; }
   .dialog .btn-row { justify-content: flex-end; margin-top: 20px; }
   /* in a long dialog (a short, wide screen) the buttons stay at the lower edge instead of below the fold */
