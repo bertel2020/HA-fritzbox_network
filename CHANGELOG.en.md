@@ -48,6 +48,7 @@ All notable changes to this integration are recorded here.
 - Phone › Statistics: long names in the rankings wrap instead of being cut off, and a caller with neither name nor number is shown as "Unknown" instead of an empty line.
 - Phone › Statistics: a named caller that was recognised as spam now carries the red note "suspected spam" behind the number in the rankings too; before it only showed for numbers without a name.
 - Phone › Statistics: in privacy mode a row of the ranking keeps the focus when it is tapped and the name is shown (before, the focus was lost).
+- Phone › Statistics: in privacy mode "Per own number" shows the own numbers shortened, not in clear. The note below no longer names fields (`called_number`) but explains in one sentence how the count works.
 
 ## 1.23.0 – 2026-12-05
 

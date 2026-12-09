@@ -48,6 +48,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Telefon › Statistik: In den Ranglisten werden lange Namen umgebrochen, statt hart abgeschnitten zu werden, und ein Anrufer ohne Name und Nummer heißt „Unbekannt“ statt leer zu bleiben.
 - Telefon › Statistik: Ein Anrufer mit Namen, der als Spam erkannt wurde, trägt in den Ranglisten jetzt auch den roten Hinweis „Spamverdacht“ hinter der Nummer; bisher stand er nur bei Nummern ohne Namen.
 - Telefon › Statistik: Im Datenschutzmodus behält eine Zeile der Rangliste den Fokus, wenn man sie antippt und der Name sichtbar wird (bisher ging der Fokus verloren).
+- Telefon › Statistik: Im Datenschutzmodus zeigt „Je eigener Rufnummer“ die eigenen Nummern gekürzt, nicht im Klartext. Die Fußnote darunter nennt keine Feldnamen (`called_number`) mehr, sondern erklärt in einem Satz, wie gezählt wird.
 
 ## 1.23.0 – 2026-12-05
 
