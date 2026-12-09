@@ -46,6 +46,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Telefon: Der Name und das Datum einer Nachricht auf dem Anrufbeantworter brechen um, statt mit „…“ abgeschnitten zu werden; die Abspielen-Taste ist auf Touchgeräten 44 px groß.
 - Telefon: Die Zeile unter einer Kennzahl der Statistik („Ø 6 Min. je Gespräch“) bricht auch im Querformat um, statt mit „…“ abgeschnitten zu werden.
 - Telefon › Statistik: In den Ranglisten werden lange Namen umgebrochen, statt hart abgeschnitten zu werden, und ein Anrufer ohne Name und Nummer heißt „Unbekannt“ statt leer zu bleiben.
+- Telefon › Statistik: Ein Anrufer mit Namen, der als Spam erkannt wurde, trägt in den Ranglisten jetzt auch den roten Hinweis „Spamverdacht“ hinter der Nummer; bisher stand er nur bei Nummern ohne Namen.
 
 ## 1.23.0 – 2026-12-05
 
