@@ -31,6 +31,7 @@ All notable changes to this integration are recorded here.
 - Switch-over: the error "entities could not be read" is announced to screen readers, and after "Check again" the focus stays on the button.
 - Switch-over: the "Switch over" tab stays while its page is open, also while "Check again" reads and when reading fails or FRITZ!Box Tools is missing (it vanished under the user).
 - Panel: on touch devices (coarse pointer) the filter chips, toggles, menu entries and page buttons are at least 44 px high too, no longer only up to 600 px wide (tablets).
+- Dialogs: when a dialog is taller than the screen (the switch-over dialog on a phone in landscape, say), its buttons stay visible at the lower edge instead of lying below the visible area.
 
 ## 1.23.0 – 2026-12-05
 
