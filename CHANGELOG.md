@@ -39,6 +39,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - WLAN-Passwort: Die Eingabetaste in einem der Felder setzt das Passwort, sobald die Regeln erfüllt sind (vorher tat sie nichts).
 - Panel: „Erneut versuchen“ auf den Fehlerkarten und „Verbindung prüfen“ behalten den Fokus: Verschwindet der Knopf, während geladen oder geprüft wird, geht der Fokus beim Wiedererscheinen zurück auf ihn.
 - Box und Internet: Die Adressen „vorher“ und „jetzt“ nach „Verbindung erneuern“ stehen auf einem Handy untereinander in zwei Spalten, statt nebeneinander umzubrechen (die Liste war kein Raster). Nach „Jetzt neu starten“ geht der Fokus auf „Neu starten“ zurück, sobald die Box wieder da ist.
+- Box: „Erneut prüfen“ nach einem Neustart, der zu lange dauert, behält den Fokus, statt ihn auf die Seitenüberschrift zu schicken. Ist die Box wieder da, geht er auf „Ausblenden“.
 
 ## 1.23.0 – 2026-12-05
 

@@ -39,6 +39,7 @@ All notable changes to this integration are recorded here.
 - Wi-Fi password: the Enter key in one of the fields sets the password once the rules are met (it did nothing before).
 - Panel: "Try again" on the error cards and "Check connection" keep the focus: when the button is gone while it loads or checks, the focus goes back to it when it returns.
 - Box and Internet: the addresses "before" and "now" after "Reconnect" are shown one below the other in two columns on a phone, instead of breaking side by side (the list was not a grid). After "Restart now" the focus goes back to "Restart" once the box is back.
+- Box: "Check again" after a restart that takes too long keeps the focus instead of sending it to the page heading. Once the box is back it goes to "Hide".
 
 ## 1.23.0 – 2026-12-05
 

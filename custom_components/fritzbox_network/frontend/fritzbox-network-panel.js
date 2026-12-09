@@ -2805,7 +2805,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else showToast(this.shadowRoot, this._t.boxPage.restart.late);
     }
     this._update();
-    pageTitle(this.shadowRoot)?.focus({ preventScroll: true });
+    // the check stays where the finger was while the box is still away; once it is back the note offers "Hide"
+    const next = this.shadowRoot.querySelector('#box-view [data-k="box-check"], #box-view [data-k="box-restart-clear"]');
+    (next ?? pageTitle(this.shadowRoot))?.focus({ preventScroll: true });
   }
 
   /** The radio networks of the box, read when the page opens. */
