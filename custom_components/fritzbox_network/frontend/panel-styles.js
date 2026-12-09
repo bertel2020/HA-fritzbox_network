@@ -1881,7 +1881,8 @@ export const PANEL_CSS = `
   .ph-rank button.rk:hover { background: var(--soft); }
   .ph-rank .rn { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .ph-rank .rw { min-width: 0; display: grid; gap: 2px; }
-  .ph-rank .rt { display: flex; gap: 6px; align-items: center; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ph-rank .rt { display: block; font-weight: 500; overflow-wrap: anywhere; }
+  .ph-rank .rt svg.i { display: inline-block; vertical-align: -2px; margin-left: 6px; }
   .ph-rank .rt svg.i { width: 14px; height: 14px; color: var(--warn); }
   .ph-rank .rw small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph-rank .rb { height: 6px; border-radius: 3px; background: var(--neutral-soft); overflow: hidden; }

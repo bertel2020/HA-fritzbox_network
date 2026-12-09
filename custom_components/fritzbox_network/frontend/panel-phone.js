@@ -829,7 +829,7 @@ function rankList(items, title, prefix, model, ctx, own = false) {
     .map((x, i) => {
       const key = `${prefix}:${x.key}`;
       const hide = !own && masked(ui, model.privacy, key);
-      const who = x.name ? (hide ? hiddenName(t) : esc(x.name)) : `<span class="mono">${esc(hide ? shortNumber(x.number) : x.number)}</span>`;
+      const who = x.name ? (hide ? hiddenName(t) : esc(x.name)) : `${x.number ? `<span class="mono">${esc(hide ? shortNumber(x.number) : x.number)}</span>` : esc(t.phone.calls.unknown)}`;
       const sub = own ? s.ownNumber : x.name ? (hide ? shortNumber(x.number) : x.number) : x.spam ? s.spamSuspect : x.area || s.notInBook;
       const inner = `<span class="rn">${i + 1}.</span><span class="rw"><span class="rt">${who}${x.vip && !hide ? ic("star") : ""}</span><small>${esc(sub)}</small><span class="rb" aria-hidden="true"><i style="width:${((x.n / max) * 100).toFixed(0)}%"></i></span></span><span class="rv">${x.n}<span class="sr"> ${esc(fill(s.callsN, { n: "" }).trim())}</span>${x.talk ? `<small>${esc(fmtMinutes(x.talk, t))}</small>` : ""}</span>`;
       return `<li>${hide ? `<button class="rk" data-act="ph-row" data-ph-key="${esc(key)}" data-k="ph-r-${esc(key)}" aria-label="${esc(fill(s.rankHidden, { n: i + 1 }))}">${inner}</button>` : `<div class="rk">${inner}</div>`}</li>`;
