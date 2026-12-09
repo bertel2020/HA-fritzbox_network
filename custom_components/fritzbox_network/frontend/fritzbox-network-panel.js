@@ -393,6 +393,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       wlanReveal: false,
       migrate: null,
       migrateFilter: "all",
+      migrateFailed: [],
       migrateHidden: false,
       // the phone page: what FRITZ!Box Telefon is there for, and what the page shows of it
       phoneFound: false,
@@ -1349,7 +1350,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.routesDraft = null;
     clearTimeout(this._restartTimer);
     this._dropSecret();
-    Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFilter: "all", migrateHidden: false });
+    Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFilter: "all", migrateHidden: false });
     this._phoneStop();
     this._phoneClearTimers();
     this._state.phone = phoneUi();
@@ -3018,6 +3019,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       const result = await this._ws("migrate/run", { token: scan.token });
       // one message: a second toast would replace the first, and "of them" would name nothing
+      this._state.migrateFailed = result.failed ?? [];
       const done = fill(m.toastDone, { n: result.updated });
       showToast(this.shadowRoot, result.failed.length ? `${done} ${fill(m.toastFailed, { n: result.failed.length })}` : done);
     } catch (err) {
@@ -3043,7 +3045,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!ok) return;
     try {
       const result = await this._ws("migrate/undo");
-      showToast(this.shadowRoot, fill(m.toastUndone, { n: result.back }));
+      this._state.migrateFailed = [];
+      const back = fill(m.toastUndone, { n: result.back });
+      showToast(this.shadowRoot, result.failed?.length ? `${back} ${fill(m.toastUndoFailed, { n: result.failed.length })}` : back);
     } catch (err) {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
@@ -3052,7 +3056,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   _renderMigrate() {
-    this._set("migrate-view", renderMigrate(this._state.migrate, { t: this._t, filter: this._state.migrateFilter }));
+    this._set("migrate-view", renderMigrate(this._state.migrate, { t: this._t, filter: this._state.migrateFilter, failed: this._state.migrateFailed }));
   }
 
   _onMigrateClick(ds) {

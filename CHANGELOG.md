@@ -27,6 +27,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Lange Namen von Automationen in der Umstiegsliste werden auf dem Handy umbrochen statt abgeschnitten, und ein langer Bestätigungsdialog öffnet am Anfang mit der Frage statt bei den Knöpfen.
 - Umsteigen: Nach „Einstellungen übernehmen“ und nach „Rückgängig“ bleibt der Fokus auf dem Knopf, der an die Stelle des gedrückten tritt, statt verloren zu gehen.
 - Umsteigen: Wenn beim Übernehmen einige Entitäten fehlschlagen, steht die Meldung „n davon ließen sich nicht übernehmen“ zusammen mit der Zahl der übernommenen in einer Meldung (die zweite verdrängte die erste). Nach einem Fehler bleibt der Fokus auf „Einstellungen übernehmen“.
+- Umsteigen: Was sich beim Übernehmen nicht übernehmen ließ, steht unter dem Hinweis „Übernommen“ mit der Entität und dem Grund (seit dem Lesen geändert, von Home Assistant abgelehnt). Beim Rückgängigmachen nennt die Meldung, wie viele sich nicht zurücksetzen ließen.
 
 ## 1.23.0 – 2026-12-05
 

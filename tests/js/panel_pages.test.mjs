@@ -529,6 +529,18 @@ test("the preview counts the results, groups the rows and names the reasons; tak
   assert.doesNotMatch(conflicts, /sensor\.fritz_cpu|Netzwerkgeräte/);
 });
 
+test("what could not be carried over is listed under the note of what was, with the reason", () => {
+  const done = { ...scan, done: { time: "2026-11-19T10:00:00+00:00", count: 6 } };
+  const failed = [{ entity_id: "sensor.a", reason: "changed" }, { entity_id: "sensor.<b>", reason: "error" }];
+  const html = migratePage.renderMigrate(done, { t, filter: "all", failed });
+  assert.match(html, /Übernommen: 6 Entitäten[\s\S]*2 ließen sich nicht übernehmen/);
+  assert.match(html, /sensor\.a<\/span> <span>seit dem Lesen der Liste geändert/);
+  assert.match(html, /sensor\.&lt;b&gt;<\/span> <span>Home Assistant hat die Änderung abgelehnt/);
+  assert.doesNotMatch(html, /sensor\.<b>/);
+  assert.doesNotMatch(migratePage.renderMigrate(done, { t, filter: "all", failed: [] }), /ließen sich nicht übernehmen/);
+  assert.doesNotMatch(migratePage.renderMigrate(scan, { t, filter: "all", failed }), /ließen sich nicht übernehmen/);
+});
+
 test("the preview says when it is read, failed, or FRITZ!Box Tools is missing or for another box", () => {
   assert.match(migratePage.renderMigrate(null, { t }), /aria-busy="true"/);
   assert.match(migratePage.renderMigrate("failed", { t }), /ließen sich nicht lesen[\s\S]*mig-rescan/);

@@ -1558,6 +1558,11 @@ export const PANEL_CSS = `
   .rules li.bad::before { content: "✕"; }
   .dialog .msg { color: var(--bad); font-size: 13px; min-height: 18px; margin: 10px 0 0; }
   .banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; padding: 14px 16px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+  .mfailed { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text); }
+  .mfailed li { margin: 6px 0; overflow-wrap: anywhere; }
+  .mfailed .mono { display: block; font-size: 12px; }
+  .mfailed li > span:not(.mono) { display: block; color: var(--muted); font-size: 12px; }
+  .banner + .banner { margin-top: 12px; }
   .banner.info { background: var(--accent-soft); color: var(--accent-hover); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
   .banner b { display: block; color: var(--text); font-weight: 500; }
   .banner span.t { color: var(--text); font-size: 13px; }
