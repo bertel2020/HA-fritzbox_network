@@ -36,6 +36,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - WLAN: Auf einem flachen Bildschirm (Handy quer) ist der QR-Code des Gast-Zugangs kleiner, damit das Passwort darunter ohne Scrollen im Blick ist.
 - Dialoge: Bei sehr wenig Platz (Handy quer mit Bildschirmtastatur) liegt ein Eingabefeld nicht mehr unter den festen Knöpfen, sondern wird darüber gescrollt.
 - WLAN-Passwort: Schlägt das Setzen fehl, steht der Fokus wieder im ersten Feld, statt verloren zu gehen (der gedrückte Knopf war während des Setzens gesperrt).
+- WLAN-Passwort: Die Eingabetaste in einem der Felder setzt das Passwort, sobald die Regeln erfüllt sind (vorher tat sie nichts).
 
 ## 1.23.0 – 2026-12-05
 

@@ -145,6 +145,12 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
     };
     const onKey = (event) => {
       if (event.key === "Escape" && !busy) return done(false);
+      // Enter in a field sends, once the rules are met; on a button it keeps its own meaning
+      if (event.key === "Enter" && (root.activeElement === pw1 || root.activeElement === pw2)) {
+        event.preventDefault();
+        if (!yes.disabled) yes.click();
+        return;
+      }
       if (event.key === "Tab") {
         const stops = [...dialog.querySelectorAll("input, button:not([disabled])")];
         const at = stops.indexOf(root.activeElement);

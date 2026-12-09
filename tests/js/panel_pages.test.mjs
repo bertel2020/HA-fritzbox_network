@@ -472,6 +472,49 @@ test("the password dialog checks while typing, sends only a valid password and e
   assert.equal(pw2.value, "");
 });
 
+test("Enter in a password field sends once the rules are met, and does nothing before", async () => {
+  const root = fakeRoot();
+  const keys = [];
+  const saved = globalThis.document;
+  globalThis.document = { addEventListener: (type, fn) => keys.push(fn), removeEventListener() {} };
+  const sent = [];
+  let asked;
+  try {
+    asked = dialogs.openPasswordDialog(root, t, {
+      title: "t",
+      rules: wlanPage.passwordRules,
+      generate: () => "x",
+      submit: async (password) => {
+        sent.push(password);
+      },
+    });
+  } finally {
+    globalThis.document = saved;
+  }
+  const dialog = root.els["#dialog"];
+  const pw1 = dialog.querySelector("#dlg-pw1");
+  const pw2 = dialog.querySelector("#dlg-pw2");
+  const yes = dialog.querySelector("#dlg-yes");
+  yes.click = () => yes.onclick();
+  const enter = () => {
+    let prevented = false;
+    keys[0]({ key: "Enter", preventDefault: () => (prevented = true) });
+    return prevented;
+  };
+  root.activeElement = pw2;
+  pw1.value = "kurz";
+  pw2.value = "kurz";
+  pw1.oninput();
+  assert.equal(enter(), true);
+  assert.deepEqual(sent, []);
+  pw1.value = pw2.value = "Sonnenblume-42";
+  pw1.oninput();
+  enter();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent, ["Sonnenblume-42"]);
+  assert.equal(await asked, true);
+});
+
 test("a new guest password goes to wlan/guest/password and the QR code is dropped", async () => {
   const { p, calls, root } = makePanel({ "wlan/list": wlan, "wlan/guest/secret": SECRET, "wlan/guest/password": { password: "x" } }, "wlan");
   await p._loadWlan();
