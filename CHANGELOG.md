@@ -29,6 +29,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Umsteigen: Wenn beim Übernehmen einige Entitäten fehlschlagen, steht die Meldung „n davon ließen sich nicht übernehmen“ zusammen mit der Zahl der übernommenen in einer Meldung (die zweite verdrängte die erste). Nach einem Fehler bleibt der Fokus auf „Einstellungen übernehmen“.
 - Umsteigen: Was sich beim Übernehmen nicht übernehmen ließ, steht unter dem Hinweis „Übernommen“ mit der Entität und dem Grund (seit dem Lesen geändert, von Home Assistant abgelehnt). Beim Rückgängigmachen nennt die Meldung, wie viele sich nicht zurücksetzen ließen.
 - Umsteigen: Der Fehler „Entitäten ließen sich nicht lesen“ wird Screenreadern angesagt, und nach „Neu prüfen“ bleibt der Fokus auf dem Knopf.
+- Umsteigen: Der Reiter „Umsteigen“ bleibt, solange die Seite offen ist, auch während „Neu prüfen“ liest und wenn das Lesen fehlschlägt oder FRITZ!Box Tools fehlt (er verschwand unter dem Nutzer).
 
 ## 1.23.0 – 2026-12-05
 

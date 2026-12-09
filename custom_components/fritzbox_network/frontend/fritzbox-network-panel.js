@@ -210,11 +210,12 @@ export function groupOf(page) {
   return TABS.find((group) => TAB_GROUPS[group].includes(page)) ?? "overview";
 }
 
-/** The pages of a tab that are offered: VPN where the box tells its connections, switching over while FRITZ!Box Tools is set up. */
+/** The pages of a tab that are offered: VPN where the box tells its connections, switching over while FRITZ!Box Tools is set up (and while that page is open). */
 export function pagesOf(group, state) {
   return (TAB_GROUPS[group] ?? []).filter((page) => {
     if (page === "vpn") return Array.isArray(state?.data?.vpn);
-    if (page === "migrate") return hasCore(state?.migrate);
+    // stays while it is open, so that it does not vanish under a rescan or after a failed one
+    if (page === "migrate") return hasCore(state?.migrate) || state?.tab === "migrate";
     if (page === "phone") return Boolean(state?.phoneFound) || !state?.phoneHidden;
     return true;
   });

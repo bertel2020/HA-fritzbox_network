@@ -179,6 +179,8 @@ test("the phone tab is always there, quiet without fritzbox_phone and gone only 
   assert.deepEqual(panel.pagesOf("phone", { phoneFound: false }), ["phone"]);
   assert.deepEqual(panel.pagesOf("phone", { phoneFound: false, phoneHidden: true }), []);
   assert.deepEqual(panel.pagesOf("phone", { phoneFound: true, phoneHidden: true }), ["phone"]);
+  assert.ok(!panel.pagesOf("devices", { migrate: null, tab: "filter" }).includes("migrate"));
+  assert.ok(panel.pagesOf("devices", { migrate: null, tab: "migrate" }).includes("migrate"));
   assert.deepEqual(panel.pagesOf("phone", { phoneFound: true }), ["phone"]);
   assert.equal(panel.renderSubTabs("phone", t, { phoneFound: true }), "");
   assert.match(panel.renderNav({ tab: "net", data: {}, phoneFound: false }, t), /<button role="tab" class="quiet" tabindex="-1" data-tab="phone" aria-selected="false">Telefon<\/button>/);
