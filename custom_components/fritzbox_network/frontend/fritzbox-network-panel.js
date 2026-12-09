@@ -1541,7 +1541,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
     // a button that was pressed and is gone while the page loads or the work runs (retry, run) gets the focus once it is back
-    const refocus = !again && !active && this._refocusKey ? `[data-k="${CSS.escape(this._refocusKey)}"]` : null;
+    const refocus = this._refocusKey && (!active || ds) ? `[data-k="${CSS.escape(this._refocusKey)}"]` : null;
     const caret = again && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     // what was folded open stays open
     const open = [...(el.querySelectorAll?.("details[data-keep][open]") ?? [])].map((d) => d.dataset.keep);
@@ -1552,7 +1552,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
     const back = again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
-    const returned = refocus ? el.querySelector(refocus) : null;
+    const returned = refocus && !back ? el.querySelector(refocus) : null;
     if (returned) {
       returned.focus({ preventScroll: true });
       if (this.shadowRoot.activeElement === returned) this._refocusKey = null;
@@ -2386,7 +2386,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onClick(event) {
     const t = this._t;
     const pressed = event.target.closest?.("button[data-k]");
-    this._refocusKey = /-retry$|^check-run$/.test(pressed?.dataset.act ?? "") ? pressed.dataset.k : null;
+    if (pressed) this._refocusKey = /-retry$|^check-run$/.test(pressed.dataset.act ?? "") ? pressed.dataset.k : null;
     if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();
     const option = event.target.closest?.("[data-dp-value]");
     if (option) return this._pickDevice(option.dataset.dp, option.dataset.dpValue);
@@ -2678,6 +2678,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       danger: true,
     });
     if (!ok) return;
+    // the button is locked while the box restarts and loses the focus: it gets it back when it is free again
+    this._refocusKey = kind;
     const before = state.data?.internet?.external_ipv4 ?? null;
     try {
       await this._ws(kind === "reconnect" ? "internet/reconnect" : "box/reboot");

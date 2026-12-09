@@ -38,6 +38,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - WLAN-Passwort: Schlägt das Setzen fehl, steht der Fokus wieder im ersten Feld, statt verloren zu gehen (der gedrückte Knopf war während des Setzens gesperrt).
 - WLAN-Passwort: Die Eingabetaste in einem der Felder setzt das Passwort, sobald die Regeln erfüllt sind (vorher tat sie nichts).
 - Panel: „Erneut versuchen“ auf den Fehlerkarten und „Verbindung prüfen“ behalten den Fokus: Verschwindet der Knopf, während geladen oder geprüft wird, geht der Fokus beim Wiedererscheinen zurück auf ihn.
+- Box und Internet: Die Adressen „vorher“ und „jetzt“ nach „Verbindung erneuern“ stehen auf einem Handy untereinander in zwei Spalten, statt nebeneinander umzubrechen (die Liste war kein Raster). Nach „Jetzt neu starten“ geht der Fokus auf „Neu starten“ zurück, sobald die Box wieder da ist.
 
 ## 1.23.0 – 2026-12-05
 

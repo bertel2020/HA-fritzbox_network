@@ -1495,7 +1495,7 @@ export const PANEL_CSS = `
   .bad-ico { color: var(--bad); display: inline-flex; }
   .tile .na { color: var(--muted); font-weight: 400; font-size: 14px; }
   .tiles.counter b { font-variant-numeric: tabular-nums; }
-  dl.kv { grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }
+  dl.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: baseline; font-size: 13px; }
   dl.kv dd { text-align: right; }
   .act { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
   .sec > .label + .act { border-top: 0; padding-top: 0; }
