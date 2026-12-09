@@ -231,6 +231,9 @@ export function tabKeyTarget(tabs, from, key) {
   return to === undefined ? null : tabs[(to + tabs.length) % tabs.length];
 }
 
+/** The pages that have a row of buttons of their own: the switch between the pages stands in that row. */
+export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
+
 /** The switch between the pages of the tab of the open page; nothing where the tab has only one. */
 export function renderSubTabs(active, t, state = {}) {
   const group = groupOf(active);
@@ -238,7 +241,7 @@ export function renderSubTabs(active, t, state = {}) {
   if (pages.length < 2) return "";
   return `<div class="seg subtabs" role="tablist" aria-label="${escapeHtml(t.tabs[group])}">${pages
     .map((id) => {
-      return `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
+      return `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
     })
     .join("")}</div>`;
 }
@@ -873,6 +876,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         clients: state.data?.clients ?? [],
         sel: state.routesSel,
         fixed: state.routesFixed,
+        subTabs: this._subTabs("routes"),
       })
     );
     this._ensureRouteFixed();
@@ -1556,9 +1560,15 @@ class FritzboxNetworkPanel extends HTMLElement {
     return cached.value;
   }
 
+  /** The switch between the pages, for a page that carries it in its own head. */
+  _subTabs(tab) {
+    return renderSubTabs(tab, this._t, this._state);
+  }
+
   /** In a narrow panel the row of pages scrolls: bring the chosen one into it, without moving the page. */
   _showSubTab() {
-    const row = this.shadowRoot.querySelector("#subtabs .subtabs");
+    // the page of another tab may still hold its own row, hidden
+    const row = [...this.shadowRoot.querySelectorAll(".subtabs")].find((el) => el.offsetParent !== null);
     const chosen = row?.querySelector('[aria-selected="true"]');
     if (!chosen?.getBoundingClientRect) return;
     const outer = row.getBoundingClientRect();
@@ -1639,7 +1649,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._set("bnav", ready ? renderNav(state, t, { icons: true, bottom: true, stale }) : "");
     this._set("managehost", ready ? renderManage(state, t, stale) : "");
     const drawn = this._html.subtabs;
-    this._set("subtabs", ready && !onDevice ? renderSubTabs(tab, t, state) : "");
+    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state) : "");
     if (drawn !== this._html.subtabs) this._showSubTab();
     this._set("migbanner", ready ? renderBanner(state.migrate, { t, hidden: state.migrateHidden, tab }) : "");
     if (!ready) return;

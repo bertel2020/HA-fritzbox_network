@@ -4,6 +4,10 @@ All notable changes to this integration are recorded here.
 
 ## Unreleased
 
+### Changed
+
+- Panel: the sub-tabs (for example Connection, Data volume, Port forwarding, VPN) are a flat row with an underline instead of a box and take less height. On the Addresses and Routes pages they share a row with the buttons of the page.
+
 ### New
 
 - Diagnostics: interfaces and connections of the devices in the mesh data, without MAC addresses and names but with the vendor. Helps when a device is not assigned to an access point ([#8](https://github.com/bertel2020/HA-fritzbox_network/issues/8)).

@@ -25,6 +25,7 @@ export class AddressMethods {
         clients: this._state.data?.clients ?? [],
         nodes: this._state.data?.nodes ?? [],
         canWrite: Boolean(this._state.data?.can_write),
+        subTabs: this._subTabs("addresses"),
       })
     );
   }

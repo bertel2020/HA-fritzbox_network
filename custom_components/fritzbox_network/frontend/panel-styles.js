@@ -480,6 +480,19 @@ export const PANEL_CSS = `
     .seg.subtabs button { flex: 1 0 auto; border-top: 0; border-left: 0; text-align: center; }
     .seg.subtabs button:first-child { border-left: 0; } }
   @container app (max-width: 380px) { .seg.subtabs button { padding: 0 8px; } }
+  /* the pages of a tab: a flat row of words with a line under the open one, no box */
+  .seg.subtabs { display: flex; gap: 4px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+  .seg.subtabs button { min-height: 36px; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .seg.subtabs button[aria-selected="true"] { background: none; box-shadow: none; color: var(--accent-hover); border-bottom-color: var(--accent); }
+  .pheadrow > .subtabs { margin-bottom: 0; }
+  .pheadrow:has(> .subtabs) { margin-bottom: var(--gap); }
+  /* wide: the line runs under the whole row, the buttons of the page stand on it beside the pages */
+  @container app (min-width: 601px) {
+    .pheadrow:has(> .subtabs) { flex-wrap: nowrap; align-items: flex-end; border-bottom: 1px solid var(--line); }
+    .pheadrow > .subtabs { border-bottom: 0; flex: 0 1 auto; min-width: 0; }
+    .pheadrow:has(> .subtabs) > .btn-row, .pheadrow:has(> .subtabs) > .btn { padding-bottom: 6px; }
+  }
+  @container app (max-width: 600px) { .pheadrow > .btn-row, .pheadrow > .btn { margin-top: 12px; } }
   .opts { margin: 16px 0; }
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .stat { border-radius: 12px; padding: 12px; background: var(--soft); }
@@ -1217,7 +1230,8 @@ export const PANEL_CSS = `
     .stile .s { align-items: flex-start; } .stile .s > .dot { margin-top: 5px; flex: none; }
     .stile .s > span:not(.dot) { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     /* a row of pages that goes on beyond the edge shows it with a shade at that edge, which goes when it is scrolled to the end */
-    .seg.subtabs, .seg.logseg, .ph-seg { background: linear-gradient(to right, var(--soft) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--soft) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--soft); }
+    .seg.logseg, .ph-seg { background: linear-gradient(to right, var(--soft) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--soft) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--soft); }
+    .seg.subtabs { background: linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--bg); }
   }
   .sec > .label { display: flex; align-items: center; min-height: 34px; }
   .trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px 24px; margin-top: 8px; }

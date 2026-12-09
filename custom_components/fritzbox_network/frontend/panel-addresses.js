@@ -962,7 +962,7 @@ export function renderAddresses(ctx) {
   const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block }) : null;
   // the entries and groups of the block shown; without a network there are none to sort into blocks
   const own = model ? ownOfBlock(all, model.base, model.home) : all;
-  const back = `${ctx.subTabs ?? ""}<div class="phead"><div class="pheadrow"><h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>
+  const back = `<div class="phead"><div class="pheadrow">${ctx.subTabs ?? ""}<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>
     ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button>${groupsButton(own, t)}<button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
   if (addr.status === "loading") return `${back}${loadingCard(t)}`;
   if (addr.status === "failed") return `${back}${errorCard(t, a.failed, { retry: "addr-retry" })}`;

@@ -1494,8 +1494,8 @@ test("the gear of Manage is the current page on all of its pages, and each page 
 
   // tabs carry aria-selected only, never aria-pressed
   const switchBar = panel.renderSubTabs("cleanup", t);
-  assert.match(switchBar, /data-tab="filter" aria-selected="false">Einbinden/);
-  assert.match(switchBar, /data-tab="cleanup" aria-selected="true">Aufräumen/);
+  assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter">Einbinden/);
+  assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup">Aufräumen/);
   assert.doesNotMatch(switchBar, /aria-pressed/);
   assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look"]);
 });
@@ -1784,7 +1784,7 @@ test("the routes page counts the routes and warns where the gateway is offline",
   assert.equal(m.on, 2);
   assert.equal(m.down.length, 1);
   const html = routesPage.renderRoutes(routeRows, { t, subTabs: "<i>tabs</i>" });
-  assert.match(html, /^<i>tabs<\/i>/);
+  assert.match(html, /^<div class="phead"><div class="pheadrow"><i>tabs<\/i>/);
   assert.match(html, /Keller ist offline\. Der Verkehr an 192\.168\.2\.0\/24 geht ins Leere/);
   assert.match(html, /href="#\/device\/aabbccddee01">Pi &lt;b&gt;<\/a>/);
   assert.match(html, /172\.16\.0\.0\/16[\s\S]*192\.0\.2\.99[\s\S]*Metrik 20/);

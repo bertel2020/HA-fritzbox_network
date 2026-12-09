@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## Unveröffentlicht
 
+### Geändert
+
+- Panel: Die Untertabs (zum Beispiel Verbindung, Datenvolumen, Portfreigaben, VPN) sind eine flache Leiste mit Unterstrich statt eines Kastens und brauchen weniger Höhe. Auf den Seiten Adressen und Routen stehen sie in einer Zeile mit den Knöpfen der Seite.
+
 ### Neu
 
 - Diagnosedaten: für die Geräte aus den Mesh-Daten Schnittstellen und Verbindungen, ohne MAC-Adressen und Namen, aber mit Hersteller. Hilft, wenn ein Gerät keinem Access Point zugeordnet wird ([#8](https://github.com/bertel2020/HA-fritzbox_network/issues/8)).
