@@ -24,6 +24,7 @@ All notable changes to this integration are recorded here.
 - Wi-Fi: in the dialog with the QR code of the guest network, "Show password" and "Copy password" had no effect or ran twice, because every click was handled twice. On a phone the password fields are also 44 px high.
 - Panel: in the dialog "Restart the box?" the last point of the list was cut off on a phone and only visible by scrolling inside the list. Lists in dialogs now show up to 280 px before they scroll.
 - Panel: the placeholder in the search field of the command palette ends in "…" on narrow screens instead of being cut off in the middle of a word.
+- Panel: long automation names in the switch-over list wrap on a phone instead of being cut off, and a long confirmation dialog opens at its beginning with the question instead of at the buttons.
 
 ## 1.23.0 – 2026-12-05
 

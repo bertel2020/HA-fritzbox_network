@@ -1576,7 +1576,7 @@ export const PANEL_CSS = `
   .mrow .ent .mono { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .mrow .ent b.mono { color: var(--text); font-size: 13px; }
   .mrow .arrow { color: var(--muted); text-align: center; }
-  .mrow .why { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+  .mrow .why { grid-column: 1 / -1; font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
   .mrow .why.warn { color: var(--warn); }
   .mrow .why.bad { color: var(--bad); }
   .mrow.dim .ent { opacity: .65; }

@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - WLAN: Im Dialog mit dem QR-Code des Gastzugangs zeigten „Passwort anzeigen“ und „Passwort kopieren“ keine Wirkung beziehungsweise liefen doppelt, weil jeder Klick zweimal verarbeitet wurde. Auf dem Handy haben außerdem die Passwortfelder 44 px Höhe.
 - Panel: Im Dialog „Box neu starten?“ war der letzte Punkt der Liste auf dem Handy abgeschnitten und nur durch Scrollen in der Liste sichtbar. Listen in Dialogen zeigen jetzt bis zu 280 px, bevor sie scrollen.
 - Panel: Der Platzhalter im Suchfeld der Befehlspalette endet auf schmalen Bildschirmen mit „…“ statt mitten im Wort abgeschnitten zu sein.
+- Panel: Lange Namen von Automationen in der Umstiegsliste werden auf dem Handy umbrochen statt abgeschnitten, und ein langer Bestätigungsdialog öffnet am Anfang mit der Frage statt bei den Knöpfen.
 
 ## 1.23.0 – 2026-12-05
 

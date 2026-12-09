@@ -32,7 +32,9 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     const no = dialog.querySelector("#dlg-no");
     const yes = dialog.querySelector("#dlg-yes");
     const box = option ? dialog.querySelector("#dlg-opt") : null;
-    (input ?? no).focus();
+    // a long dialog opens at its beginning, with the question; the focus does not scroll it to the buttons
+    (input ?? no).focus({ preventScroll: true });
+    dialog.scrollTop = 0;
     input?.select();
     let open = true;
     if (box) {
