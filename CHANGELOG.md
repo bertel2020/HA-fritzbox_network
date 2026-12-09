@@ -20,6 +20,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Panel: Auf dem Handy sind die Untertabs und die Sortierköpfe der Adressliste 44 px hoch und damit leichter zu treffen.
 - Panel: Beim Blättern von Gerät zu Gerät bleibt der Fokus auf dem Titel der Seite, statt beim Neuzeichnen verloren zu gehen.
 - Panel: Auf dem Handy sind in den Dialogen der Adressen und im Routenformular Eingabefelder, Schließen-Kreuz und Farbwahl leichter zu treffen (44 px Trefferfläche).
+- Panel: Auf dem Handy sind auf der Geräteseite „Zurück“, die Einträge des Menüs „Weitere Aktionen“ und das Eingabefeld der Dialoge (Umbenennen, feste Adresse, neue Gruppe) 44 px hoch.
 
 ## 1.23.0 – 2026-12-05
 

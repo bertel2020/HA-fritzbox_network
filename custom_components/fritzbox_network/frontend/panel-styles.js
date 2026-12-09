@@ -218,7 +218,10 @@ export const PANEL_CSS = `
     .fmenu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 75vh; border-radius: 20px 20px 0 0; padding: 8px 12px 20px; }
     .fmenu::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--input-line); margin: 4px auto 8px; }
     .fmenu [role="menuitemradio"] { min-height: 48px; }
+    .app .mitem, .app .moremenu > summary, .app .back { min-height: 44px; }
   }
+  /* the dialog stands beside the page, not in its container: the width of the window decides */
+  @media (max-width: 600px) { #dlg-field { min-height: 44px; } }
 
   .ap { margin-top: var(--gap); overflow: hidden; }
   .ap-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; min-width: 0; }
