@@ -14,7 +14,11 @@ from fritzconnection.core.exceptions import (
 )
 import pytest
 
-from custom_components.fritzbox_network.api import REQUEST_TIMEOUT, FritzNetworkClient
+from custom_components.fritzbox_network.api import (
+    LIST_READ_TIMEOUT,
+    REQUEST_TIMEOUT,
+    FritzNetworkClient,
+)
 
 
 def _client() -> FritzNetworkClient:
@@ -40,7 +44,10 @@ def test_downloads_carry_a_timeout():
     response.text = "<x/>"
 
     assert client._download("/hosts.xml") == "<x/>"
-    assert client._fc.session.get.call_args.kwargs["timeout"] == REQUEST_TIMEOUT
+    assert client._fc.session.get.call_args.kwargs["timeout"] == (
+        REQUEST_TIMEOUT,
+        LIST_READ_TIMEOUT,
+    )
 
 
 def test_polling_and_switching_never_talk_to_the_box_at_the_same_time():
