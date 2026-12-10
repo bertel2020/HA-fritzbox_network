@@ -21,6 +21,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - Repeater am Kabel zeigten „keine Anbindung bekannt“, wenn die Box die Verbindung unter einer anderen MAC-Adresse des Repeaters führt oder der Repeater an einem anderen Repeater hängt. Die Anbindung wird jetzt über den Weg von der Box gesucht, und wo das Mesh nichts nennt, sagt die Geräteliste der Box, ob Kabel oder WLAN ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
 - Paketmitschnitt: Läuft auf dem gewählten Gerät der Ringpuffer, steht unter dem gesperrten Formular, warum und was zu tun ist. Unter der Schnittstelle steht, dass ein Mitschnitt genau eine aufnimmt ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
 
+- Einrichtung brach mit „Verbindung zur FRITZ!Box fehlgeschlagen“ ab, wenn die Box für die Mesh-Liste länger als 10 Sekunden brauchte (z. B. FRITZ!Box 7590 mit zweiter Box im Mesh). Die Listen der Box (Mesh, Geräte, Ereignisse) dürfen jetzt bis zu 60 Sekunden brauchen; der Verbindungsaufbau bleibt bei 10 Sekunden ([#10](https://github.com/bertel2020/HA-fritzbox_network/issues/10)).
+
 ## 1.24.0 – 2026-12-09
 
 ### Geändert

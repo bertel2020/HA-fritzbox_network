@@ -21,6 +21,8 @@ All notable changes to this integration are recorded here.
 - Wired repeaters showed "no link known" when the box lists the link under another MAC address of the repeater or the repeater hangs on another repeater. The link is now found along the way from the box, and where the mesh names none, the device list of the box tells cable or Wi-Fi ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
 - Packet capture: while the ring buffer runs on the chosen device, the locked form says why and what to do. Below the interface it says that a capture records exactly one ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
 
+- Setup failed with "Connection to the FRITZ!Box failed" when the box took longer than 10 seconds for the mesh list (e.g. a FRITZ!Box 7590 with a second box in the mesh). The lists of the box (mesh, devices, events) may now take up to 60 seconds; connecting still times out after 10 seconds ([#10](https://github.com/bertel2020/HA-fritzbox_network/issues/10)).
+
 ## 1.24.0 – 2026-12-09
 
 ### Changed

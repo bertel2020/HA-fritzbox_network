@@ -140,8 +140,11 @@ ROUTES_SERVICE = "Layer3Forwarding1"
 ROUTE_TYPE = "Host"
 ROUTE_INTERFACE = "LanHostConfigManagement1"
 
-# seconds for connecting and for each read, also of the direct list downloads
+# seconds for connecting and for each read
 REQUEST_TIMEOUT = 10
+# seconds to wait for the answer of a list the box builds on request (mesh, hosts, event log):
+# a FRITZ!Box 7590 with a second box in the mesh took more than 10 s for the mesh list (issue #10)
+LIST_READ_TIMEOUT = 60
 # seconds without a byte from a capture before it counts as ended: a quiet line sends nothing
 CAPTURE_READ_TIMEOUT = 20
 # with a packet filter silence is normal: the box sends nothing until a packet matches. A capture
@@ -394,7 +397,7 @@ class FritzNetworkClient:
         fc = self._connection
         try:
             with fc.session.get(
-                f"{fc.address}:{fc.port}{path}", timeout=REQUEST_TIMEOUT
+                f"{fc.address}:{fc.port}{path}", timeout=(REQUEST_TIMEOUT, LIST_READ_TIMEOUT)
             ) as response:
                 response.raise_for_status()
                 return response.text
