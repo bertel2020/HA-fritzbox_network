@@ -2,7 +2,7 @@
 
 All notable changes to this integration are recorded here.
 
-## Unreleased
+## 1.25.0 – 2026-12-10
 
 ### New
 
