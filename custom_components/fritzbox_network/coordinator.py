@@ -78,6 +78,7 @@ from .filters import select_hosts
 from .history import DeviceHistory
 from .latency import LatencyMonitor
 from .models import (
+    ClientLink,
     FirmwareInfo,
     Host,
     InternetInfo,
@@ -1013,6 +1014,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     def panel_vendor(mac: str) -> str | None:
         """The vendor of a MAC address for the panel, which shows it whatever the option says."""
         return vendor_of(mac)
+
+    def link_name(self, link: ClientLink) -> str | None:
+        """The name of the box or repeater a link leads to, as the panel names it."""
+        mesh = self.data.mesh if self.data else None
+        node = mesh.nodes.get(link.ap_uid) if mesh else None
+        return self.node_name(node) if node else link.ap_name or link.ap_mac
 
     def node_name(self, node: MeshNode) -> str:
         """The name of a mesh node: the one its host entry has, else the mesh name."""

@@ -392,3 +392,134 @@ def test_the_md5_answer_is_refused_for_a_box_that_knows_the_new_login():
     assert web_login_response("1234567z", "geheim") == web_login_response(
         "1234567z", "geheim", allow_md5=True
     )
+
+
+def _mesh_node(uid, mac, role=None, interfaces=()):
+    """A node of the mesh data; a role makes it a mesh node."""
+    return {
+        "uid": uid,
+        "device_mac_address": mac,
+        "device_name": uid,
+        "is_meshed": role is not None,
+        "mesh_role": role or "unknown",
+        "node_interfaces": list(interfaces),
+    }
+
+
+def _mesh_interface(uid, mac, links=(), opmode=None):
+    return {
+        "uid": uid,
+        "mac_address": mac,
+        "type": "LAN",
+        "opmode": opmode,
+        "node_links": list(links),
+    }
+
+
+def _mesh_link(uid, one, if_one, two, if_two, kind="LAN", state="CONNECTED"):
+    return {
+        "uid": uid,
+        "type": kind,
+        "state": state,
+        "node_1_uid": one,
+        "node_interface_1_uid": if_one,
+        "node_2_uid": two,
+        "node_interface_2_uid": if_two,
+    }
+
+
+def test_a_repeater_listed_again_under_its_lan_mac_reaches_the_box():
+    """The box names the cable of the repeater at a second entry with the MAC of its LAN."""
+    cable = _mesh_link("l1", "box", "box-lan", "rep-lan-entry", "rep-lan-if")
+    raw = {
+        "nodes": [
+            _mesh_node(
+                "box",
+                "02:00:00:00:01:00",
+                "master",
+                [_mesh_interface("box-lan", "02:00:00:00:01:01", [cable])],
+            ),
+            _mesh_node(
+                "rep",
+                "02:00:00:00:02:00",
+                "slave",
+                [_mesh_interface("rep-lan", "02:00:00:00:02:01")],
+            ),
+            _mesh_node(
+                "rep-lan-entry",
+                "02:00:00:00:02:01",
+                None,
+                [_mesh_interface("rep-lan-if", "02:00:00:00:02:01", [cable])],
+            ),
+        ]
+    }
+    mesh = parse_mesh(json.dumps(raw))
+    repeater = mesh.node_by_mac("02:00:00:00:02:00")
+    # the plain link sits on the other MAC, the way from the box finds it for the node
+    assert "02:00:00:00:02:00" not in mesh.links
+    uplink = mesh.uplink_of(repeater)
+    assert uplink is not None
+    assert uplink.link_type == "LAN"
+    assert uplink.ap_mac == "02:00:00:00:01:00"
+    assert mesh.uplink_of(mesh.master) is None
+
+
+def test_a_repeater_behind_a_repeater_reaches_the_box_through_it():
+    """Two repeaters on one cable: neither side is the box, the way from the box decides."""
+    to_box = _mesh_link("l1", "box", "box-lan", "r1", "r1-lan")
+    between = _mesh_link("l2", "r1", "r1-lan2", "r2", "r2-lan")
+    wifi_too = _mesh_link("l3", "box", "box-lan", "r1", "r1-lan", kind="WLAN")
+    raw = {
+        "nodes": [
+            _mesh_node(
+                "box",
+                "02:00:00:00:01:00",
+                "master",
+                [_mesh_interface("box-lan", "02:00:00:00:01:01", [to_box, wifi_too])],
+            ),
+            _mesh_node(
+                "r1",
+                "02:00:00:00:02:00",
+                "slave",
+                [
+                    _mesh_interface("r1-lan", "02:00:00:00:02:01", [to_box, wifi_too]),
+                    _mesh_interface("r1-lan2", "02:00:00:00:02:02", [between]),
+                ],
+            ),
+            _mesh_node(
+                "r2",
+                "02:00:00:00:03:00",
+                "slave",
+                [_mesh_interface("r2-lan", "02:00:00:00:03:01", [between])],
+            ),
+        ]
+    }
+    mesh = parse_mesh(json.dumps(raw))
+    first = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:02:00"))
+    second = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:03:00"))
+    # the cable counts before a Wi-Fi link to the same node
+    assert (first.ap_mac, first.link_type) == ("02:00:00:00:01:00", "LAN")
+    assert (second.ap_mac, second.link_type) == ("02:00:00:00:02:00", "LAN")
+    assert second.ap_name == "r1"
+
+
+def test_a_link_that_is_not_connected_is_no_uplink():
+    cable = _mesh_link("l1", "box", "box-lan", "rep", "rep-lan", state="DISCONNECTED")
+    raw = {
+        "nodes": [
+            _mesh_node(
+                "box",
+                "02:00:00:00:01:00",
+                "master",
+                [_mesh_interface("box-lan", "02:00:00:00:01:01", [cable])],
+            ),
+            _mesh_node(
+                "rep",
+                "02:00:00:00:02:00",
+                "slave",
+                [_mesh_interface("rep-lan", "02:00:00:00:02:01", [cable])],
+            ),
+        ]
+    }
+    mesh = parse_mesh(json.dumps(raw))
+    assert mesh.uplink_of(mesh.node_by_mac("02:00:00:00:02:00")) is None

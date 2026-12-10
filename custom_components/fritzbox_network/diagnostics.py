@@ -46,7 +46,7 @@ def _ring_buffers(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> dict[s
     }
 
 
-def _mesh_clients(mesh: MeshTopology, hosts: list[Host]) -> list[dict[str, Any]]:
+def _mesh_report(mesh: MeshTopology, hosts: list[Host]) -> dict[str, Any]:
     """The devices of the mesh data beside the host list, without a MAC address or a name.
 
     Each address becomes a label that is the same wherever it stands, with the place of the host
@@ -71,15 +71,40 @@ def _mesh_clients(mesh: MeshTopology, hosts: list[Host]) -> list[dict[str, Any]]
             "vendor": vendor_of(mac),
         }
 
-    return [
+    def interfaces(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{**i, "mac": address(i["mac"])} for i in items]
+
+    # the box and the repeaters: how each reaches the box, and all their links, to see why a
+    # repeater has no known link
+    nodes = []
+    for node in mesh.nodes.values():
+        uplink = mesh.uplink_of(node)
+        nodes.append(
+            {
+                "role": node.role,
+                "model": node.model,
+                "firmware": node.firmware,
+                "mac": address(node.mac),
+                "uplink": None
+                if uplink is None
+                else {
+                    "type": uplink.link_type,
+                    "to_master": mesh.master is not None and uplink.ap_uid == mesh.master.uid,
+                    "found_by_way": node.mac in mesh.uplinks,
+                },
+                "interfaces": interfaces(mesh.node_details.get(node.mac, [])),
+            }
+        )
+    clients = [
         {
             **client,
             "mac": address(client["mac"]),
             "assigned": client["mac"] in mesh.links,
-            "interfaces": [{**i, "mac": address(i["mac"])} for i in client["interfaces"]],
+            "interfaces": interfaces(client["interfaces"]),
         }
         for client in mesh.clients
     ]
+    return {"nodes": nodes, "clients": clients}
 
 
 async def async_get_config_entry_diagnostics(
@@ -135,13 +160,9 @@ async def async_get_config_entry_diagnostics(
         "mesh": None
         if mesh is None
         else {
-            "nodes": [
-                {"role": n.role, "model": n.model, "firmware": n.firmware}
-                for n in mesh.nodes.values()
-            ],
             "linked_clients": len(mesh.links),
             "fields": mesh.fields,
-            "clients": _mesh_clients(mesh, list(coordinator.all_hosts.values())),
+            **_mesh_report(mesh, list(coordinator.all_hosts.values())),
         },
     }
 

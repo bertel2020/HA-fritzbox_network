@@ -261,20 +261,31 @@ def _node_ip(coordinator: FritzNetworkCoordinator, node: MeshNode) -> str | None
         return None
 
 
-def _uplink(mesh: MeshTopology, node: MeshNode) -> dict[str, Any] | None:
+def _uplink(
+    coordinator: FritzNetworkCoordinator, mesh: MeshTopology, node: MeshNode
+) -> dict[str, Any] | None:
     """How a repeater reaches the mesh: by cable or Wi-Fi, with band and signal.
 
-    None for the box itself and where the mesh names no link for the node.
+    Where the mesh names no link, the host list of the box still says whether the repeater
+    hangs on a cable or on Wi-Fi, without band and signal. None for the box itself and where
+    neither tells.
     """
-    if node.role == "master" or (link := mesh.links.get(node.mac)) is None:
+    if node.role == "master":
         return None
-    if link.ap_mac == node.mac:
-        return None
-    return {
-        "type": link.link_type.lower(),
-        "band": link.band,
-        "signal_dbm": link.signal_dbm,
-    }
+    if (link := mesh.uplink_of(node)) is not None:
+        return {
+            "type": link.link_type.lower(),
+            "band": link.band,
+            "signal_dbm": link.signal_dbm,
+        }
+    for host in coordinator.all_hosts.values():
+        if {host.mac, *host.mac_list} & node.macs and host.interface_type in HOST_LINKS:
+            return {"type": HOST_LINKS[host.interface_type], "band": None, "signal_dbm": None}
+    return None
+
+
+# how the host list of the box names the link of a device
+HOST_LINKS = {"Ethernet": "lan", "802.11": "wlan"}
 
 
 def _firmware(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
@@ -374,7 +385,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                     }
                     for band, radio in n.radios.items()
                 },
-                "uplink": _uplink(mesh, n),
+                "uplink": _uplink(coordinator, mesh, n),
             }
             for n in mesh.nodes.values()
         ]

@@ -2,6 +2,25 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- "Access point" sensor: attributes with the MAC address of the access point, connection type, band and network name ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Diagnostics: for the box and the repeaters, how they are linked and all their links, without MAC addresses. Helps when a repeater shows "no link known".
+
+### Changed
+
+- Panel: "last online" gives the time for today and yesterday, else the date; the filter "New" also says since when the device is known. The device page says "Offline since …" ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Overview: devices on a weak signal stand in one note with their names, and it opens the device list with the filter "Weak link" ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- The "Access point" and "Uplink" sensors name the box and the repeaters as the panel does (the name in the device list of the box) instead of the model name, so two repeaters of the same model can be told apart.
+
+### Fixed
+
+- Panel: "today" and "yesterday" count calendar days. A device last online yesterday at 10 pm showed as "today" in the morning.
+- Wired repeaters showed "no link known" when the box lists the link under another MAC address of the repeater or the repeater hangs on another repeater. The link is now found along the way from the box, and where the mesh names none, the device list of the box tells cable or Wi-Fi ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Packet capture: while the ring buffer runs on the chosen device, the locked form says why and what to do. Below the interface it says that a capture records exactly one ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+
 ## 1.24.0 – 2026-12-09
 
 ### Changed

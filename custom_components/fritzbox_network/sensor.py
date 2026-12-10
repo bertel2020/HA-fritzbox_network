@@ -530,12 +530,13 @@ class FritzNetworkUplink(FritzNetworkNodeEntity, SensorEntity):
     @property
     def _link(self) -> ClientLink | None:
         mesh = self.coordinator.data.mesh
-        return mesh.links.get(self._mac) if mesh else None
+        node = self.node
+        return mesh.uplink_of(node) if mesh and node else None
 
     @property
     def native_value(self) -> str | None:
         link = self._link
-        return (link.ap_name or link.ap_mac) if link else None
+        return self.coordinator.link_name(link) if link else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -666,10 +667,25 @@ class FritzNetworkAccessPoint(FritzNetworkClientEntity, SensorEntity):
         super().__init__(coordinator, host, "sensor", KEY_ACCESS_POINT)
 
     @property
-    def native_value(self) -> str | None:
+    def _link(self) -> ClientLink | None:
         mesh = self.coordinator.data.mesh
-        link = mesh.links.get(self._mac) if mesh else None
-        return link.ap_name if link else None
+        return mesh.links.get(self._mac) if mesh else None
+
+    @property
+    def native_value(self) -> str | None:
+        link = self._link
+        return self.coordinator.link_name(link) if link else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if (link := self._link) is None:
+            return None
+        return {
+            "access_point_mac": link.ap_mac,
+            "connection": CONNECTION_WLAN if link.link_type == "WLAN" else CONNECTION_LAN,
+            "band": link.band,
+            "ssid": link.ssid,
+        }
 
 
 class _ConnectionTime(FritzNetworkClientEntity, SensorEntity, RestoreEntity):

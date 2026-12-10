@@ -18,7 +18,7 @@ import {
 } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
-import { whenText } from "./panel-network.js";
+import { whenAt } from "./panel-network.js";
 
 export { DEFAULT_PAGE_SIZE, PAGE_SIZES };
 
@@ -66,7 +66,7 @@ function row(client, state, t, now, volumes) {
           .map((i) => `<i class="${i <= bars ? "on" : ""}" style="height:${3 + i * 3}px"></i>`)
           .join("")}</span>`
       : "";
-  const sub = client.online ? client.vendor ?? "" : fill(t.lastOnline, { when: whenText(client.last_online, now, t) });
+  const sub = client.online ? client.vendor ?? "" : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
   const link = client.link_type === "lan" ? "lan" : client.link_type === "wlan" ? "wifi" : "help";
   const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
   return `<tr data-dev="${escapeHtml(client.id)}" class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
@@ -77,7 +77,7 @@ function row(client, state, t, now, volumes) {
     <td class="num">${escapeHtml(client.online ? rateText(client) : "–")}${signal}<span class="chips2">${chips}</span></td>
     <td class="hist">${sparkHtml(client, state.history, t)}</td>
     <td class="wide num vol">${volumeText(client, volumes, state.language)}</td>
-    <td class="wide num">${escapeHtml(client.online ? t.nowText : whenText(client.last_online, now, t))}</td></tr>`;
+    <td class="wide num">${escapeHtml(client.online ? t.nowText : whenAt(client.last_online, now, t, state.language))}</td></tr>`;
 }
 
 function head(column, state, t) {

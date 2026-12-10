@@ -8,7 +8,6 @@ import {
   bulkPlan,
   apSummary,
   browseOrder,
-  daysSince,
   escapeHtml,
   filterMenu,
   isBlocked,
@@ -21,13 +20,37 @@ import {
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
-/** "today", "yesterday", "3 days ago": when a time was, in words; "unknown" without one. */
+/** Calendar days between a time and now in local time (yesterday 22:00 is one day at 08:00); null without a time. */
+export function calendarDaysSince(iso, now) {
+  const at = iso ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return null;
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.max(0, Math.round((startOfDay(new Date(now)) - startOfDay(at)) / 86400000));
+}
+
+/** "today", "yesterday", "3 days ago": when a time was, in words and calendar days; "unknown" without one. */
 export function whenText(iso, now, t) {
-  const days = daysSince(iso, now);
+  const days = calendarDaysSince(iso, now);
   if (days === null) return t.unknown;
   if (days === 0) return t.today;
   if (days === 1) return t.yesterday;
   return fill(t.daysAgo, { n: days });
+}
+
+/**
+ * When a time was, with the clock where it is recent: "today, 14:32", "yesterday, 09:10", else the
+ * date ("3 Dec", with the year when it is another one); "unknown" without one.
+ */
+export function whenAt(iso, now, t, language) {
+  const days = calendarDaysSince(iso, now);
+  if (days === null) return t.unknown;
+  const at = new Date(iso);
+  if (days <= 1) {
+    const clock = at.toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+    return `${days === 0 ? t.today : t.yesterday}, ${clock}`;
+  }
+  const sameYear = at.getFullYear() === new Date(now).getFullYear();
+  return at.toLocaleDateString(language, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** The name of a filter or of a group in the filter row. */
@@ -173,9 +196,16 @@ function groupHead(group, state, t) {
 
 function deviceRow(client, state, t, now) {
   const weak = isWeak(client, state.threshold);
-  const line2 = client.online
-    ? [client.ip, client.vendor].filter(Boolean).join(" · ")
-    : fill(t.lastOnline, { when: whenText(client.last_online, now, t) });
+  // in the filter "new" the row says since when the device is known, the reason it is listed
+  const since = state.filter === "new" && client.created_at ? fill(t.newSince, { when: whenAt(client.created_at, now, t, state.language) }) : "";
+  const line2 = [
+    since,
+    ...(client.online
+      ? [client.ip, client.vendor]
+      : [fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) })]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const bars = signalBars(client.signal_dbm);
   const level = client.signal_dbm > -65 ? "" : client.signal_dbm > -75 ? "mid" : "low";
   const signal =

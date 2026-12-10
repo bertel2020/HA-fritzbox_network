@@ -49,6 +49,26 @@ test("the when text says today, yesterday, days or unknown", () => {
   assert.equal(network.whenText(day(1), NOW, t), "gestern");
   assert.equal(network.whenText(day(5), NOW, t), "vor 5 Tagen");
   assert.equal(network.whenText(null, NOW, t), "unbekannt");
+  // calendar days, not periods of 24 hours: yesterday late is yesterday early in the morning
+  const morning = new Date(2026, 10, 1, 8, 0).getTime();
+  assert.equal(network.whenText(new Date(2026, 9, 31, 22, 0).toISOString(), morning, t), "gestern");
+  assert.equal(network.whenText(new Date(2026, 10, 1, 0, 30).toISOString(), morning, t), "heute");
+});
+
+test("the time with the clock says today or yesterday with the time, else the date", () => {
+  const morning = new Date(2026, 10, 1, 8, 0).getTime();
+  assert.equal(network.whenAt(new Date(2026, 10, 1, 7, 5).toISOString(), morning, t, "de"), "heute, 07:05");
+  assert.equal(network.whenAt(new Date(2026, 9, 31, 22, 0).toISOString(), morning, t, "de"), "gestern, 22:00");
+  assert.equal(network.whenAt(new Date(2026, 9, 3, 12, 0).toISOString(), morning, t, "de"), "3. Okt.");
+  assert.equal(network.whenAt(new Date(2025, 9, 3, 12, 0).toISOString(), morning, t, "de"), "3. Okt. 2025");
+  assert.equal(network.whenAt(null, morning, t, "de"), "unbekannt");
+});
+
+test("in the filter new a row says since when the device is known", () => {
+  const fresh = { ...data.clients[0], created_at: day(2) };
+  const html = network.renderGroups({ ...state, language: "de", filter: "new", data: { ...data, clients: [fresh] } }, t, NOW);
+  assert.match(html, /neu seit 30\. Okt\. · 192\.0\.2\.1 · ACME/);
+  assert.doesNotMatch(network.renderGroups({ ...state, language: "de", data: { ...data, clients: [fresh] } }, t, NOW), /neu seit/);
 });
 
 test("the filter row has three fixed chips with a number and the button for the menu", () => {
@@ -97,7 +117,7 @@ test("the menu logic counts what is on offer and keeps a chosen group without de
 });
 
 test("the groups show access points with radios, names are escaped", () => {
-  const html = network.renderGroups(state, t, NOW);
+  const html = network.renderGroups({ ...state, language: "de" }, t, NOW);
   assert.match(html, /Box/);
   assert.match(html, /1 LAN/);
   assert.match(html, /Kanal 100/);
@@ -105,7 +125,7 @@ test("the groups show access points with radios, names are escaped", () => {
   assert.match(html, /tv &lt;b&gt;/);
   assert.doesNotMatch(html, /tv <b>/);
   assert.match(html, /Nicht zugeordnet/);
-  assert.match(html, /zuletzt online vor 3 Tagen/);
+  assert.match(html, /zuletzt online 29\. Okt\./);
 });
 
 test("nothing to show gives an empty state", () => {
@@ -1375,7 +1395,17 @@ test("the capture card offers the interfaces, locks the form while recording and
 
   const busy = capture.renderCapture({ ...status, job: { state: "running", seconds: 60, elapsed: 12, bytes: 1000000 } }, ctx);
   assert.match(busy, /data-act="cap-stop"/);
-  assert.match(busy, /<select id="cap-if" disabled>/);
+  assert.match(busy, /<select id="cap-if" disabled[ >]/);
+  assert.doesNotMatch(busy, /Ringpuffer läuft/);
+  assert.match(idle, /Ein Mitschnitt nimmt genau eine Schnittstelle auf\./);
+  assert.doesNotMatch(idle, /Ringpuffer läuft/);
+
+  // a running ring buffer locks the form and says why
+  const ringOn = capture.renderCapture({ ...status, ring: { active: true, interface: "1-lan", minutes: 5, max_mb: 100, seconds: 10, bytes: 1 } }, ctx);
+  assert.match(ringOn, /<select id="cap-if" disabled[ >]/);
+  assert.match(ringOn, /Der Ringpuffer läuft, und die Box nimmt immer nur eines auf\./);
+  const withRepeater = { ...status, repeaters: [{ source: "r1", name: "Repeater 6000", interfaces: status.interfaces, job: null, ring: { active: true, minutes: 5, seconds: 10, bytes: 1 } }] };
+  assert.match(capture.renderCapture(withRepeater, { ...ctx, form: { ...ctx.form, source: "r1" } }), /Auf Repeater 6000 läuft der Ringpuffer/);
 
   assert.match(capture.renderCapture("failed", ctx), /nichts gesagt/);
 });

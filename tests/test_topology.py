@@ -71,8 +71,8 @@ async def test_topology_says_how_a_repeater_reaches_the_box(
 async def test_topology_gives_band_and_signal_of_a_wifi_backhaul(
     hass, hass_ws_client, fake_client, entry
 ):
-    links = fake_client.mesh.links
-    links[REPEATER] = replace(links[REPEATER], link_type="WLAN", band="5ghz", signal_dbm=-58)
+    uplinks = fake_client.mesh.uplinks
+    uplinks[REPEATER] = replace(uplinks[REPEATER], link_type="WLAN", band="5ghz", signal_dbm=-58)
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
 
@@ -85,12 +85,37 @@ async def test_a_repeater_without_a_known_link_has_no_uplink(
     hass, hass_ws_client, fake_client, entry
 ):
     del fake_client.mesh.links[REPEATER]
+    del fake_client.mesh.uplinks[REPEATER]
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
 
     nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
 
     assert nodes[REPEATER]["uplink"] is None
+
+
+async def test_without_a_mesh_link_the_host_list_tells_cable_or_wifi(
+    hass, hass_ws_client, fake_client, entry
+):
+    del fake_client.mesh.links[REPEATER]
+    del fake_client.mesh.uplinks[REPEATER]
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(
+            fake_client.hosts[0],
+            mac=REPEATER,
+            mac_list=[REPEATER],
+            name="repeater",
+            active=True,
+            interface_type="Ethernet",
+        ),
+    ]
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
+
+    assert nodes[REPEATER]["uplink"] == {"type": "lan", "band": None, "signal_dbm": None}
 
 
 async def test_topology_is_sent_again_after_an_update(hass, hass_ws_client, fake_client, entry):

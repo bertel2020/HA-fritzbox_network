@@ -697,12 +697,13 @@ export function renderCapture(capture, ctx) {
     : "";
   // the same grid as the settings of a ring buffer: what is recorded, how much of it, then the start
   const controls = `<div class="capstart"><div class="capform">${sources}
-      <div class="field ${repeaters.length ? "c5" : "c7"}"><label class="label" for="cap-if">${escapeHtml(c.interface)}</label><select id="cap-if"${off}>${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select>${detect}</div>
+      <div class="field ${repeaters.length ? "c5" : "c7"}"><label class="label" for="cap-if">${escapeHtml(c.interface)}</label><select id="cap-if"${off} aria-describedby="cap-if-hint">${interfaceOptions(chosen.interfaces, form.interface, c, t)}</select><small id="cap-if-hint">${escapeHtml(c.interfaceHint)}</small>${detect}</div>
       <div class="field ${repeaters.length ? "c4" : "c5"}"><label class="label" for="cap-dev">${escapeHtml(c.device)}</label>${renderDevicePick({ id: "cap-dev", label: c.device, placeholder: c.allDevices, clients, chosen: form.mac, pick: ctx.devPick, disabled: blocked }, t)}</div>
       ${unitField("cap-sec", c.seconds, "s", `type="number" min="${lim.min_seconds}" max="${lim.max_seconds}" value="${escapeHtml(form.seconds)}"${off}`)}
       ${unitField("cap-mb", c.size, "MB", `type="number" min="1" max="${lim.max_mb}" value="${escapeHtml(form.mb)}"${off}`)}
       <div class="c8">${filterField("cap", form, clients, c, t, blocked, ctx.nodes, ctx.devPick)}</div></div>
       ${refused ? refusedNote(c) : ""}
+      ${ringOn && !busy ? `<p class="hint">${escapeHtml(repeaters.length ? fill(c.ringOnHint, { name: chosen.name || c.box }) : c.ringOnHintOnly)}</p>` : ""}
       ${form.mac && filterToSend(form) ? `<p class="hint">${escapeHtml(c.filter.both)}</p>` : ""}
       <div class="capbtns capfoot"><button class="btn p" data-act="cap-start"${blocked || refused || (detecting && !chosen.source) || (filterAllowed(form.interface) && checkBpf(form.bpf, c)) ? " disabled" : ""}>${escapeHtml(c.start)}</button></div></div>`;
   // with repeaters each running capture is named, the box first, whichever is chosen above

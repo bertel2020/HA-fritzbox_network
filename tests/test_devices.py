@@ -44,6 +44,9 @@ async def test_entity_ids_follow_the_mac(hass, fake_client, entry):
     assert (
         hass.states.get("sensor.fritz_020000000003_access_point").state == "FRITZ!Repeater 1200 AX"
     )
+    access_point = hass.states.get("sensor.fritz_020000000003_access_point")
+    assert access_point.attributes["access_point_mac"] == REPEATER
+    assert access_point.attributes["connection"] == "wlan"
     # the box itself is no client
     assert registry.async_get("device_tracker.fritz_020000000005") is None
 
@@ -277,6 +280,18 @@ async def test_diagnostics_show_how_the_mesh_lists_the_devices_without_their_mac
     for client in fake_client.mesh.clients:
         for mac in (client["mac"], *(i["mac"] for i in client["interfaces"])):
             assert mac is None or mac not in text
+    # the box and the repeater with their links: why a repeater has a link or not
+    nodes = {n["role"]: n for n in mesh["nodes"]}
+    assert nodes["master"]["uplink"] is None
+    assert nodes["slave"]["uplink"] == {"type": "LAN", "to_master": True, "found_by_way": True}
+    assert any(
+        link["peer_role"] == "master" and link["peer_meshed"]
+        for i in nodes["slave"]["interfaces"]
+        for link in i["links"]
+    )
+    for node in fake_client.mesh.nodes.values():
+        for mac in node.macs:
+            assert mac not in text
 
 
 async def test_diagnostics_leave_out_the_repeater_macs(hass, fake_client, entry):
@@ -833,3 +848,14 @@ async def test_a_single_failed_mesh_read_at_the_first_setup_is_asked_again(
     coordinator = await _setup(hass, entry)
 
     assert coordinator.data.mesh is mesh
+
+
+async def test_the_access_point_is_named_as_the_panel_names_the_repeater(hass, fake_client, entry):
+    """The name of the repeater's host entry, so two repeaters of one model stay apart."""
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(fake_client.hosts[0], mac=REPEATER, mac_list=[REPEATER], name="Repeater Flur"),
+    ]
+    await _setup(hass, entry)
+
+    assert hass.states.get("sensor.fritz_020000000003_access_point").state == "Repeater Flur"

@@ -119,6 +119,10 @@ test("the notes of all pages come together in one list, the most serious first, 
   assert.equal(by["inet-down"].detail, t.inet.hints.down);
   assert.equal(by["radio-busy"].title, "Funk 5 GHz: hohe Auslastung");
   assert.equal(by["radio-busy"].href, "#/wlan");
+  // the devices on a weak signal are named and the note opens the list with them
+  assert.equal(by["radio-weak"].title, "1 Gerät mit schwachem Signal");
+  assert.equal(by["radio-weak"].detail, "Handy");
+  assert.equal(by["radio-weak"].href, "#/net?filter=weak");
   assert.equal(by["route-down"].detail, "Keller ist offline. Der Verkehr an 10.0.0.0/8 geht ins Leere, bis es wieder da ist.");
   assert.equal(by["ports-open"].title, "1 Portfreigabe offen aus dem Internet");
   assert.equal(by["ports-open"].detail, "Davon führt eine zu einem Gerät, das offline ist.");

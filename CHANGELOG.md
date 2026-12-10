@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- Sensor „Access Point“: Attribute mit MAC-Adresse des Access Points, Verbindungsart, Band und Netzwerkname ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Diagnosedaten: für die Box und die Repeater, wie sie angebunden sind, und alle ihre Verbindungen, ohne MAC-Adressen. Hilft, wenn ein Repeater „keine Anbindung bekannt“ zeigt.
+
+### Geändert
+
+- Panel: „zuletzt online“ nennt bei heute und gestern die Uhrzeit, sonst das Datum; im Filter „Neu“ steht zusätzlich, seit wann das Gerät bekannt ist. Auf der Geräteseite heißt es „Offline seit …“ ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Übersicht: Geräte mit schwachem Signal stehen in einer Meldung mit ihren Namen, und sie öffnet die Geräteliste mit dem Filter „Schwach“ ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Die Sensoren „Access Point“ und „Uplink“ nennen Box und Repeater mit dem Namen, den auch das Panel zeigt (dem Namen aus der Geräteliste der Box), statt mit dem Modellnamen. Zwei Repeater desselben Modells lassen sich so unterscheiden.
+
+### Behoben
+
+- Panel: „heute“ und „gestern“ zählen Kalendertage. Ein Gerät, das gestern um 22 Uhr zuletzt online war, stand morgens als „heute“ da.
+- Repeater am Kabel zeigten „keine Anbindung bekannt“, wenn die Box die Verbindung unter einer anderen MAC-Adresse des Repeaters führt oder der Repeater an einem anderen Repeater hängt. Die Anbindung wird jetzt über den Weg von der Box gesucht, und wo das Mesh nichts nennt, sagt die Geräteliste der Box, ob Kabel oder WLAN ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+- Paketmitschnitt: Läuft auf dem gewählten Gerät der Ringpuffer, steht unter dem gesperrten Formular, warum und was zu tun ist. Unter der Schnittstelle steht, dass ein Mitschnitt genau eine aufnimmt ([#1](https://github.com/bertel2020/HA-fritzbox_network/issues/1)).
+
 ## 1.24.0 – 2026-12-09
 
 ### Geändert

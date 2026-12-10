@@ -3,7 +3,7 @@
 import { BANDS, escapeHtml, plotAttrs, formatBytes, isBlocked, noteHtml, noteOpen, isWeak, pointColumn, seriesStats, sparkLine, trafficSum, uplinkStyle } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
-import { whenText } from "./panel-network.js";
+import { whenAt } from "./panel-network.js";
 import { entitiesCard } from "./panel-entities.js";
 
 /** The state of an entity of the integration, or null where it does not exist or is gone. */
@@ -241,11 +241,11 @@ export function renderDevice(client, ctx) {
   }
   const canWrite = Boolean(data?.can_write);
   const node = (data?.nodes ?? []).find((n) => n.mac === client.ap_mac);
-  const when = whenText(client.last_online, now, t);
+  const when = whenAt(client.last_online, now, t, ctx.language);
   const weak = isWeak(client, ctx.threshold);
   const chips = [
     `<span class="chip ${client.online ? "ok" : ""}"><span class="dot ${client.online ? "on" : ""}"></span>${escapeHtml(
-      client.online ? t.onlineChip : fill(t.offlineChip, { when })
+      client.online ? t.onlineChip : client.last_online ? fill(t.offlineChip, { when }) : t.filters.offline
     )}</span>`,
     client.link_type ? `<span class="chip">${client.link_type === "wlan" ? "WLAN" : "LAN"}</span>` : "",
     client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : "",
@@ -265,7 +265,7 @@ export function renderDevice(client, ctx) {
     [t.accessPoint, escapeHtml(node?.name ?? t.notAssigned)],
     client.ssid ? [t.network, escapeHtml(client.ssid)] : null,
     client.filter_profile ? [t.profile, escapeHtml(client.filter_profile)] : null,
-    client.created_at ? [t.knownSince, escapeHtml(whenText(client.created_at, now, t))] : null,
+    client.created_at ? [t.knownSince, escapeHtml(whenAt(client.created_at, now, t, ctx.language))] : null,
   ]
     .filter(Boolean)
     .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${v}</dd>`)

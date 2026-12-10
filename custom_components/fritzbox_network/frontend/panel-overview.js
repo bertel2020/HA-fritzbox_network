@@ -1,6 +1,6 @@
 /* The overview, the start page: a tile per area that leads to its page, what stands out on all pages in one list, and quick actions. */
 
-import { NEW_DAYS, STALE_DAYS, escapeHtml, formatBytes, formatDuration, formatRate, pageHash, panelCounts, sparkLine, trafficByDevice, twinTags } from "./shared.js";
+import { NEW_DAYS, STALE_DAYS, escapeHtml, isWeak, formatBytes, formatDuration, formatRate, pageHash, panelCounts, sparkLine, trafficByDevice, twinTags } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { ON_WLAN, networkHints } from "./panel-hints.js";
@@ -57,10 +57,17 @@ export function collectIssues(state, t, now = Date.now()) {
     add("warn", `ring-${p.state}`, fill(state.title, values), fill(state.detail, values), "capture", r.link);
   }
   // the radios and the mesh, as the radio check on the Wi-Fi page sees them
-  for (const f of radioCheck(data).findings) {
-    const level = f.kind === "busy" ? utilizationLevel(f.percent) : f.kind === "weak" ? "info" : "warn";
+  for (const f of radioCheck(data).findings.filter((f) => f.kind !== "weak")) {
+    const level = f.kind === "busy" ? utilizationLevel(f.percent) : "warn";
     const band = t.bandGroups[f.band] ?? f.band ?? "";
     add(level === "ok" ? "warn" : level, `radio-${f.kind}`, fill(o[f.kind], { band, n: f.n }), radioFindingText(f, t), "wlan", t.tabs.wlan);
+  }
+  // the devices on a weak signal, in one note with their names; it opens the list with them
+  const weak = (data?.clients ?? []).filter((c) => isWeak(c, state?.threshold));
+  if (weak.length) {
+    const names = weak.slice(0, 3).map((c) => c.name);
+    const more = weak.length > names.length ? ` ${fill(t.netHintsMore, { n: weak.length - names.length })}` : "";
+    add("info", "radio-weak", counted(o, "weak", weak.length), `${names.join(", ")}${more}`, "net", t.tabs.netDevices, { filter: "weak" });
   }
   // the other notes of the network page (the new firmware); those about radios came with the check
   for (const h of networkHints(data, t).filter((h) => !ON_WLAN.has(h.key))) {

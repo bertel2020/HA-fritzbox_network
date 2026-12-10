@@ -152,12 +152,17 @@ class MeshTopology:
 
     nodes: dict[str, MeshNode] = field(default_factory=dict)
     links: dict[str, ClientLink] = field(default_factory=dict)
+    # how each repeater reaches the box, by the MAC of its node: the link to the node before it on
+    # the way from the box, found over all its MAC addresses and through other repeaters
+    uplinks: dict[str, ClientLink] = field(default_factory=dict)
     # bytes counted per device to and from the internet: mac -> (received, sent)
     traffic: dict[str, tuple[int, int]] = field(default_factory=dict)
     # what the box lists for the devices that are no mesh node, as it lists it, and the names of
     # the fields of the data; for the diagnostics, where a device is not found by its MAC address
     clients: list[dict[str, Any]] = field(default_factory=list)
     fields: dict[str, list[str]] = field(default_factory=dict)
+    # the same for the mesh nodes: their interfaces with all their links, by the MAC of the node
+    node_details: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     @property
     def master(self) -> MeshNode | None:
@@ -178,6 +183,25 @@ class MeshTopology:
     def node_by_mac(self, mac: str) -> MeshNode | None:
         """The node with this MAC, which stays when the box renews the node's uid."""
         return next((n for n in self.nodes.values() if n.mac == mac), None)
+
+    def uplink_of(self, node: MeshNode) -> ClientLink | None:
+        """How a repeater reaches the mesh; None for the box and where the mesh names no link.
+
+        The way from the box comes first. Else a link the box names for any MAC of the node,
+        one to the box before others, never one that leads back to the node itself.
+        """
+        if node.role == "master":
+            return None
+        if (uplink := self.uplinks.get(node.mac)) is not None:
+            return uplink
+        master = self.master
+        found = [
+            link
+            for mac in sorted(node.macs, key=lambda m: m != node.mac)
+            if (link := self.links.get(mac)) is not None and link.ap_mac not in node.macs
+        ]
+        found.sort(key=lambda link: master is None or link.ap_uid != master.uid)
+        return found[0] if found else None
 
     def node_of(self, host: Host) -> MeshNode | None:
         """The mesh node (box or repeater) this host entry belongs to, if any."""
@@ -609,7 +633,7 @@ def _wan_bytes(node: dict[str, Any]) -> tuple[int, int] | None:
 def _mesh_clients(
     nodes: dict[str, dict[str, Any]], interfaces: dict[str, dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
-    """The devices of the mesh data that are no mesh node, with all their links in any state,
+    """The devices of the mesh data, the mesh nodes marked, with all their links in any state,
     and the names of the fields of nodes, interfaces and links (names only, no values)."""
     links: dict[str, dict[str, Any]] = {
         link["uid"]: link
@@ -635,13 +659,16 @@ def _mesh_clients(
                     "type": _text_or_none(link.get("type")),
                     "state": _text_or_none(link.get("state")),
                     "peer_role": _text_or_none(peer.get("mesh_role")),
+                    "peer_meshed": bool(peer.get("is_meshed")),
+                    "peer_opmode": _text_or_none(peer_interface.get("opmode")),
                     "peer_band": _band(peer_interface),
                 }
             )
         return found
 
-    clients = [
+    described = [
         {
+            "meshed": bool(node.get("is_meshed")),
             "mac": _mac(node.get("device_mac_address")),
             "traffic_counted": _wan_bytes(node) is not None,
             "interfaces": [
@@ -658,9 +685,97 @@ def _mesh_clients(
             ],
         }
         for node in nodes.values()
-        if not node.get("is_meshed")
     ]
-    return clients, fields
+    return described, fields
+
+
+def _client_link(
+    link: dict[str, Any], ap: dict[str, Any], ap_interface: dict[str, Any], side: int
+) -> ClientLink:
+    """A link as seen from its client end; ``side`` is 1 or 2, the end of the access point."""
+    wlan = link.get("type") == "WLAN"
+    return ClientLink(
+        ap_uid=ap["uid"],
+        ap_mac=_mac(ap.get("device_mac_address")),
+        ap_name=ap.get("device_friendly_name") or ap.get("device_name"),
+        link_type=link.get("type", "unknown"),
+        # rx/tx are as seen by the node of the link they belong to;
+        # the signal and the rates are given from the client's side
+        signal_dbm=_rcpi(link.get("rx_rcpi" if side == 1 else "tx_rcpi")),
+        rate_download=_mbit(link.get("cur_data_rate_tx" if side == 1 else "cur_data_rate_rx")),
+        rate_upload=_mbit(link.get("cur_data_rate_rx" if side == 1 else "cur_data_rate_tx")),
+        max_rate_download=_mbit(link.get("max_data_rate_tx" if side == 1 else "max_data_rate_rx")),
+        max_rate_upload=_mbit(link.get("max_data_rate_rx" if side == 1 else "max_data_rate_tx")),
+        ssid=ap_interface.get("ssid") if wlan else None,
+        band=_band(ap_interface) if wlan else None,
+    )
+
+
+def _uplinks(
+    topology: MeshTopology,
+    nodes_by_uid: dict[str, dict[str, Any]],
+    interfaces: dict[str, dict[str, Any]],
+) -> dict[str, ClientLink]:
+    """How each repeater reaches the box: the way from the box over the connected links.
+
+    The box may list a repeater a second time as a plain device under another of its MAC
+    addresses (that of its LAN, for one); such an entry counts as the repeater. A repeater
+    behind another one is reached through it. Where a node has a cable and a Wi-Fi link to the
+    node before it, the cable counts, as it is the one the repeater uses.
+    """
+    master = topology.master
+    if master is None:
+        return {}
+    # every uid of the data that stands for a mesh node, the node's own and its second entries
+    owner: dict[str, str] = {uid: uid for uid in topology.nodes}
+    for uid, raw in nodes_by_uid.items():
+        if uid in owner:
+            continue
+        macs = {_mac(raw.get("device_mac_address"))} | {
+            _mac(i.get("mac_address")) for i in _dicts(raw.get("node_interfaces"))
+        }
+        macs.discard(None)
+        node = next((n for n in topology.nodes.values() if macs & n.macs), None)
+        if node is not None:
+            owner[uid] = node.uid
+    # the connected links between two nodes, each way: uid -> [(other uid, link, side of other)]
+    edges: dict[str, list[tuple[str, dict[str, Any], int]]] = {}
+    seen: set[str] = set()
+    for raw in nodes_by_uid.values():
+        for interface in _dicts(raw.get("node_interfaces")):
+            for link in _dicts(interface.get("node_links")):
+                link_uid = link.get("uid")
+                if not isinstance(link_uid, str) or link_uid in seen:
+                    continue
+                seen.add(link_uid)
+                if link.get("state") != "CONNECTED":
+                    continue
+                one = owner.get(link.get("node_1_uid"))
+                two = owner.get(link.get("node_2_uid"))
+                if one is None or two is None or one == two:
+                    continue
+                edges.setdefault(one, []).append((two, link, 1))
+                edges.setdefault(two, []).append((one, link, 2))
+    uplinks: dict[str, ClientLink] = {}
+    reached = {master.uid}
+    queue = [master.uid]
+    while queue:
+        parent = queue.pop(0)
+        # the side of the parent in each link: the other end's side is 1 or 2, the parent's the rest
+        for child, link, child_side in sorted(
+            edges.get(parent, []), key=lambda e: e[1].get("type") != "LAN"
+        ):
+            if child in reached:
+                continue
+            reached.add(child)
+            queue.append(child)
+            parent_side = 2 if child_side == 1 else 1
+            parent_interface = interfaces.get(link.get(f"node_interface_{parent_side}_uid")) or {}
+            node = topology.nodes[child]
+            uplinks[node.mac] = _client_link(
+                link, {**nodes_by_uid[parent], "uid": parent}, parent_interface, parent_side
+            )
+    return uplinks
 
 
 def parse_mesh(raw: str | bytes) -> MeshTopology:
@@ -679,7 +794,15 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
     }
 
     topology = MeshTopology()
-    topology.clients, topology.fields = _mesh_clients(nodes_by_uid, interfaces)
+    described, topology.fields = _mesh_clients(nodes_by_uid, interfaces)
+    topology.clients = [
+        {k: v for k, v in entry.items() if k != "meshed"}
+        for entry in described
+        if not entry["meshed"]
+    ]
+    topology.node_details = {
+        entry["mac"]: entry["interfaces"] for entry in described if entry["meshed"] and entry["mac"]
+    }
     for uid, node in nodes_by_uid.items():
         node_mac = _mac(node.get("device_mac_address"))
         if node_mac and (counted := _wan_bytes(node)) is not None:
@@ -727,30 +850,10 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
                 client_mac = _mac(client.get("device_mac_address"))
                 if not client_mac:
                     continue
-                ap_side = if_1 if side == 1 else if_2
-                topology.links[client_mac] = ClientLink(
-                    ap_uid=ap["uid"],
-                    ap_mac=_mac(ap.get("device_mac_address")),
-                    ap_name=ap.get("device_friendly_name") or ap.get("device_name"),
-                    link_type=link.get("type", "unknown"),
-                    # rx/tx are as seen by the node of the link they belong to;
-                    # the signal and the rates are given from the client's side
-                    signal_dbm=_rcpi(link.get("rx_rcpi" if side == 1 else "tx_rcpi")),
-                    rate_download=_mbit(
-                        link.get("cur_data_rate_tx" if side == 1 else "cur_data_rate_rx")
-                    ),
-                    rate_upload=_mbit(
-                        link.get("cur_data_rate_rx" if side == 1 else "cur_data_rate_tx")
-                    ),
-                    max_rate_download=_mbit(
-                        link.get("max_data_rate_tx" if side == 1 else "max_data_rate_rx")
-                    ),
-                    max_rate_upload=_mbit(
-                        link.get("max_data_rate_rx" if side == 1 else "max_data_rate_tx")
-                    ),
-                    ssid=ap_side.get("ssid") if link.get("type") == "WLAN" else None,
-                    band=_band(ap_side) if link.get("type") == "WLAN" else None,
+                topology.links[client_mac] = _client_link(
+                    link, ap, if_1 if side == 1 else if_2, side
                 )
+    topology.uplinks = _uplinks(topology, nodes_by_uid, interfaces)
     return topology
 
 
