@@ -507,3 +507,64 @@ async def test_topology_says_which_kinds_of_device_the_options_leave_out(
     client = await hass_ws_client(hass)
     topology = await _subscribe(client)
     assert topology["ignored"] == {"guests": True, "private": False}
+
+
+def _repeater_host(fake_client, mac, ip, active):
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(
+            fake_client.hosts[0],
+            mac=mac,
+            mac_list=[mac, REPEATER],
+            name="repeater",
+            ip=ip,
+            active=active,
+        ),
+    ]
+
+
+async def test_a_repeater_has_the_address_of_its_active_host_entry(
+    hass, hass_ws_client, fake_client, entry
+):
+    _repeater_host(fake_client, "02:00:00:00:00:f1", "192.168.178.91", False)
+    _repeater_host(fake_client, "02:00:00:00:00:f2", "192.168.178.92", True)
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
+
+    repeater = nodes[REPEATER]
+    assert (repeater["ip"], repeater["ip_mac"], repeater["online"]) == (
+        "192.168.178.92",
+        "02:00:00:00:00:f2",
+        True,
+    )
+
+
+async def test_a_repeater_whose_host_entry_is_off_is_offline(
+    hass, hass_ws_client, fake_client, entry
+):
+    _repeater_host(fake_client, "02:00:00:00:00:f1", "192.168.178.91", False)
+    await _setup(hass, entry)
+    entry.runtime_data.last_active.clear()
+    client = await hass_ws_client(hass)
+
+    nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
+
+    assert nodes[REPEATER]["ip"] == "192.168.178.91"
+    assert nodes[REPEATER]["online"] is False
+
+
+async def test_a_repeater_without_a_host_entry_has_no_address_and_is_online(
+    hass, hass_ws_client, fake_client, entry
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
+
+    assert (nodes[REPEATER]["ip"], nodes[REPEATER]["ip_mac"], nodes[REPEATER]["online"]) == (
+        None,
+        None,
+        True,
+    )

@@ -996,6 +996,18 @@ test("a repeater of the mesh holds its address although it is not a client", () 
   assert.equal(m.used, 6);
 });
 
+test("the repeaters are asked about by the MAC of their host entry, the box is not", () => {
+  const nodes = [{ mac: "BOX", role: "master", ip: "192.168.79.1" }, { mac: "R1", ip_mac: "R1H", role: "repeater", ip: "192.168.79.77" }, { mac: "R2", role: "repeater", ip: null }];
+  assert.deepEqual(addresses.fixedTodo([{ mac: "M1", ip: "192.168.79.10" }, { mac: "M2", ip: null }], nodes, { M3: null }), ["M1", "R1H"]);
+  assert.deepEqual(addresses.fixedTodo([{ mac: "M1", ip: "192.168.79.10" }], nodes, { M1: null, R1H: null }), []);
+});
+
+test("a route can lead through a repeater, offline ones are marked", async () => {
+  const { gatewayCandidates } = await import(`${base}panel-routes.js`);
+  const list = gatewayCandidates([{ mac: "M1", ip: "192.168.79.10", name: "PC", online: true }], [{ mac: "B", role: "master", ip: "192.168.79.1", name: "box" }, { mac: "R1", role: "repeater", ip: "192.168.79.77", name: "Rep", online: false }, { mac: "R2", role: "repeater", ip: null, name: "No" }]);
+  assert.deepEqual(list.map((c) => [c.ip, c.online]), [["192.168.79.10", true], ["192.168.79.77", false]]);
+});
+
 test("a repeater that is off counts as offline", () => {
   const nodes = [...lan.nodes, { mac: "R1", role: "repeater", name: "Repeater 6000", ip: "192.168.79.77", online: false }];
   assert.equal(addresses.addressModel({ ...lan, nodes }).cells[77].state, "off");

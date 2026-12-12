@@ -384,7 +384,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 # the box keeps the fixed address under the MAC of this host entry
                 "ip_mac": host.mac if (host := _node_host(coordinator, n)) else None,
                 # the box lists the repeater in its mesh; its host entry says whether it is on now
-                "online": host.active if host else True,
+                "online": coordinator.is_connected(host) if host else True,
                 "model": n.model,
                 "firmware": n.firmware,
                 "mesh_version": n.meshd_version,

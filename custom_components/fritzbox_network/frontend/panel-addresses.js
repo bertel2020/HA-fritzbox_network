@@ -85,6 +85,12 @@ function blockList({ netStart, netEnd, home, shown, devices, pool, own }) {
   }));
 }
 
+/** The MACs the box is asked about for a fixed address: the clients with an address and the repeaters, by the MAC of their host entry. */
+export function fixedTodo(clients, nodes, known) {
+  const repeaters = (nodes ?? []).filter((n) => n.role !== "master").map((n) => ({ ...n, mac: n.ip_mac ?? n.mac }));
+  return [...(clients ?? []), ...repeaters].filter((c) => c.ip && !(c.mac in known)).map((c) => c.mac);
+}
+
 /**
  * Everything the page shows, worked out from what the box says: the 256 addresses of one /24 block
  * with their state, the numbers for the tiles, the zones and the hints. `block` ("192.168.7.0")

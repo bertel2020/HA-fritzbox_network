@@ -4,6 +4,12 @@ import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
+/** The devices a route can lead through: the clients and the repeaters of the mesh (access points, not clients). */
+export function gatewayCandidates(clients, nodes) {
+  const repeaters = (nodes ?? []).filter((n) => n.role !== "master" && n.ip).map((n) => ({ mac: n.mac, ip: n.ip, name: n.name, online: n.online !== false }));
+  return [...(clients ?? []), ...repeaters];
+}
+
 /** "off" for a route switched off, "down" for one whose gateway is offline, "on" for any other. */
 export function routeState(route) {
   if (!route.enabled) return "off";

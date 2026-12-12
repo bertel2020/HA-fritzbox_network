@@ -39,7 +39,7 @@ import {
 import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
-import { renderRoutes } from "./panel-routes.js";
+import { gatewayCandidates, renderRoutes } from "./panel-routes.js";
 import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, cleanBpf, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
@@ -904,10 +904,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         draft: state.routesDraft,
         adding: state.routesAdding,
         // the repeaters are access points, not clients, yet a route may well lead through one
-        clients: [
-          ...(state.data?.clients ?? []),
-          ...(state.data?.nodes ?? []).filter((n) => n.role !== "master" && n.ip).map((n) => ({ mac: n.mac, ip: n.ip, name: n.name, online: n.online !== false })),
-        ],
+        clients: gatewayCandidates(state.data?.clients, state.data?.nodes),
         sel: state.routesSel,
         fixed: state.routesFixed,
         subTabs: this._subTabs("routes"),

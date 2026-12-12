@@ -4,7 +4,7 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
-import { BLOCK_COLORS, ENTRY_KINDS, addressModel, checkBlock, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
+import { BLOCK_COLORS, ENTRY_KINDS, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
 import { fill } from "./texts.js";
@@ -62,8 +62,7 @@ export class AddressMethods {
     this._fixedBusy = true;
     try {
       while (this._state.tab === "addresses") {
-        const repeaters = (this._state.data?.nodes ?? []).filter((n) => n.role !== "master").map((n) => ({ ...n, mac: n.ip_mac ?? n.mac }));
-        const todo = [...(this._state.data?.clients ?? []), ...repeaters].filter((c) => c.ip && !(c.mac in addr.fixed)).map((c) => c.mac);
+        const todo = fixedTodo(this._state.data?.clients, this._state.data?.nodes, addr.fixed);
         const total = Object.keys(addr.fixed).length + todo.length;
         if (!todo.length) break;
         addr.progress = { done: Object.keys(addr.fixed).length, total };
