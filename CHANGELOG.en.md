@@ -2,6 +2,12 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- Panel: the mesh repeaters show up under "Network → Addresses" with their IP address and no longer count as free ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
+
 ## 1.25.0 – 2026-12-10
 
 ### New

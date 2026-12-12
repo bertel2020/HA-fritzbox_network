@@ -150,6 +150,21 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     if (everyone.has(at)) twins.set(at, [everyone.get(at), device]);
     else everyone.set(at, device);
   }
+  // the repeaters of the mesh are not among the clients (they are the access points): they hold an address all the same
+  const listed = new Set((clients ?? []).map((c) => c.mac));
+  for (const node of nodes ?? []) {
+    if (node.role === "master" || listed.has(node.mac)) continue;
+    const at = ipToInt(node.ip);
+    if (!inNetwork(at) || at === gateway) continue;
+    const reservation = fixed?.[node.mac] ?? null;
+    const device = {
+      n: at & 255, at, ip: node.ip, mac: node.mac, id: null, name: node.name || node.mac, vendor: "AVM",
+      online: true, lastOnline: null, linkType: null, band: null, port: null,
+      kind: reservation?.fixed ? "fix" : "dyn", fixedKnown: reservation !== null && reservation !== undefined,
+    };
+    if (everyone.has(at)) twins.set(at, [everyone.get(at), device]);
+    else everyone.set(at, device);
+  }
   if (inNetwork(gateway) && !everyone.has(gateway)) {
     everyone.set(gateway, {
       n: gateway & 255, at: gateway, ip: network.gateway, mac: master?.mac ?? null, id: null, name: master?.name ?? "FRITZ!Box",

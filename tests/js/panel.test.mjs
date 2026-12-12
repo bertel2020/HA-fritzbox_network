@@ -989,6 +989,13 @@ test("masks and addresses are read as numbers", () => {
   assert.equal(addresses.prefixOf("255.0.255.0"), null);
 });
 
+test("a repeater of the mesh holds its address although it is not a client", () => {
+  const m = addresses.addressModel({ ...lan, nodes: [...lan.nodes, { mac: "R1", role: "repeater", name: "Repeater 6000", ip: "192.168.79.77" }] });
+  assert.equal(m.cells[77].state, "dyn");
+  assert.equal(m.cells[77].device.name, "Repeater 6000");
+  assert.equal(m.used, 6);
+});
+
 test("the model sorts the addresses of the /24 by what they are", () => {
   const m = addresses.addressModel(lan);
   const state = (n) => m.cells[n].state;
