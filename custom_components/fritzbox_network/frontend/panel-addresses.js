@@ -159,7 +159,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     const reservation = fixed?.[node.ip_mac ?? node.mac] ?? null;
     const device = {
       n: at & 255, at, ip: node.ip, mac: node.mac, id: null, name: node.name || node.mac, vendor: "AVM",
-      online: true, lastOnline: null, linkType: null, band: null, port: null,
+      online: node.online !== false, lastOnline: null, linkType: null, band: null, port: null,
       kind: reservation?.fixed ? "fix" : "dyn", fixedKnown: reservation !== null && reservation !== undefined,
     };
     if (everyone.has(at)) twins.set(at, [everyone.get(at), device]);

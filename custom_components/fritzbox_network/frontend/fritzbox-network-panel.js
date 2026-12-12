@@ -906,7 +906,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         // the repeaters are access points, not clients, yet a route may well lead through one
         clients: [
           ...(state.data?.clients ?? []),
-          ...(state.data?.nodes ?? []).filter((n) => n.role !== "master" && n.ip).map((n) => ({ mac: n.mac, ip: n.ip, name: n.name, online: true })),
+          ...(state.data?.nodes ?? []).filter((n) => n.role !== "master" && n.ip).map((n) => ({ mac: n.mac, ip: n.ip, name: n.name, online: n.online !== false })),
         ],
         sel: state.routesSel,
         fixed: state.routesFixed,
