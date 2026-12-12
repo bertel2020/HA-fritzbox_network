@@ -1039,6 +1039,34 @@ async def ws_device_reservation(
     connection.send_result(msg["id"], {"result": result})
 
 
+def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, Any]]:
+    """The devices of the box the filters of the options leave out, with what the address page needs.
+
+    They hold an address all the same: without them the page shows it as free. The repeaters are
+    not among them (the panel has them as nodes).
+    """
+    mesh = coordinator.data.mesh
+    found = []
+    for host in coordinator.all_hosts.values():
+        if not host.ip or host.mac in coordinator.data.hosts or (mesh and mesh.node_of(host)):
+            continue
+        link = mesh.links.get(host.mac) if mesh else None
+        found.append(
+            {
+                "mac": host.mac,
+                # no id: the panel has no page for a device it does not list
+                "name": host.name,
+                "ip": host.ip,
+                "online": coordinator.is_connected(host),
+                "vendor": coordinator.panel_vendor(host.mac),
+                "link_type": link.link_type.lower() if link else None,
+                "band": link.band if link else None,
+                "port": host.port,
+            }
+        )
+    return found
+
+
 @websocket_api.websocket_command(
     {vol.Required("type"): ADDRESS_OVERVIEW_COMMAND, vol.Required("entry_id"): str}
 )
@@ -1054,7 +1082,9 @@ async def ws_address_overview(
     coordinator = found[1]
     network = await hass.async_add_executor_job(coordinator.client.get_network)
     notes = coordinator.addresses.data if coordinator.addresses else {}
-    connection.send_result(msg["id"], {"network": network, "own": notes})
+    connection.send_result(
+        msg["id"], {"network": network, "own": notes, "others": _unlisted_devices(coordinator)}
+    )
 
 
 @websocket_api.websocket_command(

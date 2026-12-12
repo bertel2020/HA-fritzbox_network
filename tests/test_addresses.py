@@ -68,6 +68,26 @@ async def test_the_overview_has_the_network_and_the_notes(hass, hass_ws_client, 
     assert result["network"] is None
 
 
+async def test_the_overview_has_the_devices_the_filters_leave_out(
+    hass, hass_ws_client, fake_client, entry
+):
+    from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_HIDDEN_MACS: [LAN]}
+    )
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    result = (await _call(client, OVERVIEW, entry_id=entry.entry_id))["result"]
+
+    others = {o["mac"]: o for o in result["others"]}
+    assert LAN in others
+    assert others[LAN]["ip"] and "id" not in others[LAN]
+    # what the panel lists is not repeated, and neither are the repeaters
+    assert all(o["mac"] not in entry.runtime_data.data.hosts for o in result["others"])
+
+
 async def test_the_fixed_addresses_are_read_a_few_devices_at_a_time(
     hass, hass_ws_client, fake_client, entry
 ):

@@ -4,7 +4,7 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
-import { BLOCK_COLORS, ENTRY_KINDS, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
+import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
 import { fill } from "./texts.js";
@@ -25,7 +25,7 @@ export class AddressMethods {
         language: this._hass?.language,
         now: Date.now(),
         addr: this._state.addr,
-        clients: this._state.data?.clients ?? [],
+        clients: this._addressClients(),
         nodes: this._state.data?.nodes ?? [],
         canWrite: Boolean(this._state.data?.can_write),
         subTabs: this._subTabs("addresses"),
@@ -47,6 +47,7 @@ export class AddressMethods {
       const result = await this._ws("address/overview");
       addr.network = result.network;
       addr.own = normalizeOwn(result.own);
+      addr.others = result.others ?? [];
       addr.status = "ready";
     } catch {
       addr.status = "failed";
@@ -62,7 +63,7 @@ export class AddressMethods {
     this._fixedBusy = true;
     try {
       while (this._state.tab === "addresses") {
-        const todo = fixedTodo(this._state.data?.clients, this._state.data?.nodes, addr.fixed);
+        const todo = fixedTodo(this._addressClients(), this._state.data?.nodes, addr.fixed);
         const total = Object.keys(addr.fixed).length + todo.length;
         if (!todo.length) break;
         addr.progress = { done: Object.keys(addr.fixed).length, total };
@@ -358,10 +359,16 @@ export class AddressMethods {
     if (active?.matches?.("input, textarea, select")) active.blur();
   }
 
+  /** The devices of the page: those the panel lists and those the filters of the options leave out, which hold an address too. */
+  _addressClients() {
+    const clients = this._state.data?.clients ?? [];
+    return addressClients(clients, this._state.addr.others);
+  }
+
   /** The model of the page as the clients and the box say it now. */
   _addressModel() {
     const addr = this._state.addr;
-    return addressModel({ network: addr.network, clients: this._state.data?.clients ?? [], nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block });
+    return addressModel({ network: addr.network, clients: this._addressClients(), nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block });
   }
 
   /** The entries and groups of the block shown. */

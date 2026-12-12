@@ -1008,6 +1008,14 @@ test("a route can lead through a repeater, offline ones are marked", async () =>
   assert.deepEqual(list.map((c) => [c.ip, c.online]), [["192.168.79.10", true], ["192.168.79.77", false]]);
 });
 
+test("devices the filters leave out hold their address, each device once", () => {
+  const others = [{ mac: "H1", ip: "192.168.79.201", name: "Hidden", online: true }, { mac: "M1", ip: "192.168.79.10", name: "Twin" }];
+  const clients = addresses.addressClients(lan.clients, others);
+  assert.equal(clients.filter((c) => c.mac === "M1").length, 1);
+  assert.equal(addresses.addressModel({ ...lan, clients }).cells[201].device.name, "Hidden");
+  assert.equal(addresses.addressClients(lan.clients, undefined), lan.clients);
+});
+
 test("a repeater that is off counts as offline", () => {
   const nodes = [...lan.nodes, { mac: "R1", role: "repeater", name: "Repeater 6000", ip: "192.168.79.77", online: false }];
   assert.equal(addresses.addressModel({ ...lan, nodes }).cells[77].state, "off");

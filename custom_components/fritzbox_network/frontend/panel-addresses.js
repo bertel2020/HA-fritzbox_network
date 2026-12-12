@@ -85,6 +85,13 @@ function blockList({ netStart, netEnd, home, shown, devices, pool, own }) {
   }));
 }
 
+/** The clients of the panel with the devices the filters leave out (`others`, read with the page): each device once. */
+export function addressClients(clients, others) {
+  if (!others?.length) return clients ?? [];
+  const known = new Set((clients ?? []).map((c) => c.mac));
+  return [...(clients ?? []), ...others.filter((o) => !known.has(o.mac))];
+}
+
 /** The MACs the box is asked about for a fixed address: the clients with an address and the repeaters, by the MAC of their host entry. */
 export function fixedTodo(clients, nodes, known) {
   const repeaters = (nodes ?? []).filter((n) => n.role !== "master").map((n) => ({ ...n, mac: n.ip_mac ?? n.mac }));
