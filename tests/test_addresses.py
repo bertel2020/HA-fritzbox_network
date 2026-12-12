@@ -107,9 +107,7 @@ async def test_a_hidden_repeater_is_not_among_the_other_devices(
     host = "02:00:00:00:00:f1"
     fake_client.hosts = [
         *fake_client.hosts,
-        replace(
-            fake_client.hosts[0], mac=host, mac_list=[host, REPEATER], name="rep", active=True
-        ),
+        replace(fake_client.hosts[0], mac=host, mac_list=[host, REPEATER], name="rep", active=True),
     ]
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_HIDDEN_MACS: [host]}

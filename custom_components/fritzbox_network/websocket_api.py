@@ -253,9 +253,7 @@ def _node_host(coordinator: FritzNetworkCoordinator, node: MeshNode) -> Host | N
 
     A repeater often has several entries (cable and Wi-Fi); an inactive one may keep an old address.
     """
-    found = [
-        h for h in coordinator.all_hosts.values() if h.ip and {h.mac, *h.mac_list} & node.macs
-    ]
+    found = [h for h in coordinator.all_hosts.values() if h.ip and {h.mac, *h.mac_list} & node.macs]
     return max(found, key=lambda h: h.active, default=None)
 
 
