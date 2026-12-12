@@ -6,7 +6,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
-- Panel: Die Mesh-Repeater stehen unter „Netzwerk → Adressen“ mit ihrer IP-Adresse und gelten nicht mehr als frei ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
+- Panel: Die Mesh-Repeater stehen unter „Netzwerk → Adressen“ mit ihrer IP-Adresse und gelten nicht mehr als frei; ein ausgeschalteter Repeater steht als offline da ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
+- Panel: Die Mesh-Repeater stehen bei den neuen Routen unter den Vorschlägen für das Gateway ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
 
 ## 1.25.0 – 2026-12-10
 
