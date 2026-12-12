@@ -71,10 +71,17 @@ async def test_the_overview_has_the_network_and_the_notes(hass, hass_ws_client, 
 async def test_the_overview_has_the_devices_the_filters_leave_out(
     hass, hass_ws_client, fake_client, entry
 ):
+    from dataclasses import replace
+
     from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS
 
+    old = "02:00:00:00:00:f3"
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(fake_client.hosts[0], mac=old, mac_list=[old], name="gone", active=False),
+    ]
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_HIDDEN_MACS: [LAN]}
+        entry, options={**entry.options, CONF_HIDDEN_MACS: [LAN, old]}
     )
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
@@ -84,8 +91,35 @@ async def test_the_overview_has_the_devices_the_filters_leave_out(
     others = {o["mac"]: o for o in result["others"]}
     assert LAN in others
     assert others[LAN]["ip"] and "id" not in others[LAN]
-    # what the panel lists is not repeated, and neither are the repeaters
-    assert all(o["mac"] not in entry.runtime_data.data.hosts for o in result["others"])
+    # one that left keeps its last address on the box: it would only show a false clash
+    assert old not in others
+
+
+async def test_a_hidden_repeater_is_not_among_the_other_devices(
+    hass, hass_ws_client, fake_client, entry
+):
+    from dataclasses import replace
+
+    from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS
+
+    from .conftest import REPEATER
+
+    host = "02:00:00:00:00:f1"
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(
+            fake_client.hosts[0], mac=host, mac_list=[host, REPEATER], name="rep", active=True
+        ),
+    ]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_HIDDEN_MACS: [host]}
+    )
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    result = (await _call(client, OVERVIEW, entry_id=entry.entry_id))["result"]
+
+    assert host not in {o["mac"] for o in result["others"]}
 
 
 async def test_the_fixed_addresses_are_read_a_few_devices_at_a_time(

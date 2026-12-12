@@ -1040,7 +1040,7 @@ async def ws_device_reservation(
 
 
 def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, Any]]:
-    """The devices of the box the filters of the options leave out, with what the address page needs.
+    """The devices on now that the filters of the options leave out, as the address page needs them.
 
     They hold an address all the same: without them the page shows it as free. The repeaters are
     not among them (the panel has them as nodes).
@@ -1048,7 +1048,11 @@ def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, An
     mesh = coordinator.data.mesh
     found = []
     for host in coordinator.all_hosts.values():
-        if not host.ip or host.mac in coordinator.data.hosts or (mesh and mesh.node_of(host)):
+        # only those on now: the box keeps the last address of a device that left, and a phone with
+        # a changing MAC would leave dozens of them, some on an address held by another device now
+        if not (host.ip and host.active) or host.mac in coordinator.data.hosts:
+            continue
+        if mesh and mesh.node_of(host):
             continue
         link = mesh.links.get(host.mac) if mesh else None
         found.append(

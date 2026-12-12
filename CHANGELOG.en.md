@@ -8,7 +8,7 @@ All notable changes to this integration are recorded here.
 
 - Panel: the mesh repeaters show up under "Network → Addresses" with their IP address and no longer count as free; a repeater that is switched off shows as offline ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
 - Panel: a repeater that is switched off also shows as offline in the device picker of the capture and the filter. As for devices, the consider-home period applies ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
-- Panel: devices the filters of the options hide (hidden, guests, private MAC addresses, not selected) show up under "Network → Addresses" with their IP address and no longer count as free ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
+- Panel: devices that are on now and that the filters of the options leave out (hidden, private MAC addresses, excluded by the device selection) show up under "Network → Addresses" with their IP address and no longer count as free. Devices hidden on purpose appear there too, and in the exports of the address plan, with name and address ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
 - Panel: the mesh repeaters are among the suggestions for the gateway of a new route ([#12](https://github.com/bertel2020/HA-fritzbox_network/issues/12)).
 
 ## 1.25.0 – 2026-12-10
