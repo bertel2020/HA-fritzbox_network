@@ -156,7 +156,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     if (node.role === "master" || listed.has(node.mac)) continue;
     const at = ipToInt(node.ip);
     if (!inNetwork(at) || at === gateway) continue;
-    const reservation = fixed?.[node.mac] ?? null;
+    const reservation = fixed?.[node.ip_mac ?? node.mac] ?? null;
     const device = {
       n: at & 255, at, ip: node.ip, mac: node.mac, id: null, name: node.name || node.mac, vendor: "AVM",
       online: true, lastOnline: null, linkType: null, band: null, port: null,

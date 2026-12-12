@@ -62,7 +62,7 @@ export class AddressMethods {
     this._fixedBusy = true;
     try {
       while (this._state.tab === "addresses") {
-        const repeaters = (this._state.data?.nodes ?? []).filter((n) => n.role !== "master");
+        const repeaters = (this._state.data?.nodes ?? []).filter((n) => n.role !== "master").map((n) => ({ ...n, mac: n.ip_mac ?? n.mac }));
         const todo = [...(this._state.data?.clients ?? []), ...repeaters].filter((c) => c.ip && !(c.mac in addr.fixed)).map((c) => c.mac);
         const total = Object.keys(addr.fixed).length + todo.length;
         if (!todo.length) break;

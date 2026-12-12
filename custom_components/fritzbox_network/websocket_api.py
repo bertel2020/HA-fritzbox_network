@@ -77,6 +77,7 @@ from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoo
 from .filters import FILTER_OPTIONS, select_hosts
 from .latency import INTERVAL, KEPT_SECONDS, STEPS
 from .models import (
+    Host,
     MeshNode,
     MeshTopology,
     check_address_range,
@@ -247,12 +248,22 @@ DEVICE_ACTIONS = {
 }
 
 
+def _node_host(coordinator: FritzNetworkCoordinator, node: MeshNode) -> Host | None:
+    """The host entry with an address that belongs to a node: one that is active, if there is one.
+
+    A repeater often has several entries (cable and Wi-Fi); an inactive one may keep an old address.
+    """
+    found = [
+        h for h in coordinator.all_hosts.values() if h.ip and {h.mac, *h.mac_list} & node.macs
+    ]
+    return max(found, key=lambda h: h.active, default=None)
+
+
 def _node_ip(coordinator: FritzNetworkCoordinator, node: MeshNode) -> str | None:
     """The IPv4 address of the box or a repeater: of its host entry, for the box else the one
     the integration reaches it at."""
-    for host in coordinator.all_hosts.values():
-        if host.ip and {host.mac, *host.mac_list} & node.macs:
-            return host.ip
+    if (host := _node_host(coordinator, node)) is not None:
+        return host.ip
     if node.role != "master":
         return None
     try:
@@ -370,6 +381,8 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "name": coordinator.node_name(n),
                 "role": n.role,
                 "ip": _node_ip(coordinator, n),
+                # the box keeps the fixed address under the MAC of this host entry
+                "ip_mac": host.mac if (host := _node_host(coordinator, n)) else None,
                 "model": n.model,
                 "firmware": n.firmware,
                 "mesh_version": n.meshd_version,

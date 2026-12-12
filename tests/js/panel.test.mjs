@@ -996,6 +996,12 @@ test("a repeater of the mesh holds its address although it is not a client", () 
   assert.equal(m.used, 6);
 });
 
+test("a repeater is looked up under the MAC of its host entry for the fixed address", () => {
+  const nodes = [...lan.nodes, { mac: "R1", ip_mac: "R1H", role: "repeater", name: "Repeater 6000", ip: "192.168.79.77" }];
+  const m = addresses.addressModel({ ...lan, nodes, fixed: { ...lan.fixed, R1H: { fixed: true } } });
+  assert.equal(m.cells[77].state, "fix");
+});
+
 test("the model sorts the addresses of the /24 by what they are", () => {
   const m = addresses.addressModel(lan);
   const state = (n) => m.cells[n].state;
