@@ -903,7 +903,11 @@ class FritzboxNetworkPanel extends HTMLElement {
         busy: state.routesBusy,
         draft: state.routesDraft,
         adding: state.routesAdding,
-        clients: state.data?.clients ?? [],
+        // the repeaters are access points, not clients, yet a route may well lead through one
+        clients: [
+          ...(state.data?.clients ?? []),
+          ...(state.data?.nodes ?? []).filter((n) => n.role !== "master" && n.ip).map((n) => ({ mac: n.mac, ip: n.ip, name: n.name, online: true })),
+        ],
         sel: state.routesSel,
         fixed: state.routesFixed,
         subTabs: this._subTabs("routes"),
