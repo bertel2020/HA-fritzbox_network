@@ -751,8 +751,12 @@ def _uplinks(
     topology: MeshTopology,
     nodes_by_uid: dict[str, dict[str, Any]],
     interfaces: dict[str, dict[str, Any]],
-) -> dict[str, ClientLink]:
-    """How each repeater reaches the box: the way from the box over the connected links.
+) -> tuple[dict[str, ClientLink], dict[str, ClientLink], dict[str, ClientLink]]:
+    """How each repeater reaches the box, and what hangs behind a switch.
+
+    Returns the links of the repeaters, of the switches and of the devices behind them, each by
+    MAC. A switch is an entry that is no mesh node and has cables to two or more others; what
+    hangs on it belongs to the box or repeater the switch hangs on, over the cable.
 
     The box may list a repeater a second time as a plain device under another of its MAC
     addresses (that of its LAN, for one); such an entry counts as the repeater. A repeater
@@ -761,7 +765,7 @@ def _uplinks(
     """
     master = topology.master
     if master is None:
-        return {}
+        return {}, {}, {}
     # every uid of the data that stands for a mesh node, the node's own and its second entries
     owner: dict[str, str] = {uid: uid for uid in topology.nodes}
     for uid, raw in nodes_by_uid.items():
@@ -774,7 +778,8 @@ def _uplinks(
         node = next((n for n in topology.nodes.values() if macs & n.macs), None)
         if node is not None:
             owner[uid] = node.uid
-    # the connected links between two nodes, each way: uid -> [(other uid, link, its own side)]
+    # the connected links, each way: uid -> [(other uid, link, its own side)]; only cables
+    # lead to what is no mesh node
     edges: dict[str, list[tuple[str, dict[str, Any], int]]] = {}
     seen: set[str] = set()
     for raw in nodes_by_uid.values():
@@ -786,30 +791,48 @@ def _uplinks(
                 seen.add(link_uid)
                 if link.get("state") != "CONNECTED":
                     continue
-                one = owner.get(link.get("node_1_uid"))
-                two = owner.get(link.get("node_2_uid"))
-                if one is None or two is None or one == two:
+                ends = (link.get("node_1_uid"), link.get("node_2_uid"))
+                if not all(end in nodes_by_uid for end in ends):
+                    continue
+                one, two = (owner.get(end, end) for end in ends)
+                between_nodes = one in topology.nodes and two in topology.nodes
+                if one == two or not (between_nodes or link.get("type") == "LAN"):
                     continue
                 edges.setdefault(one, []).append((two, link, 1))
                 edges.setdefault(two, []).append((one, link, 2))
+    switches = {
+        uid
+        for uid, found in edges.items()
+        if uid not in topology.nodes and len({other for other, _, _ in found}) > 1
+    }
     uplinks: dict[str, ClientLink] = {}
+    of_switches: dict[str, ClientLink] = {}
+    behind: dict[str, ClientLink] = {}
     reached = {master.uid}
     queue = [master.uid]
     while queue:
         parent = queue.pop(0)
-        # all links to each node not reached yet; those with a cable come first
+        # all links to each node not reached yet, directly or through switches
         children: dict[str, list[ClientLink]] = {}
-        for child, link, parent_side in sorted(
-            edges.get(parent, []), key=lambda e: e[1].get("type") != "LAN"
-        ):
-            if child in reached:
-                continue
-            parent_interface = interfaces.get(link.get(f"node_interface_{parent_side}_uid")) or {}
-            children.setdefault(child, []).append(
-                _client_link(
-                    link, {**nodes_by_uid[parent], "uid": parent}, parent_interface, parent_side
-                )
-            )
+        here = [parent]  # the node and the switches on it, growing while they are walked
+        for at in here:
+            for other, link, side in sorted(
+                edges.get(at, []), key=lambda e: e[1].get("type") != "LAN"
+            ):
+                if other in reached or (
+                    at == parent and other not in topology.nodes and other not in switches
+                ):
+                    continue
+                interface = interfaces.get(link.get(f"node_interface_{side}_uid")) or {}
+                found = _client_link(link, {**nodes_by_uid[parent], "uid": parent}, interface, side)
+                if other in topology.nodes:
+                    children.setdefault(other, []).append(found)
+                    continue
+                reached.add(other)
+                if other in switches:
+                    here.append(other)
+                if mac := _mac(nodes_by_uid[other].get("device_mac_address")):
+                    (of_switches if other in switches else behind)[mac] = found
         for child, links in children.items():
             reached.add(child)
             queue.append(child)
@@ -818,7 +841,7 @@ def _uplinks(
             uplinks[topology.nodes[child].mac] = replace(
                 best, multi_band=best.link_type == "WLAN" and len(bands) > 1
             )
-    return uplinks
+    return uplinks, of_switches, behind
 
 
 def parse_mesh(raw: str | bytes) -> MeshTopology:
@@ -904,7 +927,11 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
     for mac, links in multi.items():
         best = max(links, key=_link_rank)
         topology.links[mac] = replace(best, multi_band=len({link.band for link in links}) > 1)
-    topology.uplinks = _uplinks(topology, nodes_by_uid, interfaces)
+    topology.uplinks, of_switches, behind = _uplinks(topology, nodes_by_uid, interfaces)
+    # a switch has several links, the one towards the box counts; a device behind it has none yet
+    topology.links.update(of_switches)
+    for mac, link in behind.items():
+        topology.links.setdefault(mac, link)
     # a repeater with two links to the same node: the client entry says the same as its uplink
     for mac, uplink in topology.uplinks.items():
         if (found := topology.links.get(mac)) is not None and found.ap_uid == uplink.ap_uid:

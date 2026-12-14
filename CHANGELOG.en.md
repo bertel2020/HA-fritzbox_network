@@ -7,10 +7,11 @@ All notable changes to this integration are recorded here.
 ### Fixed
 
 - Devices with Wi-Fi 7 multi-link (MLO) could show "Access Point: not assigned", without signal and data usage, because the mesh lists them under the address of a single link. They are now matched by their own address; with several links, the one with the highest possible data rate counts ([#8](https://github.com/bertel2020/HA-fritzbox_network/issues/8)).
+- Devices and repeaters behind a switch showed as "Not assigned" or without an uplink. They now belong to the box or repeater the switch hangs on. Switches themselves are still not shown.
 - Repeaters with two Wi-Fi links showed one or the other, depending on the order of the data. The faster one now counts.
 - Uplink of repeaters: download and upload were swapped, the signal came from the wrong end of the link, and the band could be missing (since 1.25.0).
 - Sensor "Uplink": where the mesh names no link, the "connection" attribute says cable or Wi-Fi, from the device list of the box. The state stays unknown.
-- Panel and card: wired devices that are on and have no access point assigned (behind a switch, for one) show the cable icon instead of "?".
+- Panel and card: wired devices that are on and have no access point assigned show the cable icon instead of "?".
 
 ## 1.25.1 – 2026-12-12
 

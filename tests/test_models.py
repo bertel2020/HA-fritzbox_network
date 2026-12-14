@@ -621,3 +621,74 @@ def test_the_uplink_is_seen_from_the_repeater(box_first):
     # the same as the entry of the repeater as a client, which was right before
     assert uplink == mesh.links["02:00:00:00:02:00"]
     assert uplink.signal_dbm == -40
+
+
+def _behind_a_switch(switch_on="box"):
+    """A switch with a PC and a repeater on it, hanging on the box or on a Wi-Fi repeater."""
+    to_top = _mesh_link("l1", switch_on, "top-if", "switch", "sw-1")
+    to_pc = _mesh_link("l2", "switch", "sw-2", "pc", "pc-if")
+    to_rep = _mesh_link("l3", "switch", "sw-3", "rep", "rep-if")
+    air = _mesh_link("l4", "box", "box-air", "air", "air-if", kind="WLAN")
+    top = _mesh_interface("top-if", "02:00:00:00:09:01", [to_top])
+    nodes = [
+        _mesh_node(
+            "box",
+            "02:00:00:00:01:00",
+            "master",
+            [{**_mesh_interface("box-air", "02:00:00:00:01:05", [air]), "opmode": "AP"}]
+            + ([top] if switch_on == "box" else []),
+        ),
+        _mesh_node(
+            "air",
+            "02:00:00:00:04:00",
+            "slave",
+            [_mesh_interface("air-if", "02:00:00:00:04:05", [air])]
+            + ([top] if switch_on == "air" else []),
+        ),
+        _mesh_node(
+            "switch",
+            "02:00:00:00:05:00",
+            interfaces=[
+                _mesh_interface("sw-1", "02:00:00:00:05:01", [to_top]),
+                _mesh_interface("sw-2", "02:00:00:00:05:02", [to_pc]),
+                _mesh_interface("sw-3", "02:00:00:00:05:03", [to_rep]),
+            ],
+        ),
+        _mesh_node(
+            "pc",
+            "02:00:00:00:06:00",
+            interfaces=[_mesh_interface("pc-if", "02:00:00:00:06:00", [to_pc])],
+        ),
+        _mesh_node(
+            "rep",
+            "02:00:00:00:02:00",
+            "slave",
+            [_mesh_interface("rep-if", "02:00:00:00:02:01", [to_rep])],
+        ),
+    ]
+    return nodes
+
+
+@pytest.mark.parametrize(
+    ("switch_on", "top"), [("box", "02:00:00:00:01:00"), ("air", "02:00:00:00:04:00")]
+)
+@pytest.mark.parametrize("backwards", [False, True])
+def test_what_hangs_on_a_switch_belongs_to_the_node_the_switch_hangs_on(switch_on, top, backwards):
+    nodes = _behind_a_switch(switch_on)
+    mesh = parse_mesh(json.dumps({"nodes": nodes[::-1] if backwards else nodes}))
+    for mac in ("02:00:00:00:06:00", "02:00:00:00:05:00"):
+        link = mesh.links[mac]
+        assert (link.ap_mac, link.link_type) == (top, "LAN")
+    uplink = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:02:00"))
+    assert (uplink.ap_mac, uplink.link_type) == (top, "LAN")
+
+
+def test_an_entry_with_one_cable_is_no_switch():
+    """Nothing is led through it, and a device beside it stays without an access point."""
+    nodes = _behind_a_switch()
+    switch = next(n for n in nodes if n["uid"] == "switch")
+    switch["node_interfaces"] = switch["node_interfaces"][1:2]
+    nodes[0]["node_interfaces"] = nodes[0]["node_interfaces"][:1]
+    nodes = [n for n in nodes if n["uid"] != "rep"]
+    mesh = parse_mesh(json.dumps({"nodes": nodes}))
+    assert "02:00:00:00:06:00" not in mesh.links

@@ -296,8 +296,8 @@ def _uplink(
 def _link_type(
     coordinator: FritzNetworkCoordinator, host: Host, link: ClientLink | None
 ) -> str | None:
-    """How a device is linked. Where the mesh names no link (a device behind a switch), the
-    host list still tells a cable, for a device that is on."""
+    """How a device is linked. Where the mesh names no link, the host list still tells a cable,
+    for a device that is on."""
     if link is not None:
         return link.link_type.lower()
     if host.interface_type == "Ethernet" and coordinator.is_connected(host):
