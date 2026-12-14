@@ -523,3 +523,101 @@ def test_a_link_that_is_not_connected_is_no_uplink():
     }
     mesh = parse_mesh(json.dumps(raw))
     assert mesh.uplink_of(mesh.node_by_mac("02:00:00:00:02:00")) is None
+
+
+def _mlo_mesh(listed_as):
+    """A phone with two links to a repeater; the box lists it under the address ``listed_as``."""
+    five = _mesh_link("l5", "rep", "rep-5", "phone", "phone-5", kind="WLAN")
+    six = _mesh_link("l6", "rep", "rep-6", "phone", "phone-6", kind="WLAN")
+    five["max_data_rate_tx"], six["max_data_rate_tx"] = 1_441_000, 2_882_000
+    ap_5 = {**_mesh_interface("rep-5", "02:00:00:00:02:05", [five]), "opmode": "AP"}
+    ap_5["current_channel_info"] = {"primary_freq": 5_180_000}
+    ap_6 = {**_mesh_interface("rep-6", "02:00:00:00:02:06", [six]), "opmode": "AP"}
+    ap_6["current_channel_info"] = {"primary_freq": 5_955_000}
+    phone = _mesh_node(
+        "phone",
+        listed_as,
+        interfaces=[
+            # the faster link first: the choice must not depend on the order
+            _mesh_interface("phone-6", "02:00:00:00:03:06", [six], opmode="STATION"),
+            _mesh_interface("phone-5", "02:00:00:00:03:05", [five], opmode="STATION"),
+            _mesh_interface("phone-mld", "02:00:00:00:03:00", opmode="STATION_MLD"),
+        ],
+    )
+    phone["metrics"] = {"wan_counters": {"bytes": {"rx": 10, "tx": 20}}}
+    repeater = _mesh_node("rep", "02:00:00:00:02:00", "slave", [ap_6, ap_5])
+    return parse_mesh(json.dumps({"nodes": [repeater, phone]}))
+
+
+@pytest.mark.parametrize("listed_as", ["02:00:00:00:03:05", "02:00:00:00:03:00"])
+def test_a_multi_link_device_is_found_by_its_mld_address(listed_as):
+    """Wi-Fi 7: the box may list the device under the address of one link (issue #8)."""
+    mesh = _mlo_mesh(listed_as)
+    # one entry for the device, so that the access point does not count it twice
+    assert list(mesh.links) == ["02:00:00:00:03:00"]
+    link = mesh.links["02:00:00:00:03:00"]
+    assert (link.ap_mac, link.band, link.max_rate_download) == (
+        "02:00:00:00:02:00",
+        "6ghz",
+        2882.0,
+    )
+    assert link.multi_band
+    assert mesh.traffic == {"02:00:00:00:03:00": (10, 20)}
+
+
+@pytest.mark.parametrize("box_first", [True, False])
+def test_a_repeater_with_two_wifi_links_shows_the_faster_one(box_first):
+    """Which link stands first in the data must not decide."""
+    slow = _mesh_link("l2", "box", "box-2", "rep", "rep-2", kind="WLAN")
+    fast = _mesh_link("l5", "box", "box-5", "rep", "rep-5", kind="WLAN")
+    # the rates as the box sees them: it sends to the repeater
+    slow["max_data_rate_tx"], fast["max_data_rate_tx"] = 574_000, 2_402_000
+    ap_2 = {**_mesh_interface("box-2", "02:00:00:00:01:02", [slow]), "opmode": "AP"}
+    ap_2["current_channel_info"] = {"primary_freq": 2_412_000}
+    ap_5 = {**_mesh_interface("box-5", "02:00:00:00:01:05", [fast]), "opmode": "AP"}
+    ap_5["current_channel_info"] = {"primary_freq": 5_180_000}
+    nodes = [
+        _mesh_node("box", "02:00:00:00:01:00", "master", [ap_2, ap_5]),
+        _mesh_node(
+            "rep",
+            "02:00:00:00:02:00",
+            "slave",
+            [
+                _mesh_interface("rep-5", "02:00:00:00:02:05", [fast], opmode="REPEATER"),
+                _mesh_interface("rep-2", "02:00:00:00:02:02", [slow], opmode="REPEATER"),
+            ],
+        ),
+    ]
+    mesh = parse_mesh(json.dumps({"nodes": nodes if box_first else nodes[::-1]}))
+    uplink = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:02:00"))
+    assert (uplink.band, uplink.max_rate_download, uplink.multi_band) == ("5ghz", 2402.0, True)
+    assert mesh.links["02:00:00:00:02:00"] == uplink
+
+
+@pytest.mark.parametrize("box_first", [True, False])
+def test_the_uplink_is_seen_from_the_repeater(box_first):
+    """Band and name come from the access point, signal and rates from the repeater's side,
+    whichever end of the link the box names first."""
+    ends = [("box", "box-if"), ("rep", "rep-if")]
+    link = _mesh_link("l", *ends[not box_first], *ends[box_first], kind="WLAN")
+    # the box is node_1: it sends at "tx", and "tx_rcpi" is what the repeater receives
+    near, far = ("tx", "rx") if box_first else ("rx", "tx")
+    link[f"cur_data_rate_{near}"], link[f"cur_data_rate_{far}"] = 900_000, 100_000
+    link["rx_rcpi" if box_first else "tx_rcpi"] = -40
+    link["tx_rcpi" if box_first else "rx_rcpi"] = -70
+    ap = {**_mesh_interface("box-if", "02:00:00:00:01:02", [link]), "opmode": "AP"}
+    ap.update(current_channel_info={"primary_freq": 5_180_000}, ssid="home")
+    station = _mesh_interface("rep-if", "02:00:00:00:02:05", [link], opmode="REPEATER")
+    raw = {
+        "nodes": [
+            _mesh_node("box", "02:00:00:00:01:00", "master", [ap]),
+            _mesh_node("rep", "02:00:00:00:02:00", "slave", [station]),
+        ]
+    }
+    mesh = parse_mesh(json.dumps(raw))
+    uplink = mesh.uplinks["02:00:00:00:02:00"]
+    assert (uplink.band, uplink.ssid) == ("5ghz", "home")
+    assert (uplink.rate_download, uplink.rate_upload) == (900.0, 100.0)
+    # the same as the entry of the repeater as a client, which was right before
+    assert uplink == mesh.links["02:00:00:00:02:00"]
+    assert uplink.signal_dbm == -40

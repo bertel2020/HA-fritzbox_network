@@ -541,7 +541,12 @@ class FritzNetworkUplink(FritzNetworkNodeEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if (link := self._link) is None:
-            return None
+            # the mesh names no link: what it hangs on stays open, the host list tells the kind
+            node = self.node
+            if node is None or node.role == "master":
+                return None
+            kind = self.coordinator.host_link_of(node)
+            return {"connection": kind} if kind else None
         return {
             "connection": CONNECTION_WLAN if link.link_type == "WLAN" else CONNECTION_LAN,
             "band": link.band,

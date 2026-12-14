@@ -77,6 +77,7 @@ from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoo
 from .filters import FILTER_OPTIONS, select_hosts
 from .latency import INTERVAL, KEPT_SECONDS, STEPS
 from .models import (
+    ClientLink,
     Host,
     MeshNode,
     MeshTopology,
@@ -287,14 +288,21 @@ def _uplink(
             "band": link.band,
             "signal_dbm": link.signal_dbm,
         }
-    for host in coordinator.all_hosts.values():
-        if {host.mac, *host.mac_list} & node.macs and host.interface_type in HOST_LINKS:
-            return {"type": HOST_LINKS[host.interface_type], "band": None, "signal_dbm": None}
+    if (kind := coordinator.host_link_of(node)) is not None:
+        return {"type": kind, "band": None, "signal_dbm": None}
     return None
 
 
-# how the host list of the box names the link of a device
-HOST_LINKS = {"Ethernet": "lan", "802.11": "wlan"}
+def _link_type(
+    coordinator: FritzNetworkCoordinator, host: Host, link: ClientLink | None
+) -> str | None:
+    """How a device is linked. Where the mesh names no link (a device behind a switch), the
+    host list still tells a cable, for a device that is on."""
+    if link is not None:
+        return link.link_type.lower()
+    if host.interface_type == "Ethernet" and coordinator.is_connected(host):
+        return "lan"
+    return None
 
 
 def _firmware(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
@@ -442,7 +450,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                     "device_tracker", DOMAIN, client_uid(coordinator.serial, host.mac)
                 ),
                 "ap_mac": link.ap_mac if link else None,
-                "link_type": link.link_type.lower() if link else None,
+                "link_type": _link_type(coordinator, host, link),
                 "band": link.band if link else None,
                 "ssid": link.ssid if link else None,
                 "port": host.port,
@@ -1061,7 +1069,7 @@ def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, An
                 "ip": host.ip,
                 "online": coordinator.is_connected(host),
                 "vendor": coordinator.panel_vendor(host.mac),
-                "link_type": link.link_type.lower() if link else None,
+                "link_type": _link_type(coordinator, host, link),
                 "band": link.band if link else None,
                 "port": host.port,
             }

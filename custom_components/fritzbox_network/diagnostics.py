@@ -99,7 +99,14 @@ def _mesh_report(mesh: MeshTopology, hosts: list[Host]) -> dict[str, Any]:
         {
             **client,
             "mac": address(client["mac"]),
-            "assigned": client["mac"] in mesh.links,
+            # a multi-link device is filed under the address of its "STATION_MLD" interface
+            "assigned": any(
+                mac in mesh.links
+                for mac in (
+                    client["mac"],
+                    *(i["mac"] for i in client["interfaces"] if i["opmode"] == "STATION_MLD"),
+                )
+            ),
             "interfaces": interfaces(client["interfaces"]),
         }
         for client in mesh.clients

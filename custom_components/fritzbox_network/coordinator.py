@@ -78,6 +78,7 @@ from .filters import select_hosts
 from .history import DeviceHistory
 from .latency import LatencyMonitor
 from .models import (
+    HOST_LINKS,
     ClientLink,
     FirmwareInfo,
     Host,
@@ -1020,6 +1021,18 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         mesh = self.data.mesh if self.data else None
         node = mesh.nodes.get(link.ap_uid) if mesh else None
         return self.node_name(node) if node else link.ap_name or link.ap_mac
+
+    def host_link_of(self, node: MeshNode) -> str | None:
+        """How the host list names the link of a repeater, "lan" or "wlan"; for where the
+        mesh names none."""
+        return next(
+            (
+                HOST_LINKS[host.interface_type]
+                for host in self.all_hosts.values()
+                if {host.mac, *host.mac_list} & node.macs and host.interface_type in HOST_LINKS
+            ),
+            None,
+        )
 
     def node_name(self, node: MeshNode) -> str:
         """The name of a mesh node: the one its host entry has, else the mesh name."""

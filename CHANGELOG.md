@@ -2,6 +2,16 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- Geräte mit Wi-Fi 7 Multi-Link (MLO) zeigten teils „Access Point: nicht zugeordnet“, ohne Signal und Datenverbrauch, weil das Mesh sie unter der Adresse einer einzelnen Verbindung führt. Sie werden jetzt unter ihrer eigentlichen Adresse zugeordnet; bei mehreren Verbindungen zählt die mit der höchsten möglichen Datenrate ([#8](https://github.com/bertel2020/HA-fritzbox_network/issues/8)).
+- Repeater mit zwei Funkverbindungen zeigten je nach Reihenfolge der Daten mal die eine, mal die andere. Jetzt zählt die schnellere.
+- Uplink der Repeater: Download und Upload waren vertauscht, das Signal stammte vom falschen Ende der Verbindung, und das Band konnte fehlen (seit 1.25.0).
+- Sensor „Uplink“: Wo das Mesh keine Verbindung nennt, sagt das Attribut „connection“ nach der Geräteliste der Box, ob Kabel oder WLAN. Der Zustand bleibt unbekannt.
+- Panel und Karte: Eingeschaltete Kabelgeräte ohne zugeordneten Access Point (etwa hinter einem Switch) zeigen das Kabelsymbol statt „?“.
+
 ## 1.25.1 – 2026-12-12
 
 ### Behoben

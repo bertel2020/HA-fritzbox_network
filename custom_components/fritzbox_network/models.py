@@ -115,6 +115,8 @@ class ClientLink:
     band: str | None = None
     max_rate_download: float | None = None
     max_rate_upload: float | None = None
+    # a multi-link device connected on more than one band; the link here is one of them
+    multi_band: bool = False
 
 
 @dataclass
@@ -547,6 +549,10 @@ def parse_hosts(xml: str | bytes) -> list[Host]:
     return hosts
 
 
+# how the host list of the box names the link of a device
+HOST_LINKS = {"Ethernet": "lan", "802.11": "wlan"}
+
+
 def _ap_side(
     node_1: dict[str, Any], if_1: dict[str, Any], node_2: dict[str, Any], if_2: dict[str, Any]
 ) -> int | None:
@@ -689,6 +695,36 @@ def _mesh_clients(
     return described, fields
 
 
+def _mlo_addresses(nodes: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """The address of each Wi-Fi 7 multi-link (MLO) device, by the uid of its entry.
+
+    The host list knows such a device by this address, while the mesh may list it under the
+    address of one of its links. It stands on the interface with the mode "STATION_MLD".
+    Mesh nodes keep their own address.
+    """
+    found: dict[str, str] = {}
+    for uid, node in nodes.items():
+        if node.get("is_meshed"):
+            continue
+        for interface in _dicts(node.get("node_interfaces")):
+            if interface.get("opmode") == "STATION_MLD" and (
+                mac := _mac(interface.get("mac_address"))
+            ):
+                found[uid] = mac
+                break
+    return found
+
+
+def _link_rank(link: ClientLink) -> tuple[float, int]:
+    """Which link of a multi-link device stands for it: the fastest one it can have, then the
+    higher band. Both stay the same from poll to poll, unlike the current rate."""
+    bands = ("2_4ghz", "5ghz", "6ghz")
+    return (
+        link.max_rate_download or 0,
+        bands.index(link.band) if link.band in bands else -1,
+    )
+
+
 def _client_link(
     link: dict[str, Any], ap: dict[str, Any], ap_interface: dict[str, Any], side: int
 ) -> ClientLink:
@@ -738,7 +774,7 @@ def _uplinks(
         node = next((n for n in topology.nodes.values() if macs & n.macs), None)
         if node is not None:
             owner[uid] = node.uid
-    # the connected links between two nodes, each way: uid -> [(other uid, link, side of other)]
+    # the connected links between two nodes, each way: uid -> [(other uid, link, its own side)]
     edges: dict[str, list[tuple[str, dict[str, Any], int]]] = {}
     seen: set[str] = set()
     for raw in nodes_by_uid.values():
@@ -761,19 +797,26 @@ def _uplinks(
     queue = [master.uid]
     while queue:
         parent = queue.pop(0)
-        # the side of the parent in each link: the other end's side is 1 or 2, the parent's the rest
-        for child, link, child_side in sorted(
+        # all links to each node not reached yet; those with a cable come first
+        children: dict[str, list[ClientLink]] = {}
+        for child, link, parent_side in sorted(
             edges.get(parent, []), key=lambda e: e[1].get("type") != "LAN"
         ):
             if child in reached:
                 continue
+            parent_interface = interfaces.get(link.get(f"node_interface_{parent_side}_uid")) or {}
+            children.setdefault(child, []).append(
+                _client_link(
+                    link, {**nodes_by_uid[parent], "uid": parent}, parent_interface, parent_side
+                )
+            )
+        for child, links in children.items():
             reached.add(child)
             queue.append(child)
-            parent_side = 2 if child_side == 1 else 1
-            parent_interface = interfaces.get(link.get(f"node_interface_{parent_side}_uid")) or {}
-            node = topology.nodes[child]
-            uplinks[node.mac] = _client_link(
-                link, {**nodes_by_uid[parent], "uid": parent}, parent_interface, parent_side
+            best = max(links, key=lambda found: (found.link_type == "LAN", *_link_rank(found)))
+            bands = {found.band for found in links if found.link_type == "WLAN"}
+            uplinks[topology.nodes[child].mac] = replace(
+                best, multi_band=best.link_type == "WLAN" and len(bands) > 1
             )
     return uplinks
 
@@ -794,6 +837,7 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
     }
 
     topology = MeshTopology()
+    mlo = _mlo_addresses(nodes_by_uid)
     described, topology.fields = _mesh_clients(nodes_by_uid, interfaces)
     topology.clients = [
         {k: v for k, v in entry.items() if k != "meshed"}
@@ -806,7 +850,7 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
     for uid, node in nodes_by_uid.items():
         node_mac = _mac(node.get("device_mac_address"))
         if node_mac and (counted := _wan_bytes(node)) is not None:
-            topology.traffic[node_mac] = counted
+            topology.traffic[mlo.get(uid, node_mac)] = counted
         if node.get("is_meshed") and node_mac:
             topology.nodes[uid] = MeshNode(
                 uid=uid,
@@ -828,6 +872,8 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
             )
 
     seen_links: set[str] = set()
+    # the connected links of each Wi-Fi 7 multi-link device, by its address
+    multi: dict[str, list[ClientLink]] = {}
     for node in nodes_by_uid.values():
         for interface in _dicts(node.get("node_interfaces")):
             for link in _dicts(interface.get("node_links")):
@@ -850,10 +896,19 @@ def parse_mesh(raw: str | bytes) -> MeshTopology:
                 client_mac = _mac(client.get("device_mac_address"))
                 if not client_mac:
                     continue
-                topology.links[client_mac] = _client_link(
-                    link, ap, if_1 if side == 1 else if_2, side
-                )
+                found = _client_link(link, ap, if_1 if side == 1 else if_2, side)
+                if (mld_mac := mlo.get(client["uid"])) is None:
+                    topology.links[client_mac] = found
+                else:
+                    multi.setdefault(mld_mac, []).append(found)
+    for mac, links in multi.items():
+        best = max(links, key=_link_rank)
+        topology.links[mac] = replace(best, multi_band=len({link.band for link in links}) > 1)
     topology.uplinks = _uplinks(topology, nodes_by_uid, interfaces)
+    # a repeater with two links to the same node: the client entry says the same as its uplink
+    for mac, uplink in topology.uplinks.items():
+        if (found := topology.links.get(mac)) is not None and found.ap_uid == uplink.ap_uid:
+            topology.links[mac] = uplink
     return topology
 
 

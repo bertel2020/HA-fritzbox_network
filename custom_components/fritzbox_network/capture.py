@@ -268,7 +268,8 @@ def wifi_bands(links: dict[str, Any], ap_mac: str | None = None) -> dict[str, st
 
     With ``ap_mac`` only the devices that hang on that access point itself: a device behind a
     repeater has the band it has there, but its traffic reaches the box over the link of the
-    repeater, so it would be counted on the wrong band.
+    repeater, so it would be counted on the wrong band. A multi-link device on several bands
+    is left out, as its traffic does not tell which of them carried it.
     """
     # the mesh writes the type in capitals ("WLAN", "LAN")
     return {
@@ -276,6 +277,7 @@ def wifi_bands(links: dict[str, Any], ap_mac: str | None = None) -> dict[str, st
         for mac, link in links.items()
         if link.link_type.lower() == "wlan"
         and link.band
+        and not link.multi_band
         and (ap_mac is None or link.ap_mac == ap_mac)
     }
 

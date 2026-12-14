@@ -116,6 +116,27 @@ async def test_without_a_mesh_link_the_host_list_tells_cable_or_wifi(
     nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
 
     assert nodes[REPEATER]["uplink"] == {"type": "lan", "band": None, "signal_dbm": None}
+    # the sensor cannot name what the repeater hangs on, but says it is the cable
+    uplink = hass.states.get(f"sensor.fritz_{REPEATER.replace(':', '').lower()}_uplink")
+    assert uplink.state == "unknown"
+    assert uplink.attributes["connection"] == "lan"
+
+
+async def test_a_wired_device_without_a_mesh_link_counts_as_lan(
+    hass, hass_ws_client, fake_client, entry
+):
+    """Behind a switch the mesh names no access point; the host list still tells the cable."""
+    del fake_client.mesh.links[LAN]
+    fake_client.hosts = [
+        replace(h, interface_type="Ethernet", active=True) if h.mac == LAN else h
+        for h in fake_client.hosts
+    ]
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    found = {c["mac"]: c for c in (await _subscribe(client))["clients"]}[LAN]
+
+    assert (found["link_type"], found["ap_mac"]) == ("lan", None)
 
 
 async def test_topology_is_sent_again_after_an_update(hass, hass_ws_client, fake_client, entry):
