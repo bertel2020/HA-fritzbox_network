@@ -549,6 +549,9 @@ def parse_hosts(xml: str | bytes) -> list[Host]:
     return hosts
 
 
+# the cables to other devices that make an entry without a mesh role a switch
+SWITCH_CABLES = 3
+
 # how the host list of the box names the link of a device
 HOST_LINKS = {"Ethernet": "lan", "802.11": "wlan"}
 
@@ -755,8 +758,10 @@ def _uplinks(
     """How each repeater reaches the box, and what hangs behind a switch.
 
     Returns the links of the repeaters, of the switches and of the devices behind them, each by
-    MAC. A switch is an entry that is no mesh node and has cables to two or more others; what
-    hangs on it belongs to the box or repeater the switch hangs on, over the cable.
+    MAC. A switch is an entry that is no mesh node and has cables to three or more others; what
+    hangs on it belongs to the box or repeater the switch hangs on, over the cable. Two cables
+    are not enough: a computer with two network cards, or with a link the box has not dropped
+    yet, has them too. A repeater with a Wi-Fi link of its own is never led through a switch.
 
     The box may list a repeater a second time as a plain device under another of its MAC
     addresses (that of its LAN, for one); such an entry counts as the repeater. A repeater
@@ -803,7 +808,16 @@ def _uplinks(
     switches = {
         uid
         for uid, found in edges.items()
-        if uid not in topology.nodes and len({other for other, _, _ in found}) > 1
+        if uid not in topology.nodes and len({other for other, _, _ in found}) >= SWITCH_CABLES
+    }
+    # the repeaters that are a Wi-Fi client of another node
+    wireless = {
+        uid
+        for uid in topology.nodes
+        for _, link, side in edges.get(uid, [])
+        if link.get("type") == "WLAN"
+        and interfaces.get(link.get(f"node_interface_{side}_uid"), {}).get("opmode")
+        in ("REPEATER", "STATION")
     }
     uplinks: dict[str, ClientLink] = {}
     of_switches: dict[str, ClientLink] = {}
@@ -822,6 +836,8 @@ def _uplinks(
                 if other in reached or (
                     at == parent and other not in topology.nodes and other not in switches
                 ):
+                    continue
+                if at != parent and other in wireless:
                     continue
                 interface = interfaces.get(link.get(f"node_interface_{side}_uid")) or {}
                 found = _client_link(link, {**nodes_by_uid[parent], "uid": parent}, interface, side)

@@ -683,6 +683,41 @@ def test_what_hangs_on_a_switch_belongs_to_the_node_the_switch_hangs_on(switch_o
     assert (uplink.ap_mac, uplink.link_type) == (top, "LAN")
 
 
+def test_a_device_with_two_cables_is_no_switch():
+    """Two network cards, or a link the box has not dropped yet: the repeater stays on Wi-Fi."""
+    nodes = _behind_a_switch()
+    box, air = nodes[0], nodes[1]
+    to_box = _mesh_link("c1", "box", "box-lan", "lap", "lap-1")
+    to_air = _mesh_link("c2", "air", "air-lan", "lap", "lap-2")
+    box["node_interfaces"].append(_mesh_interface("box-lan", "02:00:00:00:01:01", [to_box]))
+    air["node_interfaces"][0]["opmode"] = "REPEATER"
+    air["node_interfaces"].append(_mesh_interface("air-lan", "02:00:00:00:04:01", [to_air]))
+    laptop = _mesh_node(
+        "lap",
+        "02:00:00:00:07:00",
+        interfaces=[
+            _mesh_interface("lap-1", "02:00:00:00:07:00", [to_box]),
+            _mesh_interface("lap-2", "02:00:00:00:07:01", [to_air]),
+        ],
+    )
+    mesh = parse_mesh(json.dumps({"nodes": [box, air, laptop]}))
+    uplink = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:04:00"))
+    assert (uplink.ap_mac, uplink.link_type) == ("02:00:00:00:01:00", "WLAN")
+
+
+def test_a_switch_does_not_replace_the_wifi_link_of_a_repeater():
+    nodes = _behind_a_switch()
+    air = nodes[1]
+    air["node_interfaces"][0]["opmode"] = "REPEATER"
+    cable = _mesh_link("c", "switch", "sw-4", "air", "air-lan")
+    air["node_interfaces"].append(_mesh_interface("air-lan", "02:00:00:00:04:01", [cable]))
+    switch = next(n for n in nodes if n["uid"] == "switch")
+    switch["node_interfaces"].append(_mesh_interface("sw-4", "02:00:00:00:05:04", [cable]))
+    mesh = parse_mesh(json.dumps({"nodes": nodes}))
+    uplink = mesh.uplink_of(mesh.node_by_mac("02:00:00:00:04:00"))
+    assert (uplink.ap_mac, uplink.link_type) == ("02:00:00:00:01:00", "WLAN")
+
+
 def test_an_entry_with_one_cable_is_no_switch():
     """Nothing is led through it, and a device beside it stays without an access point."""
     nodes = _behind_a_switch()
