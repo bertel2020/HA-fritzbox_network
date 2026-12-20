@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- Lehnt die Box den Login der Weboberfläche ab (etwa weil sie Anmeldungen nach Fehlversuchen sperrt), versuchte die Integration ihn bei jedem Abruf von neuem, rund 3 Mal pro Poll. Sie wartet jetzt die `BlockTime` der Box ab, mindestens 30 Sekunden und mit jeder weiteren Ablehnung länger (bis 5 Minuten), und verlängert so die Sperre nicht.
+
 ## 1.25.2 – 2026-12-14
 
 ### Behoben

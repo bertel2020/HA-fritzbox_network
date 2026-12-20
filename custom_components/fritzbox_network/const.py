@@ -97,6 +97,10 @@ RESERVATION_PER_POLL = 3
 RESERVATION_REFRESH_SECONDS = 3600
 # how long the one request for all devices rests after the box did not answer it
 RESERVATION_BULK_RETRY_SECONDS = 600
+# the pause after a refused login of the web interface: it starts at the first and doubles with
+# each refusal in a row up to the second (the box may ask for more with its BlockTime)
+LOGIN_RETRY_MIN_SECONDS = 30
+LOGIN_RETRY_MAX_SECONDS = 300
 BACKOFF_AFTER_FAILURES = 3
 # The addresses, link rates and DSL line change rarely: read them every n-th poll, and at once
 # after the box reconnected.

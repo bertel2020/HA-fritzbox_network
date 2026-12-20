@@ -767,6 +767,128 @@ def test_the_web_login_asks_for_the_challenge_with_a_get():
     assert calls[1][2]["response"] == web_login_response(challenge, "secret")
 
 
+class _LoginBox:
+    """A web interface that answers the login with the SIDs it is given, one per attempt."""
+
+    def __init__(self, *sids: str, block: int = 0):
+        self.sids = list(sids)
+        self.block = block
+        self.asked = 0
+
+    def session(self):
+        from types import SimpleNamespace
+
+        box = self
+
+        class Response:
+            def __init__(self, text):
+                self.text = text
+
+            def raise_for_status(self):
+                return None
+
+        class Session:
+            def get(self, url, **kwargs):
+                return Response(
+                    "<SessionInfo><Challenge>2$10000$aa$2000$bb</Challenge></SessionInfo>"
+                )
+
+            def post(self, url, data=None, **kwargs):
+                box.asked += 1
+                sid = box.sids.pop(0)
+                return Response(
+                    f"<SessionInfo><SID>{sid}</SID><BlockTime>{box.block}</BlockTime></SessionInfo>"
+                )
+
+        return SimpleNamespace(session=Session(), system_version="8.25")
+
+
+def _login_client(box, monkeypatch):
+    from custom_components.fritzbox_network import api
+
+    clock = [1000.0]
+    monkeypatch.setattr(api.time, "monotonic", lambda: clock[0])
+    client = api.FritzNetworkClient("192.0.2.1", None, "user", "secret")
+    client._fc = box.session()  # noqa: SLF001
+    return client, clock
+
+
+def test_a_refused_web_login_is_not_asked_again_before_the_pause_is_over(monkeypatch):
+    """A poll reads the web interface several times: a refusal is not repeated each time."""
+    box = _LoginBox("0" * 16, "0" * 16, "0123456789abcdef", block=120)
+    client, clock = _login_client(box, monkeypatch)
+
+    with pytest.raises(PermissionError, match="did not accept"):
+        client._web_login()  # noqa: SLF001
+    assert box.asked == 1
+    # the box said 120 s: nothing is sent while that lasts, and the refusal is still a refusal
+    for _ in range(5):
+        with pytest.raises(PermissionError, match="no login"):
+            client._web_login()  # noqa: SLF001
+    assert box.asked == 1
+    clock[0] += 119
+    with pytest.raises(PermissionError, match="no login"):
+        client._web_login()  # noqa: SLF001
+    assert box.asked == 1
+    clock[0] += 2
+    with pytest.raises(PermissionError, match="did not accept"):
+        client._web_login()  # noqa: SLF001
+    assert box.asked == 2
+
+
+def test_the_pause_after_refused_web_logins_grows_and_ends_with_a_login(monkeypatch):
+    from custom_components.fritzbox_network.const import (
+        LOGIN_RETRY_MAX_SECONDS,
+        LOGIN_RETRY_MIN_SECONDS,
+    )
+
+    box = _LoginBox(*["0" * 16] * 12, "0123456789abcdef", "0" * 16)
+    client, clock = _login_client(box, monkeypatch)
+
+    pauses = []
+    for _ in range(8):
+        with pytest.raises(PermissionError, match="did not accept"):
+            client._web_login()  # noqa: SLF001
+        pauses.append(client._login_blocked_until - clock[0])  # noqa: SLF001
+        clock[0] = client._login_blocked_until + 0.1  # noqa: SLF001
+    # without a BlockTime of the box: doubling from the least pause up to the most
+    assert pauses[0] == LOGIN_RETRY_MIN_SECONDS
+    assert pauses[1] == 2 * LOGIN_RETRY_MIN_SECONDS
+    assert pauses == sorted(pauses)
+    assert pauses[-1] == LOGIN_RETRY_MAX_SECONDS
+
+    # the box lets the login through again: the pause is over for good
+    while box.sids[0] == "0" * 16:
+        with pytest.raises(PermissionError):
+            client._web_login()  # noqa: SLF001
+        clock[0] = client._login_blocked_until + 0.1  # noqa: SLF001
+    assert client._web_login() == "0123456789abcdef"  # noqa: SLF001
+    assert client._login_blocked_until == 0.0  # noqa: SLF001
+    box.asked = 0
+    with pytest.raises(PermissionError, match="did not accept"):
+        client._web_login()  # noqa: SLF001
+    assert client._login_blocked_until - clock[0] == LOGIN_RETRY_MIN_SECONDS  # noqa: SLF001
+
+
+def test_a_blocked_web_login_is_not_repeated_by_the_polls(monkeypatch):
+    """The reads of one poll together send one login, not one each."""
+    box = _LoginBox(*["0" * 16] * 20, block=0)
+    client, _ = _login_client(box, monkeypatch)
+    client._fc.call_action = lambda *args, **kwargs: {}  # noqa: SLF001
+
+    for read in (
+        lambda: client.get_vpn(),
+        lambda: client.get_utilization(),
+        lambda: client.get_cpu_temperature(),
+        lambda: client.get_ip_reservations(["aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02"], max_age=0),
+    ):
+        try:
+            read()
+        except PermissionError:
+            pass
+    assert box.asked == 1
+
+
 BOX_CLOSED = threading.Event()
 STOPPED: list[str] = []
 

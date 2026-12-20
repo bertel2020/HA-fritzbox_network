@@ -45,7 +45,13 @@ from homeassistant.helpers.device_registry import format_mac
 import requests
 
 from . import pcap
-from .const import HOST_FILTER_SERVICE_PREFIX, HOSTS_SERVICE, RESERVATION_BULK_RETRY_SECONDS
+from .const import (
+    HOST_FILTER_SERVICE_PREFIX,
+    HOSTS_SERVICE,
+    LOGIN_RETRY_MAX_SECONDS,
+    LOGIN_RETRY_MIN_SECONDS,
+    RESERVATION_BULK_RETRY_SECONDS,
+)
 from .models import (
     Host,
     MeshTopology,
@@ -332,6 +338,10 @@ class FritzNetworkClient:
         self._port_service_name: str | None = None
         # the session of the web interface, which the fixed addresses are read from
         self._web_sid: str | None = None
+        # a refused login of the web interface: no new one is tried before this time (monotonic),
+        # and how many were refused in a row; the box blocks logins the longer, the more fail
+        self._login_blocked_until = 0.0
+        self._login_refusals = 0
         self._web_uids: dict[str, str] = {}
         # what the edit forms said, per MAC: (when, answer); the address page reads many
         self._reservations: dict[str, tuple[float, dict[str, Any] | None]] = {}
@@ -460,7 +470,14 @@ class FritzNetworkClient:
         return (major, minor) < (7, 24)
 
     def _web_login(self) -> str:
-        """Log in to the web interface with the account of the integration."""
+        """Log in to the web interface with the account of the integration.
+
+        After a refusal no new login is tried for the time the box names (``BlockTime``) or, at
+        least, a pause that grows with each refusal: every poll asks for the web interface several
+        times, and each failed login makes the box block logins for longer.
+        """
+        if (wait := self._login_blocked_until - time.monotonic()) > 0:
+            raise PermissionError(f"no login to the web interface for another {wait:.0f} s")
         url = "/login_sid.lua?version=2"
         # the challenge is asked with a GET: a POST without a body is refused by the box
         # ("getcgivars(): Unsupported Content-Type") and its answer is no XML
@@ -479,7 +496,16 @@ class FritzNetworkClient:
         )
         sid = answer.findtext("SID") or ""
         if not sid or set(sid) == {"0"}:
+            try:
+                blocked = int(answer.findtext("BlockTime") or 0)
+            except ValueError:
+                blocked = 0
+            pause = min(LOGIN_RETRY_MIN_SECONDS * 2**self._login_refusals, LOGIN_RETRY_MAX_SECONDS)
+            self._login_refusals += 1
+            self._login_blocked_until = time.monotonic() + max(blocked, pause)
             raise PermissionError("the box did not accept the login to the web interface")
+        self._login_refusals = 0
+        self._login_blocked_until = 0.0
         self._web_sid = sid
         return sid
 

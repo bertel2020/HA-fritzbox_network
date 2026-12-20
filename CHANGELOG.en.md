@@ -2,6 +2,12 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- When the box refused the login of its web interface (for instance because it blocks logins after failed attempts), the integration tried it again with every read, about 3 times per poll. It now waits for the `BlockTime` of the box, at least 30 seconds and longer with each further refusal (up to 5 minutes), so it no longer prolongs the block.
+
 ## 1.25.2 – 2026-12-14
 
 ### Fixed
