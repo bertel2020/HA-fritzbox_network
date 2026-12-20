@@ -107,13 +107,15 @@ export const PANEL_CSS = `
   /* narrow means the width of the panel, not of the window: Home Assistant's sidebar takes a share of it */
   :host([compact]) #nav { display: none; }
   :host([compact]) #bnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--line);
-    padding: 4px 4px max(4px, env(safe-area-inset-bottom)); gap: 2px; }
-  :host([compact]) #bnav button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 11px; font-weight: 500; color: var(--muted); display: flex; align-items: center; background: none; }
-  :host([compact]) #bnav button[aria-selected="true"] { color: var(--accent-hover); background: var(--accent-soft); }
-  :host([compact]) #bnav .ni { position: relative; display: inline-grid; place-items: center; }
+    padding: 0 0 env(safe-area-inset-bottom); gap: 0; }
+  /* an open page: its icon in a soft pill, its label below, and a line under the whole tab */
+  :host([compact]) #bnav button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 2px 4px; border-radius: 0; font-size: 12px; font-weight: 500; color: var(--muted); display: flex; align-items: center; background: none; border-bottom: 2px solid transparent; margin-bottom: 0; }
+  :host([compact]) #bnav button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); font-weight: 600; }
+  :host([compact]) #bnav .ni { position: relative; display: inline-grid; place-items: center; width: 56px; height: 32px; border-radius: 16px; transition: background .15s; }
+  :host([compact]) #bnav button[aria-selected="true"] .ni { background: var(--accent-soft); }
   :host([compact]) #bnav .ni svg.i { width: 22px; height: 22px; }
-  :host([compact]) #bnav .ni .dot, :host([compact]) #bnav .ni em { position: absolute; top: -2px; right: -8px; }
-  :host([compact]) #bnav .ni em { top: -6px; right: -14px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  :host([compact]) #bnav .ni .dot, :host([compact]) #bnav .ni em { position: absolute; top: 2px; right: 10px; }
+  :host([compact]) #bnav .ni em { top: -2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   :host([compact]) #bnav .nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :host([compact]) main { padding-bottom: 96px !important; }
 
