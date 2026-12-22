@@ -272,6 +272,16 @@ export const PANEL_CSS = `
   .chips-row { align-items: center; }
   @container app (max-width: 600px) { .btn.known { min-height: 44px; padding: 0 10px; } }
   @media (pointer: coarse) { .app .btn.known { min-height: 44px; } }
+  /* narrow, the button in a row is the check alone, so the name keeps its room; its label names the device */
+  @container app (max-width: 600px) {
+    .devrow .btn.known, .devtable .btn.known { width: 44px; padding: 0; }
+    .devrow .btn.known .kt, .devtable .btn.known .kt { display: none; }
+    .devtable .who:has(.btn.known) .tlink { white-space: normal; overflow-wrap: anywhere; }
+    /* chips, rate and signal of a new device take a line of their own, below the name */
+    .devrow.isnew .dev { flex-wrap: wrap; row-gap: 6px; }
+    .devrow.isnew .who { flex: 1 1 calc(100% - 60px); }
+    .devrow.isnew .end { flex-wrap: wrap; margin-left: 20px; }
+  }
   .devrow .rn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); opacity: 0; cursor: pointer; }
   .devrow:hover .rn, .devrow:focus-within .rn, .devrow .rn:focus-visible { opacity: 1; }
   .devrow .rn:hover { background: var(--soft); color: inherit; }

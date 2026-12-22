@@ -62,7 +62,7 @@ export function filterName(filter, data, t) {
 
 /** The button that acknowledges one new device. */
 export function knownButton(client, t) {
-  return `<button type="button" class="btn known" data-act="known" data-rid="${escapeHtml(client.id)}" data-k="kn-${escapeHtml(client.id)}" aria-label="${escapeHtml(t.known)}: ${escapeHtml(client.name)}">${ic("check")}${escapeHtml(t.known)}</button>`;
+  return `<button type="button" class="btn known" data-act="known" data-rid="${escapeHtml(client.id)}" data-k="kn-${escapeHtml(client.id)}" aria-label="${escapeHtml(t.known)}: ${escapeHtml(client.name)}">${ic("check")}<span class="kt">${escapeHtml(t.known)}</span></button>`;
 }
 
 /**
@@ -232,7 +232,7 @@ export function deviceRow(client, state, t, now) {
   const acts = `${client.entity_id ? act("rename-row", t.rename, "pencil") : ""}${client.online ? "" : act("remove-row", t.removeDevice, "trash")}`;
   const known = state.filter === "new" && client.new ? knownButton(client, t) : "";
   // the row opens the device; the actions are buttons of their own beside it, not inside it
-  return `<div class="devrow"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
+  return `<div class="devrow${known ? " isnew" : ""}"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
