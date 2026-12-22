@@ -87,6 +87,8 @@ export const PANEL_CSS = `
   .subline #sub:empty { display: none; }
   .fresh { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
   .fresh .dot { width: 8px; height: 8px; box-shadow: 0 0 0 3px var(--ok-soft); }
+  .fresh .dot.warn { box-shadow: 0 0 0 3px var(--warn-soft); }
+  .fresh.stale { color: var(--warn); white-space: normal; }
   nav .dot { width: 7px; height: 7px; }
   /* six pages need about 1180 px next to the title and the link; below that they get a row of their own */
   @container app (max-width: 1180px) { nav { order: 3; flex: 1 1 100%; } nav button { min-height: 44px; } }
@@ -1181,6 +1183,7 @@ export const PANEL_CSS = `
 
   /* the flat list as a table */
   .tablecard { margin-top: var(--gap); overflow: hidden; }
+  .listempty { margin-top: var(--gap); }
   .tablewrap { overflow-x: auto; }
   .devtable { width: 100%; border-collapse: collapse; }
   .devtable th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 0; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface); }
@@ -1210,6 +1213,8 @@ export const PANEL_CSS = `
   .devtable .who small { display: block; color: var(--muted); font-size: 12px; }
   .chips2 { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
   .chips2:empty { display: none; }
+  /* narrow, the marks leave the column of the rate and go under the name */
+  .chips1 { display: none; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); }
   .devtable .bars { margin-left: 8px; vertical-align: middle; }
   .hist { width: 112px; }
@@ -1225,6 +1230,7 @@ export const PANEL_CSS = `
   @container app (max-width: 1000px) { .devtable .wide.num { display: none; } }
   @container app (max-width: 760px) { .devtable .wide { display: none; } }
   @container app (max-width: 520px) { .devtable .hist, .chips2 { display: none; }
+    .devtable .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
     .devtable { table-layout: fixed; } .devtable th:nth-child(4), .devtable td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
 
   /* the head of every card: the label left, what belongs to the whole card (range, chip, button) right */

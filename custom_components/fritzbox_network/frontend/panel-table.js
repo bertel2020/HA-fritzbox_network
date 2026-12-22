@@ -18,7 +18,7 @@ import {
 } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
-import { whenAt } from "./panel-network.js";
+import { emptyList, whenAt } from "./panel-network.js";
 
 export { DEFAULT_PAGE_SIZE, PAGE_SIZES };
 
@@ -71,7 +71,7 @@ function row(client, state, t, now, volumes) {
   const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
   return `<tr data-dev="${escapeHtml(client.id)}" class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <td><span class="who2"><span class="dot ${client.online ? "on" : ""}"></span><span class="link">${ic(link)}</span>
-      <span class="who"><button class="tlink" data-dev="${escapeHtml(client.id)}">${escapeHtml(client.name)}</button><small>${escapeHtml(sub)}</small></span></span></td>
+      <span class="who"><button class="tlink" data-dev="${escapeHtml(client.id)}">${escapeHtml(client.name)}</button><small>${escapeHtml(sub)}</small><span class="chips1">${chips}</span></span></span></td>
     <td class="wide">${escapeHtml(client.ip ?? "–")}</td>
     <td class="wide">${escapeHtml(connectionText(client, state.data?.nodes ?? [], t))}</td>
     <td class="num">${escapeHtml(client.online ? rateText(client) : "–")}${signal}<span class="chips2">${chips}</span></td>
@@ -90,6 +90,7 @@ function head(column, state, t) {
 }
 
 export function renderTable(state, t, now, clients) {
+  if (!clients.length) return emptyList(state, t);
   const volumes = trafficByDevice(state.traffic, TABLE_DAYS);
   const page = pageSlice(clients, state.page ?? 0, state.pageSize ?? DEFAULT_PAGE_SIZE);
   state.page = page.page;

@@ -22,6 +22,10 @@ All notable changes to this integration are recorded here.
   - The arrow between the outer and the inner port of a port forwarding was invisible, and so was the one on the migration page.
   - The focus ring is much stronger in the light look.
   - When the list under “Clean up” could not be loaded, a “Loading…” stayed below it for good.
+- **Panel: states and narrow view**
+  - When the box stopped answering, the panel still looked current. The header now says “No answer since …” with the time of the last answer.
+  - The narrow device list shows “Blocked”, “Guest” and “weak” under the name.
+  - When a search or filter left no device, the flat list showed only an empty table head. A note now says so and offers to reset search and filter.
 
 ## 1.25.2 – 2026-12-14
 

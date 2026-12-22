@@ -481,6 +481,9 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
     return {
         "entry_id": coordinator.config_entry.entry_id,
         "can_write": coordinator.can_write,
+        # a failed poll keeps the data of the last one: the panel says so
+        "reachable": coordinator.last_update_success,
+        "fetched_at": coordinator.last_success.isoformat() if coordinator.last_success else None,
         "labels": [
             {"id": label.label_id, "name": label.name, "icon": label.icon, "color": label.color}
             for label in sorted(

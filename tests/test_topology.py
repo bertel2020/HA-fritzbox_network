@@ -2,10 +2,13 @@
 
 import asyncio
 from dataclasses import replace
+from unittest.mock import patch
 
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+import requests
 
 from custom_components.fritzbox_network.const import DOMAIN
+from custom_components.fritzbox_network.websocket_api import build_topology
 
 from .conftest import BOX, LAN, REPEATER, WLAN
 
@@ -589,3 +592,18 @@ async def test_a_repeater_without_a_host_entry_has_no_address_and_is_online(
         None,
         True,
     )
+
+
+async def test_the_topology_tells_when_the_box_stops_answering(hass, fake_client, entry):
+    await _setup(hass, entry)
+    coordinator = entry.runtime_data
+    before = build_topology(hass, coordinator)
+    assert before["reachable"] is True
+    assert before["fetched_at"]
+
+    with patch.object(coordinator, "_fetch", side_effect=requests.ConnectionError):
+        await coordinator.async_refresh()
+
+    after = build_topology(hass, coordinator)
+    assert after["reachable"] is False
+    assert after["fetched_at"] == before["fetched_at"]

@@ -36,6 +36,7 @@ import {
   renderGroups,
   renderMeta,
   visibleClients,
+  freshness,
 } from "./panel-network.js";
 import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
@@ -1688,9 +1689,14 @@ class FritzboxNetworkPanel extends HTMLElement {
   _tick() {
     const live = this.shadowRoot.querySelector("#live");
     if (!live || !this._updatedAt) return;
-    const n = Math.round((Date.now() - this._updatedAt) / 1000);
-    live.textContent = fill(this._t.liveShort, { n });
-    live.parentElement.title = fill(this._t.live, { n });
+    const { stale, text, title } = freshness(this._state.data, this._updatedAt, Date.now(), this._t, this._hass?.language);
+    live.textContent = text;
+    const chip = live.parentElement;
+    chip.title = title;
+    chip.classList.toggle("stale", stale);
+    const dot = chip.querySelector(".dot");
+    dot.classList.toggle("on", !stale);
+    dot.classList.toggle("warn", stale);
   }
 
   _update() {
@@ -2485,6 +2491,15 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!target || target.disabled) return;
     const ds = target.dataset;
     const state = this._state;
+    if (ds.act === "reset-list") {
+      state.filter = "all";
+      state.query = "";
+      const search = this.shadowRoot.querySelector("#q");
+      search.value = "";
+      this._update();
+      search.focus();
+      return;
+    }
     if (ds.filter) {
       const fromMenu = Boolean(target.closest("#fmenu"));
       state.filter = ds.filter;

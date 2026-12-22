@@ -230,6 +230,29 @@ export function deviceRow(client, state, t, now) {
 }
 
 
+/**
+ * How old the shown data are, for the header. While the box answers, counted from the last data that
+ * arrived; once it does not, the time of its last answer, as the data then stay the same.
+ */
+export function freshness(data, updatedAt, now, t, language) {
+  if (data?.reachable !== false) {
+    const n = Math.round((now - updatedAt) / 1000);
+    return { stale: false, text: fill(t.liveShort, { n }), title: fill(t.live, { n }) };
+  }
+  if (!data.fetched_at) return { stale: true, text: t.noAnswer, title: t.noAnswer };
+  const at = new Date(data.fetched_at);
+  const today = at.toDateString() === new Date(now).toDateString();
+  const when = at.toLocaleString(language, { ...(today ? {} : { day: "numeric", month: "numeric" }), hour: "2-digit", minute: "2-digit" });
+  const text = fill(t.noAnswerSince, { when });
+  return { stale: true, text, title: text };
+}
+
+/** What stands where no device is left to list: why, and the way back from a search or a filter. */
+export function emptyList(state, t) {
+  if (!state.query && state.filter === "all") return `<div class="card empty listempty">${ic("search")}<b>${escapeHtml(t.noDevicesYet)}</b></div>`;
+  return `<div class="card empty listempty">${ic("search")}<b>${escapeHtml(t.emptyTitle)}</b><span>${escapeHtml(t.emptyHint)}</span><div class="btn-row"><button class="btn" data-act="reset-list">${escapeHtml(t.resetFilter)}</button></div></div>`;
+}
+
 /** The groups of the list as the page shows them, for the list and for paging on the device page. */
 export function listGroups(state, now) {
   const narrowed = state.filter !== "all" || Boolean(state.query);
@@ -243,9 +266,7 @@ export function listOrder(state, now) {
 
 export function renderGroups(state, t, now) {
   const groups = listGroups(state, now);
-  if (!groups.length) {
-    return `<div class="card empty">${ic("search")}<b>${escapeHtml(t.emptyTitle)}</b><span>${escapeHtml(t.emptyHint)}</span></div>`;
-  }
+  if (!groups.length) return emptyList(state, t);
   return groups
     .map((group) => {
       const head = groupHead(group, state, t);

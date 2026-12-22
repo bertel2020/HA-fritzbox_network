@@ -242,6 +242,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         )
         # How long the last and the slowest poll took, shown in the diagnostics.
         self.last_fetch_seconds: float | None = None
+        # when the box last answered a poll, for the panel to say how old its data are
+        self.last_success: datetime | None = None
         self.slowest_fetch_seconds: float = 0.0
         # Options at setup: removing a device only adds to the hidden list and
         # needs no reload (see __init__._async_update_listener).
@@ -730,6 +732,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.slowest_fetch_seconds = max(self.slowest_fetch_seconds, self.last_fetch_seconds)
         _LOGGER.debug("Poll took %.2f s for %d hosts", self.last_fetch_seconds, len(hosts))
         self._reset_failures()
+        self.last_success = dt_util.utcnow()
         if routes is not None and (self.data is None or routes is not self.data.routes):
             # a read of this poll (the other answers are the routes known): counted here, in the
             # event loop, where the changes from the panel are counted too

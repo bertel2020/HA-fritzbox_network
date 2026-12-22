@@ -22,6 +22,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Der Pfeil zwischen äußerem und innerem Port einer Portfreigabe war unsichtbar, ebenso der Pfeil auf der Umstellungsseite.
   - Der Fokusrahmen ist im hellen Design deutlich kräftiger.
   - Ließ sich die Liste unter „Aufräumen“ nicht laden, stand darunter dauerhaft „Lädt…“.
+- **Panel: Zustände und schmale Ansicht**
+  - Antwortet die Box nicht mehr, sah das Panel weiter aktuell aus. Oben steht jetzt „Keine Antwort seit …“ mit der Zeit der letzten Antwort.
+  - Die schmale Geräteliste zeigt „Gesperrt“, „Gast“ und „schwach“ unter dem Namen.
+  - Bleibt nach Suche oder Filter kein Gerät übrig, stand in der flachen Liste nur ein leerer Tabellenkopf. Jetzt erklärt ein Hinweis das und setzt Suche und Filter auf Wunsch zurück.
 
 ## 1.25.2 – 2026-12-14
 
