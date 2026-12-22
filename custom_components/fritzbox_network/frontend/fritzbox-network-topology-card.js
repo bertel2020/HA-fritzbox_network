@@ -56,6 +56,9 @@ const TEXT = {
     routesDownLine: "{gateway} is offline: the route to {net} leads nowhere.",
     routesOff: "switched off",
     routesUnknownGateway: "gateway unknown",
+    blocked: "Blocked",
+    online: "online",
+    offline: "offline",
     routeOnline: "online",
     routeOffline: "offline",
     metric: "metric {n}",
@@ -130,6 +133,9 @@ const TEXT = {
     routesDownLine: "{gateway} ist offline: die Route zu {net} führt ins Leere.",
     routesOff: "ausgeschaltet",
     routesUnknownGateway: "Gateway unbekannt",
+    blocked: "Gesperrt",
+    online: "online",
+    offline: "offline",
     routeOnline: "online",
     routeOffline: "offline",
     metric: "Metrik {n}",
@@ -250,6 +256,25 @@ function normalizeRoutesConfig(config = {}) {
 
 const fillText = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
 
+/** The dot of a device: its state is named for who cannot tell it by the colour; offline is written out too. */
+function stateDot(client, t) {
+  return client.online
+    ? `<span class="dot on" role="img" aria-label="${escapeHtml(t.online)}"></span>`
+    : `<span class="dot gone" aria-hidden="true"></span>`;
+}
+
+function smallMarks(words) {
+  const said = words.filter(Boolean).join(" · ");
+  return said ? `<small>${escapeHtml(said)}</small>` : "";
+}
+
+/** Only a device the box says is blocked. */
+function blockedMark(client, t) {
+  return client.wan_access === false
+    ? `<ha-icon class="locked" icon="mdi:lock" role="img" title="${escapeHtml(t.blocked)}" aria-label="${escapeHtml(t.blocked)}"></ha-icon>`
+    : "";
+}
+
 const SHARED_CSS = `
   :host { display: block; container-type: inline-size; }
   .chip { flex: none; white-space: nowrap; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--divider-color);
@@ -261,6 +286,8 @@ const SHARED_CSS = `
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
     background: var(--disabled-text-color); }
   .dot.on { background: var(--success-color, #43a047); }
+  .dot.gone { background: transparent; box-shadow: inset 0 0 0 1.5px var(--secondary-text-color); }
+  .locked { --mdc-icon-size: 16px; color: var(--error-color, #db4437); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name small { color: var(--secondary-text-color); margin-left: 6px; }
   .rate { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; }
@@ -618,9 +645,10 @@ class FritzboxNetworkTopologyCard extends FritzboxNetworkCardBase {
     const target = client.id ? ` data-open="${escapeHtml(client.id)}" role="button" tabindex="0"` : "";
     return `
       <div class="row${client.id ? " click" : ""}"${target}>
-        <span class="dot${client.online ? " on" : ""}"></span>
+        ${stateDot(client, t)}
         <ha-icon class="link" icon="${linkIcon(client)}"></ha-icon>
-        <span class="name">${escapeHtml(client.name)}${client.guest ? `<small>${escapeHtml(t.guest)}</small>` : ""}</span>
+        <span class="name">${escapeHtml(client.name)}${smallMarks([client.guest && t.guest, !client.online && t.offline])}</span>
+        ${blockedMark(client, t)}
         ${weak}
         ${signal}
       </div>`;
@@ -873,9 +901,10 @@ class FritzboxNetworkDeviceCard extends FritzboxNetworkCardBase {
         return `
           <div class="dev">
             <div class="head" data-entity="${escapeHtml(entity)}" role="button" tabindex="0">
-              <span class="dot${client.online ? " on" : ""}"></span>
+              ${stateDot(client, t)}
               <ha-icon class="link" icon="${linkIcon(client)}"></ha-icon>
-              <span class="name">${escapeHtml(client.name)}${accessPoint ? `<small>${escapeHtml(accessPoint)}</small>` : ""}</span>
+              <span class="name">${escapeHtml(client.name)}${smallMarks([accessPoint, !client.online && t.offline])}</span>
+              ${blockedMark(client, t)}
               <span class="rate" title="${escapeHtml(t.rateTitle)}">${escapeHtml(rate)}</span>
               ${signal}
             </div>
@@ -895,11 +924,12 @@ class FritzboxNetworkDeviceCard extends FritzboxNetworkCardBase {
 
 const SWITCH_CSS = `
   .sum { padding: 0 16px 8px; font-size: 13px; color: var(--secondary-text-color); display: flex; flex-wrap: wrap; gap: 4px 12px; }
-  .sum .warn { color: var(--warning-color, #ffa600); }
+  .sum .warn { color: var(--primary-text-color); font-weight: 500; }
+  .sum .warn::before { content: "⚠ "; color: var(--warning-color, #ffa600); }
   .group { padding: 8px 16px 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--secondary-text-color); }
   .line { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-top: 1px solid var(--divider-color); }
   .group + .line, .sum + .line { border-top: 0; }
-  .line.off .text { opacity: .55; }
+  .line.off .text { color: var(--secondary-text-color); }
   .line .dot.info { background: var(--primary-color); }
   .line .dot.warn { background: var(--warning-color, #ffa600); }
   .text { flex: 1; min-width: 0; }
@@ -915,7 +945,8 @@ const SWITCH_CSS = `
   .switch:disabled { opacity: .5; cursor: default; }
   .switch:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .state { flex: none; font-size: 12px; color: var(--secondary-text-color); }
-  .alert { margin: 0 16px 8px; padding: 8px 12px; border-radius: 12px; font-size: 13px; color: var(--warning-color, #ffa600);
+  .alert { margin: 0 16px 8px; padding: 8px 12px; border-radius: 12px; font-size: 13px; color: var(--primary-text-color);
+    border-left: 3px solid var(--warning-color, #ffa600);
     background: color-mix(in srgb, var(--warning-color, #ffa600) 15%, transparent); }
   .remote { margin: 8px 16px 0; padding: 8px 12px; border-radius: 12px; font-size: 13px; background: var(--secondary-background-color); }
   .remote small { color: var(--secondary-text-color); display: block; }

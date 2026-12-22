@@ -26,6 +26,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Antwortet die Box nicht mehr, sah das Panel weiter aktuell aus. Oben steht jetzt „Keine Antwort seit …“ mit der Zeit der letzten Antwort.
   - Die schmale Geräteliste zeigt „Gesperrt“, „Gast“ und „schwach“ unter dem Namen.
   - Bleibt nach Suche oder Filter kein Gerät übrig, stand in der flachen Liste nur ein leerer Tabellenkopf. Jetzt erklärt ein Hinweis das und setzt Suche und Filter auf Wunsch zurück.
+- **Lesbarkeit und schmale Ansicht**
+  - Warnungen und ausgeschaltete Einträge in Karten und Panel sind im hellen Design besser lesbar.
+  - Die Netzwerk- und die Gerätekarte nennen „offline“ in Worten und zeigen gesperrte Geräte mit einem Schloss.
+  - Schmal bleiben VPN-Namen vollständig, Ereignisse der Übersicht dürfen zwei Zeilen lang sein, die Unterseiten rücken enger zusammen, und bei sechs Einträgen bleiben die Beschriftungen der unteren Navigation ganz.
+  - „Aufräumen“ sagt „1 Gerät entfernen“ statt „1 Geräte entfernen“.
 
 ## 1.25.2 – 2026-12-14
 

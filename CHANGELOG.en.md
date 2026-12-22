@@ -26,6 +26,11 @@ All notable changes to this integration are recorded here.
   - When the box stopped answering, the panel still looked current. The header now says “No answer since …” with the time of the last answer.
   - The narrow device list shows “Blocked”, “Guest” and “weak” under the name.
   - When a search or filter left no device, the flat list showed only an empty table head. A note now says so and offers to reset search and filter.
+- **Readability and narrow view**
+  - Warnings and switched off entries in the cards and the panel are easier to read in the light look.
+  - The network card and the device card say “offline” in words and mark blocked devices with a lock.
+  - Narrow, VPN names stay whole, events of the overview may take two lines, the sub pages sit closer together, and with six entries the labels of the bottom navigation stay whole.
+  - “Clean up” says “Remove 1 device” instead of “Remove 1 devices”.
 
 ## 1.25.2 – 2026-12-14
 

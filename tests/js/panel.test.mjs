@@ -269,7 +269,7 @@ test("the clean-up page offers the devices gone for long enough, names are escap
   assert.match(html, /mid/);
   assert.doesNotMatch(html, /fresh/);
   assert.match(html, /1 ausgewählt/);
-  assert.match(html, /1 Geräte entfernen/);
+  assert.match(html, /1 Gerät entfernen/);
   assert.match(html, /2 Geräte sind seit mindestens 50 Tagen offline/);
   assert.ok(html.indexOf("old") < html.indexOf("mid"), "the device gone for longest comes first");
 });

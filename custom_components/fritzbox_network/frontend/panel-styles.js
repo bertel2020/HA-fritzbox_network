@@ -118,6 +118,8 @@ export const PANEL_CSS = `
   :host([compact]) #bnav .ni svg.i { width: 22px; height: 22px; }
   :host([compact]) #bnav .ni .dot, :host([compact]) #bnav .ni em { position: absolute; top: 2px; right: 10px; }
   :host([compact]) #bnav .ni em { top: -2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  /* six entries: the label follows the width of the phone, not the chosen size, so that it stays whole */
+  :host([compact]) #bnav:has(> button:nth-child(6)) button { font-size: clamp(10px, 2.9vw, 12px); padding-left: 0; padding-right: 0; }
   :host([compact]) #bnav .nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :host([compact]) main { padding-bottom: 96px !important; }
 
@@ -491,13 +493,13 @@ export const PANEL_CSS = `
     .seg.subtabs { display: flex; grid-auto-flow: column; overflow-x: auto; scrollbar-width: none; }
     .seg.subtabs button { flex: 1 0 auto; border-top: 0; border-left: 0; text-align: center; }
     .seg.subtabs button:first-child { border-left: 0; } }
-  @container app (max-width: 380px) { .seg.subtabs button { padding: 0 8px; } }
   /* the pages of a tab: a flat row of words with a line under the open one, no box */
   .seg.subtabs { display: flex; gap: 4px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow-x: auto; scrollbar-width: none; }
   .seg.subtabs button { min-height: 36px; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .seg.subtabs button[aria-selected="true"] { background: none; box-shadow: none; color: var(--accent-hover); border-bottom-color: var(--accent); }
   .pheadrow > .subtabs { margin-bottom: 0; }
   @container app (max-width: 600px) { .seg.subtabs button { min-height: 44px; } }
+  @container app (max-width: 400px) { .seg.subtabs { gap: 0; } .seg.subtabs button { padding: 0 6px; } }
   .pheadrow:has(> .subtabs) { margin-bottom: var(--gap); }
   /* wide: the line runs under the whole row, the buttons of the page stand on it beside the pages */
   @container app (min-width: 601px) {
@@ -791,7 +793,7 @@ export const PANEL_CSS = `
   .iconbtn.del:hover { background: var(--bad-soft); color: var(--bad); }
   .routetiles, .vpntiles { margin: 16px 0; }
   .routetiles .tile.ok b::before { content: "✓ "; }
-  .routerow.off .routenet { opacity: .6; }
+  .routerow.off .routenet { color: var(--muted); }
   .routerow .switch[aria-checked="true"] { background: var(--ok); }
   .routenet { flex: 1; min-width: 0; }
   .routepick { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
@@ -830,6 +832,15 @@ export const PANEL_CSS = `
   .vpnname { flex: 1; min-width: 0; }
   .vpnname b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vpnname small { color: var(--muted); }
+  /* narrow, the state goes under the name, which keeps the width */
+  @container app (max-width: 520px) {
+    .vpnrow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 12px; }
+    .vpnrow > :first-child { grid-column: 1; grid-row: 1 / span 2; }
+    .vpnrow > .vpnname { grid-column: 2; grid-row: 1; }
+    .vpnrow > .vpnname b { white-space: normal; overflow-wrap: anywhere; }
+    .vpnrow > .chip { grid-column: 2; grid-row: 2; justify-self: start; }
+    .vpnrow > :nth-child(4) { grid-column: 3; grid-row: 1 / span 2; }
+  }
   #vpn-view .card, #vpn-view .hint { margin-top: var(--gap); }
   .radiorow .rtop { display: flex; justify-content: space-between; align-items: baseline; }
   .radiorow .rpct { font-variant-numeric: tabular-nums; font-weight: 500; }
@@ -1047,11 +1058,11 @@ export const PANEL_CSS = `
   .pfstate { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pfstate.open { color: var(--warn); }
   .pfstate.part { color: var(--accent-hover); }
-  .pfrule.closed .pfname, .pfrule.closed .pfports { opacity: .55; }
+  .pfrule.closed .pfname, .pfrule.closed .pfports { color: var(--muted); }
   .pfname { display: grid; min-width: 0; }
   .pfname b { font-weight: 500; }
   .pfname small { color: var(--muted); font-size: 12px; }
-  .pfname small .dim { opacity: .55; text-decoration: line-through; }
+  .pfname small .dim { text-decoration: line-through; }
   .pfports { text-align: right; white-space: nowrap; font-size: 15px; }
   .pfports .arrow { color: var(--muted); padding: 0 4px; }
   .pfports small { display: block; color: var(--muted); font-size: 11.5px; }
@@ -1259,7 +1270,7 @@ export const PANEL_CSS = `
     .stile .s > span:not(.dot) { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     /* a row of pages that goes on beyond the edge shows it with a shade at that edge, which goes when it is scrolled to the end */
     .seg.logseg, .ph-seg { background: linear-gradient(to right, var(--soft) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--soft) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--soft); }
-    .seg.subtabs { background: linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--bg); }
+    .seg.subtabs { background: linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--muted) 45%, transparent), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--muted) 45%, transparent), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--bg); }
   }
   .sec > .label { display: flex; align-items: center; min-height: 34px; }
   .trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px 24px; margin-top: 8px; }
@@ -1539,7 +1550,7 @@ export const PANEL_CSS = `
   .sec > .label + .net, .sec > .hintline + .net, .net.first { border-top: 0; padding-top: 0; }
   .net .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-hover); }
   .net.off .ico { background: var(--soft); color: var(--muted); }
-  .net.off .n { opacity: .6; }
+  .net.off .n { color: var(--muted); }
   .net .n b { font-weight: 500; display: block; overflow-wrap: anywhere; }
   .net .n b .muted { font-weight: 400; }
   .net .n small { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 10px; }
@@ -1977,6 +1988,9 @@ export const PANEL_CSS = `
   .timeline .tev .ic svg { width: 14px; height: 14px; }
   .timeline li:not(:last-child) .tev .ic::after { content: ""; position: absolute; top: 100%; left: 50%; width: 1px; height: 14px; background: var(--line); }
   .timeline .tev .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  @container app (max-width: 520px) {
+    .timeline .tev .tx { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  }
   .sec > .chead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .consumers { list-style: none; margin: 0; padding: 0; }
   .consumer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 7px 0; }

@@ -47,7 +47,7 @@ export function renderStale(state, t) {
     <div class="selbar sticky"><span>${escapeHtml(fill(c.selected, { n: picked.length }))}</span>
       <span class="btn-row tight"><button class="btn" data-act="pick-all" ${list.length ? "" : "disabled"}>${escapeHtml(c.pickAll)}</button>
       <button class="btn" data-act="pick-none" ${picked.length ? "" : "disabled"}>${escapeHtml(c.pickNone)}</button>
-      <button class="btn p danger" data-act="hide" ${picked.length ? "" : "disabled"}>${escapeHtml(fill(c.hide, { n: picked.length }))}</button></span></div>`;
+      <button class="btn p danger" data-act="hide" ${picked.length ? "" : "disabled"}>${escapeHtml(fill(c[picked.length === 1 ? "hideOne" : "hide"], { n: picked.length }))}</button></span></div>`;
 }
 
 /** The removed devices: a head with their number, and, opened, the list with the way back. */
