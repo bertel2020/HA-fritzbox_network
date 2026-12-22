@@ -13,6 +13,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Sie ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
   - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
 - Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
+- **Panel: neue Geräte abhaken**
+  - Ein Gerät ist neu, bis du es abhakst; die Frist von 7 Tagen entfällt, der Filter heißt „Neu“. Beim Update und bei einer Neueinrichtung gelten alle Geräte, die die Box dann listet, als bekannt; was danach dazukommt, ist neu, auch wenn Home Assistant dabei aus war. Ein in der Box gelöschtes Gerät ist wieder neu.
+  - Abhaken mit „Bekannt“ (im Filter „Neu“ je Zeile, auf schmalen Bildschirmen als Haken, und auf der Geräteseite) oder „Alle als bekannt“, mit „Rückgängig“. Nur für Administratoren; an der Box ändert sich nichts.
+  - Handys mit privater MAC-Adresse können nach einem Adresswechsel wieder als neu erscheinen. „Letzte 24 Stunden“ und das Ereignis `fritzbox_network_new_device` bleiben unverändert.
 - **Panel: Geräteliste**
   - Sortierung, Sortierrichtung und Gruppierung werden in diesem Browser gespeichert ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
   - Nach Adresse sortiert stehen Online- und Offline-Geräte gemeinsam in numerischer Reihenfolge, Geräte ohne Adresse immer am Ende. „Adresse“ steht auch im Auswahlfeld „Sortieren“, und in den gruppierten Ansichten nennen dann auch Offline-Geräte ihre Adresse ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).

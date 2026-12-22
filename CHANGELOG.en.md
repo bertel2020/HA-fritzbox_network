@@ -13,6 +13,10 @@ All notable changes to this integration are recorded here.
   - It is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
   - The link to the settings of the integration is no longer at the top right but under "Manage", at the end of the row of pages. Only while the panel cannot load data does it stay at the top.
 - Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
+- **Panel: ticking off new devices**
+  - A device is new until you tick it off; the 7-day limit is gone, and the filter is called "New". On the update and on a new setup all devices the box then lists count as known; what joins later is new, also if Home Assistant was down at the time. A device deleted in the box is new again.
+  - Tick off with "Known" (per row in the filter "New", just the tick on narrow screens, and on the device page) or "Mark all as known", with "Undo". Administrators only; nothing changes on the box.
+  - Phones with a private MAC address can appear as new again after the address changes. "Last 24 hours" and the event `fritzbox_network_new_device` are unchanged.
 - **Panel: device list**
   - Sorting, sort direction and grouping are remembered in this browser ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
   - Sorted by address, online and offline devices are listed together in numeric order, devices without an address always last. "Address" is also a choice under "Sort", and in the grouped views offline devices then name their address too ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).
