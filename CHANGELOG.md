@@ -7,10 +7,16 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Geändert
 
 - Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
+- **Panel: Geräteliste**
+  - Sortierung, Sortierrichtung und Gruppierung werden in diesem Browser gespeichert ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
+  - Nach Adresse sortiert stehen Online- und Offline-Geräte gemeinsam in numerischer Reihenfolge, Geräte ohne Adresse immer am Ende. „Adresse“ steht auch im Auswahlfeld „Sortieren“, und in den gruppierten Ansichten nennen dann auch Offline-Geräte ihre Adresse ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).
 
 ### Behoben
 
 - Lehnt die Box den Login der Weboberfläche ab (etwa weil sie Anmeldungen nach Fehlversuchen sperrt), versuchte die Integration ihn bei jedem Abruf von neuem, rund 3 Mal pro Poll. Sie wartet jetzt die `BlockTime` der Box ab, mindestens 30 Sekunden und mit jeder weiteren Ablehnung länger (bis 5 Minuten), und verlängert so die Sperre nicht.
+- **Panel: Fehler in Liste und Internetseite**
+  - Bei „Zeilen pro Seite → Alle“ verschwand die Auswahl, ein Zurückwechseln war nicht möglich ([#15](https://github.com/bertel2020/HA-fritzbox_network/issues/15)).
+  - Hinweis und Farbpunkt zum DSL-Störabstand warnten fest unter 10 dB. Sie folgen jetzt der Option „Warnen, wenn der DSL-Störabstand darunter bleibt“; mit 0 gibt es keine Warnung ([#17](https://github.com/bertel2020/HA-fritzbox_network/issues/17)).
 - **Darstellung im Panel**
   - Der gesperrte Knopf zum Entfernen unter „Aufräumen“ sah mit seinem Rot bedienbar aus.
   - Der Pfeil zwischen äußerem und innerem Port einer Portfreigabe war unsichtbar, ebenso der Pfeil auf der Umstellungsseite.

@@ -56,9 +56,11 @@ from .const import (
     CONF_HIDDEN_MACS,
     CONF_IGNORE_GUESTS,
     CONF_IGNORE_PRIVATE_MACS,
+    CONF_NOISE_WARN_DB,
     CONF_STALE_DAYS,
     DEFAULT_IGNORE_GUESTS,
     DEFAULT_IGNORE_PRIVATE_MACS,
+    DEFAULT_NOISE_WARN_DB,
     DEFAULT_RING_MB,
     DEFAULT_RING_MINUTES,
     DEFAULT_STALE_DAYS,
@@ -362,6 +364,9 @@ def _internet(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
         "dns": list(info.dns),
         "dsl": asdict(info.dsl) if info.dsl else None,
         "dyndns": asdict(info.dyndns) if info.dyndns else None,
+        "noise_warn_db": coordinator.config_entry.options.get(
+            CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB
+        ),
         "throughput": None
         if rate is None
         else {"down": round(rate[0], 1), "up": round(rate[1], 1)},

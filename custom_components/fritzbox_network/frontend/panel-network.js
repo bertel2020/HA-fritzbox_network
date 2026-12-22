@@ -194,7 +194,7 @@ function groupHead(group, state, t) {
   };
 }
 
-function deviceRow(client, state, t, now) {
+export function deviceRow(client, state, t, now) {
   const weak = isWeak(client, state.threshold);
   // in the filter "new" the row says since when the device is known, the reason it is listed
   const since = state.filter === "new" && client.created_at ? fill(t.newSince, { when: whenAt(client.created_at, now, t, state.language) }) : "";
@@ -202,7 +202,10 @@ function deviceRow(client, state, t, now) {
     since,
     ...(client.online
       ? [client.ip, client.vendor]
-      : [fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) })]),
+      : [
+          state.sort === "ip" ? client.ip : "",
+          fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) }),
+        ]),
   ]
     .filter(Boolean)
     .join(" · ");

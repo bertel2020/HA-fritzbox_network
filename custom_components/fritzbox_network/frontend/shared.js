@@ -313,8 +313,8 @@ export function labelCounts(data) {
     .filter((label) => label.count);
 }
 
-/** An address padded so that a text comparison sorts it numerically; devices without one come last. */
-const ipKey = (ip) => (ip ? ip.split(".").map((n) => n.padStart(3, "0")).join(".") : "~");
+/** An address padded so that a text comparison sorts it numerically. */
+const ipKey = (ip) => ip.split(".").map((n) => n.padStart(3, "0")).join(".");
 
 const SORTS = {
   name: (a, b) => a.name.localeCompare(b.name),
@@ -326,11 +326,21 @@ const SORTS = {
   link: (a, b) => `${a.link_type ?? "~"}${a.band ?? ""}`.localeCompare(`${b.link_type ?? "~"}${b.band ?? ""}`),
 };
 
-/** Online devices first, then by the chosen key, the other way round when `desc` is set. */
+export const SORT_KEYS = Object.keys(SORTS);
+
+/**
+ * Online devices first, then by the chosen key, the other way round when `desc` is set. By address
+ * the online state does not count, and devices without one come last in both directions.
+ */
 export function sortClients(clients, sort = "name", desc = false, volumes = null) {
   const key = SORTS[sort] ?? SORTS.name;
   const sign = desc ? -1 : 1;
-  return [...clients].sort((a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || sign * key(a, b, volumes));
+  const compare =
+    sort === "ip"
+      ? (a, b) =>
+          Number(!a.ip) - Number(!b.ip) || (a.ip && b.ip ? sign * key(a, b) : 0) || a.name.localeCompare(b.name)
+      : (a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || sign * key(a, b, volumes);
+  return [...clients].sort(compare);
 }
 
 /** The clients the panel shows: the filter, the search, the sorting. */

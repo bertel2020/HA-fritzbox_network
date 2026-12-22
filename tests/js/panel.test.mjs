@@ -2635,3 +2635,83 @@ test("a download is named by date and recorder, and the box and the repeaters ca
   // the box first, then the devices; a node without an address cannot go into a filter
   assert.deepEqual([...html.matchAll(/data-dp-value="([^"]*)"/g)].map((m) => m[1]), ["192.168.178.1", "192.168.178.21"]);
 });
+
+test("with all rows on one page the choice of the page size stays", () => {
+  const html = table.renderTable({ ...state, page: 0, pageSize: 0, history: null }, t, NOW, data.clients);
+  assert.match(html, /id="pagesize"/);
+  assert.match(html, /<option value="0" selected>/);
+  assert.doesNotMatch(html, /data-act="page-(prev|next)"/);
+});
+
+test("the noise margin note follows the configured limit", () => {
+  const keys = (db, limit) =>
+    internetPage
+      .internetHints({ ...internet, noise_warn_db: limit, dsl: { ...internet.dsl, noise_margin_down: db } }, 0)
+      .map((h) => [h.level, h.key]);
+  assert.deepEqual(keys(9, 6), []);
+  assert.deepEqual(keys(5, 6), [["bad", "noiseVeryLow"]]);
+  assert.deepEqual(keys(1, 0), []);
+  assert.deepEqual(keys(4, 3), []);
+  assert.deepEqual(keys(2, 3), [["bad", "noiseVeryLow"]]);
+  assert.deepEqual(keys(9, 12), [["warn", "noiseLow"]]);
+  assert.deepEqual(keys(9, undefined), [["warn", "noiseLow"]]);
+});
+
+test("the dot of the noise margin follows the configured limit", () => {
+  const tones = (limit) => {
+    const html = internetPage.renderInternet(
+      { ...internet, noise_warn_db: limit, dsl: { ...internet.dsl, noise_margin_down: 9, noise_margin_up: 9, crc_errors: 0 } },
+      { t, language: "de", now: 0 }
+    );
+    return [...html.matchAll(/ldot (\w+)/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(tones(6), ["ok", "ok"]);
+  assert.deepEqual(tones(10), ["warn", "warn"]);
+  assert.deepEqual(tones(0), []);
+});
+
+test("sorted by address the online state does not count and devices without one stay last", () => {
+  const list = [
+    { name: "a-on-none", online: true },
+    { name: "on7", online: true, ip: "192.0.2.7" },
+    { name: "off6", online: false, ip: "192.0.2.6" },
+    { name: "off-none", online: false, ip: "" },
+    { name: "on10", online: true, ip: "192.0.2.10" },
+  ];
+  const names = (desc) => shared.sortClients(list, "ip", desc).map((c) => c.name);
+  assert.deepEqual(names(false), ["off6", "on7", "on10", "a-on-none", "off-none"]);
+  assert.deepEqual(names(true), ["on10", "on7", "off6", "a-on-none", "off-none"]);
+});
+
+test("the address can be chosen as sorting in both languages", () => {
+  assert.equal(texts.panelTexts("de").sorts.ip, "Adresse");
+  assert.equal(texts.panelTexts("en").sorts.ip, "Address");
+});
+
+test("grouped and sorted by address, an offline row names its address too", () => {
+  const offline = { ...data.clients[0], online: false, last_online: day(1) };
+  const html = (sort) => network.deviceRow(offline, { ...state, sort }, t, NOW);
+  assert.match(html("ip"), /192\.0\.2\.1/);
+  assert.doesNotMatch(html("name"), /192\.0\.2\.1/);
+});
+
+test("sorting and grouping are remembered in this browser", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  try {
+    const usual = { sort: "name", sortDesc: false, group: "flat" };
+    assert.deepEqual(panel.rememberedList(), usual);
+    panel.rememberList({ sort: "ip", sortDesc: true, group: "band", query: "x" });
+    assert.deepEqual(panel.rememberedList(), { sort: "ip", sortDesc: true, group: "band" });
+    for (const group of Object.keys(texts.panelTexts("en").groups)) {
+      panel.rememberList({ sort: "name", sortDesc: false, group });
+      assert.equal(panel.rememberedList().group, group);
+    }
+    for (const [key] of store) store.set(key, '{"sort":"toString","sortDesc":"yes","group":"x"}');
+    assert.deepEqual(panel.rememberedList(), usual);
+    for (const [key] of store) store.set(key, "null");
+    assert.deepEqual(panel.rememberedList(), usual);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

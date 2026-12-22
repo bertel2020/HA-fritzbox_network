@@ -7,10 +7,16 @@ All notable changes to this integration are recorded here.
 ### Changed
 
 - Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
+- **Panel: device list**
+  - Sorting, sort direction and grouping are remembered in this browser ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
+  - Sorted by address, online and offline devices are listed together in numeric order, devices without an address always last. "Address" is also a choice under "Sort", and in the grouped views offline devices then name their address too ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).
 
 ### Fixed
 
 - When the box refused the login of its web interface (for instance because it blocks logins after failed attempts), the integration tried it again with every read, about 3 times per poll. It now waits for the `BlockTime` of the box, at least 30 seconds and longer with each further refusal (up to 5 minutes), so it no longer prolongs the block.
+- **Panel: fixes in the list and on the internet page**
+  - With "Rows per page → All" the choice disappeared and there was no way back ([#15](https://github.com/bertel2020/HA-fritzbox_network/issues/15)).
+  - The note and the colored dot for the DSL noise margin always warned below 10 dB. They now follow the option "Warn when the DSL noise margin stays below"; with 0 there is no warning ([#17](https://github.com/bertel2020/HA-fritzbox_network/issues/17)).
 - **Looks of the panel**
   - The locked button to remove devices under “Clean up” was red as if it could be pressed.
   - The arrow between the outer and the inner port of a port forwarding was invisible, and so was the one on the migration page.

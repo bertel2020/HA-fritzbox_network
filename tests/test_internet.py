@@ -188,6 +188,7 @@ async def test_the_topology_has_the_internet_connection(hass, hass_ws_client, fa
     assert internet["connected"] is True
     assert internet["external_ipv4"] == "203.0.113.7"
     assert internet["dsl"]["profile"] == "17a"
+    assert internet["noise_warn_db"] == 10
     assert internet["throughput"] == {"down": 1000.0, "up": 0.0}
     assert len(internet["samples"]) == 1
 

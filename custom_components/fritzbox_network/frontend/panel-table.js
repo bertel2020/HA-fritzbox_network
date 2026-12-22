@@ -96,9 +96,9 @@ export function renderTable(state, t, now, clients) {
   const pager = `<div class="tpager"><label>${escapeHtml(t.rowsPerPage)}
       <select id="pagesize">${PAGE_SIZES.map((n) => `<option value="${n}" ${n === (state.pageSize ?? DEFAULT_PAGE_SIZE) ? "selected" : ""}>${n || escapeHtml(t.allRows)}</option>`).join("")}</select></label>
     <span aria-live="polite">${escapeHtml(fill(t.pageRange, { from: page.from, to: page.to, total: page.total }))}</span>
-    <button class="btn" data-act="page-prev" aria-label="${escapeHtml(t.pagePrev)}" ${page.page > 0 ? "" : "disabled"}>${ic("left")}</button>
-    <button class="btn" data-act="page-next" aria-label="${escapeHtml(t.pageNext)}" ${page.page < page.pages - 1 ? "" : "disabled"}>${ic("right")}</button></div>`;
+    ${page.pages > 1 ? `<button class="btn" data-act="page-prev" aria-label="${escapeHtml(t.pagePrev)}" ${page.page > 0 ? "" : "disabled"}>${ic("left")}</button>
+    <button class="btn" data-act="page-next" aria-label="${escapeHtml(t.pageNext)}" ${page.page < page.pages - 1 ? "" : "disabled"}>${ic("right")}</button>` : ""}</div>`;
   return `<section class="card tablecard"><div class="tablewrap"><table class="devtable">
     <thead><tr>${COLUMNS.map((c) => head(c, state, t)).join("")}</tr></thead>
-    <tbody>${page.items.map((c) => row(c, state, t, now, volumes)).join("")}</tbody></table></div>${page.pages > 1 || state.pageSize !== 0 ? pager : ""}</section>`;
+    <tbody>${page.items.map((c) => row(c, state, t, now, volumes)).join("")}</tbody></table></div>${pager}</section>`;
 }

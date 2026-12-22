@@ -68,13 +68,16 @@ function rateParts(kbit, language) {
   return cut > 0 ? { value: text.slice(0, cut), unit: text.slice(cut + 1) } : { value: text, unit: "" };
 }
 
-/** The tone of a noise margin in dB: from 10 good, from 6 fine, under it poor; none without a value. */
-function noiseTone(db) {
-  if (typeof db !== "number") return "";
-  return db >= 10 ? "ok" : db >= 6 ? "warn" : "bad";
+/**
+ * The tone of a noise margin in dB against the configured limit: "ok" from the limit on, under it
+ * "warn", under 6 (or a lower limit) "bad"; none without a value or with the limit 0, "never".
+ */
+function noiseTone(db, limit = NOISE_WARN) {
+  if (typeof db !== "number" || limit === 0) return "";
+  return db >= limit ? "ok" : db >= Math.min(NOISE_BAD, limit) ? "warn" : "bad";
 }
 
-function lineQuality(dsl, language, t) {
+function lineQuality(dsl, language, t, limit) {
   const i = t.inet;
   const cell = (value, unit, tone = "") =>
     value === null || value === undefined
@@ -96,7 +99,7 @@ function lineQuality(dsl, language, t) {
     <div class="ltable" role="table">
       <span class="h"></span><span class="h"><span aria-hidden="true">↓</span> ${escapeHtml(i.down)}</span><span class="h"><span aria-hidden="true">↑</span> ${escapeHtml(i.up)}</span>
       <span class="n">${escapeHtml(i.lineRate)}${hasMax ? `<small>${escapeHtml(i.lineMaxShort)}</small>` : ""}</span>${rate(dsl.rate_down, dsl.max_rate_down)}${rate(dsl.rate_up, dsl.max_rate_up)}
-      <span class="n">${escapeHtml(i.lineNoise)}</span>${cell(dsl.noise_margin_down, "dB", noiseTone(dsl.noise_margin_down))}${cell(dsl.noise_margin_up, "dB", noiseTone(dsl.noise_margin_up))}
+      <span class="n">${escapeHtml(i.lineNoise)}</span>${cell(dsl.noise_margin_down, "dB", noiseTone(dsl.noise_margin_down, limit))}${cell(dsl.noise_margin_up, "dB", noiseTone(dsl.noise_margin_up, limit))}
       <span class="n">${escapeHtml(i.lineAtt)}</span>${cell(dsl.attenuation_down, "dB")}${cell(dsl.attenuation_up, "dB")}
     </div>
     <div class="tiles errs">
@@ -387,7 +390,7 @@ function events(internet, t, now, language) {
 }
 
 const DAY = 86400000;
-// the noise margin in dB below which a DSL line gets unstable
+// the noise margin in dB below which a DSL line gets unstable; the option noise_warn_db replaces the first
 const NOISE_WARN = 10;
 const NOISE_BAD = 6;
 const RECONNECTS_WARN = 5;
@@ -406,8 +409,9 @@ export function internetHints(internet, now) {
   const margins = [internet.dsl?.noise_margin_down, internet.dsl?.noise_margin_up].filter((n) => typeof n === "number");
   if (margins.length) {
     const margin = Math.min(...margins);
-    if (margin < NOISE_BAD) hints.push({ level: "bad", key: "noiseVeryLow", values: { db: margin } });
-    else if (margin < NOISE_WARN) hints.push({ level: "warn", key: "noiseLow", values: { db: margin } });
+    const tone = noiseTone(margin, internet.noise_warn_db);
+    if (tone === "bad") hints.push({ level: "bad", key: "noiseVeryLow", values: { db: margin } });
+    else if (tone === "warn") hints.push({ level: "warn", key: "noiseLow", values: { db: margin } });
   }
   const drops = (internet.events ?? []).filter(
     (e) => (e.kind === "reconnected" || e.kind === "disconnected") && now - Date.parse(e.time) < DAY
@@ -498,7 +502,7 @@ export function renderInternet(internet, ctx) {
           ${hintNote(i.measureNote, t)}</section>
         ${events(internet, t, now, language)}
       </div>
-      ${internet.dsl ? `<div class="icol">${lineQuality(internet.dsl, language, t)}</div>` : ""}
+      ${internet.dsl ? `<div class="icol">${lineQuality(internet.dsl, language, t, internet.noise_warn_db)}</div>` : ""}
     </div>
     ${dyndnsCard(internet.dyndns, t)}
     ${addressHistory(internet.addresses, language, t)}`;

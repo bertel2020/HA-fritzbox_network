@@ -13,6 +13,7 @@ import {
   hashParams,
   nearestStep,
   PANEL_FILTERS,
+  SORT_KEYS,
   menuLeft,
   pagerFor,
   isBlocked,
@@ -85,6 +86,7 @@ const HISTORY_REFRESH_MS = 300000;
 const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
 const PAGE_KEY = "fritzbox_network_page_size";
+const LIST_KEY = `${DOMAIN}_panel_list`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -129,6 +131,31 @@ function rememberedView() {
     return VIEWS.includes(view) ? view : "list";
   } catch {
     return "list";
+  }
+}
+
+const GROUPINGS = ["flat", "ap", "band", "label"];
+
+/** How the list was sorted and grouped last in this browser; by name, ungrouped the first time. */
+export function rememberedList() {
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(LIST_KEY));
+  } catch {
+    // no storage or a broken entry: as the first time
+  }
+  return {
+    sort: SORT_KEYS.includes(stored?.sort) ? stored.sort : "name",
+    sortDesc: stored?.sortDesc === true,
+    group: GROUPINGS.includes(stored?.group) ? stored.group : "flat",
+  };
+}
+
+export function rememberList({ sort, sortDesc, group }) {
+  try {
+    localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group }));
+  } catch {
+    // without storage the panel starts sorted by name next time
   }
 }
 
@@ -371,9 +398,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       data: null,
       filter: "all",
       query: "",
-      sort: "name",
-      sortDesc: false,
-      group: "flat",
+      ...rememberedList(),
       page: 0,
       pageSize: rememberedPageSize(),
       history: null,
@@ -2348,10 +2373,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (el.id === "sort") {
       this._state.sort = el.value;
       this._state.sortDesc = false;
+      rememberList(this._state);
     } else if (el.id === "pagesize") {
       this._state.pageSize = Number(el.value);
       rememberPageSize(this._state.pageSize);
-    } else if (el.id === "group") this._state.group = el.value;
+    } else if (el.id === "group") {
+      this._state.group = el.value;
+      rememberList(this._state);
+    }
     else if (el.id === "box") return this._switchBox(el.value);
     else if (el.id === "ph-entry") return this._phoneChooseEntry(el.value);
     else if (el.matches("[data-profile]")) return this._deviceAction("filter_profile", el.value, this._t.toastProfile);
@@ -2483,6 +2512,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.sort) {
       state.sortDesc = state.sort === ds.sort ? !state.sortDesc : false;
       state.sort = ds.sort;
+      rememberList(state);
       this._update();
       this.shadowRoot.querySelector(`[data-sort="${ds.sort}"]`)?.focus();
       return;
