@@ -14,7 +14,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
 - Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
 - **Panel: neue Geräte abhaken**
-  - Ein Gerät ist neu, bis du es abhakst; die Frist von 7 Tagen entfällt, der Filter heißt „Neu“. Beim Update und bei einer Neueinrichtung gelten alle Geräte, die die Box dann listet, als bekannt; was danach dazukommt, ist neu, auch wenn Home Assistant dabei aus war. Ein in der Box gelöschtes Gerät ist wieder neu.
+  - Ein Gerät ist neu, bis du es abhakst; die Frist von 7 Tagen entfällt, der Filter heißt „Neu“. Beim Update und bei einer Neueinrichtung gelten alle Geräte, die die Box dann listet, als bekannt; was danach dazukommt, ist neu, auch wenn Home Assistant dabei aus war. Ein Gerät, das du im Panel auch in der FRITZ!Box löschst, ist beim nächsten Verbinden wieder neu; löschst du es in der Oberfläche der Box, bleibt es bekannt.
   - Abhaken mit „Bekannt“ (im Filter „Neu“ je Zeile, auf schmalen Bildschirmen als Haken, und auf der Geräteseite) oder „Alle als bekannt“, mit „Rückgängig“. Nur für Administratoren; an der Box ändert sich nichts.
   - Handys mit privater MAC-Adresse können nach einem Adresswechsel wieder als neu erscheinen. „Letzte 24 Stunden“ und das Ereignis `fritzbox_network_new_device` bleiben unverändert.
 - **Panel: Geräteliste**

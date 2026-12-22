@@ -292,10 +292,11 @@ test("the last 24 hours: connection events, new devices and a restart of the box
   };
   const events = overview.todayEvents(state, t, NOW);
   assert.deepEqual(events.map((e) => [e.kind, e.text]), [["internet", "Verbindung neu aufgebaut"], ["device", "Neues Gerät: Pixel"], ["box", "Box neu gestartet"]]);
-  assert.deepEqual(events.map((e) => e.href), ["#/internet", "#/net?filter=new", "#/box"]);
+  assert.deepEqual(events.map((e) => e.href), ["#/internet", "#/device/n1", "#/box"]);
   // more than three new devices are summed up; nothing happened: the card says so
   const many = { data: { clients: ["a", "b", "c", "d", "e"].map((n, i) => client({ id: n, mac: n, name: n, created_at: hoursAgo(1 + i) })) } };
   assert.deepEqual(overview.todayEvents(many, t, NOW).map((e) => e.text), ["Neues Gerät: a", "Neues Gerät: b", "Neues Gerät: c", "2 weitere neue Geräte"]);
+  assert.deepEqual(overview.todayEvents(many, t, NOW).map((e) => e.href), ["#/device/a", "#/device/b", "#/device/c", "#/net?filter=all"]);
   const html = overview.renderOverview({ data: { clients: [], internet: null } }, { t, now: NOW, language: "de" });
   assert.match(html, /In den letzten 24 Stunden wurde nichts vermerkt/);
   assert.match(overview.renderOverview(state, { t, now: NOW, language: "de" }), /class="tev internet" href="#\/internet"/);

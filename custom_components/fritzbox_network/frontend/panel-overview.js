@@ -168,11 +168,11 @@ export function todayEvents(state, t, now = Date.now(), language) {
     items.push({ at, kind: "internet", text: fill(t.inet.kinds[e.kind] ?? e.kind, { detail: e.detail ?? "" }), href: pageHash("internet") });
   }
   const fresh = (data?.clients ?? [])
-    .map((c) => ({ name: c.name, at: Date.parse(c.created_at ?? "") }))
+    .map((c) => ({ id: c.id, name: c.name, at: Date.parse(c.created_at ?? "") }))
     .filter((c) => !Number.isNaN(c.at) && c.at >= since && c.at <= now + 60000)
     .sort((a, b) => b.at - a.at);
-  for (const c of fresh.slice(0, 3)) items.push({ at: c.at, kind: "device", text: fill(o.newDevice, { name: c.name || "?" }), href: pageHash("net", { filter: "new" }) });
-  if (fresh.length > 3) items.push({ at: fresh[3].at, kind: "device", text: fill(o.newMore, { n: fresh.length - 3 }), href: pageHash("net", { filter: "new" }) });
+  for (const c of fresh.slice(0, 3)) items.push({ at: c.at, kind: "device", text: fill(o.newDevice, { name: c.name || "?" }), href: pageHash(`device/${c.id}`) });
+  if (fresh.length > 3) items.push({ at: fresh[3].at, kind: "device", text: fill(o.newMore, { n: fresh.length - 3 }), href: pageHash("net", { filter: "all" }) });
   // the last change of each telephone number: registered by the provider, or not any more
   for (const c of state?.phoneLines?.changes ?? []) {
     if (c.at < since || c.at > now + 60000) continue;
