@@ -128,8 +128,8 @@ export const PANEL_CSS = `
   .aboutlinks svg { flex: none; width: 18px; height: 18px; }
   .aboutlinks > p, .aboutgive > p { margin: 0 0 12px; color: var(--muted); }
   .aboutlinks > p { margin: 4px 0 0; font-size: 13px; }
-  .gives { display: flex; flex-wrap: wrap; gap: 8px; }
-  .gives .btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; text-decoration: none; }
+  .gives { display: grid; grid-template-columns: minmax(0, 260px); gap: 8px; }
+  .gives .btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; text-decoration: none; }
   .gives svg { width: 18px; height: 18px; }
   .col > p.aboutfine { font-size: 12px; color: var(--muted); }
   .lookgroup [role="radiogroup"] { display: flex; flex-direction: column; gap: 2px; margin: 4px -10px 0; }
