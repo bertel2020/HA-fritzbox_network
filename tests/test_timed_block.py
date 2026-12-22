@@ -50,3 +50,15 @@ async def test_damaged_store_loads_what_is_readable(hass, hass_storage):
     blocks = await TimedBlocks.async_load(hass, "entry1")
 
     assert blocks.all() == [TimedBlock(LAN, "192.168.178.31", UNTIL)]
+
+
+async def test_removing_the_entry_deletes_the_store(hass, hass_storage, fake_client, entry):
+    blocks = await TimedBlocks.async_load(hass, entry.entry_id)
+    await blocks.async_put(TimedBlock(WLAN, "192.168.178.30", UNTIL))
+    key = f"fritzbox_network.blocks.{entry.entry_id}"
+    assert key in hass_storage
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert key not in hass_storage

@@ -413,6 +413,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         "capture",
         "core_migration",
         "mesh",
+        "blocks",
     ):
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
