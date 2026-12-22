@@ -6,13 +6,13 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
-- Panel: the space between the header and the content is smaller and the same on every page.
 - Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.
-- Panel: the two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
-- **Panel: header**
-  - It is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
+- **Panel: header, navigation and spacing**
+  - The header is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
   - The link to the settings of the integration is no longer at the top right but under "Manage", at the end of the row of pages. Only while the panel cannot load data does it stay at the top.
-- Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
+  - The space between the header and the content is smaller and the same on every page.
+  - The two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
+  - The bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
 - **Panel: ticking off new devices**
   - A device is new until you tick it off; the 7-day limit is gone, and the filter is called "New". On the update and on a new setup all devices the box then lists count as known; what joins later is new, also if Home Assistant was down at the time. A device you also delete in the FRITZ!Box from the panel is new again when it next connects; if you delete it in the box's own web interface, it stays known.
   - Tick off with "Known" (per row in the filter "New", just the tick on narrow screens, and on the device page) or "Mark all as known", with "Undo". Administrators only; nothing changes on the box.

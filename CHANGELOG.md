@@ -6,13 +6,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
-- Panel: Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
 - Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.
-- Panel: Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
-- **Panel: Kopfleiste**
-  - Sie ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
+- **Panel: Kopfleiste, Navigation und Abstände**
+  - Die Kopfleiste ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
   - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
-- Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
+  - Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
+  - Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
+  - Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
 - **Panel: neue Geräte abhaken**
   - Ein Gerät ist neu, bis du es abhakst; die Frist von 7 Tagen entfällt, der Filter heißt „Neu“. Beim Update und bei einer Neueinrichtung gelten alle Geräte, die die Box dann listet, als bekannt; was danach dazukommt, ist neu, auch wenn Home Assistant dabei aus war. Ein Gerät, das du im Panel auch in der FRITZ!Box löschst, ist beim nächsten Verbinden wieder neu; löschst du es in der Oberfläche der Box, bleibt es bekannt.
   - Abhaken mit „Bekannt“ (im Filter „Neu“ je Zeile, auf schmalen Bildschirmen als Haken, und auf der Geräteseite) oder „Alle als bekannt“, mit „Rückgängig“. Nur für Administratoren; an der Box ändert sich nichts.
