@@ -14,7 +14,7 @@ export const PANEL_CSS = `
     --accent-hover: light-dark(#07507f, #8ccaf2);
     --accent-soft: light-dark(#eaf3fa, #16324a);
     --on-accent: light-dark(#fff, #0b1a26);
-    --focus: #7db8e0;
+    --focus: light-dark(#0a6aa8, #7db8e0);
     --up: light-dark(#7a4bc2, #b79af0);
     --sig-good: light-dark(#0ca30c, #3ccf5c);
     --sig-mid: light-dark(#e0a000, #fab219);
@@ -537,8 +537,9 @@ export const PANEL_CSS = `
   :host([compact]) .selbar .btn-row, :host([compact]) .applybar .btn-row { width: 100%; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   :host([compact]) .selbar .btn-row .btn.p { grid-column: 1 / -1; }
   :host([compact]) .selbar .btn, :host([compact]) .applybar .btn { padding: 0 10px; }
-  .btn.danger, .btn.p.danger { background: var(--bad); border-color: var(--bad); color: var(--bg); }
-  .btn.p.danger:hover { filter: brightness(1.08); }
+  #hidden:empty { display: none; }
+  .btn.danger, .btn.p.danger:not([disabled]) { background: var(--bad); border-color: var(--bad); color: var(--bg); }
+  .btn.p.danger:not([disabled]):hover { filter: brightness(1.08); }
   .foldhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; font: inherit; font-size: 16px; font-weight: 500; color: var(--text); text-align: left; }
   .foldhead em { font-style: normal; font-size: 12px; color: var(--muted); background: var(--neutral-soft); border-radius: 10px; padding: 1px 8px; }
   .foldhead .chev { margin-left: auto; color: var(--muted); }
@@ -1191,9 +1192,9 @@ export const PANEL_CSS = `
   .devtable th > button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; width: 100%; padding: 10px 12px; display: inline-flex; align-items: center; gap: 6px; text-align: inherit; }
   .devtable th.num > button { justify-content: flex-end; }
   .devtable th > button:hover, .devtable th[aria-sort="ascending"] > button, .devtable th[aria-sort="descending"] > button { color: var(--accent-hover); }
-  .arrow { width: 0; height: 0; border: 4px solid transparent; opacity: 0; }
-  .arrow.up { border-bottom-color: currentColor; border-top-width: 0; opacity: 1; }
-  .arrow.down { border-top-color: currentColor; border-bottom-width: 0; opacity: 1; }
+  .devtable .arrow { width: 0; height: 0; border: 4px solid transparent; opacity: 0; }
+  .devtable .arrow.up { border-bottom-color: currentColor; border-top-width: 0; opacity: 1; }
+  .devtable .arrow.down { border-top-color: currentColor; border-bottom-width: 0; opacity: 1; }
   .devtable td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 13px; }
   .devtable tbody tr { cursor: pointer; }
   .devtable tbody tr:hover td { background: var(--soft); }

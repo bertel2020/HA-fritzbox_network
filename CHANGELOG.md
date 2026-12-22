@@ -11,6 +11,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Behoben
 
 - Lehnt die Box den Login der Weboberfläche ab (etwa weil sie Anmeldungen nach Fehlversuchen sperrt), versuchte die Integration ihn bei jedem Abruf von neuem, rund 3 Mal pro Poll. Sie wartet jetzt die `BlockTime` der Box ab, mindestens 30 Sekunden und mit jeder weiteren Ablehnung länger (bis 5 Minuten), und verlängert so die Sperre nicht.
+- **Darstellung im Panel**
+  - Der gesperrte Knopf zum Entfernen unter „Aufräumen“ sah mit seinem Rot bedienbar aus.
+  - Der Pfeil zwischen äußerem und innerem Port einer Portfreigabe war unsichtbar, ebenso der Pfeil auf der Umstellungsseite.
+  - Der Fokusrahmen ist im hellen Design deutlich kräftiger.
+  - Ließ sich die Liste unter „Aufräumen“ nicht laden, stand darunter dauerhaft „Lädt…“.
 
 ## 1.25.2 – 2026-12-14
 

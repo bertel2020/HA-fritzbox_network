@@ -53,6 +53,8 @@ export function renderStale(state, t) {
 /** The removed devices: a head with their number, and, opened, the list with the way back. */
 export function renderHidden(state, t) {
   const c = t.cleanup;
+  // a failed load is told above, with the way to try again
+  if (!state.cleanup && state.cleanupFailed) return "";
   if (!state.cleanup) return `<div class="empty"><span>${escapeHtml(t.loading)}</span></div>`;
   const hidden = state.cleanup.hidden ?? [];
   if (!hidden.length) {

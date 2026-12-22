@@ -11,6 +11,11 @@ All notable changes to this integration are recorded here.
 ### Fixed
 
 - When the box refused the login of its web interface (for instance because it blocks logins after failed attempts), the integration tried it again with every read, about 3 times per poll. It now waits for the `BlockTime` of the box, at least 30 seconds and longer with each further refusal (up to 5 minutes), so it no longer prolongs the block.
+- **Looks of the panel**
+  - The locked button to remove devices under “Clean up” was red as if it could be pressed.
+  - The arrow between the outer and the inner port of a port forwarding was invisible, and so was the one on the migration page.
+  - The focus ring is much stronger in the light look.
+  - When the list under “Clean up” could not be loaded, a “Loading…” stayed below it for good.
 
 ## 1.25.2 – 2026-12-14
 
