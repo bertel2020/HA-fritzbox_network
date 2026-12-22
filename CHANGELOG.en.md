@@ -6,6 +6,7 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.
 - Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
 - **Panel: device list**
   - Sorting, sort direction and grouping are remembered in this browser ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).

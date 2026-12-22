@@ -64,38 +64,76 @@
     "step": {
       "init": {
         "title": "FRITZ!Box Cockpit",
-        "data": {
-          "scan_interval": "Abfrageintervall (Sekunden)",
-          "consider_home": "Als anwesend werten für (Sekunden)",
-          "device_tracking": "Anwesenheits-Entitäten anlegen (Gerätetracker)",
-          "adopt_names": "Gerätenamen aus der FRITZ!Box übernehmen",
-          "show_vendor": "Hersteller eines Geräts anzeigen",
-          "wake_on_lan_wifi": "Wake on LAN auch für WLAN-Geräte",
-          "ignore_guests": "Geräte im Gastnetz ignorieren",
-          "ignore_private_macs": "Geräte mit privater (zufälliger) MAC-Adresse ignorieren",
-          "filter_mode": "Gerätefilter",
-          "filter_devices": "Geräte für den Filter",
-          "hidden_macs": "Ausgeblendete Geräte",
-          "skip_offline": "Für Offline-Geräte keine Geräte anlegen",
-          "stale_repair": "Auf lange offline Geräte hinweisen",
-          "stale_days": "Tage offline, bis ein Gerät als weg gilt",
-          "noise_warn_db": "Warnen, wenn der DSL-Störabstand darunter bleibt (0 = nie)",
-          "repeaters": "Repeater steuern",
-          "switch_areas": "Schalter anlegen für",
-          "repeater_login_edit": "Anmeldung eines Repeaters ändern"
-        },
-        "data_description": {
-          "consider_home": "Wie lange ein Gerät nach dem Offline-Gehen noch als anwesend gilt.",
-          "device_tracking": "Aus: kein Gerätetracker je Gerät, vorhandene werden entfernt. Die übrigen Entitäten eines Geräts (Internetzugang, Signal usw.) bleiben. Panel und Ereignisse für neue Geräte arbeiten weiter.",
-          "adopt_names": "Namen, die du in Home Assistant selbst vergibst, werden nie überschrieben.",
-          "show_vendor": "Der Hersteller stammt aus der MAC-Adresse, aus einer Liste, die mit Home Assistant mitkommt; es wird nichts verschickt. Er erscheint als Hersteller des Geräts in Home Assistant und im Ereignis für neue Geräte. Das Panel zeigt ihn unabhängig davon. Private (zufällige) Adressen haben keinen. Schaltest du das aus, bleibt ein bereits eingetragener Hersteller stehen.",
-          "wake_on_lan_wifi": "Standardmäßig aus: Ein WLAN-Gerät im Standby hört ein Magic Packet meist nicht, deshalb gibt es den Knopf und den Schalter „Automatisch Wake on LAN“ nur für Geräte, die nicht bekanntermaßen am WLAN hängen. Schalte das ein, wenn deine WLAN-Geräte aufwachen (manche Fernseher tun es). Schaltest du es aus, bleibt Angelegtes bestehen.",
-          "hidden_macs": "Von Hand entfernte Geräte stehen hier. Abwählen blendet ein Gerät wieder ein.",
-          "skip_offline": "Die Box merkt sich jedes Gerät, das sie je gesehen hat. Ein Gerät, das offline ist und noch kein Gerät in Home Assistant hat, wird angelegt, sobald es online kommt. Vorhandene Geräte bleiben.",
-          "stale_repair": "Ist das an, listet eine Reparatur die Geräte auf, die länger als die Tage unten offline sind, und bietet an, sie auszublenden. Ohne deine Auswahl wird nichts ausgeblendet. Geräte ohne Zeitangabe bleiben außen vor.",
-          "repeaters": "Die gewählten Repeater bekommen an ihrem Gerät einen Neustart-Button, den letzten Neustart, die CPU-Temperatur, WLAN-Schalter und das Firmware-Update. Sie werden alle 5 Minuten mit der Anmeldung dieser Box abgefragt; der Repeater muss sie annehmen. Braucht das Recht, Einstellungen zu ändern.",
-          "switch_areas": "Je Bereich, ob Entitäten angelegt werden, die etwas ändern. Ein ausgeschalteter Bereich entfernt seine Schalter. Geräte: Internetzugang, Priorität und Wake on LAN je Gerät. WLAN: die WLAN-Netze und das Gast-WLAN von Box und Repeatern samt QR-Code. Ports: Portfreigaben. VPN: WireGuard-Verbindungen. Routen: statische Routen.",
-          "repeater_login_edit": "Wähle einen Repeater, um in einem weiteren Schritt eine eigene Anmeldung einzutragen, zu ändern oder zu entfernen."
+        "sections": {
+          "polling": {
+            "name": "Abfrage und Anwesenheit",
+            "description": "Wie oft gefragt wird und wer als anwesend gilt.",
+            "data": {
+              "scan_interval": "Abfrageintervall",
+              "consider_home": "Als anwesend werten für",
+              "device_tracking": "Anwesenheits-Entitäten anlegen (Gerätetracker)"
+            },
+            "data_description": {
+              "consider_home": "Wie lange ein Gerät nach dem Offline-Gehen noch als anwesend gilt.",
+              "device_tracking": "Aus: kein Gerätetracker je Gerät, vorhandene werden entfernt. Die übrigen Entitäten eines Geräts (Internetzugang, Signal usw.) bleiben. Panel und Ereignisse für neue Geräte arbeiten weiter."
+            }
+          },
+          "devices": {
+            "name": "Geräte in Home Assistant",
+            "description": "Namen, Hersteller, Wake on LAN und welche Geräte angelegt werden.",
+            "data": {
+              "adopt_names": "Gerätenamen aus der FRITZ!Box übernehmen",
+              "show_vendor": "Hersteller eines Geräts anzeigen",
+              "wake_on_lan_wifi": "Wake on LAN auch für WLAN-Geräte",
+              "skip_offline": "Für Offline-Geräte keine Geräte anlegen"
+            },
+            "data_description": {
+              "adopt_names": "Namen, die du in Home Assistant selbst vergibst, werden nie überschrieben.",
+              "show_vendor": "Der Hersteller stammt aus der MAC-Adresse, aus einer Liste, die mit Home Assistant mitkommt; es wird nichts verschickt. Er erscheint als Hersteller des Geräts in Home Assistant und im Ereignis für neue Geräte. Das Panel zeigt ihn unabhängig davon. Private (zufällige) Adressen haben keinen. Schaltest du das aus, bleibt ein bereits eingetragener Hersteller stehen.",
+              "wake_on_lan_wifi": "Standardmäßig aus: Ein WLAN-Gerät im Standby hört ein Magic Packet meist nicht, deshalb gibt es den Knopf und den Schalter „Automatisch Wake on LAN“ nur für Geräte, die nicht bekanntermaßen am WLAN hängen. Schalte das ein, wenn deine WLAN-Geräte aufwachen (manche Fernseher tun es). Schaltest du es aus, bleibt Angelegtes bestehen.",
+              "skip_offline": "Die Box merkt sich jedes Gerät, das sie je gesehen hat. Ein Gerät, das offline ist und noch kein Gerät in Home Assistant hat, wird angelegt, sobald es online kommt. Vorhandene Geräte bleiben."
+            }
+          },
+          "filter": {
+            "name": "Gerätefilter",
+            "description": "Welche Geräte ignoriert oder ausgeblendet werden.",
+            "data": {
+              "ignore_guests": "Geräte im Gastnetz ignorieren",
+              "ignore_private_macs": "Geräte mit privater (zufälliger) MAC-Adresse ignorieren",
+              "filter_mode": "Gerätefilter",
+              "filter_devices": "Geräte für den Filter",
+              "hidden_macs": "Ausgeblendete Geräte"
+            },
+            "data_description": {
+              "hidden_macs": "Von Hand entfernte Geräte stehen hier. Abwählen blendet ein Gerät wieder ein."
+            }
+          },
+          "hints": {
+            "name": "Hinweise",
+            "description": "Reparaturen zu lange offline Geräten und zur DSL-Leitung.",
+            "data": {
+              "stale_repair": "Auf lange offline Geräte hinweisen",
+              "stale_days": "Tage offline, bis ein Gerät als weg gilt",
+              "noise_warn_db": "Warnen, wenn der DSL-Störabstand darunter bleibt (0 = nie)"
+            },
+            "data_description": {
+              "stale_repair": "Ist das an, listet eine Reparatur die Geräte auf, die länger als die Tage unten offline sind, und bietet an, sie auszublenden. Ohne deine Auswahl wird nichts ausgeblendet. Geräte ohne Zeitangabe bleiben außen vor."
+            }
+          },
+          "control": {
+            "name": "Schalter und Repeater",
+            "description": "Was Home Assistant ändern darf.",
+            "data": {
+              "switch_areas": "Schalter anlegen für",
+              "repeaters": "Repeater steuern",
+              "repeater_login_edit": "Anmeldung eines Repeaters ändern"
+            },
+            "data_description": {
+              "switch_areas": "Je Bereich, ob Entitäten angelegt werden, die etwas ändern. Ein ausgeschalteter Bereich entfernt seine Schalter. Geräte: Internetzugang, Priorität und Wake on LAN je Gerät. WLAN: die WLAN-Netze und das Gast-WLAN von Box und Repeatern samt QR-Code. Ports: Portfreigaben. VPN: WireGuard-Verbindungen. Routen: statische Routen.",
+              "repeaters": "Die gewählten Repeater bekommen an ihrem Gerät einen Neustart-Button, den letzten Neustart, die CPU-Temperatur, WLAN-Schalter und das Firmware-Update. Sie werden alle 5 Minuten mit der Anmeldung dieser Box abgefragt; der Repeater muss sie annehmen. Braucht das Recht, Einstellungen zu ändern.",
+              "repeater_login_edit": "Wähle einen Repeater, um in einem weiteren Schritt eine eigene Anmeldung einzutragen, zu ändern oder zu entfernen."
+            }
+          }
         }
       },
       "repeater_login": {

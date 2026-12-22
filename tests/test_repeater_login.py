@@ -16,6 +16,7 @@ from custom_components.fritzbox_network.repairs import RepeaterLoginFlow, async_
 from custom_components.fritzbox_network.repeater import repeater_issue_id, try_repeater_login
 
 from .conftest import REPEATER
+from .options_form import grouped
 from .test_repeater import FakeRepeater, _setup, _with_repeater
 
 BOX = {"username": "user", "password": "secret"}
@@ -253,7 +254,9 @@ async def test_the_repair_works_as_home_assistant_starts_it(
 
 async def _options(hass, entry, **user_input):
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    return await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], grouped(**user_input)
+    )
 
 
 async def _finish(hass, result, **user_input):

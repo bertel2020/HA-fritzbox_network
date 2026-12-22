@@ -17,6 +17,7 @@ from fritzconnection.core.exceptions import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
@@ -78,6 +79,10 @@ _LOGGER = logging.getLogger(__name__)
 BAND_LABELS = {"2_4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz"}
 
 _PORT = vol.All(int, vol.Range(min=1, max=65535))
+
+
+# the groups of the options form, in their order
+SECTIONS = ("polling", "devices", "filter", "hints", "control")
 
 
 def _number(minimum: int, maximum: int, unit: str) -> vol.All:
@@ -383,7 +388,9 @@ class FritzNetworkOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         if user_input is not None:
-            return await self._async_took_options(dict(user_input))
+            # the form groups the fields; the options are stored without the groups
+            flat = {key: value for name in SECTIONS for key, value in user_input[name].items()}
+            return await self._async_took_options(flat)
 
         options = self.config_entry.options
         known: set[str] = set()
@@ -402,99 +409,107 @@ class FritzNetworkOptionsFlow(OptionsFlow):
             multiple=True,
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
+        polling = {
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): _number(15, 300, "s"),
+            vol.Optional(
+                CONF_CONSIDER_HOME,
+                default=options.get(CONF_CONSIDER_HOME, DEFAULT_CONSIDER_HOME),
+            ): _number(0, 900, "s"),
+            vol.Optional(
+                CONF_DEVICE_TRACKING,
+                default=options.get(CONF_DEVICE_TRACKING, DEFAULT_DEVICE_TRACKING),
+            ): bool,
+        }
+        devices = {
+            vol.Optional(
+                CONF_ADOPT_NAMES,
+                default=options.get(CONF_ADOPT_NAMES, DEFAULT_ADOPT_NAMES),
+            ): bool,
+            vol.Optional(
+                CONF_SHOW_VENDOR,
+                default=options.get(CONF_SHOW_VENDOR, DEFAULT_SHOW_VENDOR),
+            ): bool,
+            vol.Optional(
+                CONF_WAKE_ON_LAN_WIFI,
+                default=options.get(CONF_WAKE_ON_LAN_WIFI, DEFAULT_WAKE_ON_LAN_WIFI),
+            ): bool,
+            vol.Optional(
+                CONF_SKIP_OFFLINE,
+                default=options.get(CONF_SKIP_OFFLINE, DEFAULT_SKIP_OFFLINE),
+            ): bool,
+        }
+        filtering = {
+            vol.Optional(
+                CONF_IGNORE_GUESTS,
+                default=options.get(CONF_IGNORE_GUESTS, DEFAULT_IGNORE_GUESTS),
+            ): bool,
+            vol.Optional(
+                CONF_IGNORE_PRIVATE_MACS,
+                default=options.get(CONF_IGNORE_PRIVATE_MACS, DEFAULT_IGNORE_PRIVATE_MACS),
+            ): bool,
+            vol.Optional(
+                CONF_FILTER_MODE, default=options.get(CONF_FILTER_MODE, FILTER_ALL)
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[FILTER_ALL, FILTER_INCLUDE, FILTER_EXCLUDE],
+                    translation_key=CONF_FILTER_MODE,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_FILTER_DEVICES, default=selected): selector.SelectSelector(multi),
+            vol.Optional(CONF_HIDDEN_MACS, default=hidden): selector.SelectSelector(hidden_multi),
+        }
+        hints = {
+            vol.Optional(
+                CONF_STALE_REPAIR,
+                default=options.get(CONF_STALE_REPAIR, DEFAULT_STALE_REPAIR),
+            ): bool,
+            vol.Optional(
+                CONF_STALE_DAYS,
+                default=options.get(CONF_STALE_DAYS, DEFAULT_STALE_DAYS),
+            ): _number(7, 365, "d"),
+            vol.Required(
+                CONF_NOISE_WARN_DB,
+                default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
+            ): _number(0, 60, "dB"),
+        }
+        control = {
+            vol.Optional(
+                CONF_SWITCH_AREAS, default=options.get(CONF_SWITCH_AREAS, SWITCH_AREAS)
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=SWITCH_AREAS,
+                    multiple=True,
+                    translation_key=CONF_SWITCH_AREAS,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Optional(CONF_REPEATERS, default=repeaters): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=self._repeater_options(repeaters),
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+        if repeaters:
+            control[vol.Optional(CONF_REPEATER_EDIT)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=self._repeater_options(repeaters),
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
+        groups = (polling, devices, filtering, hints, control)
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): vol.All(int, vol.Range(min=15, max=300)),
-                vol.Optional(
-                    CONF_CONSIDER_HOME,
-                    default=options.get(CONF_CONSIDER_HOME, DEFAULT_CONSIDER_HOME),
-                ): vol.All(int, vol.Range(min=0, max=900)),
-                vol.Optional(
-                    CONF_DEVICE_TRACKING,
-                    default=options.get(CONF_DEVICE_TRACKING, DEFAULT_DEVICE_TRACKING),
-                ): bool,
-                vol.Optional(
-                    CONF_ADOPT_NAMES,
-                    default=options.get(CONF_ADOPT_NAMES, DEFAULT_ADOPT_NAMES),
-                ): bool,
-                vol.Optional(
-                    CONF_SKIP_OFFLINE,
-                    default=options.get(CONF_SKIP_OFFLINE, DEFAULT_SKIP_OFFLINE),
-                ): bool,
-                vol.Optional(
-                    CONF_SHOW_VENDOR,
-                    default=options.get(CONF_SHOW_VENDOR, DEFAULT_SHOW_VENDOR),
-                ): bool,
-                vol.Optional(
-                    CONF_WAKE_ON_LAN_WIFI,
-                    default=options.get(CONF_WAKE_ON_LAN_WIFI, DEFAULT_WAKE_ON_LAN_WIFI),
-                ): bool,
-                vol.Optional(
-                    CONF_STALE_REPAIR,
-                    default=options.get(CONF_STALE_REPAIR, DEFAULT_STALE_REPAIR),
-                ): bool,
-                vol.Optional(
-                    CONF_STALE_DAYS,
-                    default=options.get(CONF_STALE_DAYS, DEFAULT_STALE_DAYS),
-                ): vol.All(int, vol.Range(min=7, max=365)),
-                vol.Required(
-                    CONF_NOISE_WARN_DB,
-                    default=options.get(CONF_NOISE_WARN_DB, DEFAULT_NOISE_WARN_DB),
-                ): _number(0, 60, "dB"),
-                vol.Optional(
-                    CONF_IGNORE_GUESTS,
-                    default=options.get(CONF_IGNORE_GUESTS, DEFAULT_IGNORE_GUESTS),
-                ): bool,
-                vol.Optional(
-                    CONF_IGNORE_PRIVATE_MACS,
-                    default=options.get(CONF_IGNORE_PRIVATE_MACS, DEFAULT_IGNORE_PRIVATE_MACS),
-                ): bool,
-                vol.Optional(
-                    CONF_FILTER_MODE, default=options.get(CONF_FILTER_MODE, FILTER_ALL)
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[FILTER_ALL, FILTER_INCLUDE, FILTER_EXCLUDE],
-                        translation_key=CONF_FILTER_MODE,
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-                vol.Optional(CONF_FILTER_DEVICES, default=selected): selector.SelectSelector(multi),
-                vol.Optional(CONF_HIDDEN_MACS, default=hidden): selector.SelectSelector(
-                    hidden_multi
-                ),
-                vol.Optional(
-                    CONF_SWITCH_AREAS, default=options.get(CONF_SWITCH_AREAS, SWITCH_AREAS)
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=SWITCH_AREAS,
-                        multiple=True,
-                        translation_key=CONF_SWITCH_AREAS,
-                        mode=selector.SelectSelectorMode.LIST,
-                    )
-                ),
-                vol.Optional(CONF_REPEATERS, default=repeaters): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=self._repeater_options(repeaters),
-                        multiple=True,
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
+                # only the first one is open: the others are found by their names
+                vol.Required(name): section(vol.Schema(fields), {"collapsed": name != SECTIONS[0]})
+                for name, fields in zip(SECTIONS, groups, strict=True)
             }
         )
-        if repeaters:
-            schema = schema.extend(
-                {
-                    vol.Optional(CONF_REPEATER_EDIT): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=self._repeater_options(repeaters),
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    )
-                }
-            )
         return self.async_show_form(step_id="init", data_schema=schema)
 
     async def _async_took_options(self, options: dict[str, Any]) -> ConfigFlowResult:

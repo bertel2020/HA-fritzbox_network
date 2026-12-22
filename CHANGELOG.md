@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.
 - Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
 - **Panel: Geräteliste**
   - Sortierung, Sortierrichtung und Gruppierung werden in diesem Browser gespeichert ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).

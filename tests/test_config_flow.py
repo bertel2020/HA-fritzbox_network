@@ -10,6 +10,8 @@ import voluptuous_serialize
 
 from custom_components.fritzbox_network.const import DOMAIN
 
+from .options_form import SECTIONS, grouped
+
 USER_INPUT = {"host": "192.168.178.1", "username": "user", "password": "secret"}
 
 
@@ -158,7 +160,7 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"scan_interval": 60, "filter_mode": "all"}
+        result["flow_id"], grouped(scan_interval=60, filter_mode="all")
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -182,7 +184,9 @@ async def test_the_options_hold_nothing_about_the_ring_buffer(hass, fake_client,
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
-    assert not [str(k) for k in result["data_schema"].schema if str(k).startswith("ring")]
+    names = [str(k) for s in result["data_schema"].schema.values() for k in s.schema.schema]
+    assert names
+    assert not [name for name in names if name.startswith("ring")]
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -329,3 +333,32 @@ async def test_a_confirmed_box_that_is_known_does_not_change_the_address_of_the_
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert known.data["host"] == "192.168.178.1"
+
+
+async def test_the_options_are_grouped_and_saved_without_the_groups(hass, fake_client, entry):
+    entry.add_to_hass(hass)
+    before = {"scan_interval": 120, "stale_days": 90, "ignore_guests": True, "switch_areas": []}
+    hass.config_entries.async_update_entry(entry, options=before)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    form = voluptuous_serialize.convert(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    assert [s["name"] for s in form] == list(SECTIONS)
+    assert [s["expanded"] for s in form] == [True, False, False, False, False]
+    for part in form:
+        names = [field["name"] for field in part["schema"]]
+        # the choice of a repeater login is there only once a repeater is chosen
+        assert names == [n for n in SECTIONS[part["name"]] if n != "repeater_login_edit"]
+
+    # saved as the frontend sends it without a change: what was set stays, nothing is nested
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _initial_data(form)
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert {key: entry.options[key] for key in before} == before
+    assert not set(SECTIONS) & set(entry.options)
+    await hass.config_entries.async_unload(entry.entry_id)

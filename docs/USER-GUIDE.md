@@ -82,6 +82,8 @@ Update through HACS and restart Home Assistant. Entity ids do not change.
 
 **Settings → Devices & services → FRITZ!Box Cockpit → Configure**
 
+The fields are grouped into five sections, of which only the first is open: **Polling and presence**, **Devices in Home Assistant**, **Device filter**, **Notices** and **Switches and repeaters**.
+
 | Option | Default | Meaning |
 |--------|---------|---------|
 | Polling interval | 30 s (15–300) | How often the box is asked. The devices come from two requests (host list, mesh); on top come a few for the box itself (such as internet, guest Wi-Fi, VPN) and rarer ones. After repeated failures the interval doubles, up to 5 minutes. |

@@ -82,6 +82,8 @@ Host (Standard `192.168.178.1`), Benutzer und Kennwort eingeben, optional Port u
 
 **Einstellungen → Geräte & Dienste → FRITZ!Box Cockpit → Konfigurieren**
 
+Die Felder stehen in fünf Abschnitten, von denen nur der erste offen ist: **Abfrage und Anwesenheit**, **Geräte in Home Assistant**, **Gerätefilter**, **Hinweise** sowie **Schalter und Repeater**.
+
 | Option | Standard | Bedeutung |
 |--------|----------|-----------|
 | Abfrageintervall | 30 s (15–300) | Wie oft die Box gefragt wird. Die Geräte kommen aus zwei Anfragen (Geräteliste, Mesh); dazu kommen wenige für die Box selbst (etwa Internet, Gast-WLAN, VPN) und seltenere. Bei wiederholten Fehlern verdoppelt sich das Intervall bis höchstens 5 Minuten. |

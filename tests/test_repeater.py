@@ -304,8 +304,8 @@ async def test_the_options_offer_the_repeaters_of_the_mesh(hass, fake_client, en
     await _setup(hass, entry, chosen=())
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
-    schema = {str(k): k for k in result["data_schema"].schema}
-    field = result["data_schema"].schema[schema["repeaters"]]
+    control = result["data_schema"].schema["control"].schema.schema
+    field = control["repeaters"]
     values = [o["value"] for o in field.config["options"]]
     assert REPEATER in values
 
