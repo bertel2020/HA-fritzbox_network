@@ -2,6 +2,15 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- **Panel: ältere IPv4-Adressen eines Geräts** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
+  - Die Geräteseite zeigt Adressen, die die Box neben der aktuellen führt, mit letzter Nutzung; die Suche (Ctrl/⌘ K und Geräteliste) findet das Gerät auch darüber.
+  - Die Adressen-Seite markiert solche Adressen, nennt das Gerät und schlägt sie nicht als erste freie Adresse vor.
+  - Lehnt die Box eine feste Adresse ab, weil sie sie noch bei einem anderen Gerät führt, nennt das Panel dieses Gerät und den Weg zum Löschen.
+
 ## 1.30.0 – 2026-12-22
 
 ### Neu

@@ -95,9 +95,29 @@ export function escapeHtml(value) {
   );
 }
 
+/** The older address a search found a device by, or null where its present data match on their own. */
+export function formerIp(client, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q || `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""}`.toLowerCase().includes(q)) return null;
+  return (client.old ?? []).find((o) => o.ip.includes(q))?.ip ?? null;
+}
+
+/** The clients with the older addresses the box keeps for them, the latest used first. */
+export function withOldAddresses(clients, rows) {
+  return (clients ?? []).map((c) => {
+    const old = (rows ?? []).filter((r) => r.mac === c.mac).sort((a, b) => (b.last_used ?? 0) - (a.last_used ?? 0));
+    return { ...c, old };
+  });
+}
+
+/** Whether a text looks like a piece of an IPv4 address: only then a search needs the older ones. */
+export function looksLikeAddress(query) {
+  return /\d\.|\.\d/.test(String(query ?? ""));
+}
+
 export function matches(client, filter, query, threshold = WEAK_SIGNAL_DBM) {
   if (query) {
-    const haystack = `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""}`.toLowerCase();
+    const haystack = `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""} ${(client.old ?? []).map((o) => o.ip).join(" ")}`.toLowerCase();
     if (!haystack.includes(query.toLowerCase())) return false;
   }
   if (filter === "wifi") return client.link_type === "wlan";

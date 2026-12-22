@@ -1423,6 +1423,7 @@ export const PANEL_CSS = `
   .cell[data-s="ext"] { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 2px var(--muted); }
   .cell[data-s="plan"] { background: transparent; color: var(--ok); border: 2px dashed var(--ok); }
   .cell.pool[data-s="free"] { background: var(--accent-soft); }
+  .cell[data-old] { border: 2px dotted var(--warn); }
   .cell.warn::after { content: "!"; position: absolute; top: -5px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; font-family: system-ui; }
   .cell.note::before { content: ""; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   .cell.blk { border-bottom: 4px solid var(--bc); }

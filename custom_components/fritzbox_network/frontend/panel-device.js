@@ -259,6 +259,9 @@ export function renderDevice(client, ctx) {
   const master = [
     [t.mac, `<span class="mono">${escapeHtml(client.mac)}</span>`],
     [t.ip, `<span class="mono">${escapeHtml(client.ip ?? t.unknown)}</span>${ipBadge(ctx.ip, client, t)}`],
+    client.old?.length
+      ? [t.olderIps, client.old.map((o) => `<span class="mono">${escapeHtml(o.ip)}</span>${o.last_used ? ` <span class="muted">${escapeHtml(fill(t.olderUsed, { when: whenAt(new Date(o.last_used * 1000).toISOString(), now, t, ctx.language) }))}</span>` : ""}`).join("<br>")]
+      : null,
     client.hostname && client.hostname.toLowerCase() !== client.name.toLowerCase()
       ? [t.hostname, `<span class="mono">${escapeHtml(client.hostname)}</span>`]
       : null,

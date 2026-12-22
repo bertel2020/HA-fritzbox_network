@@ -2,6 +2,15 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Added
+
+- **Panel: older IPv4 addresses of a device** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
+  - The device page shows addresses the box keeps beside the present one, with their last use; the search (Ctrl/⌘ K and device list) finds the device by them too.
+  - The address page marks such addresses, names the device and does not offer them as the first free address.
+  - If the box refuses a fixed address because it still has it for another device, the panel names that device and where to delete the entry.
+
 ## 1.30.0 – 2026-12-22
 
 ### Added

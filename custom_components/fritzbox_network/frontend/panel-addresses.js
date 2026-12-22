@@ -106,7 +106,7 @@ export function fixedTodo(clients, nodes, known) {
  * `fixed` is {mac: {fixed} | null}, filled while the page reads the reservations.
  * Returns null where the box does not tell its network.
  */
-export function addressModel({ network, clients, nodes, fixed, own, block }) {
+export function addressModel({ network, clients, nodes, fixed, own, block, older }) {
   const mask = ipToInt(network?.mask);
   const prefix = prefixOf(network?.mask);
   const gateway = ipToInt(network?.gateway);
@@ -199,6 +199,14 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
   const poolFrom = hasPool ? Math.max(0, pool.start - base) : null;
   const poolTo = hasPool ? Math.min(255, pool.end - base) : null;
 
+  // addresses the box still keeps for a device that has another one now: free, but not for others
+  const formerly = new Map();
+  for (const row of [...(older ?? [])].sort((x, y) => (y.last_used ?? 0) - (x.last_used ?? 0))) {
+    const at = ipToInt(row.ip);
+    if (!inNetwork(at) || everyone.has(at)) continue;
+    formerly.set(at, [...(formerly.get(at) ?? []), { ip: row.ip, mac: row.mac, name: row.name, lastUsed: row.last_used ?? null }]);
+  }
+
   const cells = [];
   for (let n = 0; n < 256; n++) {
     const ip = (base + n) >>> 0;
@@ -212,7 +220,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
       if (entry) state = entry.kind;
       else if (reserved.has(n)) state = "res";
     }
-    cells.push({ n, state, device: d ?? null, entry, pool: hasPool && n >= poolFrom && n <= poolTo });
+    cells.push({ n, state, device: d ?? null, entry, old: (inNet && formerly.get(ip)) || null, pool: hasPool && n >= poolFrom && n <= poolTo });
   }
   const usable = cells.filter((c) => c.state !== "na");
   const used = usable.filter((c) => c.device);
@@ -226,7 +234,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     poolSize = Math.max(0, high - low + 1);
     poolUsed = [...everyone.keys()].filter((at) => at >= low && at <= high).length;
     // the lowest address of the range that nobody has and nothing holds back
-    const taken = new Set([...everyone.keys(), ...reservedAll]);
+    const taken = new Set([...everyone.keys(), ...reservedAll, ...formerly.keys()]);
     for (const e of own.entries ?? []) {
       const at = e.net ? ipToInt(e.net) : home;
       for (let n = e.from; n <= e.to; n++) taken.add(at + n);
@@ -260,6 +268,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block }) {
     cells,
     devices,
     everyone,
+    formerly,
     duplicates,
     elsewhereDuplicates,
     usable: usable.length,
@@ -530,6 +539,8 @@ export function entryPreview(m, own, draft, a) {
   return { ok: !taken, text: `${what} ${taken ? fill(a.entries.previewTaken, { n: taken }) : a.entries.previewFree}` };
 }
 
+const oldNames = (old, own) => (old ?? []).map((o) => `${own.names?.[o.mac] || o.name}`).join(", ");
+
 function matches(m, cell, ctx) {
   const { filter, query, own } = ctx;
   const d = cell.device;
@@ -544,7 +555,7 @@ function matches(m, cell, ctx) {
   }[filter];
   if (!ok) return false;
   if (!query) return true;
-  const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""}`;
+  const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""} ${oldNames(cell.old, own)}`;
   return hay.toLowerCase().includes(query.toLowerCase());
 }
 
@@ -560,6 +571,11 @@ export function elsewhere(m, own, query) {
     if (blockStart(d.at) === m.base) continue;
     const name = own.names?.[d.mac] || d.name;
     if (`${d.ip} ${name} ${d.name} ${d.vendor ?? ""} ${own.notes?.[d.ip] ?? ""}`.toLowerCase().includes(q)) found.push({ ip: d.ip, net: intToIp(blockStart(d.at)), n: d.at & 255, name });
+  }
+  for (const [at, old] of m.formerly) {
+    if (blockStart(at) === m.base) continue;
+    const name = oldNames(old, own);
+    if (`${intToIp(at)} ${name}`.toLowerCase().includes(q)) found.push({ ip: intToIp(at), net: intToIp(blockStart(at)), n: at & 255, name });
   }
   for (const e of own.entries ?? []) {
     const base = e.net ? ipToInt(e.net) : m.home;
@@ -654,8 +670,8 @@ function cellHtml(m, c, ctx) {
   const warn = ctx.hints.some((h) => h.n === c.n && h.level !== "info" && !own.muted.includes(h.id));
   const cls = ["cell", c.pool ? "pool" : "", warn ? "warn" : "", matches(m, c, ctx) ? "" : "dim", sel === c.n ? "sel" : "", blk ? "blk" : "", own.notes[ip] ? "note" : ""].filter(Boolean).join(" ");
   const label = ctx.t.addr.states[c.state];
-  const title = [ip, d ? displayName(d, own) : label, cell_entry(c), blk ? fill(ctx.t.addr.inBlock, { name: blk.name }) : "", own.notes[ip] ?? ""].filter(Boolean).join(" · ");
-  return `<button class="${cls}" ${blk ? `style="--bc:var(${blk.color})"` : ""} data-aip="${c.n}" data-s="${c.state}" data-k="a${c.n}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`${ip}, ${d ? `${displayName(d, own)}, ` : ""}${label}`)}">${c.n}</button>`;
+  const title = [ip, d ? displayName(d, own) : label, cell_entry(c), blk ? fill(ctx.t.addr.inBlock, { name: blk.name }) : "", c.old ? fill(ctx.t.addr.oldAt, { name: oldNames(c.old, own) }) : "", own.notes[ip] ?? ""].filter(Boolean).join(" · ");
+  return `<button class="${cls}" ${blk ? `style="--bc:var(${blk.color})"` : ""} data-aip="${c.n}" data-s="${c.state}"${c.old ? " data-old" : ""} data-k="a${c.n}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`${ip}, ${d ? `${displayName(d, own)}, ` : ""}${label}${c.old ? `, ${fill(ctx.t.addr.oldAt, { name: oldNames(c.old, own) })}` : ""}`)}">${c.n}</button>`;
 }
 
 function mapView(m, ctx) {
@@ -682,6 +698,7 @@ function mapView(m, ctx) {
     item("background:var(--bad);border-radius:50%", lg.alert),
     item("background:var(--warn);border-radius:50%;width:7px;height:7px", lg.note),
     item("background:var(--free);border-bottom:4px solid var(--b2)", lg.block),
+    item("background:var(--free);border:2px dotted var(--warn)", lg.old),
   ].join("");
   return `<div class="agrid" aria-label="${escapeHtml(fill(t.addr.gridLabel, { from: `${m.baseText}0`, to: `${m.baseText}255` }))}">${html}</div><div class="alegend">${legend}</div>`;
 }
@@ -731,7 +748,7 @@ function listView(m, ctx) {
   const columns = [["ip", a.columns.ip], ["name", a.columns.name], ["vendor", a.columns.vendor], ...(withGroups ? [[null, a.columns.group]] : []), ["kind", a.columns.kind], ["status", a.columns.status]];
   const bySort = sort.key === "ip" && sort.dir === 1;
   let zone = null;
-  const rows = sortCells(m.cells.filter((c) => (c.device || c.state === "res" || c.entry) && matches(m, c, ctx)), sort, own)
+  const rows = sortCells(m.cells.filter((c) => (c.device || c.state === "res" || c.entry || c.old) && matches(m, c, ctx)), sort, own)
     .map((c) => {
       const ip = `${m.baseText}${c.n}`;
       const blk = blockOf(own, c.n);
@@ -764,6 +781,9 @@ function listView(m, ctx) {
         const e = c.entry;
         const cls = { plan: "ok", hold: "warn", ext: "" }[e.kind];
         return open(`<td class="name"><span class="nm">${escapeHtml(e.name || a.nobody)}${flags}</span><small>${escapeHtml(e.note || note.replace("📝 ", ""))}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge ${cls}">${escapeHtml(a.states[e.kind])}</span>`)}</td><td>–</td>`);
+      }
+      if (!d && c.state !== "res") {
+        return open(`<td class="name muted"><span class="nm">${escapeHtml(fill(a.oldAt, { name: oldNames(c.old, own) }))}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge warn">${escapeHtml(a.oldBadge)}</span>`)}</td><td>–</td>`);
       }
       if (!d) {
         return open(`<td class="name muted"><span class="nm">${escapeHtml(a.nobody)}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge warn">${escapeHtml(a.states.res)}</span>`)}</td><td>–</td>`);
@@ -851,7 +871,12 @@ function detail(m, ctx) {
     const head = cell.state === "na" ? badge("", a.badges.na) : cell.state === "res" ? badge("warn", a.badges.res) : entry ? badge({ plan: "ok", hold: "warn", ext: "" }[entry.kind], a.badges[entry.kind]) : badge("ok", a.badges.free);
     const text = cell.state === "na" ? a.na : cell.state === "res" ? a.reservedNone : entry ? a.entries.kindNote[entry.kind] : cell.pool ? a.freeInPool : a.freeOutside;
     const actions = cell.state === "na" ? "" : entry ? "" : `<div class="actions"><button class="btn" data-aentry="new" data-an="${sel}" data-k="entry-new">${escapeHtml(a.entries.create)}</button></div><p class="soon">${escapeHtml(a.entries.hint)}</p>`;
-    return `<h2><span class="mono">${ip}</span> ${head}</h2><p class="muted">${escapeHtml(text)}</p>${entryBlock}
+    const older = cell.old
+      ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${cell.old.map((o) => escapeHtml(fill(o.lastUsed ? a.oldNoteUsed : a.oldNote, { name: own.names[o.mac] || o.name, when: o.lastUsed ? whenText(new Date(o.lastUsed * 1000).toISOString(), now, t) : "" }))).join("<br>")}<br>${escapeHtml(a.oldHow)}</span></span></div>`
+      : "";
+    // "the box can give it to a new device at any time" is not said of an address it still keeps
+    const plain = cell.old && cell.state === "free" ? "" : `<p class="muted">${escapeHtml(text)}</p>`;
+    return `<h2><span class="mono">${ip}</span> ${head}</h2>${plain}${older}${entryBlock}
       ${cell.state === "na" ? "" : ownFields(m, sel, null, own, t)}${actions}`;
   }
   const fixed = d.kind !== "dyn";
@@ -987,7 +1012,7 @@ export function renderAddresses(ctx) {
   const { t, addr, clients, nodes } = ctx;
   const a = t.addr;
   const all = addr.own ?? emptyOwn();
-  const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block }) : null;
+  const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block, older: ctx.older }) : null;
   // the entries and groups of the block shown; without a network there are none to sort into blocks
   const own = model ? ownOfBlock(all, model.base, model.home) : all;
   const back = `<div class="phead"><div class="pheadrow">${ctx.subTabs ?? ""}<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>

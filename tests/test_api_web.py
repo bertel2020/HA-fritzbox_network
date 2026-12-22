@@ -523,3 +523,69 @@ def test_the_present_address_is_not_fixed_twice(other_fixed, fixed, result):
     client = _box(_listing(_fixable(), other), MagicMock(status_code=200), _listing(stored, other))
 
     assert client.set_box_reservation(MAC, "192.0.2.10", "192.0.2.10", fixed) == result
+
+
+def _nodes(*nodes: tuple[str, str, str]) -> str:
+    return json.dumps(
+        {"hosts": [{"_node": n, "UID": f"{n}00", "mac": m, "ip": ip} for n, m, ip in nodes]}
+    )
+
+
+def _iplist(*ips: tuple[str, str]) -> list[dict]:
+    return [{"ip": ip, "lastused": used, "addrtype": "IPv4", "dhcp": "1"} for ip, used in ips]
+
+
+HOSTS = (("landevice1", MAC, "192.0.2.119"), ("landevice2", "02:00:00:00:00:08", "192.0.2.7"))
+
+
+def _old_box(*answers):
+    client = _client()
+    client._web_sid = "sid"
+    client._web_login = MagicMock(return_value="new")
+    client._web_get = MagicMock(side_effect=list(answers))
+    return client
+
+
+def test_older_addresses_are_read_bundled_and_cached():
+    lists = {
+        "landevice1": _iplist(
+            ("192.0.2.119", "1797960870"), ("192.0.2.50", "1797908429"), ("169.254.1.1", "1")
+        ),
+        "landevice2": _iplist(("192.0.2.7", "1797960870")),
+    }
+    client = _old_box(_nodes(*HOSTS), json.dumps(lists), _nodes(*HOSTS))
+
+    found = client.get_old_addresses()
+
+    assert found == [
+        {"mac": MAC, "ip": "192.0.2.50", "last_used": 1797908429, "current": "192.0.2.119"}
+    ]
+    assert client.get_old_addresses() == found
+    assert client._web_get.call_count == 3
+
+
+def test_a_box_that_answers_one_query_only_is_asked_one_by_one():
+    first = {"landevice1": _iplist(("192.0.2.50", ""))}
+    second = {"landevice2": _iplist(("192.0.2.60", "0"))}
+    client = _old_box(_nodes(*HOSTS), json.dumps(first), json.dumps(second), _nodes(*HOSTS))
+
+    assert [(r["ip"], r["last_used"]) for r in client.get_old_addresses()] == [
+        ("192.0.2.50", None),
+        ("192.0.2.60", None),
+    ]
+
+
+def test_a_device_that_moved_in_the_list_is_left_out():
+    lists = {"landevice1": _iplist(("192.0.2.50", "1")), "landevice2": []}
+    moved = (("landevice1", "02:00:00:00:00:07", "192.0.2.119"), HOSTS[1])
+    client = _old_box(_nodes(*HOSTS), json.dumps(lists), _nodes(*moved))
+
+    assert client.get_old_addresses() == []
+
+
+def test_a_box_that_does_not_tell_is_left_alone_for_a_while():
+    client = _old_box("<html>login</html>", "<html>login</html>")
+
+    assert client.get_old_addresses() is None
+    assert client.get_old_addresses(0) is None
+    assert client._web_get.call_count == 2

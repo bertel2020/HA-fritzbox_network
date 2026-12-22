@@ -106,6 +106,7 @@ KNOWN_COMMAND = f"{DOMAIN}/known_devices"
 BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
 BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
 RESERVATION_COMMAND = f"{DOMAIN}/device/reservation"
+OLD_ADDRESSES_COMMAND = f"{DOMAIN}/address/old"
 RECONNECT_COMMAND = f"{DOMAIN}/internet/reconnect"
 REFRESH_COMMAND = f"{DOMAIN}/refresh"
 REBOOT_COMMAND = f"{DOMAIN}/box/reboot"
@@ -1088,7 +1089,55 @@ async def ws_device_reservation(
             result = check_fixed_address(network, ip)
     if result is None:
         result = await coordinator.async_set_reservation(mac, expected, ip, msg["fixed"])
-    connection.send_result(msg["id"], {"result": result})
+    answer: dict[str, Any] = {"result": result}
+    # the box says no more than "no": name who has the address. A refusal can come as an answer
+    # without the change or as an error, which reads like a box that could not be asked.
+    if ip != expected and result in ("taken", "refused", "failed"):
+        if holder := await _address_holder(hass, coordinator, mac, ip):
+            answer["holder"] = holder
+    connection.send_result(msg["id"], answer)
+
+
+def _device_name(coordinator: FritzNetworkCoordinator, mac: str) -> str:
+    host = coordinator.all_hosts.get(mac)
+    return host.name if host else mac
+
+
+async def _address_holder(
+    hass: HomeAssistant, coordinator: FritzNetworkCoordinator, mac: str, ip: str
+) -> dict[str, Any] | None:
+    """Which other device the box has an address for: as its present one or as an older one."""
+    for host in coordinator.all_hosts.values():
+        if host.mac != mac and host.ip == ip and host.active:
+            return {"name": host.name, "old": False, "current": host.ip, "last_used": None}
+    rows = await hass.async_add_executor_job(coordinator.client.get_old_addresses, 0)
+    for row in sorted(rows or [], key=lambda r: r["last_used"] or 0, reverse=True):
+        if row["mac"] != mac and row["ip"] == ip:
+            return {
+                "name": _device_name(coordinator, row["mac"]),
+                "old": True,
+                "current": row["current"],
+                "last_used": row["last_used"],
+            }
+    return None
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): OLD_ADDRESSES_COMMAND, vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_old_addresses(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The addresses the box keeps beside the present ones; null where it does not tell."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    rows = await hass.async_add_executor_job(coordinator.client.get_old_addresses)
+    if rows is not None:
+        rows = [row | {"name": _device_name(coordinator, row["mac"])} for row in rows]
+    connection.send_result(msg["id"], {"addresses": rows})
 
 
 def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, Any]]:
@@ -2461,6 +2510,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_ip)
     websocket_api.async_register_command(hass, ws_address_overview)
     websocket_api.async_register_command(hass, ws_address_fixed)
+    websocket_api.async_register_command(hass, ws_old_addresses)
     websocket_api.async_register_command(hass, ws_address_save)
     websocket_api.async_register_command(hass, ws_address_pool)
     websocket_api.async_register_command(hass, ws_history_summary)

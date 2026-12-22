@@ -62,8 +62,10 @@ from .models import (
     parse_filter_profiles,
     parse_hosts,
     parse_ip_form,
+    parse_landevice_nodes,
     parse_mesh,
     parse_network,
+    parse_old_addresses,
     parse_port_rules,
     parse_reservation_list,
     parse_rights,
@@ -179,6 +181,8 @@ class NoMatch(ValueError):
 VPN_UID_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
 LANDEVICE_PATH = "/api/v0/generic/landevice"
 LANDEVICE_UID_RE = re.compile(r"landevice[0-9]{1,12}")
+# how many devices one request to query.lua asks the address list of
+OLD_ADDRESSES_PER_REQUEST = 20
 # what the "home network" tab of a device writes in one request
 RESERVATION_FIELDS = ("static_dhcp", "ipv6_ifid", "allow_pcp_and_upnp", "ip")
 
@@ -347,6 +351,10 @@ class FritzNetworkClient:
         self._reservations: dict[str, tuple[float, dict[str, Any] | None]] = {}
         # what the one request for all devices said last: (when, {MAC: fixed}), empty if it failed
         self._reservation_list: tuple[float, dict[str, bool]] | None = None
+        # the older addresses of all devices: (when, rows), None as rows if the box did not tell.
+        # Its own lock: reading them takes several requests, and the poll may go in between.
+        self._old_addresses: tuple[float, list[dict[str, Any]] | None] | None = None
+        self._old_addresses_lock = threading.Lock()
 
     def connect(self) -> None:
         """Open the connection; raises fritzconnection exceptions on failure."""
@@ -861,6 +869,79 @@ class FritzNetworkClient:
             self._reservation_list = (time.monotonic(), listed)
             return listed
 
+    def _query(self, params: dict[str, str]) -> dict[str, Any]:
+        """Ask query.lua; a dropped session gets the login page, so it is renewed once."""
+        with self._lock:
+            for attempt in range(2):
+                sid = self._web_sid or self._web_login()
+                query = "".join(f"&{key}={value}" for key, value in params.items())
+                try:
+                    answer = json.loads(self._web_get(f"/query.lua?sid={sid}{query}"))
+                except ValueError:
+                    answer = None
+                if isinstance(answer, dict) and any(key in answer for key in params):
+                    return answer
+                if not attempt:
+                    self._web_sid = None
+        raise ValueError("query.lua did not answer")
+
+    def _read_old_addresses(self) -> list[dict[str, Any]]:
+        listing = {"hosts": "landevice:settings/landevice/list(UID,mac,ip)"}
+        nodes = parse_landevice_nodes(self._query(listing))
+        if not nodes:
+            raise ValueError("query.lua lists no devices")
+        answers: dict[str, Any] = {}
+        names = list(nodes)
+        size = OLD_ADDRESSES_PER_REQUEST
+        while names:
+            chunk, names = names[:size], names[size:]
+            answer = self._query(
+                {
+                    node: f"landevice:settings/{node}/iplist/entry/list(ip,dhcp,lastused,addrtype)"
+                    for node in chunk
+                }
+            )
+            answers |= {node: answer[node] for node in chunk if node in answer}
+            # a box that answers only one query of a request is asked one by one
+            if size > 1 and any(node not in answer for node in chunk):
+                size = 1
+                names = [node for node in chunk if node not in answer] + names
+        # a node is a place in the list: what moved while we asked is left out
+        after = parse_landevice_nodes(self._query(listing))
+        return [
+            {"mac": mac, "ip": ip, "last_used": used, "current": present}
+            for node, (uid, mac, present) in nodes.items()
+            if after.get(node, ("", "", ""))[:2] == (uid, mac)
+            for ip, used in parse_old_addresses(answers.get(node), present)
+        ]
+
+    def get_old_addresses(self, max_age: float = 600) -> list[dict[str, Any]] | None:
+        """The addresses the box keeps for devices beside their present one.
+
+        One entry per device and address: {"mac", "ip", "last_used", "current"}. The box does not
+        give such an address to another device. None where it does not tell (query.lua is not a
+        public interface); it is then left alone for ``RESERVATION_BULK_RETRY_SECONDS``.
+        """
+        with self._old_addresses_lock:
+            if self._old_addresses is not None:
+                when, rows = self._old_addresses
+                wait = RESERVATION_BULK_RETRY_SECONDS if rows is None else max_age
+                if time.monotonic() - when < wait:
+                    return rows
+            rows = None
+            try:
+                rows = self._read_old_addresses()
+            except (
+                requests.RequestException,
+                ValueError,
+                PermissionError,
+                TypeError,
+                ET.ParseError,
+            ) as err:
+                _LOGGER.debug("The older addresses could not be read: %s", err)
+            self._old_addresses = (time.monotonic(), rows)
+            return rows
+
     def _read_edit_form(self, mac: str) -> dict[str, Any] | None:
         """What the edit form of one device says: {"fixed", "editable"}, or None."""
         with self._lock:
@@ -1110,6 +1191,7 @@ class FritzNetworkClient:
             if self._box_entries(mac):
                 return "refused"
             self._web_uids.pop(mac, None)
+            self._old_addresses = None
             return "deleted"
 
     def set_box_reservation(self, mac: str, expected_ip: str, ip: str, fixed: bool) -> str:
@@ -1149,6 +1231,7 @@ class FritzNetworkClient:
             # what was read before no longer holds, whatever the box makes of the write
             self._reservations.pop(mac, None)
             self._reservation_list = None
+            self._old_addresses = None
             self._web_rest("PUT", f"{LANDEVICE_PATH}/landevice/{entry['UID']}", body)
             try:
                 now = self._box_entries(mac)

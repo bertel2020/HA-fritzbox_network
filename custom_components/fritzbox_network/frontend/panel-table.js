@@ -1,6 +1,6 @@
 /* The flat list of the network tab as a table: sortable, with sparklines and pages. */
 
-import {
+import { formerIp,
   BANDS,
   DEFAULT_PAGE_SIZE,
   PAGE_SIZES,
@@ -66,7 +66,8 @@ function row(client, state, t, now, volumes) {
           .map((i) => `<i class="${i <= bars ? "on" : ""}" style="height:${3 + i * 3}px"></i>`)
           .join("")}</span>`
       : "";
-  const sub = client.online ? client.vendor ?? "" : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
+  const former = formerIp(client, state.query);
+  const sub = former ? fill(t.formerly, { ip: former }) : client.online ? client.vendor ?? "" : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
   const link = client.link_type === "lan" ? "lan" : client.link_type === "wlan" ? "wifi" : "help";
   const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
   return `<tr data-dev="${escapeHtml(client.id)}" class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>

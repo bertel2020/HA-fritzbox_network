@@ -28,6 +28,7 @@ export class AddressMethods {
         clients: this._addressClients(),
         nodes: this._state.data?.nodes ?? [],
         canWrite: Boolean(this._state.data?.can_write),
+        older: this._state.oldAddr?.rows,
         subTabs: this._subTabs("addresses"),
       })
     );
@@ -42,6 +43,7 @@ export class AddressMethods {
       addr.fixed = {};
       addr.fixedAt = Date.now();
     }
+    this._loadOldAddresses();
     this._update();
     try {
       const result = await this._ws("address/overview");
@@ -368,7 +370,7 @@ export class AddressMethods {
   /** The model of the page as the clients and the box say it now. */
   _addressModel() {
     const addr = this._state.addr;
-    return addressModel({ network: addr.network, clients: this._addressClients(), nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block });
+    return addressModel({ network: addr.network, clients: this._addressClients(), nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block, older: this._state.oldAddr?.rows });
   }
 
   /** The entries and groups of the block shown. */

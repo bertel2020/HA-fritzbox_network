@@ -2766,3 +2766,27 @@ test("the device page offers to acknowledge a new device", () => {
   assert.match(html, /data-act="known" data-rid="000000000001"/);
   assert.doesNotMatch(device.renderDevice(newData.clients[1], ctx), /data-act="known"|>Neu</);
 });
+
+test("an address the box keeps for another device is free, but not offered as the first one", () => {
+  const older = [
+    { mac: "M1", name: "NAS", ip: "192.168.79.100", last_used: 5 },
+    // the present address of another device: that device counts
+    { mac: "M1", name: "NAS", ip: "192.168.79.150", last_used: 5 },
+  ];
+  const m = addresses.addressModel({ ...lan, older });
+  assert.equal(m.cells[100].state, "free");
+  assert.equal(m.cells[100].old[0].name, "NAS");
+  assert.equal(m.cells[150].old, null);
+  assert.equal(m.firstFree, 101);
+  assert.equal(m.used, addresses.addressModel(lan).used);
+});
+
+test("a search finds a device by an older address and says so", () => {
+  const [client] = shared.withOldAddresses([{ mac: "01", name: "tv", ip: "192.0.2.119" }], [{ mac: "01", ip: "192.0.2.50", last_used: 5 }, { mac: "02", ip: "192.0.2.60" }]);
+  assert.deepEqual(client.old.map((o) => o.ip), ["192.0.2.50"]);
+  assert.ok(shared.matches(client, "all", "2.50"));
+  assert.equal(shared.formerIp(client, "2.50"), "192.0.2.50");
+  assert.equal(shared.formerIp(client, "119"), null);
+  assert.ok(shared.looksLikeAddress(".50"));
+  assert.ok(!shared.looksLikeAddress("switch 2"));
+});

@@ -1,6 +1,8 @@
 /* FRITZ!Box Cockpit panel: the whole network in the sidebar, for administrators. */
 
 import {
+  withOldAddresses,
+  looksLikeAddress,
   formatBytes,
   STALE_STEPS,
   SUB_LABELS,
@@ -28,6 +30,7 @@ import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
 import {
+  whenAt,
   groupPlan,
   listOrder,
   renderChips,
@@ -414,6 +417,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       pageSize: rememberedPageSize(),
       history: null,
       ip: null,
+      // the addresses the box keeps beside the present ones: { at, rows }
+      oldAddr: null,
       addr: addrState(),
       traffic: null,
       trafficRange: 7,
@@ -719,7 +724,7 @@ class FritzboxNetworkPanel extends HTMLElement {
             this._onBoxReload();
             return;
           }
-          this._state.data = data;
+          this._state.data = { ...data, clients: withOldAddresses(data.clients, this._state.oldAddr?.rows) };
           this._error = null;
           this._updatedAt = Date.now();
           this._update();
@@ -1387,7 +1392,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.sel = null;
     // everything read from the old box, and the marks of reads still on their way
     Object.assign(this._state, {
-      history: null, traffic: null, trafficYear: null, trend: null, ip: null,
+      history: null, traffic: null, trafficYear: null, trend: null, ip: null, oldAddr: null,
       vpnHistory: null, addr: addrState(), capture: null, captureSummary: null,
       check: null, latency: null, boxHistory: null, boxSpark: null, log: null, routesSel: null, routesFixed: {}, wlanError: "", devPick: null,
     });
@@ -1805,6 +1810,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize].join("|");
     if (this._listKey !== listKey) state.page = 0;
     this._listKey = listKey;
+    if (looksLikeAddress(state.query)) this._loadOldAddresses();
     const shown = visibleClients(state, now);
     this._set("hints", renderHints(state.data, t));
     this._set("chips", renderChips(state, t, now, shown.length));
@@ -2067,10 +2073,31 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._renderDetail();
   }
 
+  /** The older addresses the box keeps: read when a page or a search needs them, then kept for a while. */
+  async _loadOldAddresses() {
+    const known = this._state.oldAddr;
+    const run = this._boxRun;
+    if (this._oldBusy === run || (known && Date.now() - known.at < 600000)) return;
+    this._oldBusy = run;
+    let rows = null;
+    try {
+      ({ addresses: rows } = await this._ws("address/old"));
+    } catch {
+      // the box did not tell: the pages show the present addresses only
+    }
+    if (run !== this._boxRun) return;
+    this._oldBusy = null;
+    this._state.oldAddr = { at: Date.now(), rows };
+    if (this._state.data) this._state.data = { ...this._state.data, clients: withOldAddresses(this._state.data.clients, rows) };
+    this._update();
+    if (this._pal) this._palSearch(this._pal.query);
+  }
+
   /** Whether the box always gives the open device the same address: read once when its page opens. */
   async _maybeLoadIp() {
     const client = this._selected();
     const known = this._state.ip;
+    if (client) this._loadOldAddresses();
     if (!client || this._ipBusy || (known?.mac === client.mac && Date.now() - known.at < HISTORY_REFRESH_MS)) return;
     this._ipBusy = true;
     const generation = this._ipGeneration;
@@ -3302,8 +3329,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       return;
     }
     try {
-      const { result } = await this._ws("device/reservation", { mac: client.mac, expected_ip: client.ip, ip, fixed: !lift });
-      if (result === "saved") {
+      const { result, holder } = await this._ws("device/reservation", { mac: client.mac, expected_ip: client.ip, ip, fixed: !lift });
+      if (holder) {
+        await this._explainHolder(ip, holder);
+      } else if (result === "saved") {
         showToast(this.shadowRoot, lift ? r.result.lifted : ip === client.ip ? r.result.saved : fill(r.result.savedNew, { ip }));
       } else {
         showToast(this.shadowRoot, r.result[result] ?? r.result.failed);
@@ -3313,11 +3342,22 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     // whatever came of it, ask the box again how the address is now
     this._state.ip = null;
+    this._state.oldAddr = null;
     this._ipGeneration = (this._ipGeneration ?? 0) + 1;
     this._ipBusy = false;
     delete this._state.routesFixed[client.mac];
     if (this._state.addr?.fixed) delete this._state.addr.fixed[client.mac];
     this._renderDetail();
+  }
+
+  /** The box refused an address another device has: says which, and what to do about an old one. */
+  async _explainHolder(ip, holder) {
+    const r = this._t.reservation;
+    const when = holder.last_used ? whenAt(new Date(holder.last_used * 1000).toISOString(), Date.now(), this._t, this._hass?.language) : null;
+    const lines = holder.old
+      ? [fill(when ? r.holderOldUsed : r.holderOld, { ip, name: holder.name, when }), fill(r.holderHow, { name: holder.name, current: holder.current })]
+      : [fill(r.holderNow, { ip, name: holder.name })];
+    await openFormDialog(this.shadowRoot, this._t, { title: r.holderTitle, html: lines.map((l) => `<p>${escapeHtml(l)}</p>`).join(""), close: r.holderClose });
   }
 
   /** Ticks new devices off as known, with a way back. The undo goes to the box the tick was made for. */
@@ -3393,6 +3433,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
       showToast(this.shadowRoot, t.boxDelete.done);
+      this._state.oldAddr = null;
       if (this._state.sel === client.id) this._leaveDevice();
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
@@ -3543,6 +3584,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     host.innerHTML = renderPalette(this._t);
     host.hidden = false;
     this._palSearch("");
+    this._loadOldAddresses();
     host.querySelector("#pal-q")?.focus();
   }
 
