@@ -76,6 +76,7 @@ from .const import (
 )
 from .filters import select_hosts
 from .history import DeviceHistory
+from .known_devices import KnownDevices
 from .latency import LatencyMonitor
 from .models import (
     HOST_LINKS,
@@ -143,6 +144,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.history = history
         # what the user noted about the address space; set up with the entry
         self.addresses: AddressNotes | None = None
+        # the devices the user ticked off; set up with the entry, before the first poll
+        self.known_devices: KnownDevices | None = None
         self.latency: LatencyMonitor | None = None
         self.utilization_history: UtilizationMonitor | None = None
         # Unfiltered host list: the options flow offers it for selection.
@@ -744,6 +747,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.last_success = dt_util.utcnow()
         hosts = [h for h in hosts if self._deleted_at.get(h.mac, float("-inf")) < started]
         self.all_hosts = {h.mac: h for h in hosts}
+        if self.known_devices is not None:
+            self.known_devices.async_baseline(self.all_hosts)
         selected = self._apply_filters(hosts, mesh)
         self._fire_new_devices(selected)
         self._fire_roaming(selected, mesh)
@@ -1247,6 +1252,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.last_active.pop(mac, None)
         if self._known_macs is not None:
             self._known_macs.discard(mac)
+        if self.known_devices is not None:
+            self.known_devices.async_set([mac], False)
         registry = dr.async_get(self.hass)
         device = registry.async_get_device_by_connection(
             (CONNECTION_NETWORK_MAC, mac), self.config_entry.entry_id

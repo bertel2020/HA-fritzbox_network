@@ -62,6 +62,7 @@ from .const import (
 )
 from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .history import DeviceHistory
+from .known_devices import KnownDevices
 from .latency import LatencyMonitor
 from .models import client_uid, legacy_client_uid
 from .panel import async_drop_panel, async_ensure_panel, async_serve_frontend
@@ -179,6 +180,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     history = await DeviceHistory.async_load(hass, entry.entry_id)
     coordinator = FritzNetworkCoordinator(hass, entry, client, serial, can_write, box.id, history)
     await coordinator.async_load_nodes()
+    # before the first refresh: what the box lists then is the baseline of the known devices
+    coordinator.known_devices = await KnownDevices.async_load(hass, entry.entry_id)
     await coordinator.async_config_entry_first_refresh()
     coordinator.addresses = await AddressNotes.async_load(hass, entry.entry_id)
     coordinator.latency = await LatencyMonitor.async_load(
@@ -211,6 +214,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     async_setup_ring(hass, entry, captures)
     entry.async_on_unload(history.async_flush)
     entry.async_on_unload(coordinator.addresses.async_flush)
+    entry.async_on_unload(coordinator.known_devices.async_flush)
     entry.async_on_unload(coordinator.latency.async_flush)
     entry.async_on_unload(coordinator.utilization_history.async_flush)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -403,13 +407,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """Delete what the integration kept for the box: histories, address notes and captures."""
+    """Delete what the integration kept for the box: histories, address notes,
+    known devices and captures."""
     async_remove_repeater_issues(hass, entry.entry_id)
     for name in (
         "history",
         "latency",
         "utilization",
         "addresses",
+        "known",
         "capture",
         "core_migration",
         "mesh",
