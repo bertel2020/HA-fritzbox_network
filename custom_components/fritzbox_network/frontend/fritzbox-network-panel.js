@@ -2699,6 +2699,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._removeDevice((state.data?.clients ?? []).find((c) => c.id === ds.rid));
     } else if (ds.act === "rename-row") {
       return this._rename((state.data?.clients ?? []).find((c) => c.id === ds.rid));
+    } else if (ds.act === "known") {
+      return this._acknowledge((state.data?.clients ?? []).filter((c) => c.id === ds.rid));
+    } else if (ds.act === "known-all") {
+      return this._acknowledge((state.data?.clients ?? []).filter((c) => c.new));
     } else if (ds.act === "ha") {
       return this._openInHa();
     } else if (ds.label) {
@@ -3275,6 +3279,28 @@ class FritzboxNetworkPanel extends HTMLElement {
     delete this._state.routesFixed[client.mac];
     if (this._state.addr?.fixed) delete this._state.addr.fixed[client.mac];
     this._renderDetail();
+  }
+
+  /** Ticks new devices off as known, with a way back. The undo goes to the box the tick was made for. */
+  async _acknowledge(clients) {
+    if (!clients.length) return;
+    const t = this._t;
+    const entryId = this._entryId;
+    const macs = clients.map((c) => c.mac);
+    if (!(await this._setKnown(entryId, macs, true))) return;
+    const message = macs.length === 1 ? fill(t.toastKnown, { name: clients[0].name }) : fill(t.toastKnownN, { n: macs.length });
+    showToast(this.shadowRoot, message, { label: t.undo, run: () => this._setKnown(entryId, macs, false) });
+  }
+
+  /** Tells the integration which devices are known; it then pushes the new list itself. */
+  async _setKnown(entryId, macs, known) {
+    try {
+      await this._hass.callWS({ type: `${DOMAIN}/known_devices`, entry_id: entryId, macs, known });
+      return true;
+    } catch (err) {
+      showToast(this.shadowRoot, fill(this._t.toastFailed, { error: err?.message ?? err }));
+      return false;
+    }
   }
 
   /** Removes one offline device from Home Assistant (the same as on the tidy-up page): the one of the list row, else the open one. */

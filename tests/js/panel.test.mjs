@@ -65,7 +65,7 @@ test("the time with the clock says today or yesterday with the time, else the da
 });
 
 test("in the filter new a row says since when the device is known", () => {
-  const fresh = { ...data.clients[0], created_at: day(2) };
+  const fresh = { ...data.clients[0], created_at: day(2), new: true };
   const html = network.renderGroups({ ...state, language: "de", filter: "new", data: { ...data, clients: [fresh] } }, t, NOW);
   assert.match(html, /neu seit 30\. Okt\. · 192\.0\.2\.1 · ACME/);
   assert.doesNotMatch(network.renderGroups({ ...state, language: "de", data: { ...data, clients: [fresh] } }, t, NOW), /neu seit/);
@@ -2723,4 +2723,43 @@ test("the link to the integration stands in the row of pages of Manage, outside 
     assert.match(row, /<span class="t">Integration<\/span><svg/);
   }
   assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout/);
+});
+
+// ---------- new until acknowledged ----------
+
+const newData = {
+  ...data,
+  clients: [{ ...data.clients[0], new: true }, { ...data.clients[1], new: false, created_at: day(1) }],
+};
+
+test("the filter new goes by the flag, not by the age", () => {
+  assert.equal(shared.panelMatches(newData.clients[0], "new", NOW), true);
+  assert.equal(shared.panelMatches(newData.clients[1], "new", NOW), false);
+  assert.equal(shared.panelCounts(newData, NOW).new, 1);
+  assert.equal(shared.NEW_DAYS, undefined);
+  assert.equal(t.filters.new, "Neu");
+  assert.equal(texts.panelTexts("en").filters.new, "New");
+});
+
+test("a row and a table row have the button only in the filter new", () => {
+  const filtered = { ...state, language: "de", filter: "new", data: newData };
+  for (const html of [network.renderGroups(filtered, t, NOW), table.renderTable(filtered, t, NOW, newData.clients.slice(0, 1))]) {
+    assert.match(html, /data-act="known" data-rid="000000000001"[^>]*aria-label="Bekannt: tv &lt;b&gt;"/);
+  }
+  const all = { ...filtered, filter: "all" };
+  for (const html of [network.renderGroups(all, t, NOW), table.renderTable(all, t, NOW, newData.clients)]) assert.doesNotMatch(html, /data-act="known"/);
+});
+
+test("mark all as known stands by the chips only in the filter new with something in it", () => {
+  assert.match(network.renderChips({ ...state, filter: "new", data: newData }, t, NOW), /data-act="known-all"[^>]*>.*Alle als bekannt/);
+  assert.doesNotMatch(network.renderChips({ ...state, data: newData }, t, NOW), /known-all/);
+  assert.doesNotMatch(network.renderChips({ ...state, filter: "new" }, t, NOW), /known-all/);
+});
+
+test("the device page offers to acknowledge a new device", () => {
+  const ctx = { t, now: NOW, data: newData, hass, language: "de" };
+  const html = device.renderDevice(newData.clients[0], ctx);
+  assert.match(html, /<span class="chip info">Neu<\/span>/);
+  assert.match(html, /data-act="known" data-rid="000000000001"/);
+  assert.doesNotMatch(device.renderDevice(newData.clients[1], ctx), /data-act="known"|>Neu</);
 });

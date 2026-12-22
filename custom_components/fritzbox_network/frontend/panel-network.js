@@ -60,6 +60,11 @@ export function filterName(filter, data, t) {
   return (data?.labels ?? []).find((l) => l.id === id)?.name ?? id;
 }
 
+/** The button that acknowledges one new device. */
+export function knownButton(client, t) {
+  return `<button type="button" class="btn known" data-act="known" data-rid="${escapeHtml(client.id)}" data-k="kn-${escapeHtml(client.id)}" aria-label="${escapeHtml(t.known)}: ${escapeHtml(client.name)}">${ic("check")}${escapeHtml(t.known)}</button>`;
+}
+
 /**
  * The filter row: three fixed chips, the chosen other filter as a chip with ×, and the button
  * for the menu with the rest. It wraps when it must and never scrolls sideways.
@@ -82,7 +87,11 @@ export function renderChips(state, t, now, shown = null) {
   // the chips count by status; a search narrows that, and only then the number shown is worth a word
   const chosen = menu.active ? null : menu.primary.find((f) => f.id === state.filter);
   const narrowed = state.query && shown !== null ? `<span class="shown" aria-hidden="true">${escapeHtml(fill(t.shownOf, { shown, total: chosen?.count ?? (state.data?.clients ?? []).length }))}</span>` : "";
-  return [...fixed, active, more, narrowed].join("");
+  // in the filter "new" one button acknowledges all new devices of the box, the searched ones or not
+  const all = state.filter === "new" && (state.data?.clients ?? []).some((c) => c.new)
+    ? `<button type="button" class="btn known" data-act="known-all" data-k="known-all">${ic("check")}${escapeHtml(t.knownAll)}</button>`
+    : "";
+  return [...fixed, active, more, all, narrowed].join("");
 }
 
 /** The menu behind "More": the other filters and the groups, each with its count. */
@@ -221,12 +230,13 @@ export function deviceRow(client, state, t, now) {
   const act = (name, label, icon) =>
     `<button type="button" class="rn" data-act="${name}" data-rid="${escapeHtml(client.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}: ${escapeHtml(client.name)}">${ic(icon)}</button>`;
   const acts = `${client.entity_id ? act("rename-row", t.rename, "pencil") : ""}${client.online ? "" : act("remove-row", t.removeDevice, "trash")}`;
+  const known = state.filter === "new" && client.new ? knownButton(client, t) : "";
   // the row opens the device; the actions are buttons of their own beside it, not inside it
   return `<div class="devrow"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
-    <span class="end">${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${acts ? `<span class="acts">${acts}</span>` : ""}</div>`;
+    <span class="end">${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
 }
 
 

@@ -234,7 +234,6 @@ export function linkIcon(client) {
 
 /* What the panel needs on top of the cards: filters with a number, sorting, grouping. */
 
-export const NEW_DAYS = 7;
 export const STALE_DAYS = 30;
 export const PANEL_FILTERS = [
   "all",
@@ -284,7 +283,7 @@ export function panelMatches(client, filter, now = Date.now(), threshold = WEAK_
     case "weak":
       return isWeak(client, threshold);
     case "new":
-      return (daysSince(client.created_at, now) ?? Infinity) < NEW_DAYS;
+      return client.new === true;
     case "stale":
       return !client.online && (daysSince(client.last_online, now) ?? -1) >= STALE_DAYS;
     case "unassigned":

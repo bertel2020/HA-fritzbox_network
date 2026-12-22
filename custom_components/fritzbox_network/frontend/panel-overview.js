@@ -1,6 +1,6 @@
 /* The overview, the start page: a tile per area that leads to its page, what stands out on all pages in one list, and quick actions. */
 
-import { NEW_DAYS, STALE_DAYS, escapeHtml, isWeak, formatBytes, formatDuration, formatRate, pageHash, panelCounts, sparkLine, trafficByDevice, twinTags } from "./shared.js";
+import { STALE_DAYS, escapeHtml, isWeak, formatBytes, formatDuration, formatRate, pageHash, panelCounts, sparkLine, trafficByDevice, twinTags } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { ON_WLAN, networkHints } from "./panel-hints.js";
@@ -95,7 +95,7 @@ export function collectIssues(state, t, now = Date.now()) {
   const counts = data ? panelCounts(data, now, state?.threshold) : null;
   if (counts?.new) {
     const names = (data.clients ?? [])
-      .filter((c) => c.created_at && now - Date.parse(c.created_at) < NEW_DAYS * 86400000)
+      .filter((c) => c.new)
       .map((c) => c.name)
       .slice(0, 3);
     const more = counts.new > names.length ? ` ${fill(t.netHintsMore, { n: counts.new - names.length })}` : "";

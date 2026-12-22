@@ -264,6 +264,14 @@ export const PANEL_CSS = `
   .dev .end { display: flex; align-items: center; gap: 10px; flex: none; color: var(--muted); font-size: 12px; }
   .dev .link { color: var(--muted); display: inline-grid; }
   .devrow .acts { display: flex; align-items: center; gap: 2px; padding-right: 12px; }
+  /* the tick for a new device: in the list, above it for all, and on the device page */
+  .btn.known { min-height: 32px; padding: 0 12px; gap: 6px; font-size: 13px; flex: none; }
+  .devrow .acts .btn.known { margin-right: 6px; }
+  /* in the table it stands below the name, which keeps the width of the column */
+  .devtable .who .btn.known { display: flex; margin-top: 6px; }
+  .chips-row { align-items: center; }
+  @container app (max-width: 600px) { .btn.known { min-height: 44px; padding: 0 10px; } }
+  @media (pointer: coarse) { .app .btn.known { min-height: 44px; } }
   .devrow .rn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); opacity: 0; cursor: pointer; }
   .devrow:hover .rn, .devrow:focus-within .rn, .devrow .rn:focus-visible { opacity: 1; }
   .devrow .rn:hover { background: var(--soft); color: inherit; }
@@ -1648,7 +1656,8 @@ export const PANEL_CSS = `
   }
   #phone-view[hidden] { display: none; }
   #phone-view .card + .card, #phone-view .two > .card, #phone-view .ph-col > .card { margin-top: 0; }
-  .toast.act { pointer-events: auto; display: flex; gap: 14px; align-items: center; }
+  /* "act" is also the class of a row of actions: take back its padding and line */
+  .toast.act { padding: 10px 18px; border: 0; width: max-content; pointer-events: auto; display: flex; gap: 14px; align-items: center; }
   .toast-act { color: var(--accent-soft); font-weight: 600; text-decoration: underline; }
   .ph-hint .ihead .ico { background: var(--accent-soft); color: var(--accent-hover); }
   .ph-hintro { margin: 8px 0 0; color: var(--muted); max-width: 66ch; }

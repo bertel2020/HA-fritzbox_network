@@ -1399,3 +1399,50 @@ test("a failed read of the clean-up list or the filter stays on its page and the
   await refused.p._loadCleanup();
   assert.equal(refused.p._error, "admin");
 });
+
+// ---------- new devices are acknowledged ----------
+
+const fresh = (mac, name, isNew = true) => ({ mac, id: mac.replaceAll(":", ""), name, new: isNew, online: true });
+const press = (p, dataset) => p._onClick({ target: { dataset: {}, closest: (sel) => (sel.startsWith("button, a[data-act]") ? { dataset } : null) }, preventDefault() {} });
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const knownCalls = (calls) => calls.filter((c) => c.type === "fritzbox_network/known_devices");
+const undoButton = (root) => root.els["#toast"].querySelector("#toast-act");
+
+function makeNew(clients, answer = { changed: [] }) {
+  const made = makePanel({ known_devices: answer }, "net");
+  made.p._update = () => {};
+  made.p._state.data.clients = clients;
+  return made;
+}
+
+test("one device is acknowledged, and undo takes back the same, for the same box", async () => {
+  const { p, calls, root } = makeNew([fresh("aa:01", "Pixel"), fresh("aa:02", "Tab")]);
+  press(p, { act: "known", rid: "aa01" });
+  await settle();
+  assert.deepEqual(knownCalls(calls), [{ type: "fritzbox_network/known_devices", entry_id: "e1", macs: ["aa:01"], known: true }]);
+  assert.match(root.els["#toast"].innerHTML, /„Pixel“ ist jetzt bekannt\.<\/span>.*Rückgängig/);
+  // another box was chosen meanwhile: the undo still goes to the one the tick was made for
+  p._entryId = "e2";
+  undoButton(root).onclick();
+  await settle();
+  assert.deepEqual(knownCalls(calls)[1], { type: "fritzbox_network/known_devices", entry_id: "e1", macs: ["aa:01"], known: false });
+});
+
+test("mark all sends every new device of the box, whatever the search shows", async () => {
+  const { p, calls, root } = makeNew([fresh("aa:01", "Pixel"), fresh("aa:02", "Tab"), fresh("aa:03", "Alt", false)]);
+  p._state.query = "pix";
+  press(p, { act: "known-all" });
+  await settle();
+  assert.deepEqual(knownCalls(calls)[0].macs, ["aa:01", "aa:02"]);
+  assert.match(root.els["#toast"].innerHTML, /2 Geräte sind jetzt bekannt\./);
+  undoButton(root).onclick();
+  await settle();
+  assert.deepEqual([knownCalls(calls)[1].macs, knownCalls(calls)[1].known], [["aa:01", "aa:02"], false]);
+});
+
+test("a command that fails says so", async () => {
+  const { p, root } = makeNew([fresh("aa:01", "Pixel")], new Error("nein"));
+  press(p, { act: "known", rid: "aa01" });
+  await settle();
+  assert.match(root.els["#toast"].textContent, /nein/);
+});

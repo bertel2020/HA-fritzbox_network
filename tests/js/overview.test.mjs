@@ -82,7 +82,7 @@ test("the notes of all pages come together in one list, the most serious first, 
     threshold: -75,
     data: {
       clients: [
-        client({ id: "n1", mac: "n1", name: "Pixel 9", created_at: ago(1) }),
+        client({ id: "n1", mac: "n1", name: "Pixel 9", new: true }),
         client({ id: "s1", mac: "s1", name: "Alt", online: false, last_online: ago(60) }),
         client({ id: "w1", mac: "w1", name: "Handy", link_type: "wlan", band: "5ghz", ap_mac: "m", signal_dbm: -85, wan_access: false }),
       ],
@@ -431,4 +431,10 @@ test("the mark at Box tells what is wrong first, then a capture, then a running 
   assert.match(mark({ running: 1, problems: [], captures: [capture] }), /class="dot rec"/);
   assert.match(mark({ running: 1, problems: [{}], captures: [capture] }), /class="dot warn"/);
   assert.doesNotMatch(mark({ running: 0, problems: [], captures: [] }), /class="dot/);
+});
+
+test("the note about new devices names only the ones not acknowledged", () => {
+  const state = { data: { clients: [client({ name: "Gehakt", created_at: ago(1), new: false }), client({ id: "n2", mac: "n2", name: "Offen", created_at: ago(90), new: true })] } };
+  const note = overview.collectIssues(state, t, NOW).find((i) => i.key === "devices-new");
+  assert.equal(note.detail, "Offen");
 });
