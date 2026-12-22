@@ -3,7 +3,9 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+import threading
 import time
+from unittest.mock import patch
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -350,6 +352,105 @@ async def test_switch_off_makes_it_permanent(hass, fake_client, entry, freezer):
 
     await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
     assert ("internet", host.ip, True) not in _switched(fake_client)
+
+
+async def _cancel_once(task, reached):
+    """Cancel the caller of a request as soon as it got to ``reached``.
+
+    No sleeping: with a frozen clock the event loop would never wake up.
+    """
+    await reached
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def _timed_block(hass, fake_client, entry):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    host = coordinator.data.hosts[WLAN]
+    await coordinator.async_block_until(host, dt_util.utcnow() + timedelta(hours=1))
+    await hass.async_block_till_done()
+    return coordinator, host
+
+
+async def test_cancel_during_the_poll_after_switch_off_stays_permanent(
+    hass, fake_client, entry, freezer
+):
+    coordinator, host = await _timed_block(hass, fake_client, entry)
+    polling = asyncio.Event()
+
+    async def _refresh():
+        polling.set()
+        await asyncio.Event().wait()
+
+    with patch.object(coordinator, "async_request_refresh", _refresh):
+        task = asyncio.create_task(coordinator.async_set_internet_access(host, False))
+        await _cancel_once(task, polling.wait())
+
+    assert coordinator.blocked_until(WLAN) is None
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    assert ("internet", host.ip, True) not in _switched(fake_client)
+
+
+async def test_cancel_during_the_box_call_of_switch_off_stays_permanent(
+    hass, fake_client, entry, freezer
+):
+    coordinator, host = await _timed_block(hass, fake_client, entry)
+    called, answer = threading.Event(), threading.Event()
+    record = fake_client.set_internet_access
+
+    def _set(ip, allowed):
+        called.set()
+        answer.wait(5)
+        record(ip, allowed)
+
+    fake_client.set_internet_access = _set
+    task = asyncio.create_task(coordinator.async_set_internet_access(host, False))
+    await _cancel_once(task, hass.async_add_executor_job(called.wait, 5))
+    answer.set()
+    await hass.async_block_till_done()
+
+    assert coordinator.blocked_until(WLAN) is None
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    assert ("internet", host.ip, True) not in _switched(fake_client)
+
+
+async def test_cancel_during_the_save_of_switch_off_still_stores_it(
+    hass, hass_storage, fake_client, entry, freezer
+):
+    coordinator, host = await _timed_block(hass, fake_client, entry)
+    saving, finish = asyncio.Event(), asyncio.Event()
+    save = coordinator.blocks._async_save
+
+    async def _save():
+        saving.set()
+        await finish.wait()
+        await save()
+
+    with patch.object(coordinator.blocks, "_async_save", _save):
+        task = asyncio.create_task(coordinator.async_set_internet_access(host, False))
+        await _cancel_once(task, saving.wait())
+        finish.set()
+        await hass.async_block_till_done()
+
+    assert hass_storage[f"fritzbox_network.blocks.{entry.entry_id}"]["data"] == {"blocks": []}
+
+
+async def test_error_after_the_box_blocked_keeps_the_block(hass, fake_client, entry, freezer):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    host = coordinator.data.hosts[WLAN]
+    until = dt_util.utcnow() + timedelta(hours=1)
+
+    async def _refresh():
+        raise RuntimeError("after the box call")
+
+    with patch.object(coordinator, "async_request_refresh", _refresh), pytest.raises(RuntimeError):
+        await coordinator.async_block_until(host, until)
+
+    assert _switched(fake_client) == [("internet", host.ip, False)]
+    assert coordinator.blocked_until(WLAN) == until
 
 
 async def test_reload_keeps_the_block(hass, fake_client, entry, freezer):

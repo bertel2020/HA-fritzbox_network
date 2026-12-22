@@ -1187,7 +1187,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     async def _async_set_by_ip(
         self, host: Host, attr: str, value: Any, action: Any, *, refresh: bool = True
     ) -> None:
-        """Run an action the box takes by IPv4 address and show its result at once.
+        """Run an action the box takes by IPv4 address and show its result at once."""
+        await self._async_call_by_ip(host, value, action)
+        await self._async_show_now(host.mac, attr, value, refresh=refresh)
+
+    async def _async_call_by_ip(self, host: Host, value: Any, action: Any) -> None:
+        """Run an action the box takes by IPv4 address.
 
         If DHCP gave the address to another device since the last poll, the action
         would hit the wrong one. A small window between this check and the action
@@ -1196,7 +1201,6 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if await self.hass.async_add_executor_job(self.client.get_host_ip, host.mac) != host.ip:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ip_changed")
         await self.hass.async_add_executor_job(action, host.ip, value)
-        await self._async_show_now(host.mac, attr, value, refresh=refresh)
 
     async def _async_show_now(
         self, mac: str, attr: str, value: Any, *, refresh: bool = True
@@ -1282,11 +1286,18 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
     async def async_set_internet_access(self, host: Host, allowed: bool) -> None:
         """Switch the internet access for good: a timed block of the device is over."""
-        async with self._access_lock:
-            await self._async_set_by_ip(
-                host, "wan_access", allowed, self.client.set_internet_access
-            )
-            await self.blocks.async_drop(host.mac)
+
+        async def _switch() -> None:
+            async with self._access_lock:
+                await self._async_call_by_ip(host, allowed, self.client.set_internet_access)
+                await self.blocks.async_drop(host.mac)
+                await self._async_show_now(host.mac, "wan_access", allowed, refresh=False)
+
+        # shielded: a caller that gives up must not leave the timer of a block that is over
+        await asyncio.shield(
+            self.config_entry.async_create_task(self.hass, _switch(), f"{DOMAIN}_internet_access")
+        )
+        await self.async_request_refresh()
 
     async def async_load_blocks(self) -> None:
         """Read the timed blocks and wait for their ends."""
@@ -1317,15 +1328,15 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             # stored first: a block the box has but nobody remembers would never end
             await self.blocks.async_put(TimedBlock(host.mac, host.ip, until))
             try:
-                await self._async_set_by_ip(
-                    host, "wan_access", False, self.client.set_internet_access
-                )
+                await self._async_call_by_ip(host, False, self.client.set_internet_access)
             except Exception:
                 if previous is None:
                     await self.blocks.async_drop(host.mac)
                 else:
                     await self.blocks.async_put(previous)
                 raise
+            # the box has the block now: what fails from here on must not forget it
+            await self._async_show_now(host.mac, "wan_access", False)
             return True
 
     async def async_release(self, mac: str) -> bool:
