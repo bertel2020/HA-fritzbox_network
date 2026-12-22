@@ -95,6 +95,7 @@ from .models import (
     parse_vpn,
 )
 from .routes import RouteRefused, home_network, validate_route
+from .timed_block import TimedBlock, TimedBlocks
 from .utilization import UtilizationMonitor
 from .vendor import vendor_of
 
@@ -144,6 +145,15 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # what the user noted about the address space; set up with the entry
         self.addresses: AddressNotes | None = None
         self.latency: LatencyMonitor | None = None
+        # the timed internet blocks; set up with the entry. One lock for all that switches the
+        # internet access, so that of two requests the last one wins
+        self.blocks: TimedBlocks | None = None
+        self._access_lock = asyncio.Lock()
+        # polls are numbered as they start: only one that started after a release was sent can
+        # confirm it. mac -> the number of the last poll started before the release
+        self._polls_started = 0
+        self._hosts_poll = 0  # the poll that read all_hosts
+        self._release_sent: dict[str, int] = {}
         self.utilization_history: UtilizationMonitor | None = None
         # Unfiltered host list: the options flow offers it for selection.
         self.all_hosts: dict[str, Host] = {}
@@ -717,6 +727,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
     async def _async_update_data(self) -> NetworkData:
         started = time.monotonic()
+        self._polls_started += 1
+        poll = self._polls_started
         routes_generation = self._routes_generation
         try:
             hosts, mesh, wan, guest, vpn, routes = await self.hass.async_add_executor_job(
@@ -744,6 +756,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.last_success = dt_util.utcnow()
         hosts = [h for h in hosts if self._deleted_at.get(h.mac, float("-inf")) < started]
         self.all_hosts = {h.mac: h for h in hosts}
+        self._hosts_poll = poll
         selected = self._apply_filters(hosts, mesh)
         self._fire_new_devices(selected)
         self._fire_roaming(selected, mesh)
@@ -1171,7 +1184,9 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         grace = self._options.get(CONF_CONSIDER_HOME, DEFAULT_CONSIDER_HOME)
         return (dt_util.utcnow() - last).total_seconds() < grace
 
-    async def _async_set_by_ip(self, host: Host, attr: str, value: Any, action: Any) -> None:
+    async def _async_set_by_ip(
+        self, host: Host, attr: str, value: Any, action: Any, *, refresh: bool = True
+    ) -> None:
         """Run an action the box takes by IPv4 address and show its result at once.
 
         If DHCP gave the address to another device since the last poll, the action
@@ -1181,15 +1196,18 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if await self.hass.async_add_executor_job(self.client.get_host_ip, host.mac) != host.ip:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ip_changed")
         await self.hass.async_add_executor_job(action, host.ip, value)
-        await self._async_show_now(host.mac, attr, value)
+        await self._async_show_now(host.mac, attr, value, refresh=refresh)
 
-    async def _async_show_now(self, mac: str, attr: str, value: Any) -> None:
+    async def _async_show_now(
+        self, mac: str, attr: str, value: Any, *, refresh: bool = True
+    ) -> None:
         """Show a value just set until the box lists it too, and poll again."""
         self._overrides[(mac, attr)] = (value, time.monotonic() + WAN_OVERRIDE_SECONDS)
         hosts = dict(self.data.hosts)
         self._apply_overrides(hosts)
         self.async_set_updated_data(replace(self.data, hosts=hosts))
-        await self.async_request_refresh()
+        if refresh:
+            await self.async_request_refresh()
 
     async def async_set_name(self, host: Host, name: str) -> None:
         """Rename a device in the box; the device in Home Assistant follows."""
@@ -1263,7 +1281,119 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self.deleted_macs.discard(mac)
 
     async def async_set_internet_access(self, host: Host, allowed: bool) -> None:
-        await self._async_set_by_ip(host, "wan_access", allowed, self.client.set_internet_access)
+        """Switch the internet access for good: a timed block of the device is over."""
+        async with self._access_lock:
+            await self._async_set_by_ip(
+                host, "wan_access", allowed, self.client.set_internet_access
+            )
+            await self.blocks.async_drop(host.mac)
+
+    async def async_load_blocks(self) -> None:
+        """Read the timed blocks and wait for their ends."""
+        self.blocks = await TimedBlocks.async_load(self.hass, self.config_entry.entry_id)
+        self.blocks.async_watch(self.hass, self._async_end_block)
+
+    def blocked_until(self, mac: str) -> datetime | None:
+        """The end of the timed block of a device; kept until the box lists it as free."""
+        block = self.blocks.get(mac)
+        return block.until if block else None
+
+    async def async_block_until(self, host: Host, until: datetime) -> bool:
+        """Block the internet access of a device until a time.
+
+        False, with nothing done, for a device that is blocked for good.
+        """
+        async with self._access_lock:
+            # what it is now: the caller may have waited for another request
+            host = self.data.hosts.get(host.mac, host)
+            if not host.ip:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="no_ipv4_address"
+                )
+            previous = self.blocks.get(host.mac)
+            if previous is None and host.wan_access is False:
+                return False
+            self._release_sent.pop(host.mac, None)
+            # stored first: a block the box has but nobody remembers would never end
+            await self.blocks.async_put(TimedBlock(host.mac, host.ip, until))
+            try:
+                await self._async_set_by_ip(
+                    host, "wan_access", False, self.client.set_internet_access
+                )
+            except Exception:
+                if previous is None:
+                    await self.blocks.async_drop(host.mac)
+                else:
+                    await self.blocks.async_put(previous)
+                raise
+            return True
+
+    async def async_release(self, mac: str) -> bool:
+        """End the timed block of a device now.
+
+        False if there is none or the box could not be told; then it is tried after every poll.
+        """
+        async with self._access_lock:
+            if (block := self.blocks.get(mac)) is None:
+                return False
+            now = dt_util.utcnow()
+            if block.until > now:
+                await self.blocks.async_put(replace(block, until=now))
+            return await self._async_send_release(mac)
+
+    async def _async_end_block(self, mac: str) -> None:
+        """The timer of a block ran out."""
+        async with self._access_lock:
+            block = self.blocks.get(mac)
+            # replaced or gone while this waited, or a poll was first and has sent the release
+            if block is None or block.until > dt_util.utcnow() or mac in self._release_sent:
+                return
+            if not await self._async_send_release(mac):
+                _LOGGER.warning(
+                    "The timed internet block of %s could not be lifted yet; trying again", mac
+                )
+
+    async def async_reconcile_blocks(self) -> None:
+        """After a poll: lift the blocks that have ended, forget those the box lists as free."""
+        async with self._access_lock:
+            now = dt_util.utcnow()
+            for block in self.blocks.all():
+                sent = self._release_sent.get(block.mac)
+                # a list read before the release was sent says nothing about it
+                if block.until > now or (sent is not None and self._hosts_poll <= sent):
+                    continue
+                # the list as polled, without what is only shown until the box lists it
+                host = self.all_hosts.get(block.mac)
+                if sent is not None and host is not None and host.wan_access is True:
+                    del self._release_sent[block.mac]
+                    await self.blocks.async_drop(block.mac)
+                else:
+                    # no extra poll: a box that stays blocked would be asked without a pause
+                    await self._async_send_release(block.mac, refresh=False)
+
+    async def _async_send_release(self, mac: str, *, refresh: bool = True) -> bool:
+        """Allow the internet access of a device whose block has ended."""
+        host = self.all_hosts.get(mac)
+        if host is None or not host.ip:
+            return False
+        sent = self._polls_started
+        try:
+            await self._async_set_by_ip(
+                host, "wan_access", True, self.client.set_internet_access, refresh=refresh
+            )
+        except (HomeAssistantError, *ACTION_ERRORS) as err:
+            _LOGGER.debug("Lifting the internet block of %s failed: %s", mac, err)
+            return False
+        self._release_sent[mac] = sent
+        return True
+
+    @callback
+    def _async_refresh_finished(self) -> None:
+        """Look after the timed blocks after each poll that worked."""
+        if self.last_update_success and self.blocks and self.blocks.all():
+            self.config_entry.async_create_task(
+                self.hass, self.async_reconcile_blocks(), f"{DOMAIN}_reconcile_blocks"
+            )
 
     async def async_set_priority(self, host: Host, enabled: bool) -> None:
         await self._async_set_by_ip(host, "priority", enabled, self.client.set_priority)

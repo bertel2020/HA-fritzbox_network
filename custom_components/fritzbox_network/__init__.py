@@ -187,6 +187,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     coordinator.utilization_history = await UtilizationMonitor.async_load(
         hass, entry.entry_id, client
     )
+    await coordinator.async_load_blocks()
+    entry.async_on_unload(coordinator.blocks.async_stop)
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -56,13 +58,17 @@ def _from_dict(item: Any) -> TimedBlock | None:
 class TimedBlocks:
     """The open timed blocks of one box, at most one per device.
 
-    Only the bookkeeping: it never touches the box. Every change is saved at once, so that no
-    block is forgotten when Home Assistant stops.
+    Only the bookkeeping and the timers: it never touches the box. Every change is saved at once,
+    so that no block is forgotten when Home Assistant stops.
     """
 
     def __init__(self, store: Store, blocks: list[TimedBlock]) -> None:
         self._store = store
         self._blocks = {block.mac: block for block in blocks}
+        # set while watching: who is told that a block ends, and the timers by MAC
+        self._hass: HomeAssistant | None = None
+        self._on_end: Callable[[str], Awaitable[None]] | None = None
+        self._timers: dict[str, CALLBACK_TYPE] = {}
 
     @classmethod
     async def async_load(cls, hass: HomeAssistant, entry_id: str) -> TimedBlocks:
@@ -79,12 +85,48 @@ class TimedBlocks:
     def all(self) -> list[TimedBlock]:
         return list(self._blocks.values())
 
+    @callback
+    def async_watch(self, hass: HomeAssistant, on_end: Callable[[str], Awaitable[None]]) -> None:
+        """Call ``on_end`` with the MAC when a block ends, until ``async_stop``.
+
+        A block that has ended already gets no timer: the polls take care of it.
+        """
+        self._hass, self._on_end = hass, on_end
+        for block in self.all():
+            self._arm(block)
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel all timers; the blocks stay stored."""
+        self._on_end = None
+        for mac in list(self._timers):
+            self._disarm(mac)
+
+    @callback
+    def _arm(self, block: TimedBlock) -> None:
+        self._disarm(block.mac)
+        if (on_end := self._on_end) is None or block.until <= dt_util.utcnow():
+            return
+
+        async def _end(now: datetime) -> None:
+            self._timers.pop(block.mac, None)
+            await on_end(block.mac)
+
+        self._timers[block.mac] = async_track_point_in_utc_time(self._hass, _end, block.until)
+
+    @callback
+    def _disarm(self, mac: str) -> None:
+        if cancel := self._timers.pop(mac, None):
+            cancel()
+
     async def async_put(self, block: TimedBlock) -> None:
         """Remember a block, in place of an earlier one of the device."""
         self._blocks[block.mac] = block
+        self._arm(block)
         await self._async_save()
 
     async def async_drop(self, mac: str) -> None:
+        self._disarm(mac)
         if self._blocks.pop(mac, None) is not None:
             await self._async_save()
 
