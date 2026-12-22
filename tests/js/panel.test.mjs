@@ -2716,13 +2716,16 @@ test("sorting and grouping are remembered in this browser", () => {
   }
 });
 
-test("the link to the integration stands in the row of pages of Manage, outside the tab list", () => {
+test("Manage has a sidebar with two groups; the link to the integration is its last entry, outside the tab list", () => {
   for (const page of panel.TAB_GROUPS.devices) {
     const row = panel.renderSubTabs(page, t);
-    assert.match(row, /<\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
+    assert.match(row, /^<div class="side"><div class="sidetabs" role="tablist"/);
+    assert.match(row, /<\/div><\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
     assert.match(row, /<span class="t">Integration<\/span><svg/);
   }
-  assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout/);
+  assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout|class="side/);
+  const groups = [...panel.renderSubTabs("look", t, {}).matchAll(/<span aria-hidden="true">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ["Geräte", "App"]);
 });
 
 // ---------- new until acknowledged ----------

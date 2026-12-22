@@ -6,15 +6,18 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
-- **Panel: "About" page** under "Manage"
-  - Version of the integration, box model and FRITZ!OS, with links to the guide, the changes, bug reports and ways to support the project. Opening it loads nothing from outside.
+- **Panel: "Help and info" page** under "Manage"
+  - Version of the integration, box model and FRITZ!OS, with links to the source code, the guide, the changes, bug reports and ways to support the project. Opening it loads nothing from outside.
+  - The diagnostics of the integration can be downloaded there.
+- **Panel: sidebar under "Manage"**
+  - The pages stand on the left in the groups "Devices" and "App", with "Integration" at the end; on narrow screens it is a row above the content.
 
 ### Changed
 
 - Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.
 - **Panel: header, navigation and spacing**
   - The header is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
-  - The link to the settings of the integration is no longer at the top right but under "Manage", at the end of the row of pages. Only while the panel cannot load data does it stay at the top.
+  - The link to the settings of the integration is no longer at the top right but under "Manage", as the last entry of the sidebar. Only while the panel cannot load data does it stay at the top.
   - The space between the header and the content is smaller and the same on every page.
   - The two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
   - The bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.

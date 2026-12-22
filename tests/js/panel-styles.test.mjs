@@ -63,6 +63,7 @@ test("every page starts the same short way below the header", () => {
   assert.match(PANEL_CSS, /#overview-view > \.sr \+ \* \{ margin-top: 0; \}/);
 });
 
-test("five pages of Manage fit a phone: their row gets smaller type there", () => {
-  assert.match(PANEL_CSS, /@container app \(max-width: 400px\) \{ \.subrow > \.seg\.subtabs:has\(> button:nth-child\(5\)\) button \{ padding: 0 3px; font-size: clamp\(11px, 3\.1vw, 14px\); \} \}/);
+test("the sidebar of Manage is a row that scrolls, and a column beside the page from 700px", () => {
+  assert.match(PANEL_CSS, /\.side \{ display: flex;[^}]*overflow-x: auto/);
+  assert.match(PANEL_CSS, /@container app \(min-width: 700px\) \{\s*\.layout:has\(> #subtabs > \.side\) \{ display: grid; grid-template-columns: 180px minmax\(0, 1fr\)/);
 });

@@ -6,15 +6,18 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
-- **Panel: Seite „Über“** unter „Verwalten“
-  - Version der Integration, Box-Modell und FRITZ!OS, dazu Links zu Anleitung, Änderungen, Fehlermeldung und Unterstützung. Beim Öffnen wird nichts von außen geladen.
+- **Panel: Seite „Hilfe und Info“** unter „Verwalten“
+  - Version der Integration, Box-Modell und FRITZ!OS, Links zu Quellcode, Anleitung, Änderungen, Fehlermeldung und Unterstützung. Beim Öffnen wird nichts von außen geladen.
+  - Das Diagnose-Paket der Integration lässt sich dort herunterladen.
+- **Panel: Seitenleiste unter „Verwalten“**
+  - Die Seiten stehen links in den Gruppen „Geräte“ und „App“, am Ende „Integration“; auf schmalen Bildschirmen ist es eine Zeile über dem Inhalt.
 
 ### Geändert
 
 - Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.
 - **Panel: Kopfleiste, Navigation und Abstände**
   - Die Kopfleiste ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
-  - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
+  - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ als letzter Eintrag der Seitenleiste. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
   - Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
   - Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
   - Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.

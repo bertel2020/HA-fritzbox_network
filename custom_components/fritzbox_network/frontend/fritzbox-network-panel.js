@@ -285,19 +285,25 @@ export function pageTitle(root) {
 /** The pages that have a row of buttons of their own: the switch between the pages stands in that row. */
 export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
 
-/** The switch between the pages of the tab of the open page; nothing where the tab has only one. */
+/** The groups in the sidebar of Manage and the pages in each; a page not offered is left out. */
+const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look", "about"] };
+
+/**
+ * The switch between the pages of the tab of the open page; nothing where the tab has only one.
+ * Manage has its settings in a sidebar with groups (a row on a narrow screen), the others a row of words.
+ */
 export function renderSubTabs(active, t, state = {}) {
   const group = groupOf(active);
   const pages = pagesOf(group, state);
   if (pages.length < 2) return "";
-  const row = `<div class="seg subtabs" role="tablist" aria-label="${escapeHtml(t.tabs[group])}">${pages
-    .map((id) => {
-      return `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
-    })
-    .join("")}</div>`;
-  if (group !== "devices") return row;
-  // it leaves the panel: a link beside the pages, no page of its own
-  return `<div class="subrow">${row}<a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
+  const button = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
+  const label = escapeHtml(t.tabs[group]);
+  if (group !== "devices") return `<div class="seg subtabs" role="tablist" aria-label="${label}">${pages.map(button).join("")}</div>`;
+  const groups = Object.entries(SIDE_GROUPS)
+    .map(([key, ids]) => `<div class="sidegroup" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(button).join("")}</div>`)
+    .join("");
+  // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list
+  return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
 }
 
 /** The icons of the tabs, shown in the bar at the bottom of a narrow screen. */
@@ -1503,7 +1509,9 @@ class FritzboxNetworkPanel extends HTMLElement {
         <main>
           <div id="migbanner"></div>
           <div id="note"></div>
+          <div class="layout">
           <div id="subtabs"></div>
+          <div class="content">
           <div id="overview-view" hidden></div>
           <div id="net-view" hidden>
             <h1 class="sr" id="ltitle" tabindex="-1">${t.tabs.netDevices}</h1>
@@ -1559,6 +1567,8 @@ class FritzboxNetworkPanel extends HTMLElement {
               <div id="f-picker"></div>
             </section>
             <div id="f-preview"></div>
+          </div>
+          </div>
           </div>
         </main>
       </div>
@@ -1647,7 +1657,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** In a narrow panel the row of pages scrolls: bring the chosen one into it, without moving the page. */
   _showSubTab() {
     // the page of another tab may still hold its own row, hidden
-    const row = [...this.shadowRoot.querySelectorAll(".subtabs")].find((el) => el.offsetParent !== null);
+    const row = [...this.shadowRoot.querySelectorAll(".side, .subtabs")].find((el) => el.offsetParent !== null);
     const chosen = row?.querySelector('[aria-selected="true"]');
     if (!chosen?.getBoundingClientRect) return;
     const outer = row.getBoundingClientRect();
@@ -1659,6 +1669,25 @@ class FritzboxNetworkPanel extends HTMLElement {
   _renderAbout() {
     const version = this._entries.find((e) => e.entry_id === this._entryId)?.version;
     this._set("about-view", renderAbout({ version, ...this._state.data.box }, { t: this._t }));
+  }
+
+  /** The diagnostics of the chosen box, as Home Assistant offers them on the page of the integration. */
+  async _downloadDiagnostics() {
+    try {
+      const signed = await this._hass.callWS({ type: "auth/sign_path", path: `/api/diagnostics/config_entry/${this._entryId}`, expires: 60 });
+      this._saveFile(signed.path);
+    } catch (err) {
+      showToast(this.shadowRoot, fill(this._t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  _saveFile(path) {
+    const a = document.createElement("a");
+    a.href = path;
+    a.download = "";
+    this.shadowRoot.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   _renderBox() {
@@ -2717,6 +2746,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._toggleLabel(ds.label);
     } else if (ds.act === "new-group") {
       return this._newGroup();
+    } else if (ds.act === "diag") {
+      return this._downloadDiagnostics();
     } else if (ds.act === "group-bulk") {
       return this._groupBulk();
     } else if (ds.act === "logbook" || ds.act === "history") {

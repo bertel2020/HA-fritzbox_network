@@ -85,13 +85,23 @@ export const PANEL_CSS = `
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
   .intlink { text-decoration: none; }
   .intlink[hidden] { display: none; }
-  /* Manage: the link to the integration at the end of the row of pages, on the same line */
-  .subrow { display: flex; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: var(--gap); }
-  .subrow > .seg.subtabs { flex: 1 1 auto; min-width: 0; margin-bottom: 0; border-bottom: 0; }
-  .subrow > .intout { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 36px; min-width: 44px; padding: 0 8px; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .subrow > .intout:hover { color: var(--text); }
-  @container app (max-width: 600px) { .subrow > .intout { min-height: 44px; } }
-  @container app (max-width: 480px) { .subrow > .intout .t { display: none; } }
+  /* Manage: the settings in a sidebar with groups; on a narrow screen it is a row above the page that scrolls */
+  .side { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-bottom: var(--gap); }
+  .sidetabs, .sidegroup { display: contents; }
+  .sidegroup > span { display: none; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .side button, .side .intout { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; }
+  .side button:hover, .side .intout:hover { color: var(--text); background: var(--soft); }
+  .side button[aria-selected="true"] { color: var(--accent-hover); background: var(--accent-soft); }
+  @container app (min-width: 700px) {
+    .layout:has(> #subtabs > .side) { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--gap); align-items: start; }
+    .side { flex-direction: column; align-items: stretch; gap: 2px; margin: 0; overflow: visible; }
+    .sidegroup { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+    .sidegroup > span { display: block; padding: 4px 12px; }
+    .side button, .side .intout { min-height: 40px; text-align: left; }
+    .side .intout { margin-top: -10px; }
+    .layout:has(> #subtabs > .side) .col > .phead:first-child + * { margin-top: 0; }
+    .layout:has(> #subtabs > .side) #migrate-view > :first-child { margin-top: 0; }
+  }
   .brand small.subline { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
   .subline #sub:empty { display: none; }
   .fresh { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -105,15 +115,22 @@ export const PANEL_CSS = `
   @container app (max-width: 600px) { .header-end .managebtn { display: none; } }
   .aboutcols { display: grid; gap: 12px; }
   .aboutcols > section.card { margin: 0; }
-  @container app (min-width: 700px) { .aboutcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container app (min-width: 860px) { .aboutcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .abouthead { display: flex; align-items: center; gap: 16px; }
   .abouthead img { flex: none; border-radius: 12px; }
   .abouthead h2 { margin: 0; }
   .abouthead p { margin: 4px 0 0; color: var(--muted); }
-  .aboutlinks > p { margin: 0 0 8px; color: var(--muted); }
-  .aboutlinks a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0 -10px; padding: 0 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
-  .aboutlinks a:hover { background: var(--soft); }
-  .aboutlinks a svg { flex: none; color: var(--muted); }
+  .abouthead .source { display: inline-block; margin-top: 4px; color: var(--accent); }
+  .aboutlinks a, .aboutlinks button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; text-align: left; color: var(--text); text-decoration: none; }
+  .aboutlinks > a + a, .aboutlinks > a + button { border-top: 1px solid var(--line); }
+  section.aboutlinks > a:not(.btn), section.aboutlinks > a:visited { color: var(--text); }
+  .aboutlinks a:hover, section.aboutlinks > a:hover, .aboutlinks button:hover { color: var(--accent-hover); }
+  .aboutlinks svg { flex: none; width: 18px; height: 18px; }
+  .aboutlinks > p, .aboutgive > p { margin: 0 0 12px; color: var(--muted); }
+  .aboutlinks > p { margin: 4px 0 0; font-size: 13px; }
+  .gives { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gives .btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; text-decoration: none; }
+  .gives svg { width: 18px; height: 18px; }
   .col > p.aboutfine { font-size: 12px; color: var(--muted); }
   .lookgroup [role="radiogroup"] { display: flex; flex-direction: column; gap: 2px; margin: 4px -10px 0; }
   .lookgroup [role="radio"] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 8px; text-align: left; width: 100%; }
@@ -539,7 +556,6 @@ export const PANEL_CSS = `
   .pheadrow > .subtabs { margin-bottom: 0; }
   @container app (max-width: 600px) { .seg.subtabs button { min-height: 44px; } }
   @container app (max-width: 400px) { .seg.subtabs { gap: 0; } .seg.subtabs button { padding: 0 6px; } }
-  @container app (max-width: 400px) { .subrow > .seg.subtabs:has(> button:nth-child(5)) button { padding: 0 3px; font-size: clamp(11px, 3.1vw, 14px); } }
   .pheadrow:has(> .subtabs) { margin-bottom: var(--gap); }
   /* wide: the line runs under the whole row, the buttons of the page stand on it beside the pages */
   @container app (min-width: 601px) {
