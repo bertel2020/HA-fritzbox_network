@@ -9,8 +9,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.fritzbox_network.const import DOMAIN
 from custom_components.fritzbox_network.known_devices import KnownDevices
+from custom_components.fritzbox_network.websocket_api import build_topology
+
+from .conftest import FakeClient
+from .test_panel_api import _call
 
 NEW = "02:00:00:00:00:99"
+KNOWN = f"{DOMAIN}/known_devices"
 
 
 async def _setup(hass, entry):
@@ -170,3 +175,108 @@ async def test_remove_entry_deletes_store(hass, hass_storage, fake_client, entry
     await hass.async_block_till_done()
 
     assert _key(entry) not in hass_storage
+
+
+async def _setup_with_newcomer(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    _join(fake_client)
+    await coordinator.async_refresh()
+    return coordinator
+
+
+def _is_new(topology):
+    return {client["mac"]: client["new"] for client in topology["clients"]}
+
+
+async def _tick(client, entry_id, macs, known):
+    return await _call(client, KNOWN, entry_id=entry_id, macs=macs, known=known)
+
+
+async def test_topology_reports_new(hass, fake_client, entry):
+    coordinator = await _setup_with_newcomer(hass, fake_client, entry)
+
+    new = _is_new(build_topology(hass, coordinator))
+
+    assert new.pop(NEW) is True
+    assert new
+    assert not any(new.values())
+
+
+async def test_command_acknowledges_and_pushes(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _setup_with_newcomer(hass, fake_client, entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": f"{DOMAIN}/subscribe_topology", "entry_id": entry.entry_id}
+    )
+    assert (await client.receive_json())["success"]
+    assert _is_new((await client.receive_json())["event"])[NEW] is True
+
+    await client.send_json_auto_id(
+        {"type": KNOWN, "entry_id": entry.entry_id, "macs": [NEW], "known": True}
+    )
+    # the subscriber is told before the command is answered
+    assert _is_new((await client.receive_json())["event"])[NEW] is False
+    assert (await client.receive_json())["result"] == {"changed": [NEW]}
+    assert not coordinator.known_devices.is_new(NEW)
+
+
+async def test_command_undo(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _setup_with_newcomer(hass, fake_client, entry)
+    client = await hass_ws_client(hass)
+    await _tick(client, entry.entry_id, [NEW], True)
+
+    result = await _tick(client, entry.entry_id, [NEW], False)
+
+    assert result["result"] == {"changed": [NEW]}
+    assert _is_new(build_topology(hass, coordinator))[NEW] is True
+
+
+async def test_command_normalises_mac(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _setup_with_newcomer(hass, fake_client, entry)
+    client = await hass_ws_client(hass)
+
+    result = await _tick(client, entry.entry_id, [NEW.upper().replace(":", "-")], True)
+
+    assert result["result"] == {"changed": [NEW]}
+    assert not coordinator.known_devices.is_new(NEW)
+
+
+async def test_command_needs_admin(hass, hass_ws_client, hass_admin_user, fake_client, entry):
+    coordinator = await _setup_with_newcomer(hass, fake_client, entry)
+    hass_admin_user.groups = []
+    client = await hass_ws_client(hass)
+
+    result = await _tick(client, entry.entry_id, [NEW], True)
+
+    assert result["error"]["code"] == "unauthorized"
+    assert coordinator.known_devices.is_new(NEW)
+
+
+async def test_command_touches_only_its_box(hass, hass_ws_client, fake_client, entry):
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="SERIAL2",
+        title="Box B",
+        data={"host": "192.168.2.1", "username": "u", "password": "p"},
+    )
+    second.add_to_hass(hass)
+    other = FakeClient()
+    other.serial_number = "SERIAL2"
+    with patch(
+        "custom_components.fritzbox_network.FritzNetworkClient",
+        side_effect=lambda **kw: other if kw["host"] == "192.168.2.1" else fake_client,
+    ):
+        first = await _setup(hass, entry)
+    for box in (fake_client, other):
+        _join(box)
+    await first.async_refresh()
+    await second.runtime_data.async_refresh()
+    client = await hass_ws_client(hass)
+
+    await _tick(client, second.entry_id, [NEW], True)
+
+    assert first.known_devices.is_new(NEW)
+    assert not second.runtime_data.known_devices.is_new(NEW)
+
+    result = await _tick(client, "nope", [NEW], True)
+    assert result["error"]["code"] == "not_found"

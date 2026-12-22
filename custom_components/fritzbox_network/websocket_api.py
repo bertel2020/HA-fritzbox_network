@@ -101,6 +101,7 @@ ENTRIES_COMMAND = f"{DOMAIN}/entries"
 CLEANUP_LIST_COMMAND = f"{DOMAIN}/cleanup/list"
 HIDE_COMMAND = f"{DOMAIN}/devices/hide"
 UNHIDE_COMMAND = f"{DOMAIN}/devices/unhide"
+KNOWN_COMMAND = f"{DOMAIN}/known_devices"
 BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
 BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
 RESERVATION_COMMAND = f"{DOMAIN}/device/reservation"
@@ -466,6 +467,10 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "filter_profile": coordinator.filter_profiles.get(host.filter_profile or ""),
                 "filter_profile_id": host.filter_profile,
                 "private_mac": is_private_mac(host.mac),
+                # not ticked off yet; without a list of the known ones nothing is new
+                "new": bool(
+                    coordinator.known_devices and coordinator.known_devices.is_new(host.mac)
+                ),
                 "device_id": device.id if device else None,
                 "last_online": last.isoformat() if last else None,
                 "created_at": device.created_at.isoformat() if device else None,
@@ -715,6 +720,29 @@ async def ws_hide_devices(
         await coordinator.async_request_refresh()
         await async_update_stale_issue(hass, entry)
     connection.send_result(msg["id"], {"hidden": done, "refused": refused})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): KNOWN_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("macs"): [str],
+        vol.Required("known"): bool,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_known_devices(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Tick new devices off, or take the tick back. Nothing changes on the box."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    _, coordinator = found
+    changed = coordinator.known_devices.async_set(msg["macs"], msg["known"])
+    # the open panels and cards show it at once, not with the next poll
+    coordinator.async_update_listeners()
+    connection.send_result(msg["id"], {"changed": changed})
 
 
 def _box_target(coordinator: FritzNetworkCoordinator, mac: str) -> tuple[Any, str | None]:
@@ -2410,6 +2438,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_cleanup_list)
     websocket_api.async_register_command(hass, ws_hide_devices)
     websocket_api.async_register_command(hass, ws_unhide_devices)
+    websocket_api.async_register_command(hass, ws_known_devices)
     websocket_api.async_register_command(hass, ws_box_device_state)
     websocket_api.async_register_command(hass, ws_box_delete_device)
     websocket_api.async_register_command(hass, ws_device_reservation)
