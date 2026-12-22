@@ -6,7 +6,12 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
+- Panel: Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
 - Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.
+- Panel: Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
+- **Panel: Kopfleiste**
+  - Sie ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
+  - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
 - Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
 - **Panel: Geräteliste**
   - Sortierung, Sortierrichtung und Gruppierung werden in diesem Browser gespeichert ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).

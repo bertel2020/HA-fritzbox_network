@@ -2715,3 +2715,12 @@ test("sorting and grouping are remembered in this browser", () => {
     delete globalThis.localStorage;
   }
 });
+
+test("the link to the integration stands in the row of pages of Manage, outside the tab list", () => {
+  for (const page of panel.TAB_GROUPS.devices) {
+    const row = panel.renderSubTabs(page, t);
+    assert.match(row, /<\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
+    assert.match(row, /<span class="t">Integration<\/span><svg/);
+  }
+  assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout/);
+});

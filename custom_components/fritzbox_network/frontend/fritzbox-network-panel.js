@@ -289,11 +289,14 @@ export function renderSubTabs(active, t, state = {}) {
   const group = groupOf(active);
   const pages = pagesOf(group, state);
   if (pages.length < 2) return "";
-  return `<div class="seg subtabs" role="tablist" aria-label="${escapeHtml(t.tabs[group])}">${pages
+  const row = `<div class="seg subtabs" role="tablist" aria-label="${escapeHtml(t.tabs[group])}">${pages
     .map((id) => {
       return `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
     })
     .join("")}</div>`;
+  if (group !== "devices") return row;
+  // it leaves the panel: a link beside the pages, no page of its own
+  return `<div class="subrow">${row}<a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
 }
 
 /** The icons of the tabs, shown in the bar at the bottom of a narrow screen. */
@@ -1722,6 +1725,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     root.querySelector("#live-chip").hidden = !ready;
     root.querySelector("#palbtn").hidden = !ready;
+    // without data there is no gear: then the link to the integration stays in the header
+    root.querySelector(".header-end .intlink").hidden = ready;
     if (!ready && this._pal) this._closePalette(false);
     const stale = ready ? panelCounts(state.data, Date.now(), state.threshold).stale : 0;
     this._set("nav", ready ? renderNav(state, t, { icons: true }) : "");

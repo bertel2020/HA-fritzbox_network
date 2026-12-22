@@ -58,11 +58,12 @@ export const PANEL_CSS = `
   svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  /* header: logo and title on the left, the pages as pills and the link to the settings on the right */
+  /* header: logo and title on the left, the pages as pills and the gear of Manage on the right */
   .header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px;
     padding: 0 24px; }
-  .brand { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 60px; min-width: 0; flex: 1 1 auto; }
+  /* with the line below it as high as the header of Home Assistant, so that both lines meet */
+  .brand { display: flex; align-items: center; gap: 12px; padding: 4px 0; min-height: calc(var(--header-height, 56px) - 1px); min-width: 0; flex: 1 1 auto; }
   .brand > div { min-width: 0; }
   /* HA's menu button is empty while the sidebar is docked; it must not leave its gap before the logo (the logo lines up with the content) */
   .brand ha-menu-button { flex: none; margin-right: -12px; }
@@ -72,7 +73,7 @@ export const PANEL_CSS = `
   .brand b { display: block; font-size: 18px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .brand small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 0; align-self: stretch; }
-  nav button { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 14px; font-weight: 500; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s; }
+  nav button { display: inline-flex; align-items: center; gap: 8px; min-height: calc(var(--header-height, 56px) - 1px); padding: 0 14px; font-weight: 500; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s; }
   nav button:hover { color: var(--text); }
   nav button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
   #nav .ni { position: relative; display: inline-grid; place-items: center; }
@@ -83,6 +84,14 @@ export const PANEL_CSS = `
   nav em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
   .intlink { text-decoration: none; }
+  .intlink[hidden] { display: none; }
+  /* Manage: the link to the integration at the end of the row of pages, on the same line */
+  .subrow { display: flex; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: var(--gap); }
+  .subrow > .seg.subtabs { flex: 1 1 auto; min-width: 0; margin-bottom: 0; border-bottom: 0; }
+  .subrow > .intout { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 36px; min-width: 44px; padding: 0 8px; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .subrow > .intout:hover { color: var(--text); }
+  @container app (max-width: 600px) { .subrow > .intout { min-height: 44px; } }
+  @container app (max-width: 480px) { .subrow > .intout .t { display: none; } }
   .brand small.subline { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
   .subline #sub:empty { display: none; }
   .fresh { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -99,9 +108,9 @@ export const PANEL_CSS = `
   .lookgroup .swatch { width: 16px; height: 16px; cursor: default; flex: none; }
   .lookgroup [role="radio"]:hover { background: var(--soft); }
   .lookgroup [role="radio"][aria-checked="true"] { color: var(--accent-hover); background: var(--accent-soft); font-weight: 500; }
-  @container app (max-width: 520px) { .header-end { gap: 0; } .header { gap: 0 8px; flex-wrap: nowrap; } .brand { min-height: 56px; flex: 1 1 0; } .brand small.subline { white-space: nowrap; overflow: hidden; } .subline #sub { display: none; } .header-end .iconbtn { width: 40px; height: 44px; } }
+  @container app (max-width: 520px) { .header-end { gap: 0; } .header { gap: 0 8px; flex-wrap: nowrap; } .brand { flex: 1 1 0; } .brand small.subline { white-space: nowrap; overflow: hidden; } .subline #sub { display: none; } .header-end .iconbtn { width: 40px; height: 44px; } }
 
-  .callbar { padding: 16px 24px 0; }
+  .callbar { padding: 12px 24px 0; }
   @container app (max-width: 600px) { .callbar { padding: 12px 16px 0; } }
 
   /* on a phone the pages are a bar at the bottom of the screen; it sits outside .app, which contains fixed boxes */
@@ -123,8 +132,8 @@ export const PANEL_CSS = `
   :host([compact]) #bnav .nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :host([compact]) main { padding-bottom: 96px !important; }
 
-  main { padding: 24px 24px 64px; }
-  @container app (max-width: 600px) { main { padding: 16px 16px 56px; } .header { padding-left: 16px; padding-right: 16px; } }
+  main { padding: 12px 24px 64px; }
+  @container app (max-width: 600px) { main { padding: 12px 16px 56px; } .header { padding-left: 16px; padding-right: 16px; } }
 
   /* shared bits */
   .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 11px; border-radius: 13px; background: var(--neutral-soft); color: var(--neutral-text); font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -1519,7 +1528,7 @@ export const PANEL_CSS = `
   /* box, Wi-Fi and switching over */
   .dot.warn { background: var(--warn); }
   .dot.bad { background: var(--bad); }
-  #migbanner .banner { margin-bottom: 16px; }
+  #migbanner .banner { margin-bottom: 12px; }
   #box-view > * + *, #wlan-view > * + *, #migrate-view > * + * { margin-top: var(--gap); }
   #box-view .two > .card { margin-top: 0; }
   .bad-ico { color: var(--bad); display: inline-flex; }
@@ -1949,6 +1958,7 @@ export const PANEL_CSS = `
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */
   #overview-view > * + * { margin-top: var(--gap); }
+  #overview-view > .sr + * { margin-top: 0; }
   .tiles5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
   @container app (max-width: 600px) { .tiles5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stile { --tone: var(--accent); position: relative; display: block; min-width: 0; padding: 14px 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 9%, var(--surface)), var(--surface) 72%); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s; }
@@ -2018,7 +2028,14 @@ export const PANEL_CSS = `
   .stile .s { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
   .stile .s > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ovcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); align-items: stretch; }
-  @container app (min-width: 900px) { .ovcols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+  /* the columns and the gap of the tiles above, so that the edges meet: three and two of five tiles.
+     Below 950 px the five tiles no longer fit side by side. Without the phone there are four: two and two */
+  @container app (min-width: 950px) {
+    .ovcols { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 12px; }
+    .ovcols > :first-child { grid-column: span 3; } .ovcols > :last-child { grid-column: span 2; }
+    .tiles5:has(> :last-child:nth-child(4)) + .ovcols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .tiles5:has(> :last-child:nth-child(4)) + .ovcols > :first-child { grid-column: span 2; }
+  }
   .ovcols > .card + .card { margin-top: 0; }
   .ovside { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
   .ovside > .card { margin-top: 0; }

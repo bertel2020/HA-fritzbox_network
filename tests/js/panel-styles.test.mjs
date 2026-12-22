@@ -40,3 +40,25 @@ test("after a failed load the removed devices do not go on loading", () => {
   assert.match(cleanup.renderHidden({ cleanup: null, cleanupFailed: false }, t), /class="empty"/);
   assert.match(PANEL_CSS, /#hidden:empty \{ display: none; \}/);
 });
+
+test("the header is as high as the header of Home Assistant, its line included", () => {
+  const height = "min-height: calc(var(--header-height, 56px) - 1px)";
+  assert.ok(PANEL_CSS.match(/^\s*\.brand \{[^}]*\}/m)[0].includes(height));
+  // title and line below it are about 40px: with more than 4px around them the header grows past that
+  assert.match(PANEL_CSS.match(/^\s*\.brand \{[^}]*\}/m)[0], /padding: 4px 0;/);
+  assert.ok(PANEL_CSS.match(/^\s*nav button \{[^}]*\}/m)[0].includes(height));
+  assert.doesNotMatch(PANEL_CSS, /\.brand \{ min-height: 5/);
+});
+
+test("the two cards of the overview end where the tiles above them end: three and two of five", () => {
+  assert.match(PANEL_CSS, /\.ovcols \{ grid-template-columns: repeat\(5, minmax\(0, 1fr\)\); column-gap: 12px; \}/);
+  assert.match(PANEL_CSS, /\.ovcols > :first-child \{ grid-column: span 3; \} \.ovcols > :last-child \{ grid-column: span 2; \}/);
+  assert.match(PANEL_CSS.match(/^\s*\.tiles5 \{[^}]*\}/m)[0], /gap: 12px/);
+});
+
+test("every page starts the same short way below the header", () => {
+  const paddings = [...PANEL_CSS.matchAll(/(?:^|\{)\s*main \{ padding: ([^;}]+)/gm)].map((m) => m[1].split(" ")[0]);
+  assert.deepEqual(paddings, ["12px", "12px"]);
+  // the title for screen readers takes no room, so what follows it takes no gap either
+  assert.match(PANEL_CSS, /#overview-view > \.sr \+ \* \{ margin-top: 0; \}/);
+});

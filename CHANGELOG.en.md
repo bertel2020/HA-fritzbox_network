@@ -6,7 +6,12 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
+- Panel: the space between the header and the content is smaller and the same on every page.
 - Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.
+- Panel: the two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
+- **Panel: header**
+  - It is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
+  - The link to the settings of the integration is no longer at the top right but under "Manage", at the end of the row of pages. Only while the panel cannot load data does it stay at the top.
 - Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
 - **Panel: device list**
   - Sorting, sort direction and grouping are remembered in this browser ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
