@@ -210,6 +210,7 @@ Voraussetzung ist **Home Assistant 2026.8 oder neuer**. Alles Weitere (Installat
 
 ## Ausblick
 
+- **Geplant**: eine zuschaltbare Glasfaser-Auswertung (GPON/SFP) für FRITZ!Boxen am Glasfaseranschluss: optische Sende- und Empfangsleistung, Daten zum SFP-Modul und zur PON-Verbindung.
 - **Später, nur bei Bedarf**: ein eigener Verlauf für Roaming in der Detailseite.
 
 ## Mitwirken

@@ -210,6 +210,7 @@ Both can run side by side, but then every device exists twice; to switch, let th
 
 ## Roadmap
 
+- **Planned**: optional fiber telemetry (GPON/SFP) for FRITZ!Boxes on a fiber line: optical transmit and receive power, data of the SFP module and of the PON connection.
 - **Later, only if it is needed**: a course of roaming of its own on the device page.
 
 ## Contributing
