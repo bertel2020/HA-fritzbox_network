@@ -41,6 +41,7 @@ import {
 import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
+import { renderAbout } from "./panel-about.js";
 import { gatewayCandidates, renderRoutes } from "./panel-routes.js";
 import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, cleanBpf, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
@@ -242,7 +243,7 @@ export const TAB_GROUPS = {
   internet: ["internet", "volume", "ports", "vpn"],
   box: ["box", "check", "log", "capture"],
   phone: ["phone"],
-  devices: ["filter", "cleanup", "migrate", "look"],
+  devices: ["filter", "cleanup", "migrate", "look", "about"],
 };
 export const TABS = Object.keys(TAB_GROUPS);
 
@@ -1538,6 +1539,7 @@ class FritzboxNetworkPanel extends HTMLElement {
           <div id="wlan-view" hidden></div>
           <div id="migrate-view" hidden></div>
           <div class="col" id="look-view" hidden></div>
+          <div class="col" id="about-view" hidden></div>
           <div class="col" id="cleanup-view" hidden>
             <div class="phead"><h1 class="sr">${t.cleanup.title}</h1></div>
             <section class="card pad">
@@ -1654,6 +1656,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     else if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
   }
 
+  _renderAbout() {
+    const version = this._entries.find((e) => e.entry_id === this._entryId)?.version;
+    this._set("about-view", renderAbout({ version, ...this._state.data.box }, { t: this._t }));
+  }
+
   _renderBox() {
     const box = this.shadowRoot.querySelector("#box");
     if (!box) return;
@@ -1720,7 +1727,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
     root.querySelector("#device-view").hidden = !ready || !onDevice;
-    for (const page of ["overview", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "wlan", "addresses", "routes", "cleanup", "filter", "migrate", "look"]) {
+    for (const page of ["overview", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "wlan", "addresses", "routes", "cleanup", "filter", "migrate", "look", "about"]) {
       root.querySelector(`#${page}-view`).hidden = !ready || tab !== page;
     }
     root.querySelector("#live-chip").hidden = !ready;
@@ -1752,6 +1759,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (tab === "wlan") return this._renderWlan();
     if (tab === "migrate") return this._renderMigrate();
     if (tab === "look") return this._set("look-view", renderLookPage(this._look, t));
+    if (tab === "about") return this._renderAbout();
     if (tab === "cleanup") return this._renderCleanup();
     if (tab === "filter") return this._renderFilter();
     if (onDevice) return this._renderDetail();

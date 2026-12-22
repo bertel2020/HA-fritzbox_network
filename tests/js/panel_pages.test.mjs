@@ -60,6 +60,9 @@ const boxPage = await import(`${base}panel-box.js`);
 const wlanPage = await import(`${base}panel-wlan.js`);
 const migratePage = await import(`${base}panel-migrate.js`);
 const dialogs = await import(`${base}panel-dialogs.js`);
+const aboutPage = await import(`${base}panel-about.js`);
+const palette = await import(`${base}panel-palette.js`);
+const shared = await import(`${base}shared.js`);
 
 const t = texts.panelTexts("de");
 const en = texts.panelTexts("en");
@@ -137,15 +140,14 @@ test("VPN is offered only with WireGuard, switching over only while FRITZ!Box To
   const sub = panel.renderSubTabs("internet", t, { data: {} });
   assert.deepEqual([...sub.matchAll(/>([^<]+)<\/button>/g)].map((m) => m[1]), ["Verbindung", "Datenvolumen", "Portfreigaben"]);
   assert.match(panel.renderSubTabs("internet", t, { data: { vpn: [] } }), /Portfreigaben<\/button><button[^>]*data-tab="vpn"/);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: null }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: "failed" }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: null, rows: [] } }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: { entry_id: "c" }, rows: [] } }), ["filter", "cleanup", "migrate", "look"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: null }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: "failed" }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: null, rows: [] } }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: { entry_id: "c" }, rows: [] } }), ["filter", "cleanup", "migrate", "look", "about"]);
   assert.match(panel.renderSubTabs("filter", t, { migrate: { core: { entry_id: "c" } } }), /data-tab="migrate"[^>]*>Umsteigen/);
 });
 
 test("the new pages are routes of their own, an old or unknown one leads to the overview", async () => {
-  const shared = await import(`${base}shared.js`);
   for (const page of ["wlan", "box", "migrate", "vpn", "addresses", "routes", "volume", "ports", "check", "log", "capture"]) assert.deepEqual(shared.routeFromHash(`#/${page}`), { tab: page, device: null });
   assert.deepEqual(shared.routeFromHash("#/nonsense"), { tab: "overview", device: null });
   // the diagnosis moved into the box: its old address opens the connection test
@@ -624,7 +626,7 @@ test("the panel asks migrate/scan, shows the note, and Later takes it away", asy
   await p._loadMigrate({ quiet: true });
   assert.deepEqual(calls[0], { type: "fritzbox_network/migrate/scan", entry_id: "e1" });
   assert.match(p._html.migbanner, /FRITZ!Box Tools fragt dieselbe Box ab/);
-  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "migrate", "look"]);
+  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "migrate", "look", "about"]);
   p._onMigrateClick({ act: "mig-later" });
   assert.equal(p._state.migrateHidden, true);
   assert.equal(p._html.migbanner, "");
@@ -634,7 +636,7 @@ test("a failing scan leaves no note and no page to switch over", async () => {
   const { p } = makePanel({ "migrate/scan": Object.assign(new Error("Unknown command."), { code: "unknown_command" }) }, "filter");
   await p._loadMigrate({ quiet: true });
   assert.equal(p._state.migrate, null);
-  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "look"]);
+  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "look", "about"]);
   await p._loadMigrate();
   assert.equal(p._state.migrate, "failed");
 });
@@ -1094,7 +1096,6 @@ test("the radio check is on the Wi-Fi page; the connection test keeps its verdic
 });
 
 test("a page that loads shows the grey card, a failed read the card with Try again", async () => {
-  const shared = await import(`${base}shared.js`);
   assert.equal(shared.loadingCard(t), '<div class="card skel" aria-busy="true"><span class="sr">Lädt…</span><i></i><i></i><i></i></div>');
   const card = shared.errorCard(t, "Kaputt <b>", { retry: "x-retry", detail: "E 401" });
   assert.match(card, /role="alert"/);
@@ -1445,4 +1446,49 @@ test("a command that fails says so", async () => {
   press(p, { act: "known", rid: "aa01" });
   await settle();
   assert.match(root.els["#toast"].textContent, /nein/);
+});
+
+// ---------- Manage › About ----------
+
+const facts = { version: "1.30.0", model: "FRITZ!Box 7590", firmware: "8.25" };
+const links = (html) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)].map((m) => m[1]);
+const repo = "https://github.com/bertel2020/HA-fritzbox_network";
+
+test("About is the last page of Manage, has its address and is found by the search", () => {
+  assert.equal(panel.pagesOf("devices", { migrate: null }).at(-1), "about");
+  assert.deepEqual(shared.routeFromHash("#/about"), { tab: "about", device: null });
+  assert.equal(panel.groupOf("about"), "devices");
+  const row = panel.renderSubTabs("about", t, {});
+  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about">Über<\/button><\/div><a class="intout"/);
+  assert.match(panel.renderSubTabs("about", en, {}), />About<\/button>/);
+  const pages = panel.pagesOf("devices", {}).map((id) => ({ id, group: "devices" }));
+  const found = palette.searchPalette("about", palette.paletteEntries({ pages }, t));
+  assert.equal(found[0].items[0].hash, "#/about");
+});
+
+test("the head of About names the versions and the box, and leaves out what is unknown", () => {
+  assert.match(aboutPage.renderAbout(facts, { t }), /FRITZ!Box Cockpit<\/h2>\s*<p[^>]*>Version 1\.30\.0 · FRITZ!Box 7590 · FRITZ!OS 8\.25<\/p>/);
+  assert.match(aboutPage.renderAbout({ version: "1.30.0", model: null, firmware: "8.25" }, { t }), />Version 1\.30\.0 · FRITZ!OS 8\.25<\/p>/);
+  assert.match(aboutPage.renderAbout({ model: "<b>" }, { t }), />&lt;b&gt;<\/p>/);
+  assert.doesNotMatch(aboutPage.renderAbout({}, { t }), /Version|FRITZ!OS|undefined|null/);
+});
+
+test("the links of About lead out in a new tab, guide and changelog by language, and nothing is loaded from outside", () => {
+  const de = aboutPage.renderAbout(facts, { t });
+  const common = [repo, "https://buymeacoffee.com/bertel2020", "https://ko-fi.com/bertel2020", "https://paypal.me/RobertoMartins"];
+  assert.deepEqual(links(de), [`${repo}/blob/main/docs/USER-GUIDE.de.md`, `${repo}/blob/main/CHANGELOG.md`, `${repo}/issues/new/choose`, ...common]);
+  assert.deepEqual(links(aboutPage.renderAbout(facts, { t: en })), [`${repo}/blob/main/docs/USER-GUIDE.md`, `${repo}/blob/main/CHANGELOG.en.md`, `${repo}/issues/new/choose`, ...common]);
+  assert.equal([...de.matchAll(/target="_blank" rel="noopener noreferrer"/g)].length, 7);
+  assert.doesNotMatch(de, /src="http|url\(/);
+  for (const text of ["Hilfe", "Anleitung", "Was ist neu", "Fehler oder Idee melden", "Unterstützen", "Ein Hobbyprojekt, das kostenlos bleibt.", "Stern auf GitHub", "MIT-Lizenz. Ohne Gewähr. Inoffizielles Projekt ohne Verbindung zu AVM; FRITZ! und FRITZ!Box sind Marken ihrer Inhaber."]) assert.ok(de.includes(text), text);
+  const english = aboutPage.renderAbout(facts, { t: en });
+  for (const text of ["Help", "Guide", "What&#39;s new", "Report a bug or an idea", "Support", "A hobby project that stays free.", "Star on GitHub", "MIT license. No warranty. Unofficial project, not affiliated with AVM; FRITZ! and FRITZ!Box are trademarks of their owners."]) assert.ok(english.includes(text) || english.includes(text.replace("&#39;", "'")), text);
+});
+
+test("the panel draws About with the version of the chosen box", () => {
+  const { p } = makePanel({}, "about");
+  p._entries = [{ entry_id: "e1", title: "Zuhause", version: "9.8.7" }];
+  p._state.data = { nodes: [], clients: [], box: { model: "FRITZ!Box 6690", firmware: "8.03" } };
+  p._update();
+  assert.match(p.shadowRoot.els["#about-view"].innerHTML, /Version 9\.8\.7 · FRITZ!Box 6690 · FRITZ!OS 8\.03/);
 });

@@ -24,6 +24,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 import requests
 import voluptuous as vol
@@ -501,6 +502,11 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
         ],
         "internet": _internet(coordinator),
         "firmware": _firmware(coordinator),
+        # what the box is and runs, for the About page: also where it offers no newer firmware
+        "box": {
+            "model": coordinator.client.model_name,
+            "firmware": coordinator.installed_firmware,
+        },
         "vpn": _vpn(coordinator),
         "ring": captures.overview() if captures else None,
         "nodes": nodes,
@@ -589,11 +595,15 @@ def ws_subscribe_topology(
 def ws_entries(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The boxes the panel can show, so it can offer a choice when there are several."""
+    """The boxes the panel can show, so it can offer a choice when there are several.
+
+    Each names the version of the integration (from the manifest) for the About page.
+    """
+    version = str(async_get_loaded_integration(hass, DOMAIN).version)
     connection.send_result(
         msg["id"],
         [
-            {"entry_id": entry.entry_id, "title": entry.title}
+            {"entry_id": entry.entry_id, "title": entry.title, "version": version}
             for entry in hass.config_entries.async_loaded_entries(DOMAIN)
         ],
     )

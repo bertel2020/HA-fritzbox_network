@@ -103,6 +103,15 @@ export const PANEL_CSS = `
   @container app (max-width: 1180px) { nav { order: 3; flex: 1 1 100%; } nav button { min-height: 44px; } }
   @container app (max-width: 760px) { .menu { display: grid; } }
   @container app (max-width: 600px) { .header-end .managebtn { display: none; } }
+  .abouthead { display: flex; align-items: center; gap: 16px; }
+  .abouthead img { flex: none; border-radius: 12px; }
+  .abouthead h2 { margin: 0; }
+  .abouthead p { margin: 4px 0 0; color: var(--muted); }
+  .aboutlinks > p { margin: 0 0 8px; color: var(--muted); }
+  .aboutlinks a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0 -10px; padding: 0 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+  .aboutlinks a:hover { background: var(--soft); }
+  .aboutlinks a svg { flex: none; color: var(--muted); }
+  .col > p.aboutfine { font-size: 12px; color: var(--muted); }
   .lookgroup [role="radiogroup"] { display: flex; flex-direction: column; gap: 2px; margin: 4px -10px 0; }
   .lookgroup [role="radio"] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 8px; text-align: left; width: 100%; }
   .lookgroup .swatch { width: 16px; height: 16px; cursor: default; flex: none; }
@@ -527,6 +536,7 @@ export const PANEL_CSS = `
   .pheadrow > .subtabs { margin-bottom: 0; }
   @container app (max-width: 600px) { .seg.subtabs button { min-height: 44px; } }
   @container app (max-width: 400px) { .seg.subtabs { gap: 0; } .seg.subtabs button { padding: 0 6px; } }
+  @container app (max-width: 400px) { .subrow > .seg.subtabs:has(> button:nth-child(5)) button { padding: 0 3px; font-size: clamp(11px, 3.1vw, 14px); } }
   .pheadrow:has(> .subtabs) { margin-bottom: var(--gap); }
   /* wide: the line runs under the whole row, the buttons of the page stand on it beside the pages */
   @container app (min-width: 601px) {

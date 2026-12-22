@@ -4,6 +4,11 @@ All notable changes to this integration are recorded here.
 
 ## 1.30.0 – 2026-12-22
 
+### Added
+
+- **Panel: "About" page** under "Manage"
+  - Version of the integration, box model and FRITZ!OS, with links to the guide, the changes, bug reports and ways to support the project. Opening it loads nothing from outside.
+
 ### Changed
 
 - Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.

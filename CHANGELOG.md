@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## 1.30.0 – 2026-12-22
 
+### Neu
+
+- **Panel: Seite „Über“** unter „Verwalten“
+  - Version der Integration, Box-Modell und FRITZ!OS, dazu Links zu Anleitung, Änderungen, Fehlermeldung und Unterstützung. Beim Öffnen wird nichts von außen geladen.
+
 ### Geändert
 
 - Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.

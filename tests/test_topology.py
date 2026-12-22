@@ -2,6 +2,8 @@
 
 import asyncio
 from dataclasses import replace
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -324,7 +326,25 @@ async def test_entries_lists_the_boxes(hass, hass_ws_client, fake_client, entry)
     result = await client.receive_json()
 
     assert result["success"]
-    assert result["result"] == [{"entry_id": entry.entry_id, "title": entry.title}]
+    manifest = Path(__file__).parents[1] / "custom_components/fritzbox_network/manifest.json"
+    version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+    assert result["result"] == [
+        {"entry_id": entry.entry_id, "title": entry.title, "version": version}
+    ]
+
+
+async def test_topology_names_the_box_and_its_fritz_os(hass, hass_ws_client, fake_client, entry):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    event = await _subscribe(client, entry_id=entry.entry_id)
+
+    coordinator = entry.runtime_data
+    assert event["box"] == {
+        "model": coordinator.client.model_name,
+        "firmware": coordinator.installed_firmware,
+    }
+    assert event["box"]["model"]
 
 
 async def test_entries_needs_an_administrator(

@@ -1573,7 +1573,7 @@ test("the gear of Manage is the current page on all of its pages, and each page 
   assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter">Einbinden/);
   assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup">Aufräumen/);
   assert.doesNotMatch(switchBar, /aria-pressed/);
-  assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look"]);
+  assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look", "about"]);
 });
 
 const radioPage = await import(`${base}panel-radio.js`);

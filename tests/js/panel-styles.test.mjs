@@ -62,3 +62,7 @@ test("every page starts the same short way below the header", () => {
   // the title for screen readers takes no room, so what follows it takes no gap either
   assert.match(PANEL_CSS, /#overview-view > \.sr \+ \* \{ margin-top: 0; \}/);
 });
+
+test("five pages of Manage fit a phone: their row gets smaller type there", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 400px\) \{ \.subrow > \.seg\.subtabs:has\(> button:nth-child\(5\)\) button \{ padding: 0 3px; font-size: clamp\(11px, 3\.1vw, 14px\); \} \}/);
+});
