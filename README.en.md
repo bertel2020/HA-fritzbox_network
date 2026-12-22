@@ -171,7 +171,7 @@ More on the page about the [ring buffer](docs/RINGBUFFER.md).
 - **Mesh**: The FRITZ!Box and its repeaters are devices of their own with model, firmware and the number of connected devices.
 - **Tidy**: Offline devices can be deleted by hand and stay hidden; in the panel a single one can be deleted in the FRITZ!Box as well, if you wish. Plus filters for the guest network, private MAC addresses and single devices, and an option not to create devices for offline hosts.
 - **Gentle**: The devices come from two requests per poll (host list and mesh), not from one per device; much else is read less often or only when needed.
-- **Easy setup**: A new address or a new password without setting up again, diagnostics to share.
+- **Easy setup**: A new address or a new password without setting up again, diagnostics to share (also right in the panel under Manage › Help and info).
 
 ## How it differs from "AVM FRITZ!Box Tools"
 
@@ -206,7 +206,7 @@ Both can run side by side, but then every device exists twice; to switch, let th
 - Communication with the FRITZ!Box stays on your local network. Only the connection test (Box › Connection test) reaches the internet: at the press of its button it connects to `1.1.1.1`, the IPv6 address of the same service and `example.org`, and every 5 minutes if you switch on its history.
 - MAC and IP addresses and device names appear as entity attributes in Home Assistant; whoever has access there can see them.
 - Packet captures can contain passwords and other private data; they are in the configuration folder and so in backups.
-- The diagnostics remove MAC and IP addresses, names, credentials and the address of the box.
+- The diagnostics remove the MAC and IP addresses and names of the devices, credentials and the address of the box. Your own settings (such as a capture filter) and Wi-Fi names may be in it; look through the file before you share it.
 
 ## Roadmap
 
