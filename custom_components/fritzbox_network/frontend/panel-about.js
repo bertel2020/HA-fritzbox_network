@@ -15,6 +15,7 @@ export function renderAbout({ version, model, firmware } = {}, { t }) {
   const line = [version ? `Version ${version}` : "", model, firmware ? `FRITZ!OS ${firmware}` : ""].filter(Boolean).join(" · ");
   return `<div class="phead"><h1 class="sr">${escapeHtml(t.tabs.about)}</h1></div>
     <section class="card pad abouthead"><img src="${ICON_URL}" alt="" width="56" height="56"><div><h2>FRITZ!Box Cockpit</h2>${line ? `<p>${escapeHtml(line)}</p>` : ""}</div></section>
+    <div class="aboutcols">
     <section class="card pad aboutlinks"><h2>${escapeHtml(a.help)}</h2>
       ${link(`${REPO}/blob/main/${a.guideFile}`, a.guide)}
       ${link(`${REPO}/blob/main/${a.newsFile}`, a.news)}
@@ -23,6 +24,6 @@ export function renderAbout({ version, model, firmware } = {}, { t }) {
       ${link(REPO, a.star)}
       ${link("https://buymeacoffee.com/bertel2020", "Buy Me a Coffee")}
       ${link("https://ko-fi.com/bertel2020", "Ko-fi")}
-      ${link("https://paypal.me/RobertoMartins", "PayPal")}</section>
+      ${link("https://paypal.me/RobertoMartins", "PayPal")}</section></div>
     <p class="aboutfine">${escapeHtml(a.fine)}</p>`;
 }

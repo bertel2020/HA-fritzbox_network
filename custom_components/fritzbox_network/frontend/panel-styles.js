@@ -103,6 +103,9 @@ export const PANEL_CSS = `
   @container app (max-width: 1180px) { nav { order: 3; flex: 1 1 100%; } nav button { min-height: 44px; } }
   @container app (max-width: 760px) { .menu { display: grid; } }
   @container app (max-width: 600px) { .header-end .managebtn { display: none; } }
+  .aboutcols { display: grid; gap: 12px; }
+  .aboutcols > section.card { margin: 0; }
+  @container app (min-width: 700px) { .aboutcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .abouthead { display: flex; align-items: center; gap: 16px; }
   .abouthead img { flex: none; border-radius: 12px; }
   .abouthead h2 { margin: 0; }
