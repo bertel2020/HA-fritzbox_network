@@ -1,6 +1,8 @@
-"""Actions: rename or wake a device, switch a route, record traffic, tidy up VPN entities."""
+"""Actions: rename, wake or block a device, switch a route, record traffic, tidy up VPN entities."""
 
 from __future__ import annotations
+
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -11,6 +13,7 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.helpers.service import async_extract_entity_ids
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .capture import (
@@ -49,6 +52,9 @@ NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
 
 SERVICE_SET_NAME = "set_name"
 SERVICE_WAKE_ON_LAN = "wake_on_lan"
+SERVICE_BLOCK_INTERNET = "block_internet"
+# a timed block ends; for longer ones there is the switch
+MAX_BLOCK = timedelta(days=7)
 SERVICE_CAPTURE = "capture"
 SERVICE_RING_SAVE = "ring_save"
 # the entities that stand for a ring buffer, when an action names one as its target
@@ -83,6 +89,16 @@ SET_NAME_SCHEMA = vol.Schema(
     }
 )
 WAKE_ON_LAN_SCHEMA = vol.Schema({**cv.TARGET_FIELDS})
+BLOCK_INTERNET_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Exclusive("duration", "end"): cv.positive_time_period,
+            vol.Exclusive("until", "end"): cv.datetime,
+            **cv.TARGET_FIELDS,
+        }
+    ),
+    cv.has_at_least_one_key("duration", "until"),
+)
 SET_ROUTE_SCHEMA = vol.Schema(
     {
         # the network as the panel names it, "10.8.0.0/24"
@@ -168,9 +184,12 @@ def _is_box(coordinator: FritzNetworkCoordinator, host: Host) -> bool:
 
 
 async def _async_targets(
-    hass: HomeAssistant, call: ServiceCall
+    hass: HomeAssistant, call: ServiceCall, *, by_device: bool = False
 ) -> list[tuple[FritzNetworkCoordinator, Host]]:
-    """The devices of this integration a call aims at, by device, area or entity; never a box."""
+    """The devices of this integration a call aims at, by device, area or entity; never a box.
+
+    With ``by_device`` a named device counts even while none of its entities is enabled.
+    """
     registry = er.async_get(hass)
     # (box, MAC): an entity belongs to one box, and only that box is asked about its device
     wanted: set[tuple[str, str]] = set()
@@ -185,6 +204,20 @@ async def _async_targets(
         serial = config_entry.runtime_data.serial
         if (parts := split_client_uid(entry.unique_id, serial)) is not None:
             wanted.add((config_entry.entry_id, parts[0]))
+    if by_device:
+        devices = dr.async_get(hass)
+        named = set(cv.ensure_list(call.data.get("device_id")))
+        wanted.update(
+            (config_entry.entry_id, mac)
+            for config_entry in hass.config_entries.async_loaded_entries(DOMAIN)
+            for mac in config_entry.runtime_data.all_hosts
+            if (
+                device := devices.async_get_device_by_connection(
+                    (dr.CONNECTION_NETWORK_MAC, mac), config_entry.entry_id
+                )
+            )
+            and device.id in named
+        )
     targets = [
         (config_entry.runtime_data, host)
         for config_entry in hass.config_entries.async_loaded_entries(DOMAIN)
@@ -234,6 +267,31 @@ async def _async_wake_on_lan(call: ServiceCall) -> None:
     for coordinator, host in await _async_targets(call.hass, call):
         _require_rights(coordinator)
         await _async_failing(coordinator.async_wake_on_lan(host))
+
+
+async def _async_block_internet(call: ServiceCall) -> None:
+    """Block the internet access of devices for a while; it comes back on its own."""
+    await _require_admin(call)
+    now = dt_util.utcnow()
+    if (duration := call.data.get("duration")) is not None:
+        length = duration
+    else:
+        # without a time zone it is the time of Home Assistant
+        length = dt_util.as_utc(call.data["until"]) - now
+    if length <= timedelta(0):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="block_in_past")
+    if length > MAX_BLOCK:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="block_too_long")
+    until = now + length
+    blocked = False
+    # by the device too: the panel blocks devices whose switch is disabled
+    for coordinator, host in await _async_targets(call.hass, call, by_device=True):
+        _require_rights(coordinator)
+        # False: blocked for good already, which a timed block must never lift
+        if await _async_failing(coordinator.async_block_until(host, until)):
+            blocked = True
+    if not blocked:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="already_blocked")
 
 
 async def _async_set_route(call: ServiceCall) -> None:
@@ -472,6 +530,9 @@ def async_register(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_NAME, _async_set_name, SET_NAME_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_WAKE_ON_LAN, _async_wake_on_lan, WAKE_ON_LAN_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_BLOCK_INTERNET, _async_block_internet, BLOCK_INTERNET_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_CAPTURE, _async_capture, CAPTURE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_RING_SAVE, _async_ring_save, RING_SAVE_SCHEMA)

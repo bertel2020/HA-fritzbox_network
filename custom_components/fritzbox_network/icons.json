@@ -319,5 +319,10 @@
         "default": "mdi:filter-outline"
       }
     }
+  },
+  "services": {
+    "block_internet": {
+      "service": "mdi:web-clock"
+    }
   }
 }

@@ -3,10 +3,12 @@
 from dataclasses import replace
 from datetime import timedelta
 
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.fritzbox_network.const import DOMAIN
+from custom_components.fritzbox_network.websocket_api import build_topology
 
 from .conftest import BOX, LAN, OFFLINE, WLAN
 
@@ -297,6 +299,36 @@ async def test_a_device_action_refuses_unknown_values_devices_and_missing_rights
     )
     assert refused["error"]["code"] == "unauthorized"
     assert not [c for c in fake_client.calls if c[0] in ("priority", "profile")]
+
+
+async def test_the_client_data_tells_about_a_timed_block_even_with_the_switch_disabled(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _setup(hass, entry)
+    free = "02:00:00:00:00:0b"
+    er.async_get(hass).async_update_entity(
+        "switch.fritz_02000000000b_internet_access",
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    await hass.async_block_till_done()
+    until = dt_util.utcnow() + timedelta(hours=1)
+
+    def client(mac):
+        return next(c for c in build_topology(hass, coordinator)["clients"] if c["mac"] == mac)
+
+    assert client(free)["blocked_until"] is None
+    assert client(free)["release_pending"] is False
+
+    await coordinator.async_block_until(coordinator.data.hosts[free], until)
+
+    assert client(free)["blocked_until"] == until.isoformat()
+    assert client(free)["release_pending"] is False
+
+    # ended, but the box has not been told yet
+    coordinator.blocks.async_stop()
+    freezer.tick(timedelta(hours=1, seconds=1))
+
+    assert client(free)["release_pending"] is True
 
 
 async def test_a_switch_for_a_device_without_an_address_is_refused(

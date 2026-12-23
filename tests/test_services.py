@@ -1,12 +1,14 @@
 """The actions: rename a device in the box, wake a device up."""
 
 from dataclasses import replace
+from datetime import timedelta
 from unittest.mock import patch
 
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous as vol
@@ -193,6 +195,7 @@ async def test_the_actions_refuse_a_user_who_is_no_administrator(
         ("set_route", {"network": "10.8.0.0/24", "enabled": True}),
         ("set_guest_wifi_password", {"length": 12}),
         ("remove_unavailable_vpn", {}),
+        ("block_internet", {"duration": {"hours": 1}, "device_id": device_id}),
     )
     for service, data in calls:
         with pytest.raises(Unauthorized):
@@ -203,7 +206,7 @@ async def test_the_actions_refuse_a_user_who_is_no_administrator(
                 blocking=True,
                 context=Context(user_id=hass_read_only_user.id),
             )
-    assert not [c for c in fake_client.calls if c[0] == "name"]
+    assert not [c for c in fake_client.calls if c[0] in ("name", "internet")]
 
 
 async def test_the_actions_run_for_an_administrator(hass, fake_client, entry, hass_admin_user):
@@ -291,3 +294,174 @@ async def test_with_two_boxes_an_action_wants_to_know_which(
     )
     await hass.async_block_till_done()
     assert len(fake_client.calls) == before[0]
+
+
+# online and free; the LAN device of the capture is blocked in the box already
+OTHER = "02:00:00:00:00:0b"
+
+
+def _switched(client):
+    return [call for call in client.calls if call[0] == "internet"]
+
+
+def _ip(client, mac):
+    return next(h.ip for h in client.hosts if h.mac == mac)
+
+
+async def _block(hass, entry, *macs, **data):
+    await hass.services.async_call(
+        DOMAIN,
+        "block_internet",
+        {**data, "device_id": [_device_id(hass, entry, mac) for mac in macs]},
+        blocking=True,
+    )
+
+
+async def test_block_internet_for_a_duration(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry)
+
+    await _block(hass, entry, WLAN, duration={"minutes": 30})
+
+    assert _switched(fake_client) == [("internet", _ip(fake_client, WLAN), False)]
+    assert coordinator.blocked_until(WLAN) == dt_util.utcnow() + timedelta(minutes=30)
+    state = hass.states.get("switch.fritz_020000000003_internet_access")
+    assert state.attributes["blocked_until"] == coordinator.blocked_until(WLAN).isoformat()
+    other = hass.states.get("switch.fritz_020000000004_internet_access")
+    assert other.attributes["blocked_until"] is None
+
+
+async def test_block_internet_until_a_time(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry)
+    until = dt_util.utcnow().replace(microsecond=0) + timedelta(hours=3)
+    # without a time zone it is the time of Home Assistant, as the date and time field sends it
+    local = dt_util.as_local(until).strftime("%Y-%m-%d %H:%M:%S")
+
+    await _block(hass, entry, WLAN, until=local)
+
+    assert coordinator.blocked_until(WLAN) == until
+
+
+@pytest.mark.parametrize("data", [{}, {"duration": {"hours": 1}, "until": "2099-01-01 00:00:00"}])
+async def test_block_internet_needs_exactly_one_of_duration_and_until(
+    hass, fake_client, entry, data
+):
+    await _setup(hass, entry)
+
+    with pytest.raises(vol.Invalid):
+        await _block(hass, entry, WLAN, **data)
+    assert _switched(fake_client) == []
+
+
+async def test_block_internet_refuses_more_than_7_days_and_the_past(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _setup(hass, entry)
+    now = dt_util.utcnow()
+
+    for data, key in (
+        ({"duration": {"days": 7, "seconds": 1}}, "block_too_long"),
+        ({"until": (now + timedelta(days=8)).isoformat()}, "block_too_long"),
+        ({"duration": {"seconds": 0}}, "block_in_past"),
+        ({"until": (now - timedelta(minutes=1)).isoformat()}, "block_in_past"),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await _block(hass, entry, WLAN, **data)
+        assert err.value.translation_key == key, data
+    assert _switched(fake_client) == []
+
+    await _block(hass, entry, WLAN, duration={"days": 7})
+    assert coordinator.blocked_until(WLAN) == now + timedelta(days=7)
+
+
+async def test_block_internet_skips_permanently_blocked(hass, fake_client, entry):
+    fake_client.hosts = [
+        replace(h, wan_access=False) if h.mac == WLAN else h for h in fake_client.hosts
+    ]
+    coordinator = await _setup(hass, entry)
+
+    await _block(hass, entry, WLAN, OTHER, duration={"hours": 1})
+
+    assert _switched(fake_client) == [("internet", _ip(fake_client, OTHER), False)]
+    assert coordinator.blocked_until(WLAN) is None
+    assert coordinator.blocked_until(OTHER) is not None
+
+
+async def test_block_internet_raises_when_nothing_was_blocked(hass, fake_client, entry):
+    fake_client.hosts = [
+        replace(h, wan_access=False) if h.mac == WLAN else h for h in fake_client.hosts
+    ]
+    await _setup(hass, entry)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _block(hass, entry, WLAN, duration={"hours": 1})
+
+    assert err.value.translation_key == "already_blocked"
+    assert _switched(fake_client) == []
+
+
+async def test_block_internet_needs_admin_and_write_rights(
+    hass, fake_client, entry, hass_read_only_user, hass_admin_user
+):
+    coordinator = await _setup(hass, entry)
+    data = {"duration": {"hours": 1}, "device_id": _device_id(hass, entry, WLAN)}
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "block_internet",
+            data,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    coordinator.can_write = False
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(DOMAIN, "block_internet", data, blocking=True)
+    assert err.value.translation_key == "no_write_rights"
+    assert _switched(fake_client) == []
+
+    coordinator.can_write = True
+    await hass.services.async_call(
+        DOMAIN,
+        "block_internet",
+        data,
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    assert len(_switched(fake_client)) == 1
+
+
+async def test_block_internet_of_a_device_whose_entities_are_all_disabled(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    device_id = _device_id(hass, entry, WLAN)
+    registry = er.async_get(hass)
+    for found in er.async_entries_for_device(registry, device_id):
+        registry.async_update_entity(found.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    await _block(hass, entry, WLAN, duration={"hours": 1})
+
+    assert coordinator.blocked_until(WLAN) is not None
+
+
+async def test_block_internet_with_two_boxes_only_the_devices_box(hass, fake_client, entry):
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="SERIAL2",
+        title="Box B",
+        data={"host": "192.168.2.1", "username": "u", "password": "p"},
+    )
+    second.add_to_hass(hass)
+    other = FakeClient()
+    other.serial_number = "SERIAL2"
+    with patch(
+        "custom_components.fritzbox_network.FritzNetworkClient",
+        side_effect=lambda **kw: other if kw["host"] == "192.168.2.1" else fake_client,
+    ):
+        coordinator = await _setup(hass, entry)
+
+    await _block(hass, second, WLAN, duration={"hours": 1})
+
+    assert _switched(fake_client) == []
+    assert _switched(other) == [("internet", _ip(other, WLAN), False)]
+    assert coordinator.blocked_until(WLAN) is None
+    assert second.runtime_data.blocked_until(WLAN) is not None

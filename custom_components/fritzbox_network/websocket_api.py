@@ -484,6 +484,10 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "speed": host.speed,
                 "vpn": host.vpn,
                 "wan_access": host.wan_access,
+                "blocked_until": until.isoformat()
+                if (until := coordinator.blocked_until(host.mac))
+                else None,
+                "release_pending": coordinator.release_pending(host.mac),
                 "priority": host.priority,
                 "filter_profile": coordinator.filter_profiles.get(host.filter_profile or ""),
                 "filter_profile_id": host.filter_profile,

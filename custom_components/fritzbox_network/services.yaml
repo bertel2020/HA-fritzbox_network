@@ -14,6 +14,21 @@ wake_on_lan:
     entity:
       integration: fritzbox_network
 
+block_internet:
+  target:
+    entity:
+      integration: fritzbox_network
+  fields:
+    duration:
+      required: false
+      selector:
+        duration:
+          enable_day: true
+    until:
+      required: false
+      selector:
+        datetime:
+
 set_route:
   fields:
     config_entry_id:

@@ -721,6 +721,11 @@ class FritzNetworkInternetAccess(_HostSwitch):
         host = self.host
         return None if host is None or host.wan_access is None else host.wan_access
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        until = self.coordinator.blocked_until(self._mac)
+        return {"blocked_until": until.isoformat() if until else None}
+
     async def _call(self, host: Host, value: bool) -> None:
         await self.coordinator.async_set_internet_access(host, value)
 

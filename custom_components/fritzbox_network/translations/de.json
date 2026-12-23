@@ -411,7 +411,12 @@
         "name": "Ringpuffer"
       },
       "internet_access": {
-        "name": "Internetzugang"
+        "name": "Internetzugang",
+        "state_attributes": {
+          "blocked_until": {
+            "name": "Gesperrt bis"
+          }
+        }
       },
       "priority": {
         "name": "Priorisierung"
@@ -669,6 +674,15 @@
     },
     "ring_save_failed": {
       "message": "Der Ringpuffer wurde nicht gesichert: {error}"
+    },
+    "already_blocked": {
+      "message": "Nichts wurde gesperrt: Der Internetzugang ist bereits gesperrt."
+    },
+    "block_too_long": {
+      "message": "Eine Zeitsperre dauert höchstens 7 Tage."
+    },
+    "block_in_past": {
+      "message": "Das Ende der Sperre muss in der Zukunft liegen."
     }
   },
   "issues": {
@@ -810,6 +824,20 @@
     "remove_unavailable_vpn": {
       "name": "Nicht verfügbare VPN-Entitäten entfernen",
       "description": "Entfernt die Entitäten von WireGuard-Verbindungen, die es auf der Box nicht mehr gibt, etwa nach dem Löschen oder Umbenennen. Tut nichts, solange die Box keine Liste der Verbindungen nennt."
+    },
+    "block_internet": {
+      "name": "Internet auf Zeit sperren",
+      "description": "Sperrt Geräte für eine Weile vom Internet; die Freigabe kommt von allein. Genau eines von Dauer oder Ende angeben. Bereits gesperrte Geräte bleiben, wie sie sind.",
+      "fields": {
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange gesperrt wird, höchstens 7 Tage."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wann der Zugang wieder frei ist, höchstens 7 Tage im Voraus."
+        }
+      }
     },
     "set_route": {
       "name": "Route schalten",

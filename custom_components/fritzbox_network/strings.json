@@ -411,7 +411,12 @@
         "name": "Ring buffer"
       },
       "internet_access": {
-        "name": "Internet access"
+        "name": "Internet access",
+        "state_attributes": {
+          "blocked_until": {
+            "name": "Blocked until"
+          }
+        }
       },
       "priority": {
         "name": "Priority"
@@ -669,6 +674,15 @@
     },
     "ring_save_failed": {
       "message": "The ring buffer was not saved: {error}"
+    },
+    "already_blocked": {
+      "message": "Nothing was blocked: the internet access is already blocked."
+    },
+    "block_too_long": {
+      "message": "A timed block lasts 7 days at most."
+    },
+    "block_in_past": {
+      "message": "The end of the block has to be in the future."
     }
   },
   "issues": {
@@ -810,6 +824,20 @@
     "remove_unavailable_vpn": {
       "name": "Remove unavailable VPN entities",
       "description": "Removes the entities of WireGuard connections that no longer exist on the box, for example after one was deleted or renamed. Does nothing while the box tells no list of connections."
+    },
+    "block_internet": {
+      "name": "Block internet access",
+      "description": "Blocks the internet access of devices for a while; it comes back on its own. Give exactly one of duration or end. Devices that are already blocked are left as they are.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long to block, 7 days at most."
+        },
+        "until": {
+          "name": "Until",
+          "description": "When to allow the access again, 7 days ahead at most."
+        }
+      }
     },
     "set_route": {
       "name": "Switch route",
