@@ -1370,6 +1370,21 @@ test("leaving a field of the address page does not draw it anew: the next field 
   assert.equal(updated, 0);
 });
 
+test("deleting a group or an entry keeps the focus in its dialog or detail, so Escape still closes it", () => {
+  const run = (ds) => {
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    p._state = { tab: "addresses", addr: { own: { notes: {}, names: {}, muted: [], blocks: [{ id: 1 }], entries: [{ id: 2 }] } } };
+    p._saveOwn = () => {};
+    p._update = () => {};
+    const focused = [];
+    Object.defineProperty(p, "shadowRoot", { value: { activeElement: null, querySelector: (q) => ({ focus: () => focused.push(q) }) } });
+    p._onAddressClick(ds);
+    return focused;
+  };
+  assert.deepEqual(run({ adel: "1" }), ['#a-groups button[data-agroups="close"]']);
+  assert.deepEqual(run({ aentry: "del", aid: "2" }), ['[data-k="entry-new"], [data-k="ad-close"]']);
+});
+
 test("the address page draws the map, escapes names and says what it is still reading", () => {
   const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "<b>x</b>" } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: 150, blockMessage: "", progress: { done: 2, total: 5 } };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 900, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });

@@ -411,6 +411,9 @@ export class AddressMethods {
       this._focusDetail = false;
       this._focusChosen();
     }
+    // the button that deleted is gone: without a focus inside, Escape would not reach the page any more
+    const deleted = ds.adel ? '#a-groups button[data-agroups="close"]' : ds.aentry === "del" ? '[data-k="entry-new"], [data-k="ad-close"]' : null;
+    if (deleted) this.shadowRoot.querySelector(deleted)?.focus({ preventScroll: true });
     return true;
   }
 
