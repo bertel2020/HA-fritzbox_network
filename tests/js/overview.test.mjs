@@ -189,7 +189,7 @@ test("the palette finds devices by name, address and MAC, pages and actions in b
   // pages under their German and English names, with the tab before the page
   assert.deepEqual(labels("port")[0], ["pages", ["Internet › Portfreigaben"]]);
   assert.deepEqual(labels("port forwarding")[0], ["pages", ["Internet › Portfreigaben"]]);
-  assert.deepEqual(labels("aufr")[0], ["pages", ["Verwalten › Aufräumen"]]);
+  assert.deepEqual(labels("aufr")[0], ["pages", ["Einstellungen › Aufräumen"]]);
   assert.deepEqual(labels("uber"), [["pages", ["Übersicht"]]]);
   // actions, also the ones that only show on a search
   assert.deepEqual(labels("reconnect"), [["actions", ["Internet neu verbinden"]]]);

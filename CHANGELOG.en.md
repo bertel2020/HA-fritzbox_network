@@ -6,6 +6,9 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
+- **Panel: settings as in EnOcean Eltako**
+  - "Manage" is now called "Settings" and has that heading; the link to the integration stands in its own group "Home Assistant".
+  - The buttons under "Support" are taller and narrower, a little further apart; the star is a line icon like the others.
 - **Panel: applying the filter and leaving it**
   - The bar with "Apply changes" only appears when there is something to apply.
   - Leaving the page with open changes asks: Apply, Discard or Keep editing.

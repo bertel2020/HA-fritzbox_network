@@ -171,7 +171,7 @@ Mehr dazu auf der Seite zum [Ringpuffer](docs/RINGPUFFER.de.md).
 - **Mesh**: Die FRITZ!Box und ihre Repeater sind eigene Geräte mit Modell, Firmware und der Anzahl der verbundenen Geräte.
 - **Aufgeräumt**: Offline-Geräte lassen sich von Hand löschen und bleiben ausgeblendet; im Panel kannst du ein einzelnes auf Wunsch auch in der FRITZ!Box löschen. Dazu Filter für Gastnetz, private MAC-Adressen und einzelne Geräte, und eine Option, für Offline-Geräte keine Geräte anzulegen.
 - **Schonend**: Die Geräte kommen aus zwei Anfragen je Abfrage (Geräteliste und Mesh), nicht aus einer pro Gerät; vieles Weitere wird seltener oder nur bei Bedarf gelesen.
-- **Einfache Einrichtung**: Neue Adresse oder neues Kennwort ohne Neueinrichtung, Diagnosedaten zum Weitergeben (auch direkt im Panel unter Verwalten › Hilfe und Info).
+- **Einfache Einrichtung**: Neue Adresse oder neues Kennwort ohne Neueinrichtung, Diagnosedaten zum Weitergeben (auch direkt im Panel unter Einstellungen › Hilfe und Info).
 
 ## Unterschied zu „AVM FRITZ!Box Tools“
 

@@ -98,13 +98,14 @@ export const PANEL_CSS = `
   .side button[aria-selected="true"] { color: var(--on-accent); background: var(--accent); font-weight: 500; }
   .side .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .side .ssum, .side .go, .backlist { display: none; }
-  .side .intout { margin-top: -12px; }
+  .sidetabs + .sidegroup { margin-top: -2px; }
+  .settitle { margin: 0 0 14px; font-size: 24px; font-weight: 500; letter-spacing: -.01em; }
   .side .intout .t { flex: 1; }
   @container app (min-width: 700px) {
     .layout.manage { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
     /* stays in view beside a long page; below 1180 px the header has two rows */
     .side { position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow-y: auto; }
-    .sidegroup + .sidegroup { border-top: 1px solid var(--line); padding-top: 12px; }
+    .sidegroup + .sidegroup, .sidetabs + .sidegroup { border-top: 1px solid var(--line); padding-top: 12px; }
   }
   @container app (min-width: 1181px) { .side { top: 72px; max-height: calc(100vh - 88px); } }
   @container app (max-width: 699.98px) {
@@ -115,7 +116,8 @@ export const PANEL_CSS = `
     .sidegroup > span { padding: 10px 14px 4px; }
     .side button, .side .intout { min-height: 56px; padding: 6px 14px; border-radius: 0; color: var(--text); border-top: 1px solid var(--line-2); }
     .side button[aria-selected="true"] { color: var(--text); background: none; font-weight: 400; }
-    .side .intout { margin-top: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .sidetabs + .sidegroup { margin-top: 0; }
+    .settitle.deep { display: none; }
     .side .ssum { display: block; font-size: 13px; color: var(--muted); }
     .side .go { display: flex; color: var(--muted); }
   }
@@ -153,10 +155,11 @@ export const PANEL_CSS = `
   .aboutlinks svg { flex: none; width: 18px; height: 18px; }
   .aboutlinks > p, .aboutgive > p { margin: 0 0 12px; color: var(--muted); }
   .aboutlinks > p { margin: 4px 0 0; font-size: 13px; }
-  .gives { display: grid; grid-template-columns: minmax(0, 260px); gap: 8px; }
-  .gives .btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; text-decoration: none; }
+  /* as wide as the widest of them, all of them alike */
+  .gives { display: inline-flex; flex-direction: column; align-items: stretch; align-self: flex-start; gap: 10px; }
+  .gives .btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 186px; min-height: 44px; padding: 4px 20px; border: 1px solid var(--input-line); white-space: nowrap; text-decoration: none; }
   .gives svg { width: 18px; height: 18px; }
-  @container app (max-width: 600px) { .gives { grid-template-columns: minmax(0, 1fr); } }
+  @container app (max-width: 600px) { .gives { display: flex; align-self: stretch; } .gives .btn { justify-content: center; } }
   .col > p.aboutfine { font-size: 12px; color: var(--muted); }
   .lookrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
   .shead + .lookrow { border-top: 0; padding-top: 0; }
@@ -186,6 +189,8 @@ export const PANEL_CSS = `
   :host([compact]) #bnav .ni em { top: -2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   /* six entries: the label follows the width of the phone, not the chosen size, so that it stays whole */
   :host([compact]) #bnav:has(> button:nth-child(6)) button { font-size: clamp(10px, 2.9vw, 12px); padding-left: 0; padding-right: 0; }
+  /* "Einstellungen" is the longest word down there: its place is a little wider than the others */
+  :host([compact]) #bnav button[data-tab="devices"] { flex-grow: 1.25; padding-left: 0; padding-right: 0; }
   :host([compact]) #bnav .nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :host([compact]) main { padding-bottom: 96px !important; }
 

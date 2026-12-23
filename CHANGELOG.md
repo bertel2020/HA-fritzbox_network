@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Panel: Einstellungen wie in EnOcean Eltako**
+  - „Verwalten“ heißt jetzt „Einstellungen“ und hat die Überschrift oben; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“.
+  - Die Knöpfe unter „Unterstützen“ sind höher und schmaler, mit etwas mehr Abstand; der Stern ist wie die anderen Symbole eine Linie.
 - **Panel: Filter anwenden und verlassen**
   - Die Leiste mit „Änderungen anwenden“ erscheint nur noch, wenn es etwas anzuwenden gibt.
   - Wer die Seite mit offenen Änderungen verlässt, wird gefragt: Anwenden, Verwerfen oder Weiter bearbeiten.
