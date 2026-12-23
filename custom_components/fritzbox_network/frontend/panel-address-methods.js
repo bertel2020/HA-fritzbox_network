@@ -4,7 +4,7 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
-import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
+import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, layoutOf, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
 import { fill } from "./texts.js";
@@ -13,17 +13,17 @@ export class AddressMethods {
   _renderAddresses() {
     const root = this.shadowRoot;
     const active = root.activeElement;
-    // 256 cells are hard to hit on a phone: until the view is chosen, a narrow panel opens the list
-    const narrow = this._state.addr;
-    if (!narrow.viewChosen && narrow.view === "map" && this.clientWidth > 0 && this.clientWidth <= 600) narrow.view = "list";
     // typing a note or a name: the page is drawn again when the field is left, not under the fingers
     if (active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
+    const width = this.clientWidth || undefined;
+    this._addressLayout = JSON.stringify(layoutOf(width, this._state.addr.view));
     this._set(
       "addresses-view",
       renderAddresses({
         t: this._t,
         language: this._hass?.language,
         now: Date.now(),
+        width,
         addr: this._state.addr,
         clients: this._addressClients(),
         nodes: this._state.data?.nodes ?? [],
@@ -32,6 +32,28 @@ export class AddressMethods {
         subTabs: this._subTabs("addresses"),
       })
     );
+  }
+
+  /** The panel has another width: the page is drawn anew only where that changes its layout. */
+  _addressResized() {
+    if (this._state.tab !== "addresses" || !this.clientWidth || !this._addressLayout) return;
+    if (JSON.stringify(layoutOf(this.clientWidth, this._state.addr.view)) !== this._addressLayout) this._renderAddresses();
+  }
+
+  /** The arrow keys on the map: one address on or back, one row up or down. True where the key was one of them. */
+  _onMapKey(cell, event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+    const cols = Number(cell.closest(".nmap")?.style.getPropertyValue("--c")) || 10;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
+    if (!step) return false;
+    event.preventDefault();
+    const next = this.shadowRoot.querySelector(`.nc[data-aip="${Number(cell.dataset.aip) + step}"]`);
+    if (next) {
+      cell.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    }
+    return true;
   }
 
   /** The network of the box and the notes of the user are read when the page opens; the fixed addresses follow. */
@@ -203,10 +225,7 @@ export class AddressMethods {
       this._stepAddress(Number(ds.adnav));
       return true;
     } else if (ds.afilter) addr.filter = ds.afilter;
-    else if (ds.aview) {
-      addr.view = ds.aview;
-      addr.viewChosen = true;
-    }
+    else if (ds.aview) addr.view = ds.aview;
     else if (ds.aexport) {
       if (ds.aexport === "scroll") this.shadowRoot.querySelector("#a-export")?.scrollIntoView({ behavior: "smooth", block: "start" });
       else this._exportAddresses(ds.aexport);
@@ -292,7 +311,7 @@ export class AddressMethods {
   /** The popup goes on to the address before or after in the list as drawn (rows, or the cells that match). */
   _stepAddress(dir) {
     const addr = this._state.addr;
-    const nodes = [...this.shadowRoot.querySelectorAll(".arow[data-aip], .cell[data-aip]:not(.dim)")];
+    const nodes = [...this.shadowRoot.querySelectorAll(".nrow[data-aip], .arow[data-aip], .nc[data-aip]:not(.dim)")];
     const at = nodes.findIndex((el) => Number(el.dataset.aip) === addr.sel);
     const next = nodes[at + dir];
     if (!next) return;

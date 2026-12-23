@@ -1308,6 +1308,97 @@ test("the address page draws the map, escapes names and says what it is still re
   assert.match(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: null }, clients: [], nodes: [], backIcon: "" }), /meldet ihr Netz nicht/);
 });
 
+test("the map is drawn in tens, one cell per address, with the range outlined", () => {
+  const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "n" }, names: { M1: '<img "x">' } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, sort: { key: "ip", dir: 1 } };
+  const draw = (width) => addresses.renderAddresses({ t, language: "de", now: NOW, width, addr, clients: lan.clients, nodes: lan.nodes });
+  const wide = draw(1200);
+  assert.equal((wide.match(/class="nc[ "]/g) ?? []).length, 256);
+  assert.match(wide, /class="nmap[^"]*" style="--c:20"/);
+  assert.match(draw(390), /style="--c:10"/);
+  assert.match(wide, /class="nc in t[^"]*"[^>]*data-aip="100"/);
+  assert.match(wide, /class="mn"/);
+  assert.doesNotMatch(wide, /class="nc[^"]*\bnote\b/);
+  assert.doesNotMatch(wide, /<img "x">/);
+  assert.equal((wide.match(/class="nc[^"]*"[^>]*tabindex="0"/g) ?? []).length, 1);
+});
+
+test("the layout of the address page follows the width of the panel", () => {
+  assert.deepEqual(addresses.layoutOf(undefined, "map"), { wide: true, cols: 20, view: "map" });
+  assert.deepEqual(addresses.layoutOf(999, "map"), { wide: false, cols: 20, view: "map" });
+  assert.deepEqual(addresses.layoutOf(759, "list"), { wide: false, cols: 10, view: "list" });
+  assert.deepEqual(addresses.layoutOf(1200, "names"), { wide: true, cols: 10, view: "names" });
+  assert.deepEqual(addresses.layoutOf(699, "names"), { wide: false, cols: 10, view: "map" });
+});
+
+const addressMap = await import(`${base}panel-address-map.js`);
+
+test("the map marks entries, what stands out, old entries and groups, and outlines a range tried out", () => {
+  const own = { ...lan.own, blocks: [{ id: 1, name: 'Cams "<i>"', from: 38, to: 42, color: "--b2" }] };
+  const older = [{ ip: "192.168.79.60", mac: "M9", name: "Old <b>" }];
+  const m = addresses.addressModel({ ...lan, own, older });
+  const ctx = { t, own, filter: "all", query: "", sel: 45, hints: addresses.addressHints(m, { fixedKnown: true }) };
+  const cell = (html, n) => html.match(new RegExp(`<button class="nc[^>]*data-aip="${n}".*?</button>`))[0];
+  const html = addressMap.mapHtml(m, ctx, { cols: 10, names: false });
+  assert.match(cell(html, 45), /^<button class="nc sel"[^>]*tabindex="0"[\s\S]*data-s="plan"><b>45<\/b><svg/);
+  assert.match(cell(html, 1), /tabindex="-1"[\s\S]*data-s="box"><svg/);
+  assert.match(cell(html, 150), /class="mw"/);
+  assert.match(cell(html, 60), /aria-label="192\.168\.79\.60, Früher Old &lt;b&gt;, Frei"[\s\S]*class="mo"/);
+  // the line of a group is closed at its ends and where a row ends
+  assert.match(cell(html, 38), /class="gl s"/);
+  assert.match(cell(html, 39), /class="gl e"/);
+  assert.match(cell(html, 40), /class="gl s"/);
+  assert.match(cell(html, 41), /class="gl"/);
+  assert.match(cell(html, 42), /class="gl e"/);
+  assert.doesNotMatch(html, /<i>"/);
+  assert.doesNotMatch(html, /class="nmap[^"]*draft/);
+  const tried = addressMap.mapHtml(m, { ...ctx, preview: { from: 130, to: 180 } }, { cols: 20, names: false });
+  assert.match(tried, /class="nmap draft"/);
+  assert.match(cell(tried, 130), /class="nc in t l"/);
+  assert.match(cell(tried, 100), /class="nc"/);
+  assert.match(tried, /neuer DHCP-Bereich \(Vorschau\)/);
+  assert.match(cell(addressMap.mapHtml(m, { ...ctx, query: "nas" }, { cols: 20, names: false }), 150), /class="nc in[^"]* dim"/);
+});
+
+test("the arrow keys move through the map by one address or one row", () => {
+  const grid = { style: { getPropertyValue: () => "10" } };
+  const cells = [44, 45, 55].map((n) => ({ dataset: { aip: String(n) }, tabIndex: n === 45 ? 0 : -1, focused: 0, tagName: "BUTTON", classList: { contains: (c) => c === "nc" }, closest: () => grid, focus() { this.focused++; } }));
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { sel: null } };
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => cells.find((c) => sel === `.nc[data-aip="${c.dataset.aip}"]`) ?? null } });
+  let prevented = 0;
+  const key = (target, name, more = {}) => p._onKey({ key: name, target, preventDefault: () => prevented++, ...more });
+  key(cells[1], "ArrowDown");
+  assert.deepEqual(cells.map((c) => [c.tabIndex, c.focused]), [[-1, 0], [-1, 0], [0, 1]]);
+  key(cells[2], "ArrowUp");
+  key(cells[1], "ArrowLeft");
+  assert.deepEqual(cells.map((c) => [c.tabIndex, c.focused]), [[0, 1], [-1, 1], [-1, 1]]);
+  // at the edge the focus stays, and the page does not scroll instead
+  key(cells[0], "ArrowUp");
+  assert.equal(cells[0].tabIndex, 0);
+  assert.equal(prevented, 4);
+  key(cells[0], "ArrowRight", { altKey: true });
+  assert.equal(prevented, 4);
+});
+
+test("a new width draws the address page anew only where its layout changes", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  const drawn = [];
+  p._state = { tab: "addresses", addr: { view: "map" } };
+  let width = 1200;
+  Object.defineProperty(p, "clientWidth", { get: () => width });
+  p._addressLayout = JSON.stringify(addresses.layoutOf(1200, "map"));
+  p._renderAddresses = () => drawn.push(width);
+  for (const w of [1100, 0, 900]) {
+    width = w;
+    p._addressResized();
+  }
+  assert.deepEqual(drawn, [900]);
+  p._state.tab = "net";
+  width = 400;
+  p._addressResized();
+  assert.deepEqual(drawn, [900]);
+});
+
 test("a new DHCP range says which devices it touches and what is wrong with it", () => {
   const m = addresses.addressModel(lan);
   assert.equal(addresses.poolChange(m, "", ""), null);

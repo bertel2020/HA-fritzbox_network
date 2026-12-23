@@ -1,5 +1,6 @@
 /* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
+import { mapHtml } from "./panel-address-map.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
@@ -539,7 +540,7 @@ export function entryPreview(m, own, draft, a) {
   return { ok: !taken, text: `${what} ${taken ? fill(a.entries.previewTaken, { n: taken }) : a.entries.previewFree}` };
 }
 
-const oldNames = (old, own) => (old ?? []).map((o) => `${own.names?.[o.mac] || o.name}`).join(", ");
+export const oldNames = (old, own) => (old ?? []).map((o) => `${own.names?.[o.mac] || o.name}`).join(", ");
 
 export function matches(m, cell, ctx) {
   const { filter, query, own } = ctx;
@@ -674,49 +675,6 @@ function hintsCard(m, hints, own, t) {
     : `<p class="hint">${escapeHtml(a.hintNone)}</p>`;
   const again = muted.length ? `<div class="muted-row">${escapeHtml(fill(a.hintMuted, { n: muted.length }))} · <button data-aunmute>${escapeHtml(a.hintShowAgain)}</button></div>` : "";
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(a.hintsTitle)}</span></div><div class="ahints">${body}</div>${again}</section>`;
-}
-
-const cell_entry = (c) => (c.entry?.name && !c.device ? c.entry.name : "");
-
-function cellHtml(m, c, ctx) {
-  const { own, sel } = ctx;
-  const ip = `${m.baseText}${c.n}`;
-  const d = c.device;
-  const blk = blockOf(own, c.n);
-  const warn = ctx.hints.some((h) => h.n === c.n && h.level !== "info" && !own.muted.includes(h.id));
-  const cls = ["cell", c.pool ? "pool" : "", warn ? "warn" : "", matches(m, c, ctx) ? "" : "dim", sel === c.n ? "sel" : "", blk ? "blk" : "", own.notes[ip] ? "note" : ""].filter(Boolean).join(" ");
-  const label = ctx.t.addr.states[c.state];
-  const title = [ip, d ? displayName(d, own) : label, cell_entry(c), blk ? fill(ctx.t.addr.inBlock, { name: blk.name }) : "", c.old ? fill(ctx.t.addr.oldAt, { name: oldNames(c.old, own) }) : "", own.notes[ip] ?? ""].filter(Boolean).join(" · ");
-  return `<button class="${cls}" ${blk ? `style="--bc:var(${blk.color})"` : ""} data-aip="${c.n}" data-s="${c.state}"${c.old ? " data-old" : ""} data-k="a${c.n}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`${ip}, ${d ? `${displayName(d, own)}, ` : ""}${label}${c.old ? `, ${fill(ctx.t.addr.oldAt, { name: oldNames(c.old, own) })}` : ""}`)}">${c.n}</button>`;
-}
-
-function mapView(m, ctx) {
-  const { t } = ctx;
-  let html = `<span></span>${[...Array(16).keys()].map((c) => `<span class="collab">${c.toString(16).toUpperCase()}</span>`).join("")}`;
-  for (let r = 0; r < 16; r++) {
-    html += `<span class="rowlab">.${r * 16}</span>`;
-    for (let c = 0; c < 16; c++) html += cellHtml(m, m.cells[r * 16 + c], ctx);
-  }
-  const lg = t.addr.legend;
-  const item = (style, text) => `<span class="alg"><i style="${style}"></i>${escapeHtml(text)}</span>`;
-  const legend = [
-    item("background:var(--accent)", lg.dyn),
-    item("box-shadow:inset 0 0 0 2px var(--accent);background:transparent", lg.off),
-    item("background:var(--fixed)", lg.fix),
-    item("box-shadow:inset 0 0 0 2px var(--fixed);background:transparent", lg.offfix),
-    item("background:var(--ok)", lg.box),
-    item("background:var(--accent-soft)", lg.freePool),
-    item("background:var(--free)", lg.free),
-    item("border:2px dashed var(--ok);background:transparent", lg.plan),
-    item("background:var(--warn-soft);box-shadow:inset 0 0 0 1px var(--warn)", lg.res),
-    item("background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--warn)", lg.hold),
-    item("box-shadow:inset 0 0 0 2px var(--muted);background:radial-gradient(circle,var(--muted) 2px,transparent 2.5px)", lg.ext),
-    item("background:var(--bad);border-radius:50%", lg.alert),
-    item("background:var(--warn);border-radius:50%;width:7px;height:7px", lg.note),
-    item("background:var(--free);border-bottom:4px solid var(--b2)", lg.block),
-    item("background:var(--free);border:2px dotted var(--warn)", lg.old),
-  ].join("");
-  return `<div class="agrid" aria-label="${escapeHtml(fill(t.addr.gridLabel, { from: `${m.baseText}0`, to: `${m.baseText}255` }))}">${html}</div><div class="alegend">${legend}</div>`;
 }
 
 const SORT_KEYS = ["ip", "name", "vendor", "kind", "status"];
@@ -1036,7 +994,16 @@ function blockPicker(m, t) {
 }
 
 /**
- * The page. ctx: { t, language, now, addr, clients, nodes, canWrite } with addr the state of the page: { status, network,
+ * How the page is laid out in a panel of this width: with the side column or without, how many addresses
+ * stand in a row of the map, and the view (the names need room: a narrow panel shows the map instead).
+ */
+export function layoutOf(width = 1280, view) {
+  const shown = view === "names" && width < 700 ? "map" : view;
+  return { wide: width >= 1000, cols: shown !== "names" && width >= 760 ? 20 : 10, view: shown };
+}
+
+/**
+ * The page. ctx: { t, language, now, width, addr, clients, nodes, canWrite } with width that of the panel and addr the state of the page: { status, network,
  * own, fixed, filter, query, view, sel, block, blockMessage, progress }.
  */
 export function renderAddresses(ctx) {
@@ -1053,6 +1020,7 @@ export function renderAddresses(ctx) {
   if (!model) return `${back}<div class="card"><div class="empty"><b>${escapeHtml(a.noNetwork)}</b></div></div>`;
   const hints = addressHints(model, { fixedKnown: fixedKnownOf(addr.fixed) });
   const c = { ...ctx, own, sort: addr.sort, filter: addr.filter, query: addr.query, sel: addr.sel, hints, blockMessage: addr.blockMessage, groupDraft: addr.groupDraft, entryDraft: addr.entryDraft, entryMessage: addr.entryMessage };
+  const { cols, view } = layoutOf(ctx.width, addr.view);
   const chips = FILTERS.map(
     (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`
   ).join("");
@@ -1063,7 +1031,7 @@ export function renderAddresses(ctx) {
           <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
         <label class="search"><span class="sr">${escapeHtml(a.search)}</span><input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
         ${elsewhereList(elsewhere(model, all, addr.query), t)}
-        ${addr.view === "map" ? mapView(model, c) : listView(model, c)}</section>
+        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: false })}</section>
     </div>
     ${zonesCard(model, t, ctx.language)}${ctx.canWrite && model.dhcp ? poolCard(model, c) : ""}${exportCard(model, c)}${detailDialog(model, c)}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
 }

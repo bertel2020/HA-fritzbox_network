@@ -627,6 +627,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._drawLinks();
       this._placeFilterMenu();
       this._phoneResized();
+      this._addressResized();
     });
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
@@ -2537,6 +2538,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
+    if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
     if (event.key === "Escape" && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
