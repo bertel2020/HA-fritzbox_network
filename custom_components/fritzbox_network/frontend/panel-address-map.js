@@ -28,8 +28,9 @@ function edges(n, cols, inRange) {
 
 /** The space between the two tens of a wide row: the range and a group run on through it. */
 function gapHtml(n, cols, inRange, own) {
-  const inside = inRange(n) && inRange(n - 1);
-  const cls = inside ? ` in${inRange(n - cols) ? "" : " t"}${inRange(n + cols) ? "" : " b"}` : "";
+  // the space belongs to the range only where the addresses on both sides of it do, in the rows above and below too
+  const inside = (right) => inRange(right) && inRange(right - 1);
+  const cls = inside(n) ? ` in${inside(n - cols) ? "" : " t"}${inside(n + cols) ? "" : " b"}` : "";
   const group = blockOf(own, n);
   const line = group && group === blockOf(own, n - 1) ? `<i class="gl" style="--bc:var(${group.color})"></i>` : "";
   return `<span class="gap${cls}">${line}</span>`;

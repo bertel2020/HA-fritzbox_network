@@ -1543,10 +1543,10 @@ export const PANEL_CSS = `
   .nc:focus-visible { outline: 0; z-index: 4; }
   .nc:focus-visible .nb { outline: 3px solid var(--focus); outline-offset: 1px; }
   .nc.dim .nb, .nc.dim .mw, .nc.dim .mo, .nc.dim .mn { opacity: .16; }
-  .gl { position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; background: var(--bc); }
-  .gl.s { left: 3px; border-radius: 2px 0 0 2px; }
-  .gl.e { right: 3px; border-radius: 0 2px 2px 0; }
-  .gl.s.e { border-radius: 2px; }
+  .nmap .gl { position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; background: var(--bc); }
+  .nmap .gl.s { left: 3px; border-radius: 2px 0 0 2px; }
+  .nmap .gl.e { right: 3px; border-radius: 0 2px 2px 0; }
+  .nmap .gl.s.e { border-radius: 2px; }
   .mw { position: absolute; top: -2px; right: -1px; width: 14px; height: 14px; border-radius: 50%; background: var(--mark); color: var(--on-mark); font-size: 10px; line-height: 14px; font-weight: 700; font-style: normal; text-align: center; box-shadow: 0 0 0 1.5px var(--surface); }
   .mo { position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--mark); background: var(--surface); }
   .mn { position: absolute; top: 2px; left: 2px; border: 5px solid; border-color: var(--note-mark) transparent transparent var(--note-mark); border-top-left-radius: 7px; }

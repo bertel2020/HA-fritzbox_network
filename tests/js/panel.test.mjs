@@ -1359,6 +1359,25 @@ test("the map marks entries, what stands out, old entries and groups, and outlin
   assert.match(cell(addressMap.mapHtml(m, { ...ctx, query: "nas" }, { cols: 20, names: false }), 150), /class="nc in[^"]* dim"/);
 });
 
+test("the range and a group run on through the space between the two tens of a row", () => {
+  const own = { ...lan.own, blocks: [{ id: 1, name: "Across", from: 28, to: 31, color: "--b2" }, { id: 2, name: "Left", from: 45, to: 49, color: "--b1" }, { id: 3, name: "Right", from: 50, to: 55, color: "--b3" }] };
+  const m = addresses.addressModel({ ...lan, own });
+  const gaps = (from, to) => {
+    const html = addressMap.mapHtml(m, { t, own, filter: "all", query: "", sel: null, hints: [], preview: { from, to } }, { cols: 20, names: false });
+    return [...html.matchAll(/<span class="(gap[^"]*)">(.*?)<\/span>/g)].map((x) => ({ cls: x[1], line: x[2] }));
+  };
+  // from .130 the space above, between .129 and .130, is not part of the range: the frame needs its top here
+  const right = gaps(130, 189);
+  assert.equal(right.length, 13);
+  assert.deepEqual(right.slice(6, 10).map((g) => g.cls), ["gap", "gap in t", "gap in b", "gap"]);
+  assert.deepEqual(gaps(129, 190).slice(6, 10).map((g) => g.cls), ["gap in t", "gap in", "gap in", "gap in b"]);
+  assert.deepEqual(gaps(125, 135).slice(5, 8).map((g) => g.cls), ["gap", "gap in t b", "gap"]);
+  // one group on both sides goes on, two groups that meet there do not
+  assert.equal(right[1].line, '<i class="gl" style="--bc:var(--b2)"></i>');
+  assert.equal(right[2].line, "");
+  assert.equal(right[0].line, "");
+});
+
 test("the arrow keys move through the map by one address or one row", () => {
   const grid = { style: { getPropertyValue: () => "10" } };
   const cells = [44, 45, 55].map((n) => ({ dataset: { aip: String(n) }, tabIndex: n === 45 ? 0 : -1, focused: 0, tagName: "BUTTON", classList: { contains: (c) => c === "nc" }, closest: () => grid, focus() { this.focused++; } }));

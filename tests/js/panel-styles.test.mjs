@@ -21,6 +21,12 @@ test("the arrow of the sorting does not hide the arrows between two ports or nam
   assert.match(PANEL_CSS, /\.devtable \.arrow \{[^}]*opacity: 0/);
 });
 
+test("the line of a group on the address map leaves the labels of the live rates alone", () => {
+  // both are called .gl: the rules of the map only count inside the map
+  assert.match(PANEL_CSS, /\.nmap \.gl \{ position: absolute/);
+  assert.doesNotMatch(PANEL_CSS, /^\s*\.gl\b/m);
+});
+
 test("the focus ring is dark enough in the light look", () => {
   const light = PANEL_CSS.match(/--focus: light-dark\((#[0-9a-f]{6}),/)?.[1];
   assert.ok(light, "--focus has a value of its own for the light look");
