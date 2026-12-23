@@ -467,7 +467,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       view: rememberedView(),
       menu: false,
       colMenu: false, // the menu of the columns of the device table
-      colDrag: null, // the column being dragged in it: { id, from, to, y, pointerId, grip }
+      colDrag: null, // the column being dragged in it: { id, from, to, y, moved, pointerId, grip }
       names: true,
       // the device "In the network map" points at
       hl: null,
@@ -2550,7 +2550,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const id = grip.dataset.coldrag;
     const from = (this._state.columns ?? defaultColumns()).findIndex((col) => col.id === id);
     grip.setPointerCapture(event.pointerId);
-    this._state.colDrag = { id, from, to: from, y: event.clientY, pointerId: event.pointerId, grip };
+    this._state.colDrag = { id, from, to: from, y: event.clientY, moved: false, pointerId: event.pointerId, grip };
     this._markColDrag();
     this._followColDrag();
   }
@@ -2558,6 +2558,9 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onColDrag(event) {
     const drag = this._state.colDrag;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    // a press that hardly moves is no drag: near the edge the menu would scroll and the column change its place
+    if (!drag.moved && Math.abs(event.clientY - drag.y) < 4) return;
+    drag.moved = true;
     drag.y = event.clientY;
     this._markColDrag();
   }
@@ -2585,13 +2588,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     const step = () => {
       if (this._state.colDrag !== drag) return;
       if (!drag.grip.isConnected) return this._endColDrag();
+      requestAnimationFrame(step);
+      if (!drag.moved) return;
       const menu = this.shadowRoot.querySelector("#colmenu");
       const box = menu.getBoundingClientRect();
       const edge = 36;
       if (drag.y < box.top + edge) menu.scrollTop -= 6;
       else if (drag.y > box.bottom - edge) menu.scrollTop += 6;
       this._markColDrag();
-      requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }

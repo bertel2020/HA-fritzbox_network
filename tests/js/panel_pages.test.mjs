@@ -1699,3 +1699,41 @@ test("only the main button on a grip drags, and a closed or redrawn menu ends it
   assert.equal(p._state.colDrag, null);
   assert.deepEqual(marks(), []);
 });
+
+test("a grip pressed near the edge of a scrolling menu does not move its column until the pointer moves", () => {
+  const frames = [];
+  globalThis.requestAnimationFrame = (step) => frames.push(step);
+  try {
+    const { p, root, place, press, move, release, order } = dragPanel();
+    const run = (n) => {
+      for (let i = 0; i < n; i++) for (const step of frames.splice(0)) step();
+    };
+    // the menu shows the rows down to y = 200, "history" (120 to 160) and "traffic" (160 to 200) stand at its lower edge
+    const menu = root.querySelector("#colmenu");
+    menu.getBoundingClientRect = () => ({ top: 0, bottom: 200 });
+    Object.defineProperty(menu, "scrollTop", { get: () => place.scroll, set: (y) => (place.scroll = Math.max(0, Math.min(y, 120))) });
+    press("traffic");
+    run(8);
+    move(182); // a finger is never quite still
+    run(8);
+    release(182);
+    assert.equal(place.scroll, 0);
+    assert.equal(p._state.columns, null);
+    assert.equal(p._state.colDrag, null);
+    // moved, it scrolls and the place follows
+    press("traffic");
+    move(190);
+    run(8);
+    assert.equal(place.scroll, 48);
+    release(190);
+    assert.equal(order(), "ip,link,rate,history,last,traffic,mac,vendor");
+    // a menu that goes while the grip is only held ends the drag too
+    place.scroll = 0;
+    press("ip");
+    p._state.colDrag.grip.isConnected = false;
+    run(1);
+    assert.equal(p._state.colDrag, null);
+  } finally {
+    delete globalThis.requestAnimationFrame;
+  }
+});
