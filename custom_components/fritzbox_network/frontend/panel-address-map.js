@@ -123,8 +123,14 @@ export function mapHtml(m, ctx, { cols, names }) {
 
   const foldHtml = ({ start, cells }) => {
     const to = start + cells.length - 1;
-    const range = inRange(start) ? ` in${inRange(start - 1) ? "" : " t"}${inRange(to + 1) ? "" : " b"}` : "";
-    return `<button class="nfold${range}" data-aopen="${start}" data-ato="${to}" data-k="nfold-${start}">${ic("chev")}<span class="mono">.${start} – .${to}</span><span>${escapeHtml(fill(a.freeRun, { n: cells.length }))}</span></button>`;
+    const inside = inRange(start);
+    const range = inside ? ` in${inRange(start - 1) ? "" : " t"}${inRange(to + 1) ? "" : " b"}` : "";
+    // the row beside the block may lie only partly in the range: the line runs under or over the rest of it
+    const above = inside && inRange(start - 1) ? Array.from({ length: cols }, (_, i) => inRange(start - cols + i)).filter((x) => !x).length : 0;
+    const below = inside && inRange(to + 1) ? Array.from({ length: cols }, (_, i) => inRange(to + 1 + i)).filter(Boolean).length : cols;
+    const part = `${above ? " tp" : ""}${below < cols ? " bp" : ""}`;
+    const style = part ? ` style="${[above ? `--t:${above}` : "", below < cols ? `--b:${below}` : ""].filter(Boolean).join(";")}"` : "";
+    return `<button class="nfold${range}${part}"${style} data-aopen="${start}" data-ato="${to}" data-k="nfold-${start}">${ic("chev")}<span class="mono">.${start} – .${to}</span><span>${escapeHtml(fill(a.freeRun, { n: cells.length }))}</span></button>`;
   };
   const rows = lines
     .map((line) => {

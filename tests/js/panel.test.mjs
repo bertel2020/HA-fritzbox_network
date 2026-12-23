@@ -3502,6 +3502,13 @@ test("the names view writes who has an address into the tile and folds the rows 
   assert.doesNotMatch(namesDraw({}, 600), /class="nm"|class="nfold/);
 });
 
+test("the outline of the DHCP range stays closed where a folded block meets a row that is only partly in it", () => {
+  const network = { ...lan.network, pool_from: "192.168.79.25", pool_to: "192.168.79.200" };
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { ...headAddr, network, own: undefined, view: "names" }, clients: [], nodes: [] });
+  // above .30 the addresses .20 to .24 are outside, below .199 those from .201 on
+  assert.match(html, /<button class="nfold in tp bp" style="--t:5;--b:1" data-aopen="30" data-ato="199"/);
+});
+
 test("one address of the names view is a stop of the Tab key, also without the box in a shown row", () => {
   const m = addresses.addressModel(lan);
   const ctx = { t, own: lan.own, filter: "all", query: "", sel: null, hints: [] };

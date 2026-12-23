@@ -1674,6 +1674,11 @@ export const PANEL_CSS = `
   .nfold.in.t { border-top-width: 1.5px; border-radius: 10px 10px 0 0; }
   .nfold.in.b { border-bottom-width: 1.5px; border-radius: 0 0 10px 10px; }
   .nfold.in.t.b { border-radius: 10px; }
+  .nfold.in { position: relative; }
+  .nfold.tp::before, .nfold.bp::after { content: ""; position: absolute; border-top: 1.5px solid var(--range-line); pointer-events: none; }
+  .nfold.tp::before { top: 0; left: 0; width: calc(var(--t) * 10%); }
+  .nfold.bp::after { bottom: 0; right: 0; left: calc(var(--b) * 10%); }
+  .nmap.draft .nfold.tp::before, .nmap.draft .nfold.bp::after { border-top: 1.5px dashed var(--accent); }
   .ntip { position: fixed; z-index: 15; pointer-events: none; display: grid; max-width: min(280px, calc(100vw - 16px)); padding: 7px 11px; border-radius: 9px; background: var(--text); color: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
   .ntip[hidden] { display: none; }
   .ntip b { font-weight: 500; }
