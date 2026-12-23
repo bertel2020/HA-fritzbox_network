@@ -51,6 +51,7 @@ import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
+import { patch } from "./patch.js";
 import { renderHints } from "./panel-hints.js";
 import { enablePlan, isIpv4, renderDevice } from "./panel-device.js";
 import { pickOptions, renderPickList } from "./panel-devpick.js";
@@ -1645,9 +1646,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._html[id] = html;
     // taking the focused element away tells of a lost focus: that is not the reader leaving
     this._drawing = true;
-    el.innerHTML = html;
+    this._write(id, el, html);
     for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
-    const back = again ? el.querySelector(again) : null;
+    // a control that stayed takes the focus back itself; a moved row loses it on the way
+    const stayed = active && active.isConnected && el.contains(active);
+    const back = stayed ? active : again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
     const returned = refocus && !back ? el.querySelector(refocus) : null;
     if (returned) {
@@ -1662,6 +1665,16 @@ class FritzboxNetworkPanel extends HTMLElement {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
     }
+  }
+
+  /** The device list and its menu change in place, so a poll is not seen there; everything else is written anew. */
+  _write(id, el, html) {
+    const inPlace = id === "menuhost" || (id === "body" && this._state.view !== "map");
+    if (inPlace && el.firstElementChild) {
+      const next = el.ownerDocument.createElement("template");
+      next.innerHTML = html;
+      patch(el, next.content);
+    } else el.innerHTML = html;
   }
 
   /** The parsed data of a chart, kept per element: the pointer moves far more often than a chart is drawn. */

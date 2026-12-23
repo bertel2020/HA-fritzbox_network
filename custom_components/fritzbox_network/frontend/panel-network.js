@@ -239,7 +239,7 @@ export function deviceRow(client, state, t, now) {
   const acts = `${client.entity_id ? act("rename-row", t.rename, "pencil") : ""}${client.online ? "" : act("remove-row", t.removeDevice, "trash")}`;
   const known = state.filter === "new" && client.new ? knownButton(client, t) : "";
   // the row opens the device; the actions are buttons of their own beside it, not inside it
-  return `<div class="devrow${known ? " isnew" : ""}"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
+  return `<div class="devrow${known ? " isnew" : ""}" data-key="${escapeHtml(client.id)}"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
@@ -297,7 +297,7 @@ export function renderGroups(state, t, now) {
       const rows = group.clients.length
         ? group.clients.map((c) => deviceRow(c, state, t, now)).join("")
         : `<div class="empty"><span>${escapeHtml(t.noDevicesAtAp)}</span></div>`;
-      return `<section class="card ap ${open ? "" : "closed"}">
+      return `<section class="card ap ${open ? "" : "closed"}" data-key="${escapeHtml(group.key)}">
         <button class="ap-head" data-ap="${escapeHtml(group.key)}" aria-expanded="${open}">
           <span class="ico">${ic(head.icon)}</span>
           <span class="who"><b>${escapeHtml(head.title)}</b><small>${escapeHtml(head.sub)}</small></span>

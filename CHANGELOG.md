@@ -22,6 +22,12 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
   - „Einbinden“ kann eine geänderte Auswahl verwerfen.
 
+### Behoben
+
+- **Panel: Geräteliste bleibt beim Aktualisieren stehen** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
+  - Statt die Liste neu aufzubauen, übernimmt das Panel nur die geänderten Werte; Zeilen werden bei neuer Sortierung verschoben.
+  - Tastaturfokus, das Menü der weiteren Filter und die Auswahl „Zeilen pro Seite“ bleiben dabei erhalten.
+
 ## 1.30.0 – 2026-12-22
 
 ### Neu

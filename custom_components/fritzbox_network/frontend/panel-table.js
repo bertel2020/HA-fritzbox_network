@@ -77,7 +77,7 @@ function row(client, state, t, now, volumes) {
   const name = client.node
     ? `<b>${escapeHtml(client.name)}</b>`
     : `<button class="tlink" data-dev="${escapeHtml(client.id)}">${escapeHtml(client.name)}</button>`;
-  return `<tr${open} class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
+  return `<tr data-key="${escapeHtml(client.id)}"${open} class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <td><span class="who2"><span class="dot ${client.online ? "on" : ""}"></span><span class="link">${ic(client.node === "box" ? "router" : link)}</span>
       <span class="who">${name}<small>${kind ? `${kind}${client.online ? "" : ` ${escapeHtml(sub)}`}` : escapeHtml(sub)}</small><span class="chips1">${chips}</span>${state.filter === "new" && client.new ? knownButton(client, t) : ""}</span></span></td>
     <td class="wide">${escapeHtml(client.ip ?? "–")}</td>

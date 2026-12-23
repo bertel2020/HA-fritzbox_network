@@ -22,6 +22,12 @@ All notable changes to this integration are recorded here.
   - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
   - "Include" can discard a changed selection.
 
+### Fixed
+
+- **Panel: the device list stays put on a refresh** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
+  - Instead of rebuilding the list, the panel only takes over the changed values; rows are moved when the order changes.
+  - Keyboard focus, the menu of further filters and the "Rows per page" choice are kept.
+
 ## 1.30.0 – 2026-12-22
 
 ### Added

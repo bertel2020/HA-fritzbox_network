@@ -2059,7 +2059,7 @@ test("a long hint is folded behind a note, a short one stays; an opened note sta
 
 test("a row is a button that opens the device; its pencil and trash are buttons beside it, not inside", () => {
   const html = network.renderGroups(state, t, NOW);
-  const rows = html.split('<div class="devrow">').slice(1);
+  const rows = html.split(/<div class="devrow" data-key="[^"]*">/).slice(1);
   assert.equal(rows.length, 2);
   for (const row of rows) {
     const open = row.slice(0, row.indexOf("</button>"));
