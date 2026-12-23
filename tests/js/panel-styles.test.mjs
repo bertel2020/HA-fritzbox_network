@@ -87,3 +87,11 @@ test("a column the address list drops stays sortable and in sight, the hint mark
 test("an address outside the group under the pointer dims with its marks", () => {
   for (const part of ["nb", "mw", "mo", "mn"]) assert.match(PANEL_CSS, new RegExp(`\\.nc\\.away \\.${part}[ ,{]`));
 });
+
+test("the column beside the address map stays under the header at the end of the page", () => {
+  // a sticky box that with the page's bottom padding does not fit is pushed up, under the header
+  const bottom = Number(PANEL_CSS.match(/^\s*main \{ padding: \d+px \d+px (\d+)px/m)[1]);
+  const sides = [...PANEL_CSS.matchAll(/\.nside \{[^}]*?top: (\d+)px; max-height: calc\(100vh - (\d+)px\)/g)];
+  assert.equal(sides.length, 2);
+  for (const [, top, less] of sides) assert.equal(Number(less), Number(top) + bottom);
+});

@@ -3414,8 +3414,8 @@ test("an address used twice says so in its detail", () => {
 
 test("the side column sticks below the header, whether that has one row or two", async () => {
   const { PANEL_CSS } = await import(`${base}panel-styles.js`);
-  assert.match(PANEL_CSS, /@container app \(min-width: 1000px\) \{[\s\S]*?\.nside \{[^}]*position: sticky; top: 112px; max-height: calc\(100vh - 128px\);/);
-  assert.match(PANEL_CSS, /@container app \(min-width: 1181px\) \{ \.nside \{ top: 72px; max-height: calc\(100vh - 88px\); \} \}/);
+  assert.match(PANEL_CSS, /@container app \(min-width: 1000px\) \{[\s\S]*?\.nside \{[^}]*position: sticky; top: 112px; max-height: calc\(100vh - 176px\);/);
+  assert.match(PANEL_CSS, /@container app \(min-width: 1181px\) \{ \.nside \{ top: 72px; max-height: calc\(100vh - 136px\); \} \}/);
   // the hints of the routes page stand apart
   assert.match(PANEL_CSS, /\.ahints \{ display: grid; gap: 8px; \}/);
   assert.match(PANEL_CSS, /\.ngroups \.nlink \{ min-height: 44px; margin-block: -8px; \}/);

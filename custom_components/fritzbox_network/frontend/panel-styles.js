@@ -1551,10 +1551,10 @@ export const PANEL_CSS = `
   @container app (min-width: 1000px) {
     .nlay { grid-template-columns: minmax(0, 1fr) 340px; }
     /* below 1181 px the header has two rows, as beside the settings list */
-    .nside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow: auto; border-radius: var(--radius); }
+    .nside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); position: sticky; top: 112px; max-height: calc(100vh - 176px); overflow: auto; border-radius: var(--radius); }
     .nhints { order: 0; }
   }
-  @container app (min-width: 1181px) { .nside { top: 72px; max-height: calc(100vh - 88px); } }
+  @container app (min-width: 1181px) { .nside { top: 72px; max-height: calc(100vh - 136px); } }
   .nhh { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; min-height: 48px; }
   .nhh h2 { flex: 1; }
   .nhh > svg.i { color: var(--muted); transition: transform .15s; }
