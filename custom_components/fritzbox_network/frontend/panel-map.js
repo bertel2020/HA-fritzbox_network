@@ -12,7 +12,7 @@ import {
   uplinkStyle,
 } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 import { isPending, untilLabel } from "./panel-block.js";
 import { whenText } from "./panel-network.js";
 import { nodeLabel as internetLabel, nodeRates } from "./panel-internet.js";
@@ -110,14 +110,14 @@ function islandHtml(island, state, t, now) {
   const buses = island.buses
     .map((bus) => {
       const title = m.buses[bus.key] ?? bus.key;
-      return `<div class="bus ${bus.type}" role="group" aria-label="${escapeHtml(fill(m.bus, { name: title, n: bus.clients.length }))}">
+      return `<div class="bus ${bus.type}" role="group" aria-label="${escapeHtml(fillCount(m, "bus", bus.clients.length, { name: title }))}">
         <div class="bus-h" aria-hidden="true">${escapeHtml(title)} · ${bus.clients.length}</div>
         <div class="nodes">${bus.clients.map((c) => nodeHtml(c, state, t, now)).join("")}</div></div>`;
     })
     .join("");
   const sub = node ? summary(node, state.data, t) : t.unassignedHint;
   const kind = !node ? "lost" : node.role === "master" ? "root" : "";
-  return `<section class="isle ${kind}" data-node="${escapeHtml(island.key)}" data-up="${style}" aria-label="${escapeHtml(fill(m.island, { name, n: island.shown }))}">
+  return `<section class="isle ${kind}" data-node="${escapeHtml(island.key)}" data-up="${style}" aria-label="${escapeHtml(fillCount(m, "island", island.shown, { name }))}">
     <div class="isle-h"><span class="ico">${ic(!node ? "help" : node.role === "master" ? "router" : "ap")}</span>
       <span class="who"><b>${escapeHtml(name)}</b><small>${escapeHtml(sub)}</small></span></div>
     ${up}${loads ? `<div class="loads">${loads}</div>` : ""}<div class="buses">${buses}</div>

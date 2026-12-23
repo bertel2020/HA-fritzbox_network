@@ -9,7 +9,7 @@ import { dialSuggestions, liveBand, lookupBody, mmss, renderPhone } from "./pane
 import { HISTORY_PERIODS, PERIODS, PERIOD_DAYS, PHONE_DOMAIN, REVEAL_MS, SIGN_EXPIRES_S, SIGN_REUSE_MS, WS_PARTS, contactIssue, dialable, fetchPhoneWs, dialChoices, lineSummary, localStore, meshSerials, minutesUntilMorning, TIMER_CHOICES, TIMER_MAX, writeTimers, parseWsEntries, phoneLoaded, phoneTrigger, readPhoneModel, wsCode } from "./phone-model.js";
 import { ic } from "./icons.js";
 import { escapeHtml } from "./shared.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 
 const OTHER_BOX_KEY = "fritzbox_network_phone_other_box";
 
@@ -546,7 +546,7 @@ export class PhoneMethods {
     const value = await openFormDialog(this.shadowRoot, t, {
       title: fill(on ? tm.dialogTitleOn : tm.dialogTitle, { name }),
       html: `<label class="field"><span class="label">${escapeHtml(on ? tm.fieldOn : tm.field)}</span><select id="ph-tm-sel">
-          ${TIMER_CHOICES.map((m) => `<option value="${m}">${escapeHtml(fill(m >= 60 ? tm.hoursN : tm.minsN, { n: m >= 60 ? m / 60 : m }))}</option>`).join("")}
+          ${TIMER_CHOICES.map((m) => `<option value="${m}">${escapeHtml(fillCount(tm, m >= 60 ? "hoursN" : "minsN", m >= 60 ? m / 60 : m))}</option>`).join("")}
           <option value="${morning}">${escapeHtml(tm.morning)}</option>
           <option value="custom">${escapeHtml(tm.custom)}</option>
         </select></label>

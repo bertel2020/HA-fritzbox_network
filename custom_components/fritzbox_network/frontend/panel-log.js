@@ -46,7 +46,7 @@ export function renderLog(log, ctx) {
   const { t, group, kind = null, now = Date.now() } = ctx;
   const c = t.diag.log;
   const groups = LOG_GROUPS.map(
-    (g) => `<button role="radio" aria-checked="${g === group}" data-log-group="${g}">${escapeHtml(c.groups[g || "all"])}</button>`
+    (g) => `<button role="radio" aria-checked="${g === group}" data-log-group="${g}" data-k="log-g-${g || "all"}">${escapeHtml(c.groups[g || "all"])}</button>`
   ).join("");
   if (log === "failed") return errorCard(t, c.failed, { retry: "log-retry" });
   let body;
@@ -58,7 +58,7 @@ export function renderLog(log, ctx) {
       ? `<div class="logkinds" role="group" aria-label="${escapeHtml(c.kindsLabel)}">${marks
           .map(
             (m) =>
-              `<button class="chip ${m.level}" data-log-kind="${m.id}" aria-pressed="${m.id === kind}" title="${escapeHtml(fill(c.kindTitle, { total: m.total }))}">${escapeHtml(fill((m.recent === 1 ? c.kindsOne : c.kinds)[m.id], { n: m.recent }))}</button>`
+              `<button class="chip ${m.level}" data-log-kind="${m.id}" data-k="log-k-${m.id}" aria-pressed="${m.id === kind}" title="${escapeHtml(fill(c.kindTitle, { total: m.total }))}">${escapeHtml(fill((m.recent === 1 ? c.kindsOne : c.kinds)[m.id], { n: m.recent }))}</button>`
           )
           .join("")}</div>`
       : "";

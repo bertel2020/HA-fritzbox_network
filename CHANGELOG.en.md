@@ -56,6 +56,10 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Panel: keyboard and singular**
+  - The keyboard focus is kept when switching VPN connections and routes, after closing the QR code and when filtering the event log; "Help and info" receives it on opening.
+  - Exactly one is now written in the singular everywhere, such as "1 thing stands out", "Remove 1 device?", "1 contact" or "1 hour".
+  - In German, the question before switching a Wi-Fi network off writes "2,4 GHz".
 - **Ring buffer and captures**
   - When the box answers the login with something other than XML, for instance while restarting, the ring buffer keeps trying instead of stopping.
   - A capture still running during a reload no longer overwrites the settings with the old state, and "Last save" knows the save made by the reload.

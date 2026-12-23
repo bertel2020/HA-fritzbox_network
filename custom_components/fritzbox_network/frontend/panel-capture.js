@@ -3,7 +3,7 @@
 import { errorCard, escapeHtml, loadingCard, formatBytes, hintNote, noteHtml } from "./shared.js";
 import { renderDevicePick } from "./panel-devpick.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 
 /** The form of the ring buffer of the box (`source` "") or of a repeater, with its settings as Home Assistant keeps them. */
 export function ringDefaults(capture, source = "") {
@@ -364,7 +364,7 @@ function fileLine(file, t, language, clients, interfaces) {
   const known = fileInterface(file, interfaces);
   const name = escapeHtml(file.name);
   const facts = [when(file.time, language), formatBytes(file.bytes, language)];
-  if (typeof file.packets === "number") facts.push(fill(c.packets, { n: file.packets.toLocaleString(language || "en") }));
+  if (typeof file.packets === "number") facts.push(fillCount(c, "packets", file.packets.toLocaleString(language || "en")));
   const span = captureSpan(file.seconds, c);
   if (span && file.packets > 1) facts.push(span);
   const ended = file.reason ? c.ended[file.reason] : "";

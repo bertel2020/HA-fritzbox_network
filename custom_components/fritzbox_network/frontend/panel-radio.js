@@ -2,7 +2,7 @@
 
 import { BUSY_UTILIZATION, escapeHtml, isWeak, noteHtml } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 import { UPLINK_WEAK_DBM } from "./panel-hints.js";
 
 // a radio this busy slows every device on it down
@@ -117,7 +117,7 @@ export function renderRadio(data, ctx) {
     .join("");
   const finding = (f) => radioFindingText(f, t);
   const verdict = check.issues
-    ? `<p class="hintline warn"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(fill(r.issues, { n: check.issues }))}</span></p>
+    ? `<p class="hintline warn"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(fillCount(r, "issues", check.issues))}</span></p>
       <ul class="ports">${check.findings.map((f) => `<li><span class="pdesc">${escapeHtml(finding(f))}</span></li>`).join("")}</ul>`
     : `<p class="hintline info"><span aria-hidden="true">${ic("check")}</span><span>${escapeHtml(r.ok)}</span></p>`;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span></div>
@@ -132,7 +132,7 @@ export function renderRadioVerdict(data, ctx) {
   const check = radioCheck(data);
   if (!check.nodes.length) return "";
   const line = check.issues
-    ? `<p class="hintline warn"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(fill(r.issuesShort, { n: check.issues }))}</span></p>`
+    ? `<p class="hintline warn"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(fillCount(r, "issuesShort", check.issues))}</span></p>`
     : `<p class="hintline info"><span aria-hidden="true">${ic("check")}</span><span>${escapeHtml(r.ok)}</span></p>`;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span></div>${line}
     <p class="hint"><button class="tlink" data-tab="wlan" data-k="radio-wlan">${escapeHtml(t.toWlan)} ›</button></p></section>`;

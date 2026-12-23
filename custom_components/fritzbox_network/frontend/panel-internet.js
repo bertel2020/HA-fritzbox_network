@@ -2,7 +2,7 @@
 
 import { dailyTotals, escapeHtml, plotAttrs, formatBytes, formatDuration, formatRate, hintNote, noteOpen, sparkPaths, trafficByDevice, trafficMonth, trafficSummary, twinTags, usedPercent } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 import { whenText } from "./panel-network.js";
 import { renderPorts } from "./panel-ports.js";
 
@@ -235,7 +235,7 @@ function volumeCard(ctx) {
   const sizeOf = (bytes) => escapeHtml(formatBytes(bytes, language));
   const tile = (n) => {
     const s = trafficSummary(traffic, n);
-    const note = n === 1 ? "" : s.available < n ? fill(i.trafficSinceDays, { date: short(s.since), n: s.available }) : "";
+    const note = n === 1 ? "" : s.available < n ? fillCount(i, "trafficSinceDays", s.available, { date: short(s.since) }) : "";
     let compare = "";
     if (s.change) {
       const pct = Math.round(Math.abs(s.change.ratio) * 100);
@@ -282,7 +282,7 @@ function volumeCard(ctx) {
     })
     .join("");
   const rest = rows.slice(TOP_DEVICES);
-  const more = rest.length ? `<p class="hint">${escapeHtml(fill(i.topMore, { n: rest.length, size: formatBytes(rest.reduce((a, r) => a + r.total, 0), language) }))}</p>` : "";
+  const more = rest.length ? `<p class="hint">${escapeHtml(fillCount(i, "topMore", rest.length, { size: formatBytes(rest.reduce((a, r) => a + r.total, 0), language) }))}</p>` : "";
   const items = known ? [tile(1), tile(7), tile(30), monthTile()] : [];
   const scale = volTop(items);
   const summary = `<section class="card sec facts t-inet"><div class="chead"><span class="label">${escapeHtml(i.volume)}</span><div class="seg" role="group" aria-label="${escapeHtml(i.volume)}">${buttons}</div></div>

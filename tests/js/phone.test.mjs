@@ -576,13 +576,13 @@ test("the statistics view says how far the list reaches, shows deltas as text an
   let html = page.renderPhone(m, ctx({ view: "stats", period: "today" }));
   assert.match(html, /Zeitraum: die letzten 8 Anrufe, seit 04\.11\./);
   assert.match(html, /Die Liste reicht nur 4 Tage zurück: Woche, Monat und „Alles“ zeigen dasselbe/);
-  assert.match(html, /1 Anrufe ohne lesbares Datum/);
+  assert.match(html, /1 Anruf ohne lesbares Datum/);
   assert.match(html, /▲ \+1<span class="sr"> gegenüber dem Zeitraum davor/);
   assert.match(html, /Änderung gegenüber gestern/);
   assert.match(html, /<svg class="ph-chart"[^>]*aria-label="Anrufe je Stunde, gestapelt nach Art"/);
-  assert.match(html, /<g class="bar" tabindex="0" role="img" aria-label="14–15 Uhr: 1 Anrufe – 1 Eingehend, 0 Ausgehend, 0 Verpasst, 0 Spam"/);
+  assert.match(html, /<g class="bar" tabindex="0" role="img" aria-label="14–15 Uhr: 1 Anruf – 1 Eingehend, 0 Ausgehend, 0 Verpasst, 0 Spam"/);
   // wide: one column per hour; narrow: blocks of three hours as before
-  assert.match(html, /aria-label="Sa 14–15 Uhr: 1 Anrufe"/);
+  assert.match(html, /aria-label="Sa 14–15 Uhr: 1 Anruf"/);
   assert.match(html, /Alle Anrufe nach Wochentag und Stunde/);
   assert.match(page.renderPhone(m, ctx({ view: "stats", period: "today" }, { width: 375 })), /aria-label="Sa 12–15 Uhr: 3 Anrufe"/);
   assert.match(html, /heute 1 · gesamt 23/);
@@ -1087,13 +1087,13 @@ test("statistics from fritzbox_phone/stats: source and window, a partial compari
   assert.match(out, /Zeitraum: 8 Anrufe vom 01\.11\.2026 bis 07\.11\.2026/);
   assert.match(out, /Quelle: die Anrufliste der Box/);
   assert.match(out, /Vorhanden: 28\.10\.2026 bis 07\.11\.2026/);
-  assert.match(out, /1 Anrufe ohne lesbares Datum/);
+  assert.match(out, /1 Anruf ohne lesbares Datum/);
   assert.match(out, /Option „Anrufverlauf“ einschalten/);
   assert.match(out, /Vergleich: nur 4 Tage des Vorzeitraums\./);
   assert.match(out, /<span class="label">Anrufe<\/span><b>8<\/b><small><span class="ph-delta">▲ \+7/);
   assert.match(out, /33 %<\/b><small>2 von 6 eingehenden/);
   assert.match(out, /1 Std\. 49 Min\./);
-  assert.match(out, /aria-label="Sa 14–15 Uhr: 1 Anrufe"/);
+  assert.match(out, /aria-label="Sa 14–15 Uhr: 1 Anruf"/);
   assert.match(out, /<span class="label">Anrufbeantworter<\/span><b>1<\/b><small>2 Nachrichten auf der Box/);
   assert.match(out, /Wer am meisten anruft[\s\S]*Mama/);
   assert.match(out, /Gezählt von FRITZ!Box Telefon/);
@@ -1107,7 +1107,7 @@ test("statistics from fritzbox_phone/stats: source and window, a partial compari
   p._onPhoneClick({ act: "ph-period", phVal: "today" });
   await settle();
   assert.equal(sent.at(-1).days, 1);
-  assert.match(p._html["phone-view"], /aria-label="14–15 Uhr: 1 Anrufe – 1 Eingehend/);
+  assert.match(p._html["phone-view"], /aria-label="14–15 Uhr: 1 Anruf – 1 Eingehend/);
   // with the call history: longer periods, the source, no hint
   const hist = await makeWsPanel({}, { ws: { "fritzbox_phone/entries": { entries: [{ ...WS_ENTRIES.entries[0], history_days: 365 }] }, "fritzbox_phone/stats": (msg) => wsStatsAnswer(msg.days, { compare: { kind: "full", days: msg.days, cover_days: msg.days }, window: { ...wsStatsAnswer(msg.days).window, source: "history" } }) } });
   hist.p._onPhoneClick({ act: "ph-view", phVal: "stats" });
@@ -1375,7 +1375,7 @@ test("forwarding rules are switches with a clock; a timer started here shows its
   assert.match(html, /Rufumleitungen[\s\S]*Umleitung Büro[\s\S]*030 5550101 → 0711 4400[\s\S]*data-act="ph-timer" data-ph-ent="switch\.fb_umleitung_1"[\s\S]*data-act="ph-fwdsw"/);
   const asked = p._phoneTimer("switch.fb_umleitung_1", "Umleitung Büro", false);
   const dialog = root.els["#dialog"];
-  assert.match(dialog.innerHTML, /30 Minuten[\s\S]*1 Stunden[\s\S]*4 Stunden[\s\S]*8 Stunden[\s\S]*Bis morgen früh/);
+  assert.match(dialog.innerHTML, /30 Minuten[\s\S]*1 Stunde[\s\S]*4 Stunden[\s\S]*8 Stunden[\s\S]*Bis morgen früh/);
   dialog.querySelector("#ph-tm-sel").value = "custom";
   dialog.querySelector("#ph-tm-custom").value = "2000";
   dialog.querySelector("#dlg-yes").onclick();

@@ -7,7 +7,7 @@
 
 import { escapeHtml, hintNote, noteHtml } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 import { BOOK_ROWS, CALL_FILTERS, digits, HISTORY_PERIODS, PERIODS, PERIOD_DAYS, SERIES, callKind, dialable, displayName, filterCalls, filterCounts, foldHeat, heatGrid, isOutgoing, onBlocklist, callsOfNumber, ownNumbers, phoneRows, phoneStats, searchBook, shortNumber, wsStats } from "./phone-model.js";
 
 const esc = escapeHtml;
@@ -407,10 +407,10 @@ function callCard(model, ctx) {
 /** What the list holds: with the commands the real window of fritzbox_phone, else only the count. */
 function callHint(model, n, t) {
   const w = model.list.window;
-  if (model.api !== "ws" || !w) return fill(t.phone.calls.hint, { n });
-  if (w.source === "history") return fill(t.phone.calls.windowHistory, { n, days: w.days || "–" });
-  if (w.days && w.max) return fill(t.phone.calls.windowHint, { n, days: w.days, max: w.max });
-  return fill(t.phone.calls.hint, { n });
+  if (model.api !== "ws" || !w) return fillCount(t.phone.calls, "hint", n);
+  if (w.source === "history") return fillCount(t.phone.calls, "windowHistory", n, { days: w.days || "–" });
+  if (w.days && w.max) return fillCount(t.phone.calls, "windowHint", n, { days: w.days, max: w.max });
+  return fillCount(t.phone.calls, "hint", n);
 }
 
 // ---------- answering machines ----------
@@ -498,7 +498,7 @@ function tamDetailRows(tam, model, ctx) {
   const a = ctx.t.phone.tam.details;
   const rows = [];
   if (d.mode) rows.push([a.mode, a.modes[d.mode] ?? d.mode]);
-  if (d.ringSeconds !== null) rows.push([a.ring, fill(a.seconds, { n: d.ringSeconds })]);
+  if (d.ringSeconds !== null) rows.push([a.ring, fillCount(a, "seconds", d.ringSeconds)]);
   if (d.hasNumbers) rows.push([a.numbers, d.numbers.length ? d.numbers.map((n) => (model.privacy ? shortNumber(n) : n)).join(", ") : a.allNumbers]);
   if (d.stick) rows.push([a.stick, d.stick]);
   if (!rows.length) return "";
@@ -600,7 +600,7 @@ function bookCard(model, ctx) {
   if (!model.books.length) return `<section class="card sec"><div class="chead"><span class="label">${esc(b.title)}</span></div><div class="empty ph-small"><b>${esc(b.none)}</b><span>${esc(b.noneBody)}</span></div></section>`;
   const book = model.books.find((x) => x.entityId === ui.book) ?? model.books[0];
   const open = ui.bookOpen === true;
-  const head = `<div class="chead"><button class="ph-fold" data-act="ph-bookopen" data-k="ph-bookopen" aria-expanded="${open}" aria-controls="ph-book-body"><span class="label" id="ph-book-h">${esc(b.title)}</span><span class="ph-chev" aria-hidden="true">${ic("chev")}</span></button>${book.ok ? `<span class="chip">${esc(fill(b.count, { n: book.count }))}</span>` : ""}</div>`;
+  const head = `<div class="chead"><button class="ph-fold" data-act="ph-bookopen" data-k="ph-bookopen" aria-expanded="${open}" aria-controls="ph-book-body"><span class="label" id="ph-book-h">${esc(b.title)}</span><span class="ph-chev" aria-hidden="true">${ic("chev")}</span></button>${book.ok ? `<span class="chip">${esc(fillCount(b, "count", book.count))}</span>` : ""}</div>`;
   if (!open) {
     const vips = book.ok ? book.contacts.filter((c) => c.vip).length : 0;
     return `<section class="card sec ph-folded" aria-labelledby="ph-book-h">${head}${book.ok && book.count ? `<p class="hint">${esc(vips ? fill(b.summaryVip, { n: vips }) : b.summary)}</p>` : ""}</section>`;
@@ -656,7 +656,7 @@ function bookCard(model, ctx) {
             })
             .join("")}</div>${c.emails.length ? `<div class="ph-nums">${c.emails.map((m) => `<span class="ph-num"><span class="mono">${esc(m)}</span><small>${esc(b.email)}</small></span>`).join("")}</div>` : ""}`;
       const st = hide ? { n: 0, last: null } : statsOf(c);
-      const stat = st.n ? `<small class="ph-cstat">${esc(fill(b.calls, { n: st.n }))}${st.last ? `, ${esc(fill(b.last, { when: dayLabel(st.last, ctx.now, t, ctx.language) }))}` : ""}</small>` : "";
+      const stat = st.n ? `<small class="ph-cstat">${esc(fillCount(b, "calls", st.n))}${st.last ? `, ${esc(fill(b.last, { when: dayLabel(st.last, ctx.now, t, ctx.language) }))}` : ""}</small>` : "";
       const editable = !hide && !model.offline && c.uniqueid && Number.isInteger(book.phonebookId);
       const edit = editable ? `<span class="ph-act"><button class="icon-btn" data-act="ph-editcontact" data-ph-ent="${esc(book.entityId)}" data-ph-uid="${esc(c.uniqueid)}" data-k="ph-ed-${esc(key)}" aria-haspopup="dialog" aria-label="${esc(fill(b.edit, { name: c.name }))}">${ic("pencil")}</button></span>` : "";
       return `${label}<div class="ph-row ph-contact"><div class="ph-line${editable ? "" : " two"}"><span class="ph-ico">${initial}</span><div class="ph-cbody">${body}${stat}</div>${edit}</div></div>`;
@@ -667,7 +667,7 @@ function bookCard(model, ctx) {
     <div id="ph-book-body">
     <div class="ph-tools">${choose}<span class="seg ph-seg" role="group" aria-label="${esc(b.filter)}">${["all", "vip", "calls"].map((f) => `<button data-act="ph-bookfilter" data-ph-val="${f}" data-k="ph-bf-${f}" aria-pressed="${f === mode}">${esc(b.filters[f])}<span class="n">${counts[f]}</span></button>`).join("")}</span>${!model.offline ? `<button class="btn sm" data-act="ph-newcontact" data-k="ph-newcontact" aria-haspopup="dialog">${ic("userPlus")}${esc(b.newContact)}</button>` : ""}</div>
     <div class="ph-tools"><label class="search ph-search"><span class="sr">${esc(b.searchLabel)}</span>${ic("search")}<input type="search" id="ph-bq" value="${esc(ui.bookQuery)}" placeholder="${esc(b.search)}" autocomplete="off"></label></div>
-    <p class="sr" role="status">${esc(fill(b.found, { n: found.length }))}</p>
+    <p class="sr" role="status">${esc(fillCount(b, "found", found.length))}</p>
     ${book.contacts.length ? (found.length ? rows : `<div class="empty ph-small"><b>${esc(b.noMatch)}</b></div>`) : `<div class="empty ph-small"><b>${esc(b.empty)}</b></div>`}${more}
     ${hintNote(b.hint, t)}</div></section>`;
 }
@@ -680,7 +680,7 @@ export function blockCard(model, ctx) {
   const k = t.phone.block;
   const bl = model.blocked;
   if (model.api !== "ws" || !bl?.known || (bl.ok && !bl.supported)) return "";
-  const head = `<div class="chead"><span class="label" id="ph-bl-h">${esc(k.listTitle)}</span>${bl.ok ? `<span class="chip">${esc(fill(k.listCount, { n: bl.numbers.size }))}</span>` : ""}</div>`;
+  const head = `<div class="chead"><span class="label" id="ph-bl-h">${esc(k.listTitle)}</span>${bl.ok ? `<span class="chip">${esc(fillCount(k, "listCount", bl.numbers.size))}</span>` : ""}</div>`;
   if (!bl.ok) return `<section class="card sec" aria-labelledby="ph-bl-h">${head}<p class="hint">${esc(t.phone.part)}</p></section>`;
   if (!bl.entries.length) return `<section class="card sec" aria-labelledby="ph-bl-h">${head}<div class="empty ph-small"><b>${esc(k.listEmpty)}</b></div>${hintNote(k.listHint, t)}</section>`;
   const shown = bl.entries.slice(0, BOOK_ROWS);
@@ -753,7 +753,7 @@ export function barChart(bars, width, ctx) {
       segs += `<rect class="s-${k}" x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, h - (acc ? 1 : 0)).toFixed(1)}" rx="${acc + b[k] === b.total ? 2 : 0}"/>`;
       acc += b[k];
     }
-    const label = fill(s.barLabel, { when: lbl.long, n: b.total, parts: SERIES.map((k) => `${b[k]} ${s.series[k]}`).join(", ") });
+    const label = fillCount(s, "barLabel", b.total, { when: lbl.long, parts: SERIES.map((k) => `${b[k]} ${s.series[k]}`).join(", ") });
     g += `<g class="bar" tabindex="0" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}"><rect class="hit" x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ih}"/>${segs}</g>`;
     if (i % every === 0) g += `<text class="ax" x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(lbl.short)}</text>`;
   });
@@ -804,7 +804,7 @@ export function heatChart(grid, width, ctx) {
     g += `<text class="ax" x="${L - 6}" y="${T + i * ch + ch / 2 + 4}" text-anchor="end">${esc(s.weekdays[i])}</text>`;
     row.forEach((v, j) => {
       const lvl = v === 0 ? 0 : Math.min(5, 1 + Math.floor((v / max) * 4.999));
-      const label = fill(s.heatLabel, { day: s.weekdays[i], slot: slots[j]?.slot ?? "", n: v });
+      const label = fillCount(s, "heatLabel", v, { day: s.weekdays[i], slot: slots[j]?.slot ?? "" });
       g += `<g class="ph-cell" tabindex="0" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}"><rect class="h${lvl}" x="${(L + j * cw + 1).toFixed(1)}" y="${T + i * ch + 1}" width="${(cw - 2).toFixed(1)}" height="${ch - 2}" rx="4"/>${v && cw >= 18 ? `<text class="hv h${lvl}t" x="${(L + j * cw + cw / 2).toFixed(1)}" y="${T + i * ch + ch / 2 + 4}" text-anchor="middle">${v}</text>` : ""}</g>`;
     });
   });
@@ -831,7 +831,7 @@ function rankList(items, title, prefix, model, ctx, own = false) {
       const hide = !own && masked(ui, model.privacy, key);
       const who = x.name ? (hide ? hiddenName(t) : esc(x.name)) : `${x.number ? `<span class="mono">${esc(hide || (own && model.privacy) ? shortNumber(x.number) : x.number)}</span>` : esc(t.phone.calls.unknown)}`;
       const sub = own ? s.ownNumber : x.name ? (hide ? shortNumber(x.number) : x.number) : x.spam ? s.spamSuspect : x.area || s.notInBook;
-      const inner = `<span class="rn">${i + 1}.</span><span class="rw"><span class="rt">${who}${x.vip && !hide ? ic("star") : ""}</span><small>${esc(sub)}${!own && x.name && x.spam ? ` · <span class="rspam">${esc(s.spamSuspect)}</span>` : ""}</small><span class="rb" aria-hidden="true"><i style="width:${((x.n / max) * 100).toFixed(0)}%"></i></span></span><span class="rv">${x.n}<span class="sr"> ${esc(fill(s.callsN, { n: "" }).trim())}</span>${x.talk ? `<small>${esc(fmtMinutes(x.talk, t))}</small>` : ""}</span>`;
+      const inner = `<span class="rn">${i + 1}.</span><span class="rw"><span class="rt">${who}${x.vip && !hide ? ic("star") : ""}</span><small>${esc(sub)}${!own && x.name && x.spam ? ` · <span class="rspam">${esc(s.spamSuspect)}</span>` : ""}</small><span class="rb" aria-hidden="true"><i style="width:${((x.n / max) * 100).toFixed(0)}%"></i></span></span><span class="rv">${x.n}<span class="sr"> ${esc(fillCount(s, "callsN", x.n, { n: "" }).trim())}</span>${x.talk ? `<small>${esc(fmtMinutes(x.talk, t))}</small>` : ""}</span>`;
       return `<li>${hide ? `<button class="rk" data-act="ph-row" data-ph-key="${esc(key)}" data-k="ph-r-${esc(key)}" aria-label="${esc(fill(s.rankHidden, { n: i + 1 }))}">${inner}</button>` : `<div class="rk" tabindex="-1" data-k="ph-r-${esc(key)}">${inner}</div>`}</li>`;
     })
     .join("")}</ol>`;
@@ -846,16 +846,16 @@ function wsStatsParts(model, period, ctx) {
   if (!st.ok || st.empty) return { st };
   const day = (d) => d.toLocaleDateString(language || "en", { day: "2-digit", month: "2-digit", year: "numeric" });
   const notes = [
-    fill(s.wsBasis, { n: st.count, from: day(st.from), to: day(new Date(st.to.getTime() - 1)) }),
+    fillCount(s, "wsBasis", st.count, { from: day(st.from), to: day(new Date(st.to.getTime() - 1)) }),
     st.source === "history" ? s.sourceHistory : s.sourceList,
     fill(s.held, { oldest: day(st.oldest), newest: st.newest ? day(st.newest) : "–" }),
     st.short ? fill(s.reachShort, { date: day(st.oldest) }) : "",
-    st.undated ? fill(s.undated, { n: st.undated }) : "",
+    st.undated ? fillCount(s, "undated", st.undated) : "",
     model.historyDays > 0 ? "" : s.historyHint,
   ].filter(Boolean);
   const unheard = model.tams.reduce((n, x) => n + (x.newCount ?? x.messages.filter((m) => m.isNew).length), 0);
   const held = model.tams.reduce((n, x) => n + (x.total ?? x.messages.length), 0);
-  const tamTile = model.tamsState === "ok" && model.tams.length ? { label: s.tamBox, value: unheard, small: fill(s.tamBoxSub, { n: held }) } : null;
+  const tamTile = model.tamsState === "ok" && model.tams.length ? { label: s.tamBox, value: unheard, small: fillCount(s, "tamBoxSub", held) } : null;
   return { st, notes, tamTile, sourceText: s.wsSource };
 }
 
@@ -867,7 +867,7 @@ function listStatsParts(model, period, ctx) {
   if (st.empty) return { st: { ok: true, ...st } };
   const first = st.first.toLocaleDateString(language || "en", { day: "2-digit", month: "2-digit" });
   const unheard = model.tams.reduce((n, x) => n + x.messages.filter((m) => m.isNew).length, 0);
-  const notes = [fill(s.basis, { n: st.total - st.undated, date: first }), s.basisBody, st.short ? fill(s.sameAsAll, { n: st.spanDays }) : "", st.undated ? fill(s.undated, { n: st.undated }) : ""].filter(Boolean);
+  const notes = [fillCount(s, "basis", st.total - st.undated, { date: first }), s.basisBody, st.short ? fillCount(s, "sameAsAll", st.spanDays) : "", st.undated ? fillCount(s, "undated", st.undated) : ""].filter(Boolean);
   return { st: { ok: true, ...st }, notes, tamTile: { label: s.tam, value: st.sum.tam, small: fill(s.tamSub, { n: unheard }) }, sourceText: s.source };
 }
 

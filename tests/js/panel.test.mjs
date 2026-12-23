@@ -2033,7 +2033,7 @@ test("the event log shows the messages newest first and marks the chosen group",
   assert.match(html, /Gerät angemeldet/);
   assert.match(html, /04\.11\.26 09:00:00 · WLAN/);
   // a radio group: the chosen one carries aria-checked, not aria-pressed
-  assert.match(html, /<button role="radio" aria-checked="true" data-log-group="wlan">WLAN/);
+  assert.match(html, /<button role="radio" aria-checked="true" data-log-group="wlan" data-k="log-g-wlan">WLAN/);
   assert.doesNotMatch(html, /role="radio"[^>]*aria-pressed/);
   assert.match(logPage.renderLog({ events: [] }, { t, group: "" }), /Keine Meldungen/);
   assert.match(logPage.renderLog("failed", { t, group: "" }), /nicht geliefert/);
@@ -2117,9 +2117,9 @@ test("the event log marks what stands out, counts the last 24 hours and narrows 
 
   const all = logPage.renderLog({ events }, { t, group: "", now: NOW_LOG });
   assert.match(all, /2 Radar-Ereignisse \(24 h\)/);
-  assert.match(all, /data-log-kind="radar" aria-pressed="false"/);
+  assert.match(all, /data-log-kind="radar" data-k="log-k-radar" aria-pressed="false"/);
   const narrowed = logPage.renderLog({ events }, { t, group: "", kind: "radar", now: NOW_LOG });
-  assert.match(narrowed, /data-log-kind="radar" aria-pressed="true"/);
+  assert.match(narrowed, /data-log-kind="radar" data-k="log-k-radar" aria-pressed="true"/);
   assert.doesNotMatch(narrowed, /Präfix wurde/);
   assert.match(narrowed, /Kanal 52/);
 });
@@ -2312,9 +2312,9 @@ test("the VPN page says so where the box tells nothing or has no connection", ()
 test("the VPN page offers the switch only with the right to write and for connections the box lets us change", () => {
   const data = { ...vpnData, vpn: vpnData.vpn.map((c, i) => ({ ...c, editable: i !== 2 })) };
   const rw = vpnPage.renderVpn(data, { t, now: 0, canWrite: true });
-  assert.match(rw, /role="switch" aria-checked="true" aria-label="[^"]*eingeschaltet" title="Ausschalten" data-act="vpn-switch" data-key="a" data-on="0"/);
-  assert.match(rw, /data-act="vpn-switch" data-key="b"/);
-  assert.doesNotMatch(rw, /data-act="vpn-switch" data-key="c"/);
+  assert.match(rw, /role="switch" aria-checked="true" aria-label="[^"]*eingeschaltet" title="Ausschalten" data-act="vpn-switch" data-k="vpn-sw-[^"]*" data-key="a" data-on="0"/);
+  assert.match(rw, /data-act="vpn-switch" data-k="vpn-sw-[^"]*" data-key="b"/);
+  assert.doesNotMatch(rw, /data-act="vpn-switch" data-k="vpn-sw-[^"]*" data-key="c"/);
   assert.equal((rw.match(/data-act="vpn-switch"/g) ?? []).length, 2);
   assert.doesNotMatch(vpnPage.renderVpn(data, { t, now: 0, canWrite: false }), /vpn-switch/);
   const off = vpnPage.renderVpn({ ...data, vpn: [{ ...data.vpn[0], enabled: false, connected: false, editable: true }] }, { t, now: 0, canWrite: true });
@@ -2357,7 +2357,7 @@ test("the routes page counts the routes and warns where the gateway is offline",
 
 test("the routes page switches a route by its network, only with the right to write", () => {
   const rw = routesPage.renderRoutes(routeRows, { t, canWrite: true });
-  assert.match(rw, /role="switch" aria-checked="true" aria-label="Route zu 10\.8\.0\.0\/24 eingeschaltet" title="Ausschalten" data-act="route-switch" data-network="10\.8\.0\.0\/24" data-on="0"/);
+  assert.match(rw, /role="switch" aria-checked="true" aria-label="Route zu 10\.8\.0\.0\/24 eingeschaltet" title="Ausschalten" data-act="route-switch" data-k="route-sw-[^"]*" data-network="10\.8\.0\.0\/24" data-on="0"/);
   assert.match(rw, /aria-checked="false"[^>]*data-network="172\.16\.0\.0\/16" data-on="1"/);
   // a switch and a delete button in each row, none in the detail
   assert.equal((rw.match(/data-act="route-switch"/g) ?? []).length, 3);

@@ -2,7 +2,7 @@
 
 import { STALE_DAYS, escapeHtml, isWeak, formatBytes, formatDuration, formatRate, pageHash, panelCounts, sparkLine, trafficByDevice, twinTags } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 import { ON_WLAN, networkHints } from "./panel-hints.js";
 import { internetHints } from "./panel-internet.js";
 import { radioCheck, radioFindingText, utilizationLevel } from "./panel-radio.js";
@@ -172,7 +172,7 @@ export function todayEvents(state, t, now = Date.now(), language) {
     .filter((c) => !Number.isNaN(c.at) && c.at >= since && c.at <= now + 60000)
     .sort((a, b) => b.at - a.at);
   for (const c of fresh.slice(0, 3)) items.push({ at: c.at, kind: "device", text: fill(o.newDevice, { name: c.name || "?" }), href: pageHash(`device/${c.id}`) });
-  if (fresh.length > 3) items.push({ at: fresh[3].at, kind: "device", text: fill(o.newMore, { n: fresh.length - 3 }), href: pageHash("net", { filter: "all" }) });
+  if (fresh.length > 3) items.push({ at: fresh[3].at, kind: "device", text: fillCount(o, "newMore", fresh.length - 3), href: pageHash("net", { filter: "all" }) });
   // the last change of each telephone number: registered by the provider, or not any more
   for (const c of state?.phoneLines?.changes ?? []) {
     if (c.at < since || c.at > now + 60000) continue;

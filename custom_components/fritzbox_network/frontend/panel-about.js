@@ -13,7 +13,7 @@ const link = (href, icon, label, cls = "") =>
 export function renderAbout({ version, model, firmware } = {}, { t }) {
   const a = t.about;
   const line = [version ? `Version ${version}` : "", model, firmware ? `FRITZ!OS ${firmware}` : "", a.license].filter(Boolean).join(" · ");
-  return `<div class="phead"><h1 class="sr">${escapeHtml(t.tabs.about)}</h1></div>
+  return `<div class="phead"><h1 class="sr" id="dtitle" tabindex="-1">${escapeHtml(t.tabs.about)}</h1></div>
     <section class="card pad abouthead"><img src="${ICON_URL}" alt="" width="56" height="56"><div><h2>FRITZ!Box Cockpit</h2><p>${escapeHtml(line)}</p>
       <a class="source" href="${REPO}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.source)}</a></div></section>
     <div class="aboutcols">

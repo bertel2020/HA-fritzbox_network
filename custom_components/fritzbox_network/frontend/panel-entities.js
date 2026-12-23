@@ -2,7 +2,7 @@
 
 import { escapeHtml, noteOpen } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fillCount } from "./texts.js";
 
 const PLATFORM = "fritzbox_network";
 // the order of the rows: the tracker, what changes something, then what only reads
@@ -101,8 +101,8 @@ export function entitiesCard(client, ctx) {
   const area = areaName(client, hass);
   const labels = labelNames(ents.rows, client, hass, ents.labels);
   const summary = off.length
-    ? fill(e.summaryOff, { n: ents.rows.length, off: off.length })
-    : fill(e.summaryAll, { n: ents.rows.length });
+    ? fillCount(e, "summaryOff", ents.rows.length, { off: off.length })
+    : fillCount(e, "summaryAll", ents.rows.length);
   const button = off.length ? `<button class="btn sm p" data-enable="all" data-k="en-all">${escapeHtml(e.enableAll)}</button>` : "";
   const key = "dev-ents";
   const open = off.length > 0 || noteOpen(key);

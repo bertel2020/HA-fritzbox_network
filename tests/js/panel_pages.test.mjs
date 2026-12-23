@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 /** A stand-in for an element: remembers what is written into it, finds a stand-in for every selector. */
 function fakeEl() {
@@ -368,7 +369,7 @@ test("switching a network off asks; the last one says that the panel and the rep
   await p._loadWlan();
   const asked = p._switchWlan("2_4ghz", false);
   const dialog = root.els["#dialog"];
-  assert.match(dialog.innerHTML, /WLAN „FRITZ-RM“ \(2\.4 GHz\) ausschalten\?/);
+  assert.match(dialog.innerHTML, /WLAN „FRITZ-RM“ \(2,4 GHz\) ausschalten\?/);
   assert.match(dialog.innerHTML, /das letzte Funknetz der Box/);
   assert.match(dialog.innerHTML, /verlierst du die Verbindung zu diesem Panel/);
   dialog.querySelector("#dlg-no").onclick();
@@ -569,7 +570,7 @@ test("the preview counts the results, groups the rows and names the reasons; tak
   assert.match(html, /data-f="all"[^>]*aria-pressed="true">Alle<b>4<\/b>/);
   assert.match(html, /<span>Box<\/span><span>3<\/span>[\s\S]*<span>Netzwerkgeräte<\/span><span>1<\/span>/);
   assert.match(html, /sensor\.fritz_network_cpu_temperature<\/b><span class="mono">ist die neue ID/);
-  assert.match(html, /Ungefähres Gegenstück[\s\S]*In 1 Automationen benutzt: automation\.too_hot/);
+  assert.match(html, /Ungefähres Gegenstück[\s\S]*In 1 Automation benutzt: automation\.too_hot/);
   assert.match(html, /Zwei Entitäten von FRITZ!Box Tools passen/);
   assert.match(html, /Gast &lt;b&gt;/);
   assert.match(html, /Dafür gibt es hier keine Entität/);
@@ -1108,7 +1109,7 @@ test("the radio check is on the Wi-Fi page; the connection test keeps its verdic
   p._state.tab = "check";
   p._update();
   const check = p._html["check-view"];
-  assert.match(check, /Auf den Funkmodulen fallen 1 Dinge auf\./);
+  assert.match(check, /Auf den Funkmodulen fällt 1 Sache auf\./);
   assert.match(check, /data-tab="wlan"[^>]*>Details unter WLAN ›/);
   assert.doesNotMatch(check, /Kanal 36/);
 });
@@ -2108,4 +2109,77 @@ test("the buttons to support the project are outlined, all with a line icon", as
   assert.match(PANEL_CSS, /\.gives \{ display: inline-flex; flex-direction: column; align-items: stretch; align-self: flex-start; gap: 10px;/);
   assert.match(PANEL_CSS, /\.gives \.btn \{[^}]*min-width: 186px;[^}]*min-height: 44px;/);
   assert.match(PANEL_CSS, /:host\(\[compact\]\) #bnav button\[data-tab="devices"\] \{ flex-grow: 1\.25; padding-left: 0; padding-right: 0; \}/);
+});
+
+// ---------- the keyboard focus comes back ----------
+
+/** Counts the focus() calls on the stand-in the panel finds for a selector. */
+function watchFocus(root, sel) {
+  const seen = { n: 0 };
+  root.querySelector(sel).focus = () => (seen.n += 1);
+  return seen;
+}
+
+test("after switching a VPN connection or a route the focus is back on its switch, unless it went elsewhere", async () => {
+  for (const [method, args, sel, answers, tab] of [
+    ["_switchVpn", ["wg1", false], '[data-k="vpn-sw-wg1"]', { "vpn/switch": {} }, "vpn"],
+    ["_switchRoute", ["10.0.0.0", false], '[data-k="route-sw-10.0.0.0"]', { "routes/switch": { routes: [] } }, "routes"],
+  ]) {
+    const { p, root } = makePanel(answers, tab);
+    p._renderVpn = () => {};
+    p._renderRoutes = () => {};
+    const seen = watchFocus(root, sel);
+    await p[method](...args);
+    assert.equal(seen.n, 1, method);
+    root.activeElement = fakeEl();
+    await p[method](...args);
+    assert.equal(seen.n, 1, `${method} leaves a focus that is elsewhere`);
+  }
+});
+
+test("closing the QR dialog puts the focus back on the QR code button, and so does a refused read", async () => {
+  const { p, root } = makePanel({ "wlan/list": wlan, "wlan/guest/secret": SECRET }, "wlan");
+  await p._loadWlan();
+  const seen = watchFocus(root, '[data-k="wlan-qr"]');
+  await p._onWlanClick({ act: "wlan-qr" });
+  assert.equal(seen.n, 0);
+  root.els["#dialog"].querySelector("#dlg-no").onclick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(seen.n, 1);
+
+  const refused = makePanel({ "wlan/list": wlan, "wlan/guest/secret": new Error("no") }, "wlan");
+  await refused.p._loadWlan();
+  const back = watchFocus(refused.root, '[data-k="wlan-qr"]');
+  await refused.p._onWlanClick({ act: "wlan-qr" });
+  assert.equal(back.n, 1);
+});
+
+test("the switches and the log filters carry a key to be found again by", async () => {
+  const vpnPage = await import(`${base}panel-vpn.js`);
+  const routesPage = await import(`${base}panel-routes.js`);
+  const logPage = await import(`${base}panel-log.js`);
+  const source = (file) => readFileSync(new URL(base + file, import.meta.url), "utf8");
+  assert.ok(vpnPage && routesPage);
+  assert.match(source("panel-vpn.js"), /data-act="vpn-switch" data-k="vpn-sw-\$\{escapeHtml\(connection\.key\)\}"/);
+  assert.match(source("panel-routes.js"), /data-act="route-switch" data-k="route-sw-\$\{escapeHtml\(route\.network\)\}"/);
+  const events = [{ date: "07.11.26", time: "13:00:00", msg: "DSL ist verfügbar", group: "net" }];
+  const html = logPage.renderLog({ events }, { t, group: "", now: NOW });
+  assert.match(html, /data-log-group="" data-k="log-g-all"/);
+  assert.match(html, /data-log-group="net" data-k="log-g-net"/);
+  assert.match(source("panel-log.js"), /data-log-kind="\$\{m\.id\}" data-k="log-k-\$\{m\.id\}"/);
+});
+
+test("the title of help and info takes the focus on arriving, like the other settings pages", () => {
+  assert.match(aboutPage.renderAbout({}, { t }), /<h1 class="sr" id="dtitle" tabindex="-1">/);
+});
+
+test("a focus left in the closed dialog counts as lost, one in an open dialog does not", () => {
+  const { p, root } = makePanel({}, "wlan");
+  const seen = watchFocus(root, '[data-k="wlan-qr"]');
+  root.activeElement = { closest: (sel) => (sel === "#backdrop:not(.open)" ? {} : null) };
+  p._focusAgain("wlan-qr");
+  assert.equal(seen.n, 1);
+  root.activeElement = { closest: () => null };
+  p._focusAgain("wlan-qr");
+  assert.equal(seen.n, 1);
 });

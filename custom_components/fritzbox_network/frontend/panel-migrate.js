@@ -2,7 +2,7 @@
 
 import { escapeHtml, hintNote, settingsTitle } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill, fillCount } from "./texts.js";
 
 export const MIGRATE_STATUSES = ["migrate", "conflict", "none", "skip"];
 const LATER_KEY = "fritzbox_network_migrate_later";
@@ -78,7 +78,7 @@ function row(r, t) {
   const why = [
     r.reason ? m.reasons[r.reason] ?? r.reason : "",
     ...(r.notes ?? []).map((n) => m.notes[n] ?? n),
-    r.used_by?.length ? fill(m.usedBy, { n: r.used_by.length, names: r.used_by.join(", ") }) : "",
+    r.used_by?.length ? fillCount(m, "usedBy", r.used_by.length, { names: r.used_by.join(", ") }) : "",
   ].filter(Boolean);
   const tone = r.status === "conflict" ? "bad" : (r.notes ?? []).length ? "warn" : "";
   const target = r.target_entity_id
@@ -96,11 +96,11 @@ function row(r, t) {
 function actionBanner(scan, counts, ctx, rescan) {
   const m = ctx.t.migrate;
   const failed = ctx.failed?.length
-    ? `<div class="banner" role="note">${ic("alert")}<div><b>${escapeHtml(fill(ctx.failedKind === "undo" ? m.failedUndoTitle : m.failedTitle, { n: ctx.failed.length }))}</b><ul class="mfailed">${ctx.failed.map((f) => `<li><span class="mono">${escapeHtml(f.entity_id)}</span> <span>${escapeHtml(m.failedReasons[f.reason] ?? f.reason ?? "")}</span></li>`).join("")}</ul></div></div>`
+    ? `<div class="banner" role="note">${ic("alert")}<div><b>${escapeHtml(fillCount(m, ctx.failedKind === "undo" ? "failedUndoTitle" : "failedTitle", ctx.failed.length))}</b><ul class="mfailed">${ctx.failed.map((f) => `<li><span class="mono">${escapeHtml(f.entity_id)}</span> <span>${escapeHtml(m.failedReasons[f.reason] ?? f.reason ?? "")}</span></li>`).join("")}</ul></div></div>`
     : "";
   if (scan.done) {
     const undo = `<button class="btn" data-act="mig-undo" data-k="mig-undo">${escapeHtml(m.undo)}</button>`;
-    return `<div class="banner info" role="note">${ic("swap")}<div><b>${escapeHtml(fill(m.doneTitle, { n: scan.done.count }))}</b><span>${escapeHtml(m.doneBody)}</span></div><div class="btn-row tight">${undo}</div></div>${failed}`;
+    return `<div class="banner info" role="note">${ic("swap")}<div><b>${escapeHtml(fillCount(m, "doneTitle", scan.done.count))}</b><span>${escapeHtml(m.doneBody)}</span></div><div class="btn-row tight">${undo}</div></div>${failed}`;
   }
   const run = counts.migrate
     ? `<button class="btn primary" data-act="mig-run" data-k="mig-run">${escapeHtml(m.run)}</button>`
@@ -153,7 +153,7 @@ export function renderMigrate(scan, ctx) {
     ${actionBanner(scan, counts, ctx, rescan)}
     <section class="card sec">
       <div class="ihead"><span class="ico">${ic("swap")}</span>
-        <span class="who"><b>${escapeHtml(core.title ?? "FRITZ!Box Tools")}</b><small>${escapeHtml([m.sameBox, stateText, fill(m.entities, { n: counts.all })].filter(Boolean).join(" · "))}</small></span></div>
+        <span class="who"><b>${escapeHtml(core.title ?? "FRITZ!Box Tools")}</b><small>${escapeHtml([m.sameBox, stateText, fillCount(m, "entities", counts.all)].filter(Boolean).join(" · "))}</small></span></div>
       <div class="tiles">${tiles}</div>
       <div class="filters" role="group" aria-label="${escapeHtml(m.filterLabel)}">${filters}</div>
       <div class="mtable">${body || `<div class="empty"><b>${escapeHtml(m.emptyFilter)}</b></div>`}</div>

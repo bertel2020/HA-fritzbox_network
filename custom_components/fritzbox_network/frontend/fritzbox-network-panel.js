@@ -25,7 +25,7 @@ import {
   toggleMac,
   copyText,
 } from "./shared.js";
-import { fill, panelTexts } from "./texts.js";
+import { fill, fillCount, panelTexts } from "./texts.js";
 import { blockEnd, untilLabel } from "./panel-block.js";
 import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
@@ -63,7 +63,7 @@ import { closeDialogs, openDialog, openFormDialog, openPasswordDialog, showToast
 import { sinceText } from "./panel-phone.js";
 import { WS_PARTS, localStore, readTimers } from "./phone-model.js";
 import { RESTART_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
-import { isLastNetwork, passwordRules, qrContent, randomPassword, renderWlan } from "./panel-wlan.js";
+import { isLastNetwork, passwordRules, qrContent, randomPassword, bandNumber, renderWlan } from "./panel-wlan.js";
 import { bannerHidden, hasCore, hideBanner, renderBanner, renderMigrate } from "./panel-migrate.js";
 
 const MIGRATE_FAILED_KEY = "fritzbox_network_migrate_failed";
@@ -416,7 +416,7 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
   // the phone tab: a dot while it rings, else the number of new messages (from FRITZ!Box Telefon)
   const ringing = Boolean(state.phoneRinging);
   const unread = Number(state.phoneUnread) > 0 ? Number(state.phoneUnread) : 0;
-  const phoneNote = ringing ? t.phone.ringingTab : unread ? fill(t.phone.unread, { n: unread }) : "";
+  const phoneNote = ringing ? t.phone.ringingTab : unread ? fillCount(t.phone, "unread", unread) : "";
   const phoneExtra = ringing ? `<i class="dot warn" aria-hidden="true"></i>` : unread ? `<em>${unread}</em>` : "";
   return [
     tab("overview"),
@@ -1172,6 +1172,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } finally {
       state.routesBusy = new Set([...state.routesBusy].filter((id) => id !== network));
       this._renderRoutes();
+      this._focusAgain(`route-sw-${network}`);
     }
   }
 
@@ -2151,6 +2152,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } finally {
       state.vpnBusy = new Set([...state.vpnBusy].filter((id) => id !== key));
       this._renderVpn();
+      this._focusAgain(`vpn-sw-${key}`);
     }
   }
 
@@ -2325,7 +2327,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const names = uses.map((id) => this._hass.states?.[id]?.attributes?.friendly_name ?? id);
     const ok = await openDialog(this.shadowRoot, t, {
       title: fill(t.ents.offTitle, { name: row.name }),
-      body: uses.length ? fill(t.ents.offBodyUsed, { n: uses.length }) : t.ents.offBody,
+      body: uses.length ? fillCount(t.ents, "offBodyUsed", uses.length) : t.ents.offBody,
       list: names.length ? names : null,
       ok: t.ents.offOk,
       danger: true,
@@ -3513,11 +3515,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     const net = key === "guest" ? wlan.guest : (wlan.networks ?? []).find((n) => n.key === key);
     if (!net) return;
     const ssid = net.ssid || (key === "guest" ? w.guest.name : w.noName);
-    const name = key === "guest" ? ssid : `${ssid} (${fill(w.band, { band: net.band })})`;
+    const name = key === "guest" ? ssid : `${ssid} (${fill(w.band, { band: bandNumber(net.band, t) })})`;
     if (!enabled && key !== "guest") {
       const last = isLastNetwork(wlan, key);
       const ok = await openDialog(this.shadowRoot, t, {
-        title: fill(w.offTitle, { ssid, band: net.band }),
+        title: fill(w.offTitle, { ssid, band: bandNumber(net.band, t) }),
         body: last ? w.offLastBody : w.offBody,
         list: last ? w.offLast : null,
         ok: w.offOk,
@@ -3539,9 +3541,15 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._renderWlan();
       if (state.tab === "overview") this._renderOverview();
       // the switch was locked while the box switched: the focus goes back to it
-      const active = this.shadowRoot.activeElement;
-      if (!active || active === this) this.shadowRoot.querySelector(`[data-k="wl-${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      this._focusAgain(`wl-${key}`);
     }
+  }
+
+  /** Puts the focus back on a control that was locked or behind a dialog; a focus that went elsewhere stays. */
+  _focusAgain(key) {
+    const active = this.shadowRoot.activeElement;
+    // a dialog just closed may still hold the focus for a moment, though nothing of it is to be seen
+    if (!active || active === this || active.closest?.("#backdrop:not(.open)")) this.shadowRoot.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
   /** The guest password with its QR code, on request only, and forgotten after five minutes at the latest. */
@@ -3565,6 +3573,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, text);
     }
     this._renderWlan();
+    this._focusAgain("wlan-qr");
   }
 
   /** The QR code and the password in a dialog; closing it, or leaving the page, forgets them. */
@@ -3593,6 +3602,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     openFormDialog(this.shadowRoot, t, { title: fill(g.qrTitle, { ssid }), close: g.close, onOpen: draw, controller }).then(() => {
       if (this._qrDialog === controller) this._qrDialog = null;
       this._dropSecret();
+      // the button that opened the dialog was locked while it loaded: the dialog did not know it
+      if (state.tab === "wlan") this._focusAgain("wlan-qr");
     });
   }
 
@@ -3679,7 +3690,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const rows = (scan.rows ?? []).filter((r) => r.status === "migrate");
     if (!rows.length) return;
     const ok = await openDialog(this.shadowRoot, t, {
-      title: fill(m.runTitle, { n: rows.length }),
+      title: fillCount(m, "runTitle", rows.length),
       body: m.runBody,
       list: rows.map((r) => r.core_name || r.core_entity_id),
       ok: m.runOk,
@@ -3690,8 +3701,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       const result = await this._ws("migrate/run", { token: scan.token });
       // one message: a second toast would replace the first, and "of them" would name nothing
       this._setMigrateFailed(result.failed ?? [], "run");
-      const done = fill(m.toastDone, { n: result.updated });
-      showToast(this.shadowRoot, result.failed.length ? `${done} ${fill(m.toastFailed, { n: result.failed.length })}` : done);
+      const done = fillCount(m, "toastDone", result.updated);
+      showToast(this.shadowRoot, result.failed.length ? `${done} ${fillCount(m, "toastFailed", result.failed.length)}` : done);
     } catch (err) {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
@@ -3730,8 +3741,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       const result = await this._ws("migrate/undo");
       this._setMigrateFailed(result.failed ?? [], "undo");
-      const back = fill(m.toastUndone, { n: result.back });
-      showToast(this.shadowRoot, result.failed?.length ? `${back} ${fill(m.toastUndoFailed, { n: result.failed.length })}` : back);
+      const back = fillCount(m, "toastUndone", result.back);
+      showToast(this.shadowRoot, result.failed?.length ? `${back} ${fillCount(m, "toastUndoFailed", result.failed.length)}` : back);
     } catch (err) {
       showToast(this.shadowRoot, m.errors[err?.code] ?? fill(t.toastFailed, { error: err?.message ?? err }));
     }
@@ -3773,7 +3784,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!macs.length) return;
     const names = staleList(state).filter((d) => macs.includes(d.mac)).map((d) => d.name);
     const ok = await openDialog(this.shadowRoot, t, {
-      title: fill(t.cleanup.hideTitle, { n: macs.length }),
+      title: fillCount(t.cleanup, "hideTitle", macs.length),
       body: t.cleanup.hideBody,
       list: names,
       ok: fill(t.cleanup.hide, { n: macs.length }),
@@ -3784,8 +3795,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       const result = await this._ws("devices/hide", { macs });
       for (const mac of result.hidden) state.picked.delete(mac);
       // one message: a second toast would replace the first and hide how many were removed
-      const done = fill(t.cleanup.toastHidden, { n: result.hidden.length });
-      showToast(this.shadowRoot, result.refused.length ? `${done}. ${fill(t.cleanup.toastRefused, { n: result.refused.length })}` : done);
+      const done = fillCount(t.cleanup, "toastHidden", result.hidden.length);
+      showToast(this.shadowRoot, result.refused.length ? `${done}. ${fillCount(t.cleanup, "toastRefused", result.refused.length)}` : done);
       await this._loadCleanup();
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
@@ -3908,7 +3919,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       const result = await this._ws("devices/hide", { macs: [client.mac] });
       if (result.refused.length) {
-        showToast(this.shadowRoot, fill(t.cleanup.toastRefused, { n: result.refused.length }));
+        showToast(this.shadowRoot, fillCount(t.cleanup, "toastRefused", result.refused.length));
         return;
       }
       showToast(this.shadowRoot, t.toastRemoved);
@@ -4381,7 +4392,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!plan.entities.length) return;
     const n = plan.entities.length;
     const ok = await openDialog(this.shadowRoot, t, {
-      title: fill(plan.block ? t.bulkBlockTitle : t.bulkAllowTitle, { n }),
+      title: fillCount(t, plan.block ? "bulkBlockTitle" : "bulkAllowTitle", n),
       body: plan.block ? t.bulkBlockBody : t.bulkAllowBody,
       list: plan.names,
       ok: plan.block ? t.groupBlockAll : t.groupAllowAll,
@@ -4392,7 +4403,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       await this._hass.callService("switch", plan.block ? "turn_off" : "turn_on", {
         entity_id: plan.entities,
       });
-      showToast(this.shadowRoot, fill(plan.block ? t.toastBulkBlocked : t.toastBulkAllowed, { n }));
+      showToast(this.shadowRoot, fillCount(t, plan.block ? "toastBulkBlocked" : "toastBulkAllowed", n));
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
     }
@@ -4466,7 +4477,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       return;
     }
     const ok = await this._ask({
-      title: fill(t.timed.bulkTitle, { n: targets.length, when }),
+      title: fillCount(t.timed, "bulkTitle", targets.length, { when }),
       body: t.timed.bulkBody,
       list: targets.map((c) => c.name),
       ok: t.timed.bulkOk,
@@ -4484,7 +4495,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     const done = targets.length - failed.length;
     this._toast(
-      [done ? fill(t.timed.toastMany, { n: done, when }) : "", skippedText, failed.length ? fill(t.timed.toastNot, { names: failed.join(", ") }) : ""]
+      [done ? fillCount(t.timed, "toastMany", done, { when }) : "", skippedText, failed.length ? fill(t.timed.toastNot, { names: failed.join(", ") }) : ""]
         .filter(Boolean)
         .join(". ")
     );

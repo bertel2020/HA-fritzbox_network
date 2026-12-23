@@ -40,13 +40,17 @@ export function isLastNetwork(wlan, key) {
   return on.length === 1 && on[0].key === key;
 }
 
+/** The number of a band, the 2.4 GHz one written the way of the language. */
+export function bandNumber(band, t) {
+  return String(band) === "2.4" ? t.bandGroups["2_4ghz"].split(" ")[0] : band;
+}
+
 function networkRow(n, ctx) {
   const { t } = ctx;
   const w = t.wlan;
   const busy = ctx.busy?.has(n.key);
   const ssid = n.ssid || w.noName;
-  // the number of the 2.4 GHz band is written the way of the language
-  const number = String(n.band) === "2.4" ? t.bandGroups["2_4ghz"].split(" ")[0] : n.band;
+  const number = bandNumber(n.band, t);
   const band = fill(w.band, { band: number });
   const facts = [n.enabled ? n.standard : w.off, n.bssid ? n.bssid : ""].filter(Boolean);
   const label = fill(w.switchLabel, { ssid, band: number });

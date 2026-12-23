@@ -110,7 +110,7 @@ function switchOf(route, ctx) {
   const v = ctx.t.routesPage;
   const busy = ctx.busy?.has(route.network);
   return ctx.canWrite
-    ? `<button class="switch" role="switch" aria-checked="${route.enabled}" aria-label="${escapeHtml(fill(v.switchLabel, { net: route.network }))}" title="${escapeHtml(route.enabled ? v.turnOff : v.turnOn)}" data-act="route-switch" data-network="${escapeHtml(route.network)}" data-on="${route.enabled ? "0" : "1"}"${busy ? " disabled" : ""}></button>`
+    ? `<button class="switch" role="switch" aria-checked="${route.enabled}" aria-label="${escapeHtml(fill(v.switchLabel, { net: route.network }))}" title="${escapeHtml(route.enabled ? v.turnOff : v.turnOn)}" data-act="route-switch" data-k="route-sw-${escapeHtml(route.network)}" data-network="${escapeHtml(route.network)}" data-on="${route.enabled ? "0" : "1"}"${busy ? " disabled" : ""}></button>`
     : "";
 }
 

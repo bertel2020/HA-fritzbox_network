@@ -56,6 +56,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **Panel: Tastatur und Einzahl**
+  - Der Tastaturfokus bleibt beim Schalten von VPN-Verbindungen und Routen, nach dem Schließen des QR-Codes und beim Filtern des Protokolls erhalten; „Hilfe und Info“ bekommt ihn beim Öffnen.
+  - Bei genau einem steht überall die Einzahl, etwa „1 Sache fällt auf“, „1 Gerät entfernen?“, „1 Kontakt“ oder „1 Stunde“.
+  - Die Rückfrage beim Ausschalten eines WLANs schreibt „2,4 GHz“.
 - **Ringpuffer und Mitschnitt**
   - Liefert die Box beim Anmelden kein XML, etwa während eines Neustarts, versucht es der Ringpuffer weiter, statt sich zu beenden.
   - Ein beim Neuladen laufender Mitschnitt überschreibt die Einstellungen nicht mehr mit dem alten Stand, und „Letzte Sicherung“ kennt die Sicherung beim Neuladen.
