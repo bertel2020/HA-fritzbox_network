@@ -3599,3 +3599,61 @@ test("the arrow keys step over a folded block", () => {
   key(cells[3], "ArrowUp");
   assert.deepEqual(cells.map((c) => c.focused), [1, 0, 1, 1]);
 });
+
+/** A panel in the names view; the page holds the cells given and, where asked, folded rows. */
+const namesPanel = (addr, { cells = [], folds = true } = {}) => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { ...headAddr, view: "names", openRows: [], ...addr } };
+  p._renderAddresses = () => {};
+  Object.defineProperty(p, "shadowRoot", {
+    value: { querySelector: (sel) => (sel === ".nfold" && folds ? {} : null), querySelectorAll: () => cells.map((n) => ({ dataset: { aip: String(n) } })) },
+  });
+  return p;
+};
+
+test("closing the detail keeps the row of the address open in the names view", () => {
+  const p = namesPanel({ sel: 75 });
+  p._closeDetail();
+  assert.deepEqual(p._state.addr.openRows, [70]);
+  assert.match(namesDraw({ openRows: p._state.addr.openRows }), /<button class="nc[^>]*data-aip="75"/);
+});
+
+test("previous and next in the detail go to every address, also a folded one", () => {
+  const p = namesPanel({ sel: 49 }, { cells: [49, 100] });
+  p._stepAddress(1);
+  assert.equal(p._state.addr.sel, 50);
+  p._state.addr.sel = 255;
+  p._stepAddress(1);
+  assert.equal(p._state.addr.sel, 255);
+  // without folded rows the page as drawn says what comes next
+  const q = namesPanel({ sel: 49 }, { cells: [49, 100], folds: false });
+  q._stepAddress(1);
+  assert.equal(q._state.addr.sel, 100);
+});
+
+test("the tooltip is measured at the left edge, not where it stood before", () => {
+  const { p, cells, tip } = hoverPanel();
+  tip.style.left = "900px";
+  tip.style.top = "500px";
+  const measured = [];
+  tip.getBoundingClientRect = () => {
+    measured.push([tip.style.left, tip.style.top]);
+    return { width: 120, height: 60 };
+  };
+  p._onAddressHover({ pointerType: "mouse", target: cells[0] });
+  assert.deepEqual(measured, [["0px", "0px"]]);
+});
+
+test("a scroll hides the tooltip, but the one of the focused cell moves with it", () => {
+  const { p, cells, tip } = hoverPanel();
+  cells[0].matches = (sel) => sel === ".nc:focus-visible";
+  p.shadowRoot.activeElement = cells[0];
+  p._onAddressFocus({ target: cells[0] });
+  cells[0].getBoundingClientRect = () => ({ left: 100, top: 200, bottom: 240, width: 40 });
+  p._onAddressScroll();
+  assert.equal(tip.hidden, false);
+  assert.equal(tip.style.top, "134px");
+  p.shadowRoot.activeElement = null;
+  p._onAddressScroll();
+  assert.equal(tip.hidden, true);
+});

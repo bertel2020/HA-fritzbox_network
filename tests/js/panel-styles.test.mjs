@@ -83,3 +83,7 @@ test("a column the address list drops stays sortable and in sight, the hint mark
   assert.match(PANEL_CSS, /\.nline b \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
   assert.match(PANEL_CSS, /\.nflag \{[^}]*flex: none/);
 });
+
+test("an address outside the group under the pointer dims with its marks", () => {
+  for (const part of ["nb", "mw", "mo", "mn"]) assert.match(PANEL_CSS, new RegExp(`\\.nc\\.away \\.${part}[ ,{]`));
+});

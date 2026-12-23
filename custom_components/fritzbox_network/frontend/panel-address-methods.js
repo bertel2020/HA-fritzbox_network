@@ -84,11 +84,22 @@ export class AddressMethods {
     this._tipAt = n;
     tip.innerHTML = tooltipHtml(m, this._blockOwn(m), n, this._t, Date.now());
     tip.hidden = false;
+    // measured at the left edge: near the right one the text would wrap narrower than it has to
+    tip.style.left = tip.style.top = "0px";
     const at = cell.getBoundingClientRect();
     const size = tip.getBoundingClientRect();
     const above = at.top - size.height - 6;
     tip.style.left = `${Math.max(8, Math.min((globalThis.innerWidth ?? Infinity) - size.width - 8, at.left + at.width / 2 - size.width / 2))}px`;
     tip.style.top = `${above < 60 ? at.bottom + 6 : above}px`;
+  }
+
+  /** Something scrolled. The focus may just have brought its cell into view: that tooltip goes along. */
+  _onAddressScroll() {
+    const cell = this._tipCell;
+    if (cell && cell === this.shadowRoot.activeElement && cell.matches(".nc:focus-visible")) {
+      this._tipCell = null;
+      this._showTip(cell);
+    } else this._hideTip();
   }
 
   _hideTip() {
@@ -435,18 +446,24 @@ export class AddressMethods {
     const addr = this._state.addr;
     const was = addr.sel;
     addr.sel = null;
+    // the row of the address stays open: folded again it would take the cell and the focus with it
+    if (addr.view === "names" && was !== null) addr.openRows = [...(addr.openRows ?? []), was - (was % 10)];
     this._renderAddresses();
     this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .nrow[data-aip="${was}"]`)?.focus({ preventScroll: true });
   }
 
-  /** The popup goes on to the address before or after in the list as drawn (rows, or the cells that match). */
+  /**
+   * The popup goes on to the address before or after in the list as drawn (rows, or the cells that match).
+   * Folded rows are no gap: they only stand on a map that nothing is filtered out of, so every address counts.
+   */
   _stepAddress(dir) {
     const addr = this._state.addr;
     const nodes = [...this.shadowRoot.querySelectorAll(".nrow[data-aip], .nc[data-aip]:not(.dim)")];
+    const folded = Boolean(this.shadowRoot.querySelector(".nfold"));
     const at = nodes.findIndex((el) => Number(el.dataset.aip) === addr.sel);
-    const next = nodes[at + dir];
-    if (!next) return;
-    addr.sel = Number(next.dataset.aip);
+    const next = folded ? addr.sel + dir : Number(nodes[at + dir]?.dataset.aip);
+    if (!(next >= 0 && next < 256)) return;
+    addr.sel = next;
     this._renderAddresses();
     this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .nrow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
   }

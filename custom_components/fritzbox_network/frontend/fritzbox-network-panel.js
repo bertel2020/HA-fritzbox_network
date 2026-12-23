@@ -624,8 +624,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (this._pal) this._closePalette();
       else this._openPalette();
     };
-    // the tooltip of the address map is placed in the window: it goes when anything under it moves
-    this._onScroll = () => this._hideTip();
+    // the tooltip of the address map is placed in the window: a scroll takes it away
+    this._onScroll = () => this._onAddressScroll();
     this._resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       this._syncCompact();
       this._drawLinks();

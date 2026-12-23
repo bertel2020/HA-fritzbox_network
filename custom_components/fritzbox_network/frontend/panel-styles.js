@@ -1654,7 +1654,7 @@ export const PANEL_CSS = `
   .nc.sel .nb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
   .nc:focus-visible { outline: 0; z-index: 4; }
   .nc:focus-visible .nb { outline: 3px solid var(--focus); outline-offset: 1px; }
-  .nc.dim .nb, .nc.dim .mw, .nc.dim .mo, .nc.dim .mn, .nc.away .nb { opacity: .16; }
+  .nc.dim .nb, .nc.dim .mw, .nc.dim .mo, .nc.dim .mn, .nc.away .nb, .nc.away .mw, .nc.away .mo, .nc.away .mn { opacity: .16; }
   .nmap .gl { position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; background: var(--bc); }
   .nmap .gl.s { left: 3px; border-radius: 2px 0 0 2px; }
   .nmap .gl.e { right: 3px; border-radius: 0 2px 2px 0; }
