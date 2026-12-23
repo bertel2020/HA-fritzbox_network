@@ -3187,10 +3187,77 @@ test("the hints fold away below 1000 px and are hidden by kind", () => {
   assert.deepEqual(p._state.addr.own.muted, ["a", "b", "c"]);
 });
 
-test("an address used twice says so in its detail, and each address has its own fields", () => {
+test("an address used twice says so in its detail", () => {
   const clients = [...lan.clients, { id: "d6", mac: "M6", ip: "192.168.79.150", name: "Twin<", online: true }];
   const draw = (sel) => addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { ...headAddr, sel }, clients, nodes: lan.nodes });
   assert.match(draw(150), /Doppelt benutzt von [^<]*Twin&lt;\./);
-  assert.match(aside(draw(150)), /<div class="adetail" data-key="ad-192\.168\.79\.150">/);
+  assert.doesNotMatch(draw(150), /data-key="ad-/);
   assert.doesNotMatch(aside(draw(45)), /Doppelt benutzt/);
+});
+
+test("the side column sticks below the header, whether that has one row or two", async () => {
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /@container app \(min-width: 1000px\) \{[\s\S]*?\.nside \{[^}]*position: sticky; top: 112px; max-height: calc\(100vh - 128px\);/);
+  assert.match(PANEL_CSS, /@container app \(min-width: 1181px\) \{ \.nside \{ top: 72px; max-height: calc\(100vh - 88px\); \} \}/);
+  // the hints of the routes page stand apart
+  assert.match(PANEL_CSS, /\.ahints \{ display: grid; gap: 8px; \}/);
+  assert.match(PANEL_CSS, /\.ngroups \.nlink \{ min-height: 44px; margin-block: -8px; \}/);
+});
+
+test("drawing the page anew leaves the side column where it was scrolled to", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  let side = { scrollTop: 240 };
+  const el = {
+    contains: () => false,
+    querySelector: (sel) => (sel === ".nside" ? side : null),
+    querySelectorAll: () => [],
+    set innerHTML(value) {
+      side = { scrollTop: 0 };
+    },
+  };
+  p._html = {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => el, activeElement: null } });
+  p._set("addresses-view", "<aside class=\"nside\"></aside>");
+  assert.equal(side.scrollTop, 240);
+});
+
+test("a note left by pressing elsewhere draws the page only after the press is over", async () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { addr: { own: { notes: {}, names: {} } }, colDrag: null };
+  p._saveOwn = () => {};
+  let drawn = 0;
+  p._update = () => drawn++;
+  const note = { value: "Keller", dataset: { aown: "note", ip: "192.168.79.10" } };
+  // left by the keyboard: at once
+  p._onAddressOwn(note);
+  await tick();
+  assert.equal(drawn, 1);
+  p._pressAt = Date.now();
+  p._onAddressOwn(note);
+  await tick();
+  assert.equal(drawn, 1);
+  p._onRelease({ type: "pointerup", pointerId: 1 });
+  // the click comes right after the release, before the page is drawn
+  assert.equal(drawn, 1);
+  await tick();
+  assert.equal(drawn, 2);
+  p._onRelease({ type: "pointerup", pointerId: 1 });
+  await tick();
+  assert.equal(drawn, 2);
+});
+
+test("Escape in a text field beside the column keeps the chosen address", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { sel: 150 } };
+  let closed = 0;
+  p._closeDetail = () => closed++;
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => null } });
+  const field = (popup) => ({ matches: (sel) => sel.includes("textarea"), closest: (sel) => (popup && sel === "#a-detail" ? {} : null) });
+  const press = (target) => p._onKey({ key: "Escape", target, preventDefault: () => {} });
+  press(field(false));
+  assert.equal(closed, 0);
+  press(field(true));
+  press({ matches: () => false, closest: () => null });
+  assert.equal(closed, 2);
 });

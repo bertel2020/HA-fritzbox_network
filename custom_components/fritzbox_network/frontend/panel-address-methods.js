@@ -493,8 +493,12 @@ export class AddressMethods {
     else delete store[key];
     addr.own = own;
     this._saveOwn();
-    // the field is still focused while the change event runs: draw the page when the focus has left
-    setTimeout(() => this._update(), 0);
+    // the field is still focused while the change event runs: draw the page when the focus has left. A press
+    // elsewhere has left it: drawing now would take the pressed button away before its click.
+    setTimeout(() => {
+      if (this._pressAt && Date.now() - this._pressAt < 5000) this._drawAfterPress = true;
+      else this._update();
+    }, 0);
   }
 
   _onAddressForm(form) {

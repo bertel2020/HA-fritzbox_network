@@ -752,10 +752,9 @@ function detailParts(m, ctx) {
   const { t, sel } = ctx;
   const a = t.addr;
   const button = (attr, k, label, icon) => `<button class="iconbtn" ${attr} data-k="${k}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${ic(icon)}</button>`;
-  // keyed by the address: the fields of one address are not taken over for the next
   return `<div class="adnav">${button('data-adnav="-1"', "ad-prev", a.prevAddress, "left")}${button('data-adnav="1"', "ad-next", a.nextAddress, "right")}
       <span class="sp"></span>${button('data-adclose="1"', "ad-close", a.closeDetail, "close")}</div>
-    <div class="adetail" data-key="ad-${m.baseText}${sel}">${detail(m, ctx)}</div>`;
+    <div class="adetail">${detail(m, ctx)}</div>`;
 }
 
 /** The popup of one address, for a panel without room for the side column. */

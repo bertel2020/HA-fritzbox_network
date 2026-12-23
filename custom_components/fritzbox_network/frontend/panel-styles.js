@@ -1537,6 +1537,7 @@ export const PANEL_CSS = `
   .ahint.warn { background: var(--warn-soft); color: var(--warn); }
   .ahint.info { background: var(--accent-soft); color: var(--accent-hover); }
   .ahint .hbody { flex: 1; display: flex; gap: 10px; padding: 10px 12px; text-align: left; border-radius: 12px; color: inherit; font: inherit; min-width: 0; }
+  .ahints { display: grid; gap: 8px; }
   .ahint.flat { margin-top: 14px; }
   .muted-row { font-size: 12px; color: var(--muted); margin-top: 8px; }
   .muted-row button { color: var(--accent-hover); font-weight: 500; }
@@ -1549,9 +1550,11 @@ export const PANEL_CSS = `
   .nhints { order: -1; }
   @container app (min-width: 1000px) {
     .nlay { grid-template-columns: minmax(0, 1fr) 340px; }
-    .nside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow: auto; border-radius: var(--radius); }
+    /* below 1181 px the header has two rows, as beside the settings list */
+    .nside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow: auto; border-radius: var(--radius); }
     .nhints { order: 0; }
   }
+  @container app (min-width: 1181px) { .nside { top: 72px; max-height: calc(100vh - 88px); } }
   .nhh { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; min-height: 48px; }
   .nhh h2 { flex: 1; }
   .nhh > svg.i { color: var(--muted); transition: transform .15s; }
@@ -1595,6 +1598,7 @@ export const PANEL_CSS = `
   @container app (max-width: 600px) {
     .nmain { padding: 12px; }
     .njump { min-height: 36px; }
+    .ngroups .nlink { min-height: 44px; margin-block: -8px; }
     .nx { width: 40px; height: 40px; }
   }
   .amaphead { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }

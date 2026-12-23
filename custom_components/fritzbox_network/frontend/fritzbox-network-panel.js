@@ -1780,6 +1780,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     const scrolled = list ? [list.id, list.scrollTop] : null;
     // a table wider than the page stays where it was moved to sideways
     const sideways = el.querySelector?.(".tablewrap")?.scrollLeft ?? 0;
+    // as does the column beside the map of the addresses
+    const column = el.querySelector?.(".nside")?.scrollTop ?? 0;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
@@ -1808,6 +1810,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (redrawn) redrawn.scrollTop = scrolled[1];
     const wrap = sideways ? el.querySelector(".tablewrap") : null;
     if (wrap) wrap.scrollLeft = sideways;
+    const side = column ? el.querySelector(".nside") : null;
+    if (side) side.scrollTop = column;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -2388,6 +2392,11 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onRelease(event) {
     this._pressAt = 0;
+    // a page held back while the button was down is drawn once its click has happened
+    if (this._drawAfterPress) {
+      this._drawAfterPress = false;
+      setTimeout(() => this._update(), 0);
+    }
     const drag = this._state.colDrag;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (event.type !== "pointerup") return this._endColDrag();
@@ -2541,7 +2550,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
-    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
+    // beside the map, Escape in a text field is the field's own: the chosen address stays
+    const inField = event.target?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select") && !event.target.closest("#a-detail");
+    if (event.key === "Escape" && !inField && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
     if (event.key === "Escape" && state.tab === "addresses" && state.addr?.poolOpen) return this._togglePool();
     const target = event.target;
     if (target?.classList?.contains("plot") && !event.ctrlKey && !event.metaKey && !event.altKey) {
