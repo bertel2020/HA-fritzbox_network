@@ -13,11 +13,12 @@ const zoneCells = (m, zone) => m.cells.filter((c) => c.n >= zone.from && c.n <= 
 
 /**
  * What stands in a zone: { used, entries, free, next }. `next` is the last octet of the first address
- * to give a new device, null where there is none; in the DHCP range it is the first one of the range.
+ * to give a new device, null where there is none; in the DHCP range it is the first one of the range,
+ * and where that lies in another block the first one of this block.
  */
 export function zoneStats(m, zone) {
   const list = zoneCells(m, zone);
-  const first = zone.id === "pool" ? list.find((c) => c.n === m.firstFree) : list.find((c) => c.state === "free" && !c.old);
+  const first = (zone.id === "pool" && list.find((c) => c.n === m.firstFree)) || list.find((c) => c.state === "free" && !c.old);
   return {
     used: list.filter((c) => c.device).length,
     entries: list.filter((c) => HELD_STATES.includes(c.state)).length,
@@ -73,11 +74,10 @@ export function headHtml(m, ctx) {
       ].filter(Boolean).join(" · ");
       const full = pool && !m.wider ? `<span class="full">${escapeHtml(fill(h.full, { percent }))}</span>` : "";
       const whole = pool && m.wider ? `<small>${escapeHtml(fill(h.wholeRange, { range: poolText(m), percent }))}</small>` : "";
-      // in a larger network the first free address of the range may be in another block: then there is no button
       const next = s.next !== null
         ? `<button class="nfree" data-aip="${s.next}" data-k="next-${z.id}">${escapeHtml(h.next)} <span class="mono">.${s.next}</span>${ic("right")}</button>`
-        : s.free ? "" : `<small>${escapeHtml(h.noFree)}</small>`;
-      return `<div class="nz z-${z.id}" data-hl="${z.from}-${z.to}"><span class="label">${pool ? '<i class="sw"></i>' : ""}${escapeHtml(t.addr.zones[z.id])}${pool ? edit : ""}</span><b>.${z.from} – .${z.to}</b>${meter(zoneCells(m, z))}
+        : `<small>${escapeHtml(h.noFree)}</small>`;
+      return `<div class="nz z-${z.id}" data-hl="${z.from}-${z.to}"><span class="label">${pool ? '<i class="sw"></i>' : ""}${escapeHtml(t.addr.zones[z.id])}${pool || !m.pool ? edit : ""}</span><b>.${z.from} – .${z.to}</b>${meter(zoneCells(m, z))}
         <small>${counts}${full}</small>${whole}
         ${next}
         <small class="why">${escapeHtml(h.why[z.id])}</small></div>`;

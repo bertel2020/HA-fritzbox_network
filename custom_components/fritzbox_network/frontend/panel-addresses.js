@@ -975,7 +975,7 @@ export function renderAddresses(ctx) {
   const hints = addressHints(model, { fixedKnown: fixedKnownOf(addr.fixed) });
   const c = { ...ctx, own, sort: addr.sort, filter: addr.filter, query: addr.query, sel: addr.sel, hints, blockMessage: addr.blockMessage, groupDraft: addr.groupDraft, entryDraft: addr.entryDraft, entryMessage: addr.entryMessage };
   const { cols, view } = layoutOf(ctx.width, addr.view);
-  const pool = ctx.canWrite && model.dhcp && model.pool && addr.poolOpen;
+  const pool = ctx.canWrite && model.dhcp && addr.poolOpen;
   if (pool) c.preview = previewOf(model, addr.poolDraft);
   const chips = FILTERS.map(
     (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`

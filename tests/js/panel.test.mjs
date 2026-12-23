@@ -1461,7 +1461,13 @@ test("the head counts each zone and names its first free address", () => {
   assert.deepEqual(head.zoneStats(m, low), { used: 3, entries: 1, free: 95, next: 2 });
   const full = { ...m, cells: m.cells.map((c) => (c.n <= 99 ? { ...c, state: "dyn", device: {} } : c)) };
   assert.equal(head.zoneStats(full, low).next, null);
-  assert.equal(head.zoneStats({ ...m, firstFree: null }, pool).next, null);
+  // in a larger network the first free address of the range may be in another block: then the first of this one
+  const block = addresses.addressModel({ ...wide, network: { ...wide.network, pool_from: "192.168.6.10" }, block: "192.168.7.0" });
+  const range = block.zones.find((z) => z.id === "pool");
+  assert.ok(block.firstFree < 0);
+  assert.equal(head.zoneStats(block, range).next, 0);
+  const taken = { ...block, cells: block.cells.map((c) => (c.n <= range.to ? { ...c, state: "dyn", device: {} } : c)) };
+  assert.equal(head.zoneStats(taken, range).next, null);
   // an address the box still keeps for another device is not offered
   const kept = addresses.addressModel({ ...lan, older: [{ ip: "192.168.79.2", mac: "M9", name: "Old" }] });
   assert.equal(head.zoneStats(kept, low).next, 3);
@@ -1481,9 +1487,13 @@ test("the head shows the network and its zones, a zone without a free address sa
 });
 
 test("the head copes without a DHCP range and with one in another block", () => {
-  const none = headDraw({ canWrite: true }, { network: { ...lan.network, pool_from: null, pool_to: null }, poolOpen: true });
-  assert.match(none, /Ganzes Netz/);
-  assert.doesNotMatch(none, /data-apool="toggle"/);
+  // a box that reports no range can still be given one
+  const bare = { ...lan.network, pool_from: null, pool_to: null };
+  const none = headDraw({ canWrite: true }, { network: bare, poolOpen: true });
+  assert.match(none, /Ganzes Netz<button class="nlink" data-apool="toggle"/);
+  assert.match(none, /id="a-poolform"/);
+  assert.doesNotMatch(headDraw({}, { network: bare, poolOpen: true }), /data-apool="toggle"|a-poolform/);
+  assert.doesNotMatch(headDraw({ canWrite: true }, { network: { ...bare, dhcp: false }, poolOpen: true }), /data-apool="toggle"|a-poolform/);
   const away = addresses.renderAddresses({ t, language: "de", now: NOW, canWrite: true, addr: { ...headAddr, network: wide.network, fixed: wide.fixed, own: wide.own }, clients: wide.clients, nodes: lan.nodes });
   assert.match(away, /style="--z:2"/);
   assert.match(away, /<b class="long">192\.168\.7\.10 – \.250<\/b>/);
