@@ -1492,22 +1492,26 @@ export const PANEL_CSS = `
   #volume-view > * + *, #ports-view > * + *, #check-view > * + *, #log-view > * + *, #capture-view > * + * { margin-top: var(--gap); }
   .diagrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--gap); align-items: start; }
   .diagrow > .card { margin-top: 0; }
-  /* the head: the network and its zones; --z is the number of columns beside the network */
-  .nhead { display: grid; grid-template-columns: 1.05fr repeat(var(--z), minmax(0, 1fr)); overflow: hidden; }
-  .nz { padding: 14px 18px; display: flex; flex-direction: column; gap: 5px; min-width: 0; border-left: 1px solid var(--line); }
-  .nz:first-child { border-left: 0; }
+  /* the head: the network like the head of the box page, below it the zones; --z is their number */
+  .nhead { --tone: var(--accent); padding: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 9%, var(--surface)), var(--surface) 72%); }
+  .nhead .ihead .ico { width: 48px; height: 48px; border-radius: 14px; background: color-mix(in srgb, var(--tone) 14%, var(--surface)); color: var(--tone); }
+  .nhead .ihead .who b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .nhead .ihead .who small { white-space: normal; }
+  .nhead .ihead .who small strong { color: var(--text); font-weight: 600; }
+  .nhead .ihead .chip { margin-left: auto; flex: none; }
+  .nzones { display: grid; grid-template-columns: repeat(var(--z), minmax(0, 1fr)); gap: 16px 28px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .nz { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .nhead .label { display: flex; align-items: center; gap: 7px; min-height: 28px; font-size: 12px; }
   .nlink, .nfree { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 28px; color: var(--accent-hover); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .nlink { margin-left: auto; }
   .nfree { align-self: flex-start; }
   .nlink svg.i, .nfree svg.i { width: 14px; height: 14px; }
   .nlink:hover, .nfree:hover { text-decoration: underline; }
-  .nz > b { font-size: 21px; font-weight: 300; letter-spacing: -.01em; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
-  .nz > b.long { font-size: 15px; font-weight: 400; }
+  .nz > b { font-size: 26px; font-weight: 300; letter-spacing: -.02em; color: var(--tone); font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
+  .nz > b.long { font-size: 15px; font-weight: 400; letter-spacing: 0; }
   .nz small { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; font-size: 12px; color: var(--muted); }
   .nz small strong { color: var(--text); font-weight: 600; }
   .nz small svg.i { width: 14px; height: 14px; }
-  .nz .sum { font-size: 13px; margin-top: auto; }
   .nmeter { display: flex; gap: 1px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--free); }
   .nmeter i { display: block; height: 100%; min-width: 2px; }
   .nmeter .f { background: var(--fixed); }
@@ -1516,7 +1520,6 @@ export const PANEL_CSS = `
   .nmeter .e { background: repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px); }
   .nz .nmeter { margin: 3px 0; }
   .nhead .sw { width: 12px; height: 12px; border-radius: 4px; background: var(--range); border: 1.5px solid var(--range-line); }
-  .nhead .z-pool { background: linear-gradient(var(--range), transparent 75%); }
   .npool .chead .iconbtn { margin: -6px; }
   .nblocks { padding: 12px 14px; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
   .nblocks > div { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
@@ -1527,27 +1530,21 @@ export const PANEL_CSS = `
   .nblocks .nmeter { height: 4px; }
   /* side by side under the label: one below the other, eight blocks would fill the screen */
   @container app (max-width: 600px) { .nblocks > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } .nblocks button { align-content: start; min-width: 0; } }
-  @container app (max-width: 900px) {
-    .nhead { grid-template-columns: 1fr 1fr; }
-    .nz { border-top: 1px solid var(--line); }
-    .nz:nth-child(-n+2) { border-top: 0; }
-    .nz:nth-child(odd) { border-left: 0; }
-  }
   /* on a phone a zone is two columns: name, counts and the next free address left, its range right */
   @container app (max-width: 600px) {
-    .nhead { grid-template-columns: 1fr; }
-    .nz, .nz:nth-child(2) { border-left: 0; border-top: 1px solid var(--line); padding: 10px 14px; gap: 3px; }
+    .nhead .ihead { flex-wrap: wrap; row-gap: 8px; }
+    .nhead .ihead .who { flex-basis: calc(100% - 60px); }
+    .nhead .ihead .chip { margin-left: 60px; }
+    .nzones { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 10px; padding-top: 0; }
+    .nz { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
     .nz:first-child { border-top: 0; }
-    .nz .why, .nz .full, .nz .nmeter, .nnet .label { display: none; }
-    .nnet { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
-    .nz.nnet > b { order: -2; font-size: 17px; font-weight: 400; }
-    .nnet .sum { order: -1; margin: 0 0 0 auto; }
-    .nz:not(.nnet) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
-    .nz:not(.nnet) > * { grid-column: 1; }
-    .nz:not(.nnet) > b { grid-column: 2; grid-row: 1; align-self: center; text-align: right; font-size: 16px; font-weight: 400; }
+    .nz:last-child { padding-bottom: 0; }
+    .nz .why, .nz .full, .nz .nmeter { display: none; }
+    .nz > * { grid-column: 1; }
+    .nz > b { grid-column: 2; grid-row: 1; align-self: center; text-align: right; font-size: 16px; font-weight: 400; letter-spacing: 0; }
     .nz .label { grid-row: 1; }
     .nz .nfree, .nz .nlink { min-height: 44px; margin-block: -8px; }
-    .nz:not(.nnet) > .nfree { grid-column: 2; justify-self: end; }
+    .nz > .nfree { grid-column: 2; justify-self: end; }
   }
   .ahint { display: flex; align-items: stretch; border-radius: 12px; font-size: 13px; }
   .ahint.bad { background: var(--bad-soft); color: var(--bad); }

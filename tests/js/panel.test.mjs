@@ -1694,7 +1694,7 @@ test("the head shows the network and its zones, a zone without a free address sa
   const html = headDraw();
   assert.match(html, /<section class="card nhead" style="--z:3">/);
   assert.match(html, /192\.168\.79\.0\/24/);
-  assert.match(html, /DHCP-Server der Box an/);
+  assert.match(html, /<span class="chip ok"><i class="dot on" aria-hidden="true"><\/i>DHCP-Server der Box an<\/span><\/div><div class="nzones">/);
   assert.match(html, /<button class="nfree" data-aip="2" data-k="next-low">Nächste freie <span class="mono">\.2<\/span>/);
   assert.match(html, /data-hl="100-200"/);
   const clients = [...lan.clients, ...Array.from({ length: 98 }, (_, i) => ({ id: `f${i}`, mac: `F${i}`, ip: `192.168.79.${i + 2}`, name: "x", online: true }))];
@@ -1741,7 +1741,7 @@ test("the range is changed from the head, the map shows the new one while it is 
 
 test("on a phone a zone of the head may wrap its label and never grows wider than the card", async () => {
   const { PANEL_CSS } = await import(`${base}panel-styles.js`);
-  assert.match(PANEL_CSS, /\.nz:not\(\.nnet\) \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
+  assert.match(PANEL_CSS, /\.nz \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
   assert.doesNotMatch(PANEL_CSS, /\.nz \.label \{[^}]*nowrap/);
 });
 

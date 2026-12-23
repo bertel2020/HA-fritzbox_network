@@ -57,10 +57,10 @@ export function blockBarHtml(m, t) {
 export function headHtml(m, ctx) {
   const { t, addr } = ctx;
   const h = t.addr.head;
-  const net = `<div class="nz nnet"><span class="label">${escapeHtml(h.net)}</span><b>${m.netText}/${m.prefix}</b>
-    <small>${ic("router")}${escapeHtml(fill(h.netLine, { gateway: m.gateway ?? "–", mask: m.mask }))}</small>
-    <small><i class="dot ${m.dhcp ? "on" : "warn"}"></i>${escapeHtml(m.dhcp ? h.dhcpOn : h.dhcpOff)}</small>
-    <small class="sum">${fill(m.wider ? h.usedBlock : h.used, { used: strong(m.used), total: m.usable })}</small></div>`;
+  const netLine = `${escapeHtml(fill(h.netLine, { gateway: m.gateway ?? "–", mask: m.mask }))} · ${fill(m.wider ? h.usedBlock : h.used, { used: strong(m.used), total: m.usable })}`;
+  const net = `<div class="ihead"><span class="ico">${ic("router")}</span>
+    <span class="who"><b><span class="sr">${escapeHtml(h.net)} </span>${m.netText}/${m.prefix}</b><small>${netLine}</small></span>
+    <span class="chip ${m.dhcp ? "ok" : "warn"}"><i class="dot ${m.dhcp ? "on" : "warn"}" aria-hidden="true"></i>${escapeHtml(m.dhcp ? h.dhcpOn : h.dhcpOff)}</span></div>`;
   const edit = ctx.canWrite && m.dhcp ? `<button class="nlink" data-apool="toggle" data-k="pool-toggle" aria-expanded="${Boolean(addr.poolOpen)}">${ic("pencil")}${escapeHtml(h.change)}</button>` : "";
   const percent = m.poolSize ? Math.round((m.poolUsed / m.poolSize) * 100) : 0;
   const zones = m.zones
@@ -86,7 +86,7 @@ export function headHtml(m, ctx) {
   const away = m.pool && !m.hasPool
     ? `<div class="nz"><span class="label"><i class="sw"></i>${escapeHtml(t.addr.areaPool)}${edit}</span><b class="long">${escapeHtml(poolText(m))}</b><small>${fill(h.used, { used: strong(m.poolUsed), total: m.poolSize })}</small></div>`
     : "";
-  return `<section class="card nhead" style="--z:${m.zones.length + (away ? 1 : 0)}">${net}${zones}${away}</section>`;
+  return `<section class="card nhead" style="--z:${m.zones.length + (away ? 1 : 0)}">${net}<div class="nzones">${zones}${away}</div></section>`;
 }
 
 // how full the range is stands in the head: a hint only once it gets tight
