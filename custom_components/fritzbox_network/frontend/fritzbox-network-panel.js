@@ -26,6 +26,7 @@ import {
   copyText,
 } from "./shared.js";
 import { fill, panelTexts } from "./texts.js";
+import { readColumns } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
@@ -93,6 +94,7 @@ const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
 const PAGE_KEY = "fritzbox_network_page_size";
 const LIST_KEY = `${DOMAIN}_panel_list`;
+const COLUMNS_KEY = `${DOMAIN}_panel_columns`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -163,6 +165,24 @@ export function rememberList({ sort, sortDesc, group, showNodes }) {
     localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group, showNodes }));
   } catch {
     // without storage the panel starts sorted by name next time
+  }
+}
+
+/** The columns of the device table chosen in this browser; null without a choice of its own. */
+export function rememberedColumns() {
+  try {
+    return readColumns(JSON.parse(localStorage.getItem(COLUMNS_KEY)));
+  } catch {
+    return null;
+  }
+}
+
+export function rememberColumns(cols) {
+  try {
+    if (cols) localStorage.setItem(COLUMNS_KEY, JSON.stringify(cols));
+    else localStorage.removeItem(COLUMNS_KEY);
+  } catch {
+    // without storage the table has its usual columns next time
   }
 }
 
@@ -428,6 +448,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       filter: "all",
       query: "",
       ...rememberedList(),
+      columns: rememberedColumns(), // of the device table; null: as usual
       page: 0,
       pageSize: rememberedPageSize(),
       history: null,
