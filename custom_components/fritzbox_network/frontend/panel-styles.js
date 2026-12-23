@@ -1510,6 +1510,8 @@ export const PANEL_CSS = `
   .nblocks button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .nblocks small { font-size: 12px; color: var(--muted); }
   .nblocks .nmeter { height: 4px; }
+  /* side by side under the label: one below the other, eight blocks would fill the screen */
+  @container app (max-width: 600px) { .nblocks > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } .nblocks button { align-content: start; min-width: 0; } }
   @container app (max-width: 900px) {
     .nhead { grid-template-columns: 1fr 1fr; }
     .nz { border-top: 1px solid var(--line); }

@@ -95,3 +95,7 @@ test("the column beside the address map stays under the header at the end of the
   assert.equal(sides.length, 2);
   for (const [, top, less] of sides) assert.equal(Number(less), Number(top) + bottom);
 });
+
+test("the block buttons of a large network stand in two columns on a phone", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 600px\) \{ \.nblocks > div \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); flex-basis: 100%; \}/);
+});
