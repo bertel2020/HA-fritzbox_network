@@ -238,12 +238,6 @@ export class AddressMethods {
     } else if (ds.apool === "reset") {
       addr.poolDraft = null;
       this._renderAddresses();
-      // a typed field keeps what it shows when only its attribute changes
-      const range = this._currentPool();
-      for (const [id, value] of [["a-pf", range.first], ["a-pt", range.last]]) {
-        const field = this.shadowRoot.querySelector(`#${id}`);
-        if (field) field.value = value;
-      }
       return true;
     } else if (ds.anet !== undefined) {
       this._onAddressBlock({ value: ds.anet });
@@ -325,6 +319,8 @@ export class AddressMethods {
     this._leaveField();
     this._renderAddresses();
     this.shadowRoot.querySelector(open ? "#a-pf" : '[data-k="pool-toggle"]')?.focus({ preventScroll: true });
+    // the form stands below the head: on a phone that is out of sight
+    if (open) this.shadowRoot.querySelector(".npool")?.scrollIntoView({ block: "nearest" });
   }
 
   /** Closes the popup of an address and gives the focus back to its row or cell. */

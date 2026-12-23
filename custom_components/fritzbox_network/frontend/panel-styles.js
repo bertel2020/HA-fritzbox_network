@@ -1525,8 +1525,7 @@ export const PANEL_CSS = `
     .nnet { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
     .nz.nnet > b { order: -2; font-size: 17px; font-weight: 400; }
     .nnet .sum { order: -1; margin: 0 0 0 auto; }
-    .nz .label { white-space: nowrap; }
-    .nz:not(.nnet) { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; }
+    .nz:not(.nnet) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
     .nz:not(.nnet) > * { grid-column: 1; }
     .nz:not(.nnet) > b { grid-column: 2; grid-row: 1; align-self: center; text-align: right; font-size: 16px; font-weight: 400; }
     .nz .label { grid-row: 1; }

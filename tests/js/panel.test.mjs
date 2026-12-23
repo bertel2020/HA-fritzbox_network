@@ -1522,6 +1522,24 @@ test("the range is changed from the head, the map shows the new one while it is 
   assert.doesNotMatch(headDraw({ canWrite: true }, { poolOpen: true, poolDraft: { first: "9", last: "5" } }), /nmap[^"]*draft/);
 });
 
+test("on a phone a zone of the head may wrap its label and never grows wider than the card", async () => {
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /\.nz:not\(\.nnet\) \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
+  assert.doesNotMatch(PANEL_CSS, /\.nz \.label \{[^}]*nowrap/);
+});
+
+test("opening the range form brings it into view", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { poolOpen: false } };
+  p._renderAddresses = () => {};
+  p._leaveField = () => {};
+  const scrolled = [];
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => ({ focus: () => {}, scrollIntoView: (o) => scrolled.push([sel, o.block]) }) } });
+  p._onAddressClick({ apool: "toggle" });
+  p._onAddressClick({ apool: "toggle" });
+  assert.deepEqual(scrolled, [[".npool", "nearest"]]);
+});
+
 test("the range form opens and closes by its button and Escape, typing draws the preview", () => {
   const p = Object.create(panel.FritzboxNetworkPanel.prototype);
   p._state = { tab: "addresses", addr: { sel: null, own: lan.own, poolOpen: false, poolDraft: { first: "1", last: "2" } } };
