@@ -1313,10 +1313,10 @@ test("the pages are tabs, the internet tab carries the state of the line, the ge
   assert.match(html, /<i class="dot " aria-hidden="true"><\/i>/);
   assert.doesNotMatch(html, /data-tab="devices"/);
   const gear = panel.renderManage({ tab: "internet" }, t, 3);
-  assert.match(gear, /<button class="iconbtn managebtn" data-tab="devices" data-k="manage" title="Verwalten" aria-label="Verwalten, 3 lange offline">/);
+  assert.match(gear, /<button class="iconbtn managebtn" data-tab="devices" data-k="manage" title="Einstellungen" aria-label="Einstellungen, 3 lange offline">/);
   assert.match(gear, /<em aria-hidden="true">3<\/em><\/button>$/);
   assert.doesNotMatch(panel.renderManage({ tab: "net" }, t, 0), /<em|aria-current/);
-  assert.match(panel.renderManage({ tab: "net" }, t, 0), /aria-label="Verwalten"/);
+  assert.match(panel.renderManage({ tab: "net" }, t, 0), /aria-label="Einstellungen"/);
   assert.match(panel.renderNav({ tab: "net", data: { internet: { connected: true } } }, t), /<i class="dot on"/);
   assert.doesNotMatch(panel.renderNav({ tab: "net", data: null }, t), /<i class="dot|<em>/);
 });
@@ -2099,7 +2099,7 @@ test("a filter for devices with a locally assigned MAC shows them, and says when
   assert.deepEqual(shared.filterMenu(left, "all", NOW).others.filter((o) => ["guest", "private"].includes(o.id)),
     [{ id: "guest", count: 0, ignored: true }, { id: "private", count: 0, ignored: true }]);
   const html = network.renderFilterMenu({ ...state, data: left, menu: true }, t, NOW);
-  assert.match(html, /Geräte im Gastnetz werden ignoriert \(Verwalten › Einbinden\)/);
+  assert.match(html, /Geräte im Gastnetz werden ignoriert \(Einstellungen › Einbinden\)/);
   assert.match(html, /Geräte mit lokal vergebener MAC werden ignoriert/);
   assert.match(html, /data-filter="private"[^>]*>.*Lokal vergebene MAC<\/span><b>0<\/b>/);
   // the numbers of the "More" button count only what has something to show
@@ -2718,12 +2718,12 @@ test("Manage has a sidebar with two groups; the link to the integration is its l
   for (const page of panel.TAB_GROUPS.devices) {
     const row = panel.renderSubTabs(page, t);
     assert.match(row, /^<div class="side"><div class="sidetabs" role="tablist"/);
-    assert.match(row, /<\/div><\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
+    assert.match(row, /<span aria-hidden="true">Home Assistant<\/span><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
     assert.match(row, /<span class="t">Integration<\/span><svg/);
   }
   assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout|class="side/);
   const groups = [...panel.renderSubTabs("look", t, {}).matchAll(/<span aria-hidden="true">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(groups, ["Geräte", "App"]);
+  assert.deepEqual(groups, ["Geräte", "App", "Home Assistant"]);
 });
 
 // ---------- new until acknowledged ----------

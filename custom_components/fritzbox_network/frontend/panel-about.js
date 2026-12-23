@@ -24,7 +24,7 @@ export function renderAbout({ version, model, firmware } = {}, { t }) {
       <button type="button" data-act="diag" data-k="diag">${ic("download")}<span>${escapeHtml(a.diag)}</span></button>
       <p>${escapeHtml(a.diagHint)}</p></section>
     <section class="card pad aboutgive"><h2>${escapeHtml(a.support)}</h2><p>${escapeHtml(a.hobby)}</p><div class="gives">
-      ${link(REPO, "star", a.star, "btn")}
+      ${link(REPO, "staroutline", a.star, "btn")}
       ${link("https://buymeacoffee.com/bertel2020", "coffee", "Buy Me a Coffee", "btn")}
       ${link("https://ko-fi.com/bertel2020", "heart", "Ko-fi", "btn")}
       ${link("https://paypal.me/RobertoMartins", "card", "PayPal", "btn")}</div></section></div>

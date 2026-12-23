@@ -171,7 +171,7 @@ More on the page about the [ring buffer](docs/RINGBUFFER.md).
 - **Mesh**: The FRITZ!Box and its repeaters are devices of their own with model, firmware and the number of connected devices.
 - **Tidy**: Offline devices can be deleted by hand and stay hidden; in the panel a single one can be deleted in the FRITZ!Box as well, if you wish. Plus filters for the guest network, private MAC addresses and single devices, and an option not to create devices for offline hosts.
 - **Gentle**: The devices come from two requests per poll (host list and mesh), not from one per device; much else is read less often or only when needed.
-- **Easy setup**: A new address or a new password without setting up again, diagnostics to share (also right in the panel under Manage › Help and info).
+- **Easy setup**: A new address or a new password without setting up again, diagnostics to share (also right in the panel under Settings › Help and info).
 
 ## How it differs from "AVM FRITZ!Box Tools"
 

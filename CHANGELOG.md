@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Das Ende übersteht Neustarts. Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.
   - Gelingt die Freigabe nicht, erscheint ein Hinweis unter Reparaturen. Beim Deaktivieren oder Entfernen der Integration werden Zeitsperren aufgehoben, soweit die Box antwortet.
 - **Panel: Filter anwenden und verlassen**
+  - Auf der Seite „Einbinden“ lässt sich eine geänderte Auswahl verwerfen.
   - Die Leiste mit „Änderungen anwenden“ erscheint nur noch, wenn es etwas anzuwenden gibt.
   - Wer die Seite mit offenen Änderungen verlässt, wird gefragt: Anwenden, Verwerfen oder Weiter bearbeiten.
   - Beim Wechsel über die Seitenleiste von Home Assistant bleibt der Entwurf erhalten.
@@ -34,11 +35,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Geändert
 
-- **Panel: „Verwalten“ im Look von Device Proxy**
+- **Panel: UI-Kosmetik**
+  - „Verwalten“ heißt jetzt „Einstellungen“ und hat die Überschrift oben; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“.
   - Der gewählte Eintrag der Seitenleiste ist in der Akzentfarbe gefüllt, die Gruppen trennt eine Linie, und die Leiste bleibt beim Scrollen stehen.
-  - Auf schmalen Bildschirmen öffnet „Verwalten“ eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
+  - Auf schmalen Bildschirmen öffnen die Einstellungen eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
-  - „Einbinden“ kann eine geänderte Auswahl verwerfen.
+  - Die Knöpfe unter „Unterstützen“ sind höher und schmaler, mit etwas mehr Abstand; der Stern ist wie die anderen Symbole eine Linie.
+  - Im Kopf steht die Suche auf breiten Bildschirmen näher bei den Reitern.
 
 ### Behoben
 

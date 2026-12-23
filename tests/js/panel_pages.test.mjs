@@ -573,7 +573,7 @@ test("the preview counts the results, groups the rows and names the reasons; tak
   assert.match(html, /Zwei Entitäten von FRITZ!Box Tools passen/);
   assert.match(html, /Gast &lt;b&gt;/);
   assert.match(html, /Dafür gibt es hier keine Entität/);
-  assert.match(html, /nicht eingebunden \(Verwalten › Einbinden\)/);
+  assert.match(html, /nicht eingebunden \(Einstellungen › Einbinden\)/);
   const conflicts = migratePage.renderMigrate(scan, { t, filter: "conflict" });
   assert.match(conflicts, /switch\.fritz_guest/);
   assert.doesNotMatch(conflicts, /sensor\.fritz_cpu|Netzwerkgeräte/);
@@ -1461,7 +1461,7 @@ test("About is the last page of Manage, has its address and is found by the sear
   assert.deepEqual(shared.routeFromHash("#/about"), { tab: "about", device: null });
   assert.equal(panel.groupOf("about"), "devices");
   const row = panel.renderSubTabs("about", t, {});
-  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about"><span class="sname">Hilfe und Info<\/span>.*?<\/button><\/div><\/div><a class="intout"/s);
+  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about"><span class="sname">Hilfe und Info<\/span>.*?<\/button><\/div><\/div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant<\/span><a class="intout"/s);
   assert.match(panel.renderSubTabs("about", en, {}), /<span class="sname">Help and info<\/span>/);
   const pages = panel.pagesOf("devices", {}).map((id) => ({ id, group: "devices" }));
   const found = palette.searchPalette("help and info", palette.paletteEntries({ pages }, t));
@@ -2066,4 +2066,30 @@ test("applying writes what was counted, and a change made meanwhile stays a draf
   assert.equal(typesOf(made.calls)[0], "filter/preview");
   assert.equal(sent[0].ignore_private_macs, false);
   assert.equal(p._filterDirty(), true);
+});
+
+// ---------- the layout of the settings ----------
+
+test("the settings are headed by their name; on a phone only the list of pages is", () => {
+  const head = panel.renderSettingsHead(t, false);
+  assert.match(head, /^<p class="settitle deep">Einstellungen<\/p>$/);
+  assert.match(panel.renderSettingsHead(t, true), /^<p class="settitle">Einstellungen<\/p>$/);
+  assert.equal(panel.renderSettingsHead(en, true), '<p class="settitle">Settings</p>');
+  assert.equal(t.tabs.devices, "Einstellungen");
+});
+
+test("the link to the integration stands in a group of its own", () => {
+  const side = panel.renderSubTabs("about", t, { data: {} });
+  assert.match(side, /<\/div><\/div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant<\/span><a class="intout" [^>]*>.*<\/a><\/div><\/div>$/);
+});
+
+test("the buttons to support the project are outlined, all with a line icon", async () => {
+  const about = await import(`${base}panel-about.js`);
+  const { ic } = await import(`${base}icons.js`);
+  assert.ok(about.renderAbout({}, { t }).includes(ic("staroutline")));
+  assert.doesNotMatch(ic("staroutline"), /class="i fill"|fill="currentColor"/);
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /\.gives \{ display: inline-flex; flex-direction: column; align-items: stretch; align-self: flex-start; gap: 10px;/);
+  assert.match(PANEL_CSS, /\.gives \.btn \{[^}]*min-width: 186px;[^}]*min-height: 44px;/);
+  assert.match(PANEL_CSS, /:host\(\[compact\]\) #bnav button\[data-tab="devices"\] \{ flex-grow: 1\.25; padding-left: 0; padding-right: 0; \}/);
 });
