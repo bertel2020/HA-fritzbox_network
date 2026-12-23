@@ -2825,6 +2825,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._update();
     }
     if (["cap-bpf", "rg-bpf", "rg-min", "rg-mb", "rg-trig", "rg-trig-state", "rg-trig-after"].includes(el.id)) return; // taken while typing
+    // the same for the search and the forms of the address page: drawn anew now, the field entered next would be gone
+    if (["a-q", "a-bn", "a-br", "a-en", "a-er", "a-eno", "a-pf", "a-pt"].includes(el.id)) return;
     this._selectAt = 0; // the choice is made: the page may be drawn again
     if (el.id === "rg-trig-pick") {
       const custom = el.value === "__custom";

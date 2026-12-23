@@ -1360,6 +1360,16 @@ test("a row of the address list opens with Enter, the choice of the narrow layou
   assert.equal(updated, 1);
 });
 
+test("leaving a field of the address page does not draw it anew: the next field keeps the focus", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: {} };
+  let updated = 0;
+  p._update = () => updated++;
+  // the search and the fields of the three forms are all taken while typing
+  for (const id of ["a-q", "a-bn", "a-br", "a-en", "a-er", "a-eno", "a-pf", "a-pt"]) p._onChange({ target: { id, value: "x", dataset: {}, closest: () => null } });
+  assert.equal(updated, 0);
+});
+
 test("the address page draws the map, escapes names and says what it is still reading", () => {
   const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "<b>x</b>" } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: 150, blockMessage: "", progress: { done: 2, total: 5 } };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 900, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
