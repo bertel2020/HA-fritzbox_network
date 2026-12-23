@@ -561,6 +561,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       // an address outside the panel (the settings of the integration, a logbook) is not ours to draw
       if (this._path && globalThis.location.pathname !== this._path) return;
       this._path = globalThis.location.pathname;
+      // the question is open: the second event of one navigation, or another one, waits for the answer
+      if (this._leaveAsking) return this._backToFilter();
       const state = this._state;
       const next = routeFromHash(globalThis.location.hash);
       const params = hashParams(globalThis.location.hash);
@@ -708,6 +710,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("popstate", this._onHash);
     globalThis.addEventListener("keydown", this._onGlobalKey);
     globalThis.addEventListener("beforeunload", this._onUnload);
+    this._path ??= globalThis.location?.pathname;
     // the same panel came back: it still has its draft itself
     if (this._filterDirty()) keptFilter = null;
     this._clock = setInterval(() => this._tick(), 5000);
@@ -725,7 +728,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("popstate", this._onHash);
     globalThis.removeEventListener("keydown", this._onGlobalKey);
     globalThis.removeEventListener("beforeunload", this._onUnload);
-    if (this._filterDirty()) keptFilter = { entryId: this._entryId, draft: structuredClone(this._state.filterPage.draft) };
+    if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
     clearInterval(this._recClock);
@@ -1400,15 +1403,21 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.filterFailed = false;
     try {
       const result = await this._ws("filter/preview");
-      const kept = keptFilter?.entryId === this._entryId ? keptFilter.draft : null;
-      // a kept draft gets its own numbers, so that applying never counts against the filter in force
-      const preview = kept ? await this._ws("filter/preview", { options: kept }) : result;
-      if (kept) keptFilter = null;
+      // a draft that is here, or one the panel was taken off the page with, is read on, not over
+      const kept = keptFilter?.entryId === this._entryId ? keptFilter : null;
+      const draft = this._filterDirty() ? this._state.filterPage.draft : kept?.draft;
+      // a draft gets its own numbers, so that applying never counts against the filter in force
+      const preview = draft ? await this._ws("filter/preview", { options: draft }) : result;
+      // taken only where the reader sees it; else it waits for the next look
+      if (kept && this.isConnected !== false && this._state.tab === "filter") {
+        keptFilter = null;
+        if (filterChanged(kept.current, result.options)) showToast(this.shadowRoot, this._t.filter.toastChangedElsewhere);
+      }
       this._state.filterPage = {
         current: result.options,
-        draft: kept ?? { ...result.options, filter_devices: [...result.options.filter_devices] },
+        draft: draft ?? { ...result.options, filter_devices: [...result.options.filter_devices] },
         preview,
-        search: "",
+        search: this._state.filterPage?.search ?? "",
       };
       this._update();
     } catch (err) {
@@ -1435,13 +1444,20 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** Puts the address of the filter back and asks; the way the reader chose is taken afterwards. */
   _holdFilter() {
     const target = globalThis.location.hash;
-    globalThis.history.replaceState(globalThis.history.state, "", `${globalThis.location.pathname}${pageHash("filter")}`);
+    this._backToFilter();
+    if (this._pal) this._closePalette();
     this._askBeforeLeaving(() => this._go(target));
+  }
+
+  _backToFilter() {
+    if (globalThis.location.hash === pageHash("filter")) return;
+    globalThis.history.replaceState(globalThis.history.state, "", `${globalThis.location.pathname}${pageHash("filter")}`);
   }
 
   async _askBeforeLeaving(go) {
     if (this._leaveAsking) return;
     this._leaveAsking = true;
+    const box = this._entryId;
     let leave = false;
     try {
       const answer = await this._askLeave();
@@ -1455,7 +1471,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     } finally {
       this._leaveAsking = false;
     }
-    if (leave) return go();
+    // writing takes a while: who went elsewhere meanwhile stays there
+    if (leave && this.isConnected !== false && this._state.tab === "filter" && this._entryId === box) return go();
     // staying: what the way out wanted to do on arrival is dropped with it
     this._toList = this._afterNav = undefined;
   }
@@ -2783,7 +2800,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       const to = el.value;
       if (this._state.tab !== "filter" || !this._filterDirty()) return this._switchBox(to);
       el.value = this._entryId; // the list shows the old box until the question is answered
-      return this._askBeforeLeaving(() => this._switchBox(to));
+      return this._askBeforeLeaving(() => {
+        this._switchBox(to);
+        this._renderBox();
+      });
     }
     else if (el.id === "ph-entry") return this._phoneChooseEntry(el.value);
     else if (el.matches("[data-profile]")) return this._deviceAction("filter_profile", el.value, this._t.toastProfile);
@@ -3809,6 +3829,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const t = this._t;
     const page = this._state.filterPage;
     if (!page?.preview || !filterChanged(page.current, page.draft)) return false;
+    // the numbers asked about are those of what will be written
+    clearTimeout(this._previewTimer);
+    await this._runPreview();
+    const sent = structuredClone(page.draft);
     const { remove, add } = page.preview;
     const ok = await openDialog(this.shadowRoot, t, {
       title: t.filter.applyTitle,
@@ -3819,7 +3843,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     });
     if (!ok) return false;
     try {
-      await this._ws("filter/apply", { options: page.draft, expected_remove: remove.map((d) => d.mac) });
+      await this._ws("filter/apply", { options: sent, expected_remove: remove.map((d) => d.mac) });
     } catch (err) {
       if (err?.code === "changed") {
         showToast(this.shadowRoot, t.filter.toastChanged);
@@ -3830,7 +3854,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return false;
     }
     // written: the draft is the filter in force, so the bar goes and leaving asks nothing
-    page.current = structuredClone(page.draft);
+    page.current = sent;
+    this._leaveAsking = false; // nothing is asked any more; going elsewhere works while the box reloads
     this._renderFilter();
     showToast(this.shadowRoot, t.filter.toastApplied);
     if (await this._resubscribeAfterReload()) await this._loadFilter();

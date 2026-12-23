@@ -4,6 +4,9 @@ import { escapeHtml } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
+/** The open question of a root, to be answered with no before the next one takes its place. */
+const openOnes = new WeakMap();
+
 /**
  * Asks before something that cannot be taken back, or for a short text. Resolves true or
  * false, with a text field it resolves the text or null. Escape cancels, Tab stays inside.
@@ -15,6 +18,7 @@ import { fill } from "./texts.js";
  * alt is a second way on, between no and yes; it resolves "alt". cancel names the no.
  */
 export function openDialog(root, t, { title, body = "", list = null, field = null, option = null, ok, alt = null, cancel = null, danger = false }) {
+  openOnes.get(root)?.();
   return new Promise((resolve) => {
     const backdrop = root.querySelector("#backdrop");
     const dialog = root.querySelector("#dialog");
@@ -61,11 +65,13 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
 
     const done = (value) => {
       open = false;
+      openOnes.delete(root);
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
       resolve(value);
     };
+    openOnes.set(root, () => done(field ? null : false));
     const answer = () => {
       if (!field) return box?.checked ? "option" : true;
       const text = input.value.trim();

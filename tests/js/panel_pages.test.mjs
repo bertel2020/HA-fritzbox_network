@@ -1955,3 +1955,115 @@ test("on a phone the three answers stand under each other", async () => {
   const { PANEL_CSS } = await import(`${base}panel-styles.js`);
   assert.match(PANEL_CSS, /:host\(\[compact\]\) \.dialog > \.btn-row:has\(#dlg-alt\) \{ display: grid; \}/);
 });
+
+test("opened on the filter, another page of Home Assistant keeps its address", async () => {
+  await atAddress("#/filter", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._started = true;
+    p.connectedCallback();
+    clearInterval(p._clock);
+    clearInterval(p._callClock);
+    clearInterval(p._recClock);
+    Object.assign(globalThis.location, { pathname: "/lovelace", hash: "" });
+    p._onHash();
+    assert.equal(globalThis.location.hash, "");
+    assert.equal(asked.length, 0);
+  });
+});
+
+test("after the question the box list is drawn again", async () => {
+  const { p } = leavingPanel("alt");
+  const done = [];
+  p._switchBox = () => done.push("switch");
+  p._renderBox = () => done.push("draw");
+  p._onChange({ target: { id: "box", value: "e2", dataset: {}, closest: () => null } });
+  await settled();
+  assert.deepEqual(done, ["switch", "draw"]);
+});
+
+test("a reader who went on while the filter was written is not pulled back", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel(true);
+    p._applyFilter = async () => ((p._state.tab = "log"), true);
+    const went = [];
+    p._go = (hash) => went.push(hash);
+    p._onHash();
+    await settled();
+    assert.deepEqual(went, []);
+  });
+});
+
+test("the second event of one navigation, and one during the question, change nothing", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    let answer;
+    p._askLeave = () => (asked.push(true), new Promise((resolve) => (answer = resolve)));
+    p._afterNav = "page";
+    p._onHash();
+    p._onHash();
+    assert.equal(p._afterNav, "page");
+    globalThis.location.hash = "#/cleanup";
+    p._onHash();
+    assert.equal(globalThis.location.hash, "#/filter");
+    assert.equal(p._state.tab, "filter");
+    assert.equal(asked.length, 1);
+    answer(false);
+    await settled();
+  });
+});
+
+test("the question closes an open palette", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel(false);
+    p._pal = {};
+    let closed = 0;
+    p._closePalette = () => closed++;
+    p._onHash();
+    assert.equal(closed, 1);
+    await settled();
+  });
+});
+
+test("a second dialog answers the first with no", async () => {
+  const root = fakeRoot();
+  const first = dialogs.openDialog(root, t, { title: "a", ok: "ok" });
+  const second = dialogs.openDialog(root, t, { title: "b", ok: "ok" });
+  assert.equal(await first, false);
+  root.els["#dialog"].querySelector("#dlg-yes").onclick();
+  assert.equal(await second, true);
+});
+
+test("reading the filter again keeps the draft that is there", async () => {
+  const { p } = leavingPanel(false);
+  await p._loadFilter();
+  assert.equal(p._state.filterPage.draft.ignore_guests, true);
+});
+
+test("a kept draft that lands after the page was left is not lost", async () => {
+  leavingPanel(false).p.disconnectedCallback();
+  const away = leavingPanel(false);
+  away.p._state.filterPage = null;
+  away.p._state.tab = "overview";
+  await away.p._loadFilter();
+  const next = leavingPanel(false);
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, true);
+});
+
+test("applying writes what was counted, and a change made meanwhile stays a draft", async () => {
+  const sent = [];
+  let p;
+  const answer = { options: FILTER, keep: [], add: [], remove: [], devices: [] };
+  const made = makePanel({ "filter/preview": answer, "filter/apply": (msg) => (sent.push(msg.options), (p._state.filterPage.draft.ignore_private_macs = true), {}) }, "filter");
+  p = made.p;
+  p._state.filterPage = { current: FILTER, draft: { ...FILTER, ignore_guests: true }, preview: answer, search: "" };
+  p._resubscribeAfterReload = async () => false;
+  const applying = p._applyFilter();
+  await settled();
+  made.root.els["#dialog"].querySelector("#dlg-yes").onclick();
+  await applying;
+  assert.equal(typesOf(made.calls)[0], "filter/preview");
+  assert.equal(sent[0].ignore_private_macs, false);
+  assert.equal(p._filterDirty(), true);
+});
