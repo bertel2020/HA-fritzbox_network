@@ -153,12 +153,13 @@ export function rememberedList() {
     sort: SORT_KEYS.includes(stored?.sort) ? stored.sort : "name",
     sortDesc: stored?.sortDesc === true,
     group: GROUPINGS.includes(stored?.group) ? stored.group : "flat",
+    showNodes: stored?.showNodes === true,
   };
 }
 
-export function rememberList({ sort, sortDesc, group }) {
+export function rememberList({ sort, sortDesc, group, showNodes }) {
   try {
-    localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group }));
+    localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group, showNodes }));
   } catch {
     // without storage the panel starts sorted by name next time
   }
@@ -1544,6 +1545,7 @@ class FritzboxNetworkPanel extends HTMLElement {
                 <label class="search"><span class="sr">${t.search}</span>${ic("search")}<input type="search" id="q" placeholder="${t.search}" title="${t.searchTitle}" aria-label="${t.searchTitle}" aria-describedby="meta" value="${escapeHtml(state.query)}"><kbd aria-hidden="true">/</kbd></label>
                 <label class="list-only"><span class="sr">${t.sort}</span><select id="sort">${Object.entries(t.sorts).map(([k, v]) => `<option value="${k}" ${k === state.sort ? "selected" : ""}>${v}</option>`).join("")}</select></label>
                 <label class="list-only"><span class="sr">${t.group}</span><select id="group">${Object.entries(t.groups).map(([k, v]) => `<option value="${k}" ${k === state.group ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+                <label class="list-only nodesw" id="nodesw"><input type="checkbox" id="nodes" ${state.showNodes ? "checked" : ""}>${t.showNodes}</label>
                 <div class="seg viewsw" role="group" aria-label="${t.viewLabel}">${VIEWS.map((v) => `<button data-view="${v}" aria-pressed="${state.view === v}">${ic(v)}${t.views[v]}</button>`).join("")}</div>
               </div>
               <div class="chipwrap">
@@ -1833,7 +1835,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       const select = root.querySelector(`#${id}`);
       if (select && select.value !== value) select.value = value;
     }
-    const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize].join("|");
+    // the switch only does something in the ungrouped list
+    root.querySelector("#nodesw").hidden = state.group !== "flat";
+    const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize, state.showNodes].join("|");
     if (this._listKey !== listKey) state.page = 0;
     this._listKey = listKey;
     if (looksLikeAddress(state.query)) this._loadOldAddresses();
@@ -2480,6 +2484,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       rememberPageSize(this._state.pageSize);
     } else if (el.id === "group") {
       this._state.group = el.value;
+      rememberList(this._state);
+    } else if (el.id === "nodes") {
+      this._state.showNodes = el.checked;
       rememberList(this._state);
     }
     else if (el.id === "box") return this._switchBox(el.value);

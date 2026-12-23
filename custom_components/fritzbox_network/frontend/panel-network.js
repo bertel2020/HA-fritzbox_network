@@ -12,7 +12,7 @@ import {
   filterMenu,
   isBlocked,
   isWeak,
-  panelClients,
+  panelClients, nodeRows,
   panelGroups,
   rateText,
   signalBars,
@@ -70,7 +70,8 @@ export function knownButton(client, t) {
  * for the menu with the rest. It wraps when it must and never scrolls sideways.
  */
 export function renderChips(state, t, now, shown = null) {
-  const menu = filterMenu(state.data, state.filter, now, state.threshold);
+  const data = listData(state);
+  const menu = filterMenu(data, state.filter, now, state.threshold);
   const fixed = menu.primary.map(
     (f) =>
       `<button class="fchip" data-filter="${f.id}" data-k="f-${f.id}" aria-pressed="${f.id === state.filter}">${escapeHtml(t.filters[f.id])}<b>${f.count}</b></button>`
@@ -86,7 +87,7 @@ export function renderChips(state, t, now, shown = null) {
   const more = `<button class="fchip more" id="morebtn" data-act="menu" data-k="more" aria-haspopup="menu" aria-expanded="${Boolean(state.menu)}" aria-controls="fmenu" aria-label="${escapeHtml(fill(t.moreLabel, { n: menu.available }))}">${ic("filter")}${escapeHtml(t.more)}<b>${menu.available}</b>${ic("chev")}</button>`;
   // the chips count by status; a search narrows that, and only then the number shown is worth a word
   const chosen = menu.active ? null : menu.primary.find((f) => f.id === state.filter);
-  const narrowed = state.query && shown !== null ? `<span class="shown" aria-hidden="true">${escapeHtml(fill(t.shownOf, { shown, total: chosen?.count ?? (state.data?.clients ?? []).length }))}</span>` : "";
+  const narrowed = state.query && shown !== null ? `<span class="shown" aria-hidden="true">${escapeHtml(fill(t.shownOf, { shown, total: chosen?.count ?? (data?.clients ?? []).length }))}</span>` : "";
   // in the filter "new" one button acknowledges all new devices of the box, the searched ones or not
   const all = state.filter === "new" && (state.data?.clients ?? []).some((c) => c.new)
     ? `<button type="button" class="btn known" data-act="known-all" data-k="known-all">${ic("check")}${escapeHtml(t.knownAll)}</button>`
@@ -97,7 +98,7 @@ export function renderChips(state, t, now, shown = null) {
 /** The menu behind "More": the other filters and the groups, each with its count. */
 export function renderFilterMenu(state, t, now) {
   if (!state.menu) return "";
-  const menu = filterMenu(state.data, state.filter, now, state.threshold);
+  const menu = filterMenu(listData(state), state.filter, now, state.threshold);
   const item = (filter, name, count, icon = "") =>
     `<button role="menuitemradio" aria-checked="${state.filter === filter}" data-filter="${escapeHtml(filter)}" tabindex="-1"><span class="ck">${state.filter === filter ? ic("check") : ""}</span>${icon}<span class="t">${escapeHtml(name)}</span><b>${count}</b></button>`;
   const others = menu.others
@@ -139,8 +140,14 @@ export function renderGroupBar(state, t, hass) {
     <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(fill(t.groupCount, { n: count }))}</small></span>${button}</div>`;
 }
 
+/** What the list and its numbers count: with the switch on, the flat list takes box and repeaters in. */
+export function listData(state) {
+  const on = state.showNodes && state.group === "flat" && state.view !== "map";
+  return on && state.data ? { ...state.data, clients: [...(state.data.clients ?? []), ...nodeRows(state.data.nodes)] } : state.data;
+}
+
 export function visibleClients(state, now) {
-  return panelClients(state.data, {
+  return panelClients(listData(state), {
     filter: state.filter,
     query: state.query,
     sort: state.sort,
@@ -152,7 +159,7 @@ export function visibleClients(state, now) {
 }
 
 export function renderMeta(state, t, shown) {
-  const clients = state.data?.clients ?? [];
+  const clients = listData(state)?.clients ?? [];
   return escapeHtml(
     fill(t.meta, {
       total: clients.length,
@@ -271,7 +278,7 @@ export function listGroups(state, now) {
 
 /** The devices in the order of the list: the order for paging when the device was opened there. */
 export function listOrder(state, now) {
-  return browseOrder(listGroups(state, now));
+  return browseOrder(listGroups(state, now)).filter((c) => !c.node);
 }
 
 export function renderGroups(state, t, now) {

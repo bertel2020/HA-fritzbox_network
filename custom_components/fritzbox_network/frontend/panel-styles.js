@@ -229,6 +229,7 @@ export const PANEL_CSS = `
   .tools .search { flex: 1 1 260px; min-width: 0; }
   .tools > label:not(.search) { flex: 0 1 170px; min-width: 120px; }
   .tools .viewsw { flex: 0 0 auto; }
+  .tools > label.nodesw { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
   @container app (max-width: 700px) {
     .tools .search { flex-basis: 100%; }
     .tools > label:not(.search) { flex: 1 1 110px; }

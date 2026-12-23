@@ -13,6 +13,7 @@ const filter = await import(`${base}panel-filter.js`);
 const panel = await import(`${base}fritzbox-network-panel.js`);
 const map = await import(`${base}panel-map.js`);
 const shared = await import(`${base}shared.js`);
+const { ic } = await import(`${base}icons.js`);
 
 const t = texts.panelTexts("de");
 const NOW = Date.parse("2026-11-01T12:00:00Z");
@@ -2699,10 +2700,10 @@ test("sorting and grouping are remembered in this browser", () => {
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   try {
-    const usual = { sort: "name", sortDesc: false, group: "flat" };
+    const usual = { sort: "name", sortDesc: false, group: "flat", showNodes: false };
     assert.deepEqual(panel.rememberedList(), usual);
-    panel.rememberList({ sort: "ip", sortDesc: true, group: "band", query: "x" });
-    assert.deepEqual(panel.rememberedList(), { sort: "ip", sortDesc: true, group: "band" });
+    panel.rememberList({ sort: "ip", sortDesc: true, group: "band", showNodes: true, query: "x" });
+    assert.deepEqual(panel.rememberedList(), { sort: "ip", sortDesc: true, group: "band", showNodes: true });
     for (const group of Object.keys(texts.panelTexts("en").groups)) {
       panel.rememberList({ sort: "name", sortDesc: false, group });
       assert.equal(panel.rememberedList().group, group);
@@ -2789,6 +2790,59 @@ test("a search finds a device by an older address and says so", () => {
   assert.equal(shared.formerIp(client, "119"), null);
   assert.ok(shared.looksLikeAddress(".50"));
   assert.ok(!shared.looksLikeAddress("switch 2"));
+});
+
+const meshData = {
+  ...data,
+  nodes: [
+    { mac: "aa", name: "Box", role: "master", ip: "192.0.2.254", online: true, model: "FRITZ!Box 6690", uplink: null, ap_mac: null },
+    {
+      mac: "bb", name: "Repeater", role: "slave", ip: "192.0.2.0", online: true, model: "FRITZ!Repeater 1700",
+      uplink: { type: "wlan", band: "5ghz", signal_dbm: -80 }, ap_mac: "aa", rate_download: 866, rate_upload: 650, last_online: null,
+    },
+  ],
+};
+const listState = { ...state, group: "flat", view: "list", sort: "ip", sortDesc: false, showNodes: true, data: meshData, language: "de", page: 0, pageSize: 50, history: null };
+
+test("with the switch on, box and repeaters are rows of the flat list, sorted with the rest", () => {
+  const rows = network.visibleClients(listState, NOW);
+  assert.deepEqual(rows.map((c) => c.name), ["Repeater", "tv <b>", "Box", "old"]);
+  const [repeater] = rows;
+  assert.deepEqual(
+    [repeater.node, repeater.link_type, repeater.band, repeater.signal_dbm, repeater.rate_download, repeater.ap_mac],
+    ["repeater", "wlan", "5ghz", -80, 866, "aa"]
+  );
+  assert.equal(rows[2].node, "box");
+});
+
+test("box and repeaters stay out with the switch off, in groups and on the map", () => {
+  for (const other of [{ showNodes: false }, { group: "ap" }, { view: "map" }]) {
+    assert.deepEqual(network.visibleClients({ ...listState, ...other }, NOW).map((c) => c.name), ["tv <b>", "old"]);
+  }
+});
+
+test("filters, their numbers and the search take box and repeaters in; the box is not unassigned", () => {
+  const names = (filter, query = "") => network.visibleClients({ ...listState, filter, query }, NOW).map((c) => c.name);
+  assert.deepEqual(names("weak"), ["Repeater"]);
+  assert.deepEqual(names("unassigned"), ["old"]);
+  assert.deepEqual(names("all", "1700"), ["Repeater"]);
+  assert.match(network.renderChips(listState, t, NOW), />Alle<b>4<\/b>/);
+  assert.match(network.renderChips({ ...listState, showNodes: false }, t, NOW), />Alle<b>2<\/b>/);
+});
+
+test("the row of the box or a repeater says which it is and opens no device page", () => {
+  const html = table.renderTable(listState, t, NOW, network.visibleClients(listState, NOW));
+  const row = html.slice(html.indexOf("<tbody>")).split("</tr>")[0];
+  assert.match(row, /Repeater/);
+  // under the name, where it does not widen the columns of the numbers; the box has its own icon
+  assert.match(row.slice(0, row.indexOf('<td class="wide"')), /<small><span class="chip info">Repeater<\/span><\/small>/);
+  assert.equal(row.match(/class="chip info"/g).length, 1);
+  const [boxRow] = table.renderTable(listState, t, NOW, network.visibleClients({ ...listState, query: "Box" }, NOW).filter((c) => c.node === "box")).split("<tbody>")[1].split("</tr>");
+  assert.ok(boxRow.includes(ic("router")));
+  assert.match(row, /Box · WLAN 5 GHz/);
+  assert.match(row, /866 \/ 650 Mbit\/s/);
+  assert.doesNotMatch(row, /data-dev/);
+  assert.equal(network.listOrder(listState, NOW).some((c) => c.node), false);
 });
 
 test("the list of Manage on a narrow screen says what each page is set to and leaves out what is unknown", () => {

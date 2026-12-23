@@ -307,7 +307,7 @@ export function panelMatches(client, filter, now = Date.now(), threshold = WEAK_
     case "stale":
       return !client.online && (daysSince(client.last_online, now) ?? -1) >= STALE_DAYS;
     case "unassigned":
-      return !client.ap_mac;
+      return !client.ap_mac && client.node !== "box";
     default:
       return true;
   }
@@ -360,6 +360,26 @@ export function sortClients(clients, sort = "name", desc = false, volumes = null
           Number(!a.ip) - Number(!b.ip) || (a.ip && b.ip ? sign * key(a, b) : 0) || a.name.localeCompare(b.name)
       : (a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || sign * key(a, b, volumes);
   return [...clients].sort(compare);
+}
+
+/** The box and the repeaters as rows of the device list: `node` says which of the two. */
+export function nodeRows(nodes) {
+  return (nodes ?? []).map((n) => ({
+    id: `node:${n.mac}`,
+    node: n.role === "master" ? "box" : "repeater",
+    mac: n.mac,
+    name: n.name,
+    ip: n.ip ?? null,
+    online: n.online !== false,
+    vendor: n.model ?? null,
+    ap_mac: n.ap_mac ?? null,
+    link_type: n.uplink?.type ?? null,
+    band: n.uplink?.band ?? null,
+    signal_dbm: n.uplink?.signal_dbm ?? null,
+    rate_download: n.rate_download ?? null,
+    rate_upload: n.rate_upload ?? null,
+    last_online: n.last_online ?? null,
+  }));
 }
 
 /** The clients the panel shows: the filter, the search, the sorting. */

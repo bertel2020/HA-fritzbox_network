@@ -298,6 +298,24 @@ def _uplink(
     return None
 
 
+def _node_row(
+    hass: HomeAssistant,
+    coordinator: FritzNetworkCoordinator,
+    mesh: MeshTopology,
+    node: MeshNode,
+) -> dict[str, Any]:
+    """What the device list shows of the box or a repeater, beyond what the map needs."""
+    link = None if node.role == "master" else mesh.uplink_of(node)
+    host = _node_host(coordinator, node)
+    last = last_online(hass, coordinator.serial, host) if host else None
+    return {
+        "ap_mac": link.ap_mac if link else None,
+        "rate_download": link.rate_download if link else None,
+        "rate_upload": link.rate_upload if link else None,
+        "last_online": last.isoformat() if last else None,
+    }
+
+
 def _link_type(
     coordinator: FritzNetworkCoordinator, host: Host, link: ClientLink | None
 ) -> str | None:
@@ -391,6 +409,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
     if mesh:
         nodes = [
             {
+                **_node_row(hass, coordinator, mesh, n),
                 "mac": n.mac,
                 "name": coordinator.node_name(n),
                 "role": n.role,

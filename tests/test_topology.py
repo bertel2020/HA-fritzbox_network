@@ -627,3 +627,27 @@ async def test_the_topology_tells_when_the_box_stops_answering(hass, fake_client
     after = build_topology(hass, coordinator)
     assert after["reachable"] is False
     assert after["fetched_at"] == before["fetched_at"]
+
+
+async def test_topology_gives_the_device_list_what_it_shows_of_a_repeater(
+    hass, hass_ws_client, fake_client, entry
+):
+    uplinks = fake_client.mesh.uplinks
+    uplinks[REPEATER] = replace(uplinks[REPEATER], rate_download=866.0, rate_upload=650.0)
+    fake_client.hosts = [
+        *fake_client.hosts,
+        replace(
+            fake_client.hosts[0], mac=REPEATER, mac_list=[REPEATER], name="repeater", active=True
+        ),
+    ]
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    nodes = {n["mac"]: n for n in (await _subscribe(client))["nodes"]}
+
+    repeater = nodes[REPEATER]
+    assert repeater["ap_mac"] == BOX
+    assert (repeater["rate_download"], repeater["rate_upload"]) == (866.0, 650.0)
+    assert "last_online" in repeater
+    assert nodes[BOX]["ap_mac"] is None
+    assert nodes[BOX]["rate_download"] is None

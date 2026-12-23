@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Panel: Box und Repeater in der Geräteliste** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
+  - Der neue Schalter „Box und Repeater anzeigen“ nimmt sie mit Adresse, Verbindung, Rate, Signal und „Zuletzt online“ in die ungruppierte Liste auf; Suche, Filter, Zähler und Sortierung beziehen sie dann ein.
+  - Er ist anfangs aus und wird wie die Sortierung in diesem Browser gemerkt.
 - **Panel: ältere IPv4-Adressen eines Geräts** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
   - Die Geräteseite zeigt Adressen, die die Box neben der aktuellen führt, mit letzter Nutzung; die Suche (Ctrl/⌘ K und Geräteliste) findet das Gerät auch darüber.
   - Die Adressen-Seite markiert solche Adressen, nennt das Gerät und schlägt sie nicht als erste freie Adresse vor.

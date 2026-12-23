@@ -6,6 +6,9 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
+- **Panel: box and repeaters in the device list** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
+  - The new switch "Show box and repeaters" adds them to the ungrouped list with address, connection, rate, signal and "Last online"; search, filters, counts and sorting then include them.
+  - It is off at first and remembered in this browser like the sorting.
 - **Panel: older IPv4 addresses of a device** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
   - The device page shows addresses the box keeps beside the present one, with their last use; the search (Ctrl/⌘ K and device list) finds the device by them too.
   - The address page marks such addresses, names the device and does not offer them as the first free address.
