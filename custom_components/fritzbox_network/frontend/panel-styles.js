@@ -99,6 +99,7 @@ export const PANEL_CSS = `
   .side { display: flex; flex-direction: column; gap: 14px; }
   .sidetabs { display: contents; }
   .sidegroup { display: flex; flex-direction: column; gap: 2px; }
+  .sidegroup.side-help { order: 1; }
   .sidegroup > span { padding: 4px 12px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
   .side button, .side .intout { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--neutral-text); text-align: left; text-decoration: none; }
   .side button:hover, .side .intout:hover { color: var(--text); background: var(--line); }

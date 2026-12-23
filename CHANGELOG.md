@@ -36,7 +36,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Geändert
 
 - **Panel: UI-Kosmetik**
-  - „Verwalten“ heißt jetzt „Einstellungen“ und hat die Überschrift oben; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“.
+  - „Verwalten“ heißt jetzt „Einstellungen“ und hat die Überschrift oben; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“ über „Hilfe“.
   - Der gewählte Eintrag der Seitenleiste ist in der Akzentfarbe gefüllt, die Gruppen trennt eine Linie, und die Leiste bleibt beim Scrollen stehen.
   - Auf schmalen Bildschirmen öffnen die Einstellungen eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.

@@ -338,7 +338,7 @@ export function pageTitle(root) {
 export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
 
 /** The groups in the sidebar of Manage and the pages in each; a page not offered is left out. */
-const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look", "about"] };
+const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look"], help: ["about"] };
 
 /**
  * The switch between the pages of the tab of the open page; nothing where the tab has only one.
@@ -354,9 +354,10 @@ export function renderSubTabs(active, t, state = {}, sums = {}) {
   const entry = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}"><span class="sname">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}${sums[id] ? `<span class="ssum">${escapeHtml(sums[id])}</span>` : ""}</span><span class="go">${ic("right")}</span></button>`;
   if (group !== "devices") return `<div class="seg subtabs" role="tablist" aria-label="${label}">${pages.map(button).join("")}</div>`;
   const groups = Object.entries(SIDE_GROUPS)
-    .map(([key, ids]) => `<div class="sidegroup" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
+    .map(([key, ids]) => `<div class="sidegroup side-${key}" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
     .join("");
-  // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list
+  // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list;
+  // the styles set it above the help, which stays the last entry
   return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant</span><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div></div>`;
 }
 
