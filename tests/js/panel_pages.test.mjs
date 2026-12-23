@@ -52,6 +52,8 @@ globalThis.HTMLElement = class {
 };
 globalThis.CSS = { escape: (s) => String(s) };
 globalThis.document = { addEventListener() {}, removeEventListener() {} };
+globalThis.addEventListener ??= () => {};
+globalThis.removeEventListener ??= () => {};
 
 const base = "../../custom_components/fritzbox_network/frontend/";
 const panel = await import(`${base}fritzbox-network-panel.js`);
@@ -1826,4 +1828,130 @@ test("compact is ticked in the columns menu, kept, and reset with the columns", 
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+// ---------- a filter that is not applied yet ----------
+
+const FILTER = { filter_mode: "all", filter_devices: [], ignore_guests: false, ignore_private_macs: false };
+
+/** A panel on the filter page, with a draft that differs; `answer` is what the question on leaving gets. */
+function leavingPanel(answer) {
+  const { p, calls, root } = makePanel({ "filter/preview": { options: FILTER, keep: [], add: [], remove: [], devices: [] } }, "filter");
+  p._state.filterPage = { current: FILTER, draft: { ...FILTER, ignore_guests: true }, preview: { keep: [], add: [], remove: [], devices: [] }, search: "" };
+  const asked = [];
+  p._askLeave = async () => (asked.push(true), answer);
+  return { p, calls, root, asked };
+}
+
+/** Runs with an address bar that replaceState writes to, like the browser's. */
+async function atAddress(hash, run) {
+  const before = { location: globalThis.location, history: globalThis.history };
+  globalThis.location = { pathname: "/fritzbox-network", hash };
+  globalThis.history = { state: null, replaceState: (_s, _t, url) => (globalThis.location.hash = url.slice(url.indexOf("#"))) };
+  try {
+    await run();
+  } finally {
+    Object.assign(globalThis, before);
+  }
+}
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("leaving the filter with a draft asks first; keeping on stays on the page with the draft", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._onHash();
+    assert.equal(p._state.tab, "filter");
+    assert.equal(globalThis.location.hash, "#/filter");
+    await settled();
+    assert.equal(asked.length, 1);
+    assert.equal(p._state.tab, "filter");
+    assert.equal(p._state.filterPage.draft.ignore_guests, true);
+  });
+});
+
+test("discarding on leaving drops the draft and goes where the reader wanted", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel("alt");
+    p._onHash();
+    await settled();
+    assert.equal(p._state.filterPage.draft.ignore_guests, false);
+    assert.equal(globalThis.location.hash, "#/overview");
+  });
+});
+
+test("applying on leaving goes on only when the filter was written", async () => {
+  for (const [written, hash] of [[true, "#/overview"], [false, "#/filter"]]) {
+    await atAddress("#/overview", async () => {
+      const { p } = leavingPanel(true);
+      p._applyFilter = async () => written;
+      p._onHash();
+      await settled();
+      assert.equal(globalThis.location.hash, hash);
+    });
+  }
+});
+
+test("without a change nothing is asked", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._state.filterPage.draft = { ...FILTER };
+    p._onHash();
+    assert.equal(p._state.tab, "overview");
+    assert.equal(asked.length, 0);
+  });
+});
+
+test("choosing another box asks first too, and the list keeps the old one while staying", async () => {
+  const { p, root } = leavingPanel(false);
+  const switched = [];
+  p._switchBox = (id) => switched.push(id);
+  const select = { id: "box", value: "e2", dataset: {}, closest: () => null };
+  p._onChange({ target: select });
+  await settled();
+  assert.deepEqual(switched, []);
+  assert.equal(select.value, "e1");
+  p._askLeave = async () => "alt";
+  p._onChange({ target: { ...select, value: "e2" } });
+  await settled();
+  assert.deepEqual(switched, ["e2"]);
+});
+
+test("a draft left through Home Assistant's own menu is there again, once", async () => {
+  const gone = leavingPanel(false);
+  gone.p.disconnectedCallback();
+  const next = leavingPanel(false);
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, true);
+  assert.equal(next.p._state.filterPage.current.ignore_guests, false);
+  assert.deepEqual(next.calls.at(-1).options.ignore_guests, true); // the numbers are read for the draft
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, false);
+});
+
+test("reload and closing the tab get the browser's question only with a draft", () => {
+  const { p } = leavingPanel(false);
+  let asked = 0;
+  const event = { preventDefault: () => asked++ };
+  p._onUnload(event);
+  assert.equal(asked, 1);
+  p._state.filterPage.draft = { ...FILTER };
+  p._onUnload(event);
+  assert.equal(asked, 1);
+});
+
+test("a dialog can have a second way on, beside yes and no", async () => {
+  const root = fakeRoot();
+  const asked = dialogs.openDialog(root, t, { title: "t", ok: "Anwenden", alt: "Verwerfen", cancel: "Weiter bearbeiten" });
+  const dialog = root.els["#dialog"];
+  assert.match(dialog.innerHTML, /id="dlg-no">Weiter bearbeiten<\/button>\s*<button class="btn" id="dlg-alt">Verwerfen<\/button>\s*<button class="btn p" id="dlg-yes">Anwenden/);
+  dialog.querySelector("#dlg-alt").onclick();
+  assert.equal(await asked, "alt");
+});
+
+test("on a phone the three answers stand under each other", async () => {
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /:host\(\[compact\]\) \.dialog > \.btn-row:has\(#dlg-alt\) \{ display: grid; \}/);
 });

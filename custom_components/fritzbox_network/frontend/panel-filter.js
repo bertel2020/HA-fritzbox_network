@@ -69,19 +69,13 @@ function names(devices) {
 }
 
 /**
- * What applying does, in a bar that stays at the bottom: the three numbers, the warning, the button.
- * While the draft is the setting already saved, applying does nothing: the bar says so alone, with no
- * numbers, no warning and no red button.
+ * What applying does, in a bar that stays at the bottom: the three numbers, the warning, the buttons.
+ * While the draft is the setting already saved there is nothing to apply, and no bar.
  */
 export function renderPreview(page, t) {
   const f = t.filter;
   if (!page?.preview) return `<div class="empty"><span>${escapeHtml(t.loading)}</span></div>`;
-  const changed = filterChanged(page.current, page.draft);
-  if (!changed) {
-    return `<div class="applybar sticky">
-    <p class="muted">${escapeHtml(f.unchanged)}</p>
-    <div class="btn-row"><button class="btn p" data-act="apply" disabled>${escapeHtml(f.apply)}</button></div></div>`;
-  }
+  if (!filterChanged(page.current, page.draft)) return "";
   const { keep, add, remove } = page.preview;
   const pill = (key, list, cls = "") =>
     `<span class="pill2 ${cls}"><b>${list.length}</b> ${escapeHtml(f[key])}</span>`;

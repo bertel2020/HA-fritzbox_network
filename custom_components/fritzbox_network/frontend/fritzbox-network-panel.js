@@ -187,6 +187,12 @@ export function rememberColumns(cols) {
   }
 }
 
+/**
+ * A filter draft the panel still had when Home Assistant took it off the page: its own menu cannot
+ * be held up, so the draft waits here for the next look at the filter.
+ */
+let keptFilter = null;
+
 /** Whether the device table has one line per device in this browser. */
 export function rememberedDense() {
   try {
@@ -545,6 +551,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._epoch = 0;
     this._boxRun = 0;
     this._updatedAt = 0;
+    // reload and closing the tab: the browser's own question is all there is
+    this._onUnload = (event) => {
+      if (!this._filterDirty()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
     this._onHash = () => {
       // an address outside the panel (the settings of the integration, a logbook) is not ours to draw
       if (this._path && globalThis.location.pathname !== this._path) return;
@@ -552,6 +564,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       const state = this._state;
       const next = routeFromHash(globalThis.location.hash);
       const params = hashParams(globalThis.location.hash);
+      if (this._leavesFilter(next, params)) return this._holdFilter();
       const box = this._takeBox();
       if (box && box !== this._entryId && this._started) {
         // a link to another box: start over with it, then show what the link asks for
@@ -694,6 +707,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("location-changed", this._onHash);
     globalThis.addEventListener("popstate", this._onHash);
     globalThis.addEventListener("keydown", this._onGlobalKey);
+    globalThis.addEventListener("beforeunload", this._onUnload);
+    // the same panel came back: it still has its draft itself
+    if (this._filterDirty()) keptFilter = null;
     this._clock = setInterval(() => this._tick(), 5000);
     this._callClock = setInterval(() => this._tickCall(), 1000);
     this._recClock = setInterval(() => this._tickRecording(), 1000);
@@ -708,6 +724,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("location-changed", this._onHash);
     globalThis.removeEventListener("popstate", this._onHash);
     globalThis.removeEventListener("keydown", this._onGlobalKey);
+    globalThis.removeEventListener("beforeunload", this._onUnload);
+    if (this._filterDirty()) keptFilter = { entryId: this._entryId, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
     clearInterval(this._recClock);
@@ -1382,10 +1400,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.filterFailed = false;
     try {
       const result = await this._ws("filter/preview");
+      const kept = keptFilter?.entryId === this._entryId ? keptFilter.draft : null;
+      // a kept draft gets its own numbers, so that applying never counts against the filter in force
+      const preview = kept ? await this._ws("filter/preview", { options: kept }) : result;
+      if (kept) keptFilter = null;
       this._state.filterPage = {
         current: result.options,
-        draft: { ...result.options, filter_devices: [...result.options.filter_devices] },
-        preview: result,
+        draft: kept ?? { ...result.options, filter_devices: [...result.options.filter_devices] },
+        preview,
         search: "",
       };
       this._update();
@@ -1396,6 +1418,51 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._state.filterFailed = true;
       this._update();
     }
+  }
+
+  _filterDirty() {
+    const page = this._state.filterPage;
+    return Boolean(page && filterChanged(page.current, page.draft));
+  }
+
+  /** Whether this address would take the reader away from a filter that is not applied. */
+  _leavesFilter(next, params) {
+    if (this._state.tab !== "filter" || !this._filterDirty()) return false;
+    const otherBox = params.box && params.box !== this._entryId && this._entries.some((e) => e.entry_id === params.box);
+    return next.tab !== "filter" || Boolean(next.device) || Boolean(otherBox);
+  }
+
+  /** Puts the address of the filter back and asks; the way the reader chose is taken afterwards. */
+  _holdFilter() {
+    const target = globalThis.location.hash;
+    globalThis.history.replaceState(globalThis.history.state, "", `${globalThis.location.pathname}${pageHash("filter")}`);
+    this._askBeforeLeaving(() => this._go(target));
+  }
+
+  async _askBeforeLeaving(go) {
+    if (this._leaveAsking) return;
+    this._leaveAsking = true;
+    let leave = false;
+    try {
+      const answer = await this._askLeave();
+      if (answer === "alt") {
+        const page = this._state.filterPage;
+        if (page) page.draft = structuredClone(page.current);
+        leave = true;
+      } else if (answer) {
+        leave = await this._applyFilter();
+      }
+    } finally {
+      this._leaveAsking = false;
+    }
+    if (leave) return go();
+    // staying: what the way out wanted to do on arrival is dropped with it
+    this._toList = this._afterNav = undefined;
+  }
+
+  _askLeave() {
+    const f = this._t.filter;
+    return openDialog(this.shadowRoot, this._t, { title: f.applyTitle, body: f.leaveBody, ok: f.leaveApply, alt: f.discard, cancel: f.keepEditing });
   }
 
   _schedulePreview() {
@@ -2712,7 +2779,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._state.showNodes = el.checked;
       rememberList(this._state);
     }
-    else if (el.id === "box") return this._switchBox(el.value);
+    else if (el.id === "box") {
+      const to = el.value;
+      if (this._state.tab !== "filter" || !this._filterDirty()) return this._switchBox(to);
+      el.value = this._entryId; // the list shows the old box until the question is answered
+      return this._askBeforeLeaving(() => this._switchBox(to));
+    }
     else if (el.id === "ph-entry") return this._phoneChooseEntry(el.value);
     else if (el.matches("[data-profile]")) return this._deviceAction("filter_profile", el.value, this._t.toastProfile);
     else if (el.dataset.pick) {
@@ -3065,6 +3137,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       const page = state.filterPage;
       page.draft = structuredClone(page.current);
       this._schedulePreview();
+      // the bar goes away with the button that was pressed
+      this._update();
+      return this._focusFirst('#f-controls [data-mode][aria-pressed="true"]', "#f-controls [data-mode]");
     } else if (ds.act === "filter-retry") {
       return this._loadFilter();
     } else if (ds.act === "cleanup-retry") {
@@ -3733,7 +3808,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   async _applyFilter() {
     const t = this._t;
     const page = this._state.filterPage;
-    if (!page?.preview || !filterChanged(page.current, page.draft)) return;
+    if (!page?.preview || !filterChanged(page.current, page.draft)) return false;
     const { remove, add } = page.preview;
     const ok = await openDialog(this.shadowRoot, t, {
       title: t.filter.applyTitle,
@@ -3742,7 +3817,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       ok: t.filter.apply,
       danger: remove.length > 0,
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
       await this._ws("filter/apply", { options: page.draft, expected_remove: remove.map((d) => d.mac) });
     } catch (err) {
@@ -3752,12 +3827,16 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else {
         showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
       }
-      return;
+      return false;
     }
+    // written: the draft is the filter in force, so the bar goes and leaving asks nothing
+    page.current = structuredClone(page.draft);
+    this._renderFilter();
     showToast(this.shadowRoot, t.filter.toastApplied);
     if (await this._resubscribeAfterReload()) await this._loadFilter();
     // the apply button is disabled again (nothing differs): the focus goes to the chosen mode
     this._focusFirst('#f-controls [data-mode][aria-pressed="true"]', "#f-controls [data-mode]");
+    return true;
   }
 
   /**

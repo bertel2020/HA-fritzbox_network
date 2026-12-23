@@ -1745,7 +1745,9 @@ const en = {
     toastApplied: "Changes applied",
     toastChanged: "The list changed. Check the new numbers.",
     toastChangedElsewhere: "The filters were changed elsewhere. Your draft is still open; saving it overwrites that change.",
-    unchanged: "Nothing changes with this setting.",
+    leaveBody: "Your changes to the filter are not applied yet.",
+    leaveApply: "Apply",
+    keepEditing: "Keep editing",
   },
   addr: {
     title: "Addresses",
@@ -3771,7 +3773,9 @@ const de = {
     toastApplied: "Änderungen angewendet",
     toastChanged: "Die Liste hat sich geändert. Prüfe die neuen Zahlen.",
     toastChangedElsewhere: "Die Filter wurden an anderer Stelle geändert. Dein Entwurf bleibt offen; Speichern überschreibt diese Änderung.",
-    unchanged: "Mit diesem Filter ändert sich nichts.",
+    leaveBody: "Deine Änderungen am Filter sind noch nicht angewendet.",
+    leaveApply: "Anwenden",
+    keepEditing: "Weiter bearbeiten",
   },
   addr: {
     title: "Adressen",

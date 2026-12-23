@@ -316,11 +316,8 @@ test("the preview says what is removed, and applying needs a change", () => {
   const html = filter.renderPreview(page, t);
   assert.match(html, /Wird samt Entitäten entfernt: lost &lt;b&gt;/);
   assert.match(html, /data-act="apply">/);
-  // nothing changes: the bar says so alone, with no numbers, no warning and no red button, even if the preview lists removals
-  const same = filter.renderPreview({ ...page, draft: page.current }, t);
-  assert.match(same, /Mit diesem Filter ändert sich nichts/);
-  assert.match(same, /class="btn p" data-act="apply" disabled/);
-  assert.doesNotMatch(same, /werden entfernt|Wird samt Entitäten|note bad|danger/);
+  // nothing changes: no bar at all, even if the preview lists removals
+  assert.equal(filter.renderPreview({ ...page, draft: page.current }, t), "");
   assert.match(filter.renderPreview({ ...page, preview: null }, t), /Lädt/);
 });
 

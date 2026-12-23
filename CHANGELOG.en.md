@@ -6,6 +6,10 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
+- **Panel: applying the filter and leaving it**
+  - The bar with "Apply changes" only appears when there is something to apply.
+  - Leaving the page with open changes asks: Apply, Discard or Keep editing.
+  - Switching through Home Assistant's sidebar keeps the draft.
 - **Panel: choose the columns of the device list** ([#18](https://github.com/bertel2020/HA-fritzbox_network/issues/18))
   - The button "Columns" shows and hides columns of the ungrouped list and orders them by dragging the grip or with the arrows ↑/↓. The device name always comes first.
   - MAC address and vendor are new choices; both are off at first.

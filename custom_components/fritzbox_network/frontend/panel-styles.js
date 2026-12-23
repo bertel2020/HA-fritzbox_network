@@ -675,6 +675,7 @@ export const PANEL_CSS = `
   .applybar .sum { display: flex; flex-wrap: wrap; gap: 8px 10px; }
   .applybar .note, .applybar .muted { margin: 10px 0 0; font-size: 13px; }
   .applybar .btn-row { margin-top: 12px; }
+  :host([compact]) .dialog > .btn-row:has(#dlg-alt) { display: grid; }
   .pill2 { border-radius: 14px; padding: 4px 12px; background: var(--neutral-soft); color: var(--muted); font-size: 13px; }
   .pill2 b { color: var(--text); font-size: 15px; font-weight: 600; margin-right: 2px; }
   .pill2.ok { background: var(--ok-soft); color: var(--ok); }

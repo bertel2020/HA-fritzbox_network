@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Panel: Filter anwenden und verlassen**
+  - Die Leiste mit „Änderungen anwenden“ erscheint nur noch, wenn es etwas anzuwenden gibt.
+  - Wer die Seite mit offenen Änderungen verlässt, wird gefragt: Anwenden, Verwerfen oder Weiter bearbeiten.
+  - Beim Wechsel über die Seitenleiste von Home Assistant bleibt der Entwurf erhalten.
 - **Panel: Spalten der Geräteliste wählen** ([#18](https://github.com/bertel2020/HA-fritzbox_network/issues/18))
   - Der Knopf „Spalten“ blendet Spalten der ungruppierten Liste ein und aus und ordnet sie durch Ziehen am Griff oder mit den Pfeilen ↑/↓. Der Gerätename steht immer vorn.
   - Neu wählbar sind MAC-Adresse und Hersteller; beide sind anfangs aus.
