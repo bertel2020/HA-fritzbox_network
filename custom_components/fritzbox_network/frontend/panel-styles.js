@@ -226,7 +226,7 @@ export const PANEL_CSS = `
   .toolbar { padding: 16px; display: grid; gap: 12px; }
   /* search, sort, group and view on one row; narrower, the search keeps a row and the rest wraps below it */
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .tools .search { flex: 1 1 260px; min-width: 0; }
+  .tools .search { flex: 1 1 200px; min-width: 0; }
   .tools > label:not(.search) { flex: 0 1 170px; min-width: 120px; }
   .tools .viewsw { flex: 0 0 auto; }
   .tools > label.nodesw { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
@@ -286,12 +286,34 @@ export const PANEL_CSS = `
   .fmenu [role="menuitemradio"] b { font-size: 12px; color: var(--muted); font-weight: 600; }
   .fmenu [aria-checked="true"] { color: var(--accent-hover); background: var(--accent-soft); }
   .fmenu .ck { width: 18px; display: inline-grid; flex: none; }
+  /* the columns of the device table: hangs from its button, whose width must not cap it */
+  .colwrap { position: relative; flex: none; }
+  #colbtn { min-height: 42px; padding: 0 14px; }
+  #colbtn[aria-expanded="true"] { border-color: var(--accent); }
+  #colmenu { width: 320px; max-width: none; max-height: min(500px, 75vh); }
+  #colmenu ul { list-style: none; margin: 0; padding: 0; }
+  #colmenu li { display: flex; align-items: center; border-radius: 8px; }
+  #colmenu li:hover { background: var(--soft); }
+  #colmenu label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+  #colmenu label.colname { padding-left: 32px; cursor: default; }
+  #colmenu small { color: var(--muted); font-size: 12px; }
+  #colmenu .grip { flex: none; width: 32px; min-height: 40px; display: inline-grid; place-items: center; color: var(--muted); }
+  #colmenu .iconbtn { flex: none; }
+  #colmenu .iconbtn svg.i { width: 20px; height: 20px; }
+  #colmenu .iconbtn[disabled] { opacity: .35; background: none; color: var(--muted); cursor: default; }
+  #colmenu > .btn { width: 100%; margin-top: 8px; }
   .sheet-scrim { position: fixed; inset: 0; z-index: 11; background: transparent; }
   @container app (max-width: 600px) {
     .sheet-scrim { background: rgb(0 0 0 / 35%); }
     .fmenu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 75vh; border-radius: 20px 20px 0 0; padding: 8px 12px 20px; }
     .fmenu::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--input-line); margin: 4px auto 8px; }
     .fmenu [role="menuitemradio"] { min-height: 48px; }
+    #colbtn { min-height: 44px; }
+    #colmenu { width: auto; max-height: 75vh; }
+    #colmenu label, #colmenu .grip, #colmenu > .btn { min-height: 44px; }
+    #colmenu .grip, #colmenu .iconbtn { width: 44px; }
+    #colmenu .iconbtn { height: 44px; }
+    #colmenu label.colname { padding-left: 44px; }
     .app .mitem, .app .moremenu > summary, .app .back { min-height: 44px; }
   }
   /* the dialog stands beside the page, not in its container: the width of the window decides */
@@ -1309,6 +1331,8 @@ export const PANEL_CSS = `
   .chips2:empty { display: none; }
   /* narrow, the marks leave the column of the rate and go under the name */
   .chips1 { display: none; }
+  /* a chosen table without the column of the rate keeps them there at every width */
+  .devtable .chips1.keep:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); }
   .devtable .bars { margin-left: 8px; vertical-align: middle; }
   .hist { width: 112px; }
@@ -1321,11 +1345,21 @@ export const PANEL_CSS = `
   .tpager select { margin-left: 8px; min-height: 32px; border: 1px solid var(--input-line); border-radius: 8px; background: var(--surface); padding: 0 8px; }
   .tpager .btn { min-height: 32px; padding: 0 10px; }
   /* the columns go from the right as the room shrinks: volume and last seen first, then address and link, then the sparkline */
-  @container app (max-width: 1000px) { .devtable .wide.num { display: none; } }
-  @container app (max-width: 760px) { .devtable .wide { display: none; } }
-  @container app (max-width: 520px) { .devtable .hist, .chips2 { display: none; }
-    .devtable .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-    .devtable { table-layout: fixed; } .devtable th:nth-child(4), .devtable td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
+  @container app (max-width: 1000px) { .devtable:not(.custom) .wide.num { display: none; } }
+  @container app (max-width: 760px) { .devtable:not(.custom) .wide { display: none; } }
+  @container app (max-width: 520px) { .devtable:not(.custom) .hist, .devtable:not(.custom) .chips2 { display: none; }
+    .devtable:not(.custom) .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .devtable:not(.custom) { table-layout: fixed; } .devtable:not(.custom) th:nth-child(4), .devtable:not(.custom) td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable:not(.custom) td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
+
+  /* chosen columns all stay: nothing wraps, the table scrolls sideways when it must; only the line under the name may wrap */
+  .devtable.custom td { white-space: nowrap; }
+  .devtable.custom td:first-child, .devtable.custom th:first-child { min-width: 160px; }
+  .devtable.custom th:not(:has(> button)) { padding: 10px 12px; }
+  .devtable.custom .who { max-width: 280px; }
+  /* on a phone the name leaves room for the next column */
+  @container app (max-width: 520px) { .devtable.custom .who { max-width: 150px; } }
+  .devtable.custom .who small { white-space: normal; overflow-wrap: anywhere; }
+  .devtable.custom td:has(> .spark) { width: 120px; }
 
   /* the head of every card: the label left, what belongs to the whole card (range, chip, button) right */
   .chead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 34px; margin-bottom: 10px; }
@@ -2029,7 +2063,7 @@ export const PANEL_CSS = `
     /* prefixed with .app so that they beat the rules of the single pages, which come with two classes */
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
     .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
-    .app .fmenu [role="menuitemradio"], .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .elsebtn, .app .sec > .label { min-height: 44px; }
     .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */

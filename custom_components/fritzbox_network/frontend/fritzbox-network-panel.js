@@ -26,7 +26,7 @@ import {
   copyText,
 } from "./shared.js";
 import { fill, panelTexts } from "./texts.js";
-import { readColumns } from "./panel-columns.js";
+import { defaultColumns, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
@@ -466,6 +466,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       threshold: WEAK_SIGNAL_DBM,
       view: rememberedView(),
       menu: false,
+      colMenu: false, // the menu of the columns of the device table
       names: true,
       // the device "In the network map" points at
       hl: null,
@@ -534,7 +535,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (box && box !== this._entryId && this._started) {
         // a link to another box: start over with it, then show what the link asks for
         state.tab = next.tab;
-        state.menu = false;
+        state.menu = state.colMenu = false;
         this._openedHere = false;
         this._switchBox(box, () => {
           state.sel = next.device;
@@ -553,7 +554,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (entered && state.tab === "phone") this._phoneStop();
       state.tab = next.tab;
       state.sel = next.device;
-      state.menu = false;
+      state.menu = state.colMenu = false;
       if (!next.device) this._openedHere = false;
       this._applyParams(next.tab, params);
       if (entered) this._enterTab();
@@ -1568,6 +1569,7 @@ class FritzboxNetworkPanel extends HTMLElement {
                 <label class="list-only"><span class="sr">${t.sort}</span><select id="sort">${Object.entries(t.sorts).map(([k, v]) => `<option value="${k}" ${k === state.sort ? "selected" : ""}>${v}</option>`).join("")}</select></label>
                 <label class="list-only"><span class="sr">${t.group}</span><select id="group">${Object.entries(t.groups).map(([k, v]) => `<option value="${k}" ${k === state.group ? "selected" : ""}>${v}</option>`).join("")}</select></label>
                 <label class="list-only nodesw" id="nodesw"><input type="checkbox" id="nodes" ${state.showNodes ? "checked" : ""}>${t.showNodes}</label>
+                <div class="list-only colwrap" id="colwrap"><button type="button" class="btn" id="colbtn" data-act="columns" data-k="columns" aria-haspopup="dialog" aria-expanded="false" aria-controls="colmenu">${ic("columns")}${escapeHtml(t.cols.button)}</button><div id="colhost"></div></div>
                 <div class="seg viewsw" role="group" aria-label="${t.viewLabel}">${VIEWS.map((v) => `<button data-view="${v}" aria-pressed="${state.view === v}">${ic(v)}${t.views[v]}</button>`).join("")}</div>
               </div>
               <div class="chipwrap">
@@ -1871,6 +1873,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     // the switch only does something in the ungrouped list
     root.querySelector("#nodesw").hidden = state.group !== "flat";
+    // so do the columns: neither the map nor the groups have any
+    const columned = !map && state.group === "flat";
+    if (!columned) state.colMenu = false;
+    root.querySelector("#colwrap").hidden = !columned;
+    root.querySelector("#colbtn").setAttribute("aria-expanded", String(Boolean(state.colMenu)));
+    this._set("colhost", renderColumnMenu(state, t));
     const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize, state.showNodes].join("|");
     if (this._listKey !== listKey) state.page = 0;
     this._listKey = listKey;
@@ -1887,12 +1895,17 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** The lines of the map follow the islands: after each drawing and when the width changes. */
-  /** The menu behind "More" hangs under that button, not at the left end of the row of filters. */
+  /** The menus behind "More" and "Columns" hang under their button, not at the left end of the row, and stay inside it. */
   _placeFilterMenu() {
+    this._placeMenu("#fmenu", "#morebtn", ".chipwrap");
+    this._placeMenu("#colmenu", "#colbtn", "#tools");
+  }
+
+  _placeMenu(menuId, buttonId, rowId) {
     const root = this.shadowRoot;
-    const menu = root.querySelector("#fmenu");
-    const button = root.querySelector("#morebtn");
-    const row = root.querySelector(".chipwrap");
+    const menu = root.querySelector(menuId);
+    const button = root.querySelector(buttonId);
+    const row = root.querySelector(rowId);
     if (!menu || !button || !row || typeof getComputedStyle !== "function") return;
     // in a narrow panel the menu is a sheet from the bottom and needs no place
     if (getComputedStyle(menu).position !== "absolute") {
@@ -1901,7 +1914,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     const r = row.getBoundingClientRect();
     const b = button.getBoundingClientRect();
-    menu.style.left = `${menuLeft(r.width, b.left - r.left, b.right - r.left, menu.offsetWidth)}px`;
+    // the place is counted from the row, the style from the box the menu hangs in
+    const from = (menu.offsetParent ?? row).getBoundingClientRect().left - r.left;
+    menu.style.left = `${menuLeft(r.width, b.left - r.left, b.right - r.left, menu.offsetWidth) - from}px`;
   }
 
   _drawLinks() {
@@ -2398,6 +2413,16 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
     }
+    const colmenu = root.querySelector("#colmenu");
+    if (state.colMenu && event.key === "Tab" && colmenu?.contains(target)) {
+      // leaving the menu closes it: from its button Tab goes on to what follows, back stays on the button
+      const stops = [...colmenu.querySelectorAll("input:not([disabled]), button:not([disabled])")];
+      if (target === (event.shiftKey ? stops[0] : stops.at(-1))) {
+        if (event.shiftKey) event.preventDefault();
+        this._setColMenu(false);
+      }
+      return;
+    }
     if (event.key === "Escape") {
       if (state.tab === "phone") this._phoneTip(null);
       const more = root.querySelector("details.moremenu[open]");
@@ -2410,6 +2435,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (state.menu) {
         event.preventDefault();
         this._setMenu(false);
+        return;
+      }
+      if (state.colMenu) {
+        event.preventDefault();
+        this._setColMenu(false);
         return;
       }
       if ((state.sel && state.tab === "net") && !/SELECT/.test(target.tagName)) {
@@ -2458,6 +2488,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** Opens or closes the "More" menu; open, the focus goes to the chosen item or the first. */
   _setMenu(open, focus = true) {
     this._state.menu = open;
+    if (open) this._state.colMenu = false;
     this._update();
     if (!focus) return;
     const root = this.shadowRoot;
@@ -2466,10 +2497,39 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else root.querySelector("#morebtn")?.focus();
   }
 
+  /** Opens or closes the menu of the columns; open, the focus goes to its first column. */
+  _setColMenu(open) {
+    this._state.colMenu = open;
+    if (open) this._state.menu = false;
+    this._update();
+    this.shadowRoot.querySelector(open ? "#colmenu [data-colon]" : "#colbtn")?.focus();
+  }
+
+  /** Takes other columns for the device table; the menu stays open and the focus on the control with that key. */
+  _setColumns(cols, key) {
+    const root = this.shadowRoot;
+    const scrolled = root.querySelector("#colmenu")?.scrollTop ?? 0;
+    this._state.columns = readColumns(cols);
+    rememberColumns(this._state.columns);
+    this._update();
+    const menu = root.querySelector("#colmenu");
+    if (menu) menu.scrollTop = scrolled;
+    root.querySelector(`#colmenu [data-k="${CSS.escape(key)}"]`)?.focus();
+  }
+
+  /** One place up or down; at the end of the list that arrow is off, so the other one takes the focus. */
+  _stepColumn(id, way) {
+    const cols = this._state.columns ?? defaultColumns();
+    const to = cols.findIndex((col) => col.id === id) + (way === "up" ? -1 : 1);
+    const next = to <= 0 ? "down" : to >= cols.length - 1 ? "up" : way;
+    this._setColumns(moveColumn(cols, id, to), `col-${next}-${id}`);
+  }
+
   _onChange(event) {
     const el = event.target;
     if (el.dataset?.devpick) return; // what is typed there only searches
     if (el.dataset?.aown) return this._onAddressOwn(el);
+    if (el.dataset?.colon) return this._setColumns(toggleColumn(this._state.columns ?? defaultColumns(), el.dataset.colon, el.checked), el.dataset.k);
     if (el.id === "a-net") return this._onAddressBlock(el);
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
     if (el.name === "color" && el.closest("#a-blockform")) return this._onGroupInput(el);
@@ -2676,6 +2736,14 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._setMenu(!state.menu);
     } else if (ds.act === "menu-close") {
       return this._setMenu(false);
+    } else if (ds.act === "columns") {
+      return this._setColMenu(!state.colMenu);
+    } else if (ds.act === "columns-close") {
+      return this._setColMenu(false);
+    } else if (ds.act === "col-up" || ds.act === "col-down") {
+      return this._stepColumn(ds.colid, ds.act.slice(4));
+    } else if (ds.act === "col-reset") {
+      return this._setColumns(null, ds.k);
     } else if (ds.look) {
       this._look = { ...this._look, [ds.look]: ds.value };
       rememberLook(this._look);
@@ -3659,6 +3727,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const host = root.querySelector("#palscrim");
     if (!host || !this._state.data || this._error) return;
     if (this._state.menu) this._setMenu(false, false);
+    if (this._state.colMenu) this._setColMenu(false);
     this._pal = { query: "", sel: 0, groups: [], back: root.activeElement ?? null };
     host.innerHTML = renderPalette(this._t);
     host.hidden = false;

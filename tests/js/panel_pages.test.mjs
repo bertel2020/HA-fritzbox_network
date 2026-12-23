@@ -1510,3 +1510,90 @@ test("the diagnostics are downloaded through a signed address of the chosen box"
   assert.deepEqual(asked, [{ type: "auth/sign_path", path: "/api/diagnostics/config_entry/e1", expires: 60 }]);
   assert.deepEqual(clicked, ["/signed"]);
 });
+
+// ---------- the columns of the device table ----------
+
+/** A panel on the device list; what gets the focus is written down. */
+function columnPanel() {
+  const { p, root } = makePanel({}, "net");
+  p._update();
+  p._drawLinks = () => {};
+  const focused = [];
+  const find = root.querySelector;
+  root.querySelector = (sel) => {
+    if (sel === "details.moremenu[open]") return null;
+    const el = find(sel);
+    el.focus = () => focused.push(sel);
+    return el;
+  };
+  const click = (dataset) => {
+    const target = { dataset, closest: (sel) => (sel.startsWith("button") ? target : null) };
+    p._onClick({ target, preventDefault() {} });
+  };
+  return { p, root, focused, click };
+}
+
+test("the columns button opens and closes its menu, and only one menu is open at a time", () => {
+  const { p, root, focused, click } = columnPanel();
+  click({ act: "columns" });
+  assert.equal(p._state.colMenu, true);
+  assert.match(root.els["#colhost"].innerHTML, /id="colmenu"/);
+  assert.equal(root.els["#colbtn"].attrs["aria-expanded"], "true");
+  click({ act: "menu" });
+  assert.deepEqual([p._state.menu, p._state.colMenu], [true, false]);
+  assert.equal(root.els["#colhost"].innerHTML, "");
+  click({ act: "columns" });
+  assert.deepEqual([p._state.menu, p._state.colMenu], [false, true]);
+  p._onKey({ key: "Escape", target: { dataset: {}, tagName: "INPUT" }, preventDefault() {} });
+  assert.equal(p._state.colMenu, false);
+  assert.equal(focused.at(-1), "#colbtn");
+  click({ act: "columns" });
+  click({ act: "columns-close" });
+  assert.equal(p._state.colMenu, false);
+  assert.equal(root.els["#colbtn"].attrs["aria-expanded"], "false");
+});
+
+test("the columns button is only there for the ungrouped list", () => {
+  const { p, root } = columnPanel();
+  const hidden = () => root.els["#colwrap"].hidden;
+  assert.equal(hidden(), false);
+  for (const change of [{ view: "map" }, { group: "ap" }]) {
+    const before = { view: p._state.view, group: p._state.group };
+    Object.assign(p._state, change, { colMenu: true });
+    p._update();
+    assert.equal(hidden(), true);
+    assert.equal(p._state.colMenu, false);
+    Object.assign(p._state, before);
+    p._update();
+    assert.equal(hidden(), false);
+  }
+});
+
+test("a change in the columns menu is kept, drawn, and the focus stays where it was", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    const { p, root, focused, click } = columnPanel();
+    const kept = () => JSON.parse(store.get("fritzbox_network_panel_columns") ?? "null");
+    click({ act: "columns" });
+    p._onChange({ target: { dataset: { colon: "mac", k: "col-on-mac" }, checked: true, closest: () => null } });
+    assert.equal(p._state.columns.find((c) => c.id === "mac").on, true);
+    assert.deepEqual(kept(), p._state.columns);
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-on-mac"]');
+    assert.match(root.els["#colhost"].innerHTML, /data-colon="mac"[^>]* checked/);
+    click({ act: "col-up", colid: "mac", k: "col-up-mac" });
+    assert.equal(p._state.columns[5].id, "mac");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-up-mac"]');
+    // at the end of the list the arrow is off: the other one takes the focus
+    click({ act: "col-down", colid: "last", k: "col-down-last" });
+    assert.equal(p._state.columns.at(-1).id, "last");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-up-last"]');
+    click({ act: "col-reset", k: "col-reset" });
+    assert.equal(p._state.columns, null);
+    assert.equal(kept(), null);
+    assert.equal(p._state.colMenu, true);
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-reset"]');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

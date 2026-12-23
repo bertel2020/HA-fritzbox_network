@@ -122,3 +122,53 @@ test("with the vendor column on, the line under the name leaves out only the ven
   assert.match(former, /192\.168\.178\.99/);
   assert.equal(former, sub(html(null, moved, { query: "178.99" })));
 });
+
+const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+const menu = (columns, t = TEXTS.de) => c.renderColumnMenu({ colMenu: true, columns }, t);
+const items = (out) => [...out.matchAll(/<li data-col="(\w+)">(.*?)<\/li>/gs)].map((m) => ({ id: m[1], html: m[2] }));
+
+test("the column menu is only there while it is open", () => {
+  assert.equal(c.renderColumnMenu({ colMenu: false, columns: null }, TEXTS.de), "");
+  assert.match(menu(null), /<div class="fmenu" id="colmenu" role="dialog" aria-label="Spalten">/);
+  assert.match(menu(null), /Gerätename <small>\(immer\)<\/small>/);
+  assert.match(menu(null, TEXTS.en), /Device name <small>\(always\)<\/small>/);
+  assert.match(menu(null), /data-act="col-reset"[^>]*>.*Standard wiederherstellen</);
+});
+
+test("the column menu lists the columns in their order, each with its tick, grip and arrows", () => {
+  assert.deepEqual(items(menu(null)).map((x) => x.id), c.defaultColumns().map((x) => x.id));
+  const list = items(menu(c.moveColumn(pick("mac"), "mac", 0)));
+  assert.deepEqual(list.map((x) => x.id), ["mac", "ip", "link", "rate", "history", "traffic", "last", "vendor"]);
+  assert.deepEqual(list.filter((x) => /data-colon="\w+"[^>]* checked/.test(x.html)).map((x) => x.id), ["mac"]);
+  for (const { id, html: row } of list) {
+    assert.match(row, new RegExp(`data-coldrag="${id}"`));
+    for (const key of ["on", "drag", "up", "down"]) assert.ok(row.includes(`data-k="col-${key}-${id}"`), `${key} ${id}`);
+  }
+  assert.match(list[1].html, /aria-label="Adresse nach oben"/);
+  assert.match(list[1].html, /aria-label="Adresse nach unten"/);
+  assert.match(list[1].html, /title="Adresse ziehen"/);
+});
+
+test("the first column cannot go up, the last not down", () => {
+  const out = menu(null);
+  const off = [...out.matchAll(/data-act="(col-\w+)" data-colid="(\w+)"[^>]* disabled/g)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(off, ["col-up ip", "col-down vendor"]);
+});
+
+test("what narrow screens hide or squeeze is left alone in a chosen table", () => {
+  // every selector with its block, the container queries unpacked
+  const rules = [...PANEL_CSS.replace(/\/\*.*?\*\//gs, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ selectors: selectors.trim().split(/,\s*/), body }));
+  const narrow = rules.flatMap(({ selectors, body }) =>
+    selectors.filter((s) => /\.devtable/.test(s) && (/\.(wide|hist|chips2)\b/.test(s) || /table-layout: fixed/.test(body) || /nth-child\(4\)/.test(s) || (/td\.num/.test(s) && /width/.test(body)))));
+  assert.ok(narrow.length >= 6, narrow.join("\n"));
+  for (const selector of narrow) assert.match(selector, /^\.devtable:not\(\.custom\)/);
+  for (const { selectors, body } of rules) if (/display: none/.test(body)) assert.ok(!selectors.includes(".chips2"));
+  assert.match(PANEL_CSS, /\.devtable\.custom td \{[^}]*white-space: nowrap/);
+  assert.match(PANEL_CSS, /\.devtable\.custom td:first-child[^{]*\{[^}]*min-width: 160px/);
+});
+
+test("marks kept under the name show at every width", () => {
+  const outside = PANEL_CSS.split("\n").filter((line) => /^ {2}\.devtable \.chips1\.keep/.test(line));
+  assert.equal(outside.length, 1);
+  assert.match(outside[0], /:not\(:empty\) \{ display: flex/);
+});

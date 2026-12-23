@@ -35,7 +35,7 @@ test("a row carries its marks under the name too, for the narrow list", () => {
   const name = html.slice(html.indexOf('class="who"'), html.indexOf('<td class="wide"'));
   for (const word of [t.blockedChip, t.guestChip, t.weakShort]) assert.ok(name.includes(`>${word}</span>`), word);
   assert.match(PANEL_CSS, /\.chips1 \{ display: none; \}/);
-  assert.match(PANEL_CSS, /\.devtable \.chips1:not\(:empty\) \{ display: flex;/);
+  assert.match(PANEL_CSS, /\.devtable:not\(\.custom\) \.chips1:not\(:empty\) \{ display: flex;/);
 });
 
 test("a search without a hit says so and offers the way back, instead of an empty table", () => {
