@@ -439,9 +439,9 @@ export function poolCard(m, ctx) {
   let preview = "";
   if (change?.error) preview = line("bad", escapeHtml(p.errors[change.error]));
   else if (change) {
-    preview = `<p class="hint">${escapeHtml(fill(p.preview, { from: change.from, to: change.to, size: change.size, used: change.used }))}</p>`;
-    if (change.outside.length) preview += line("warn", fill(p.outside, { n: change.outside.length, names: escapeHtml(namesOf(change.outside, t)) }));
-    if (change.fixedInside.length) preview += line("info", fill(p.fixedInside, { n: change.fixedInside.length, names: escapeHtml(namesOf(change.fixedInside, t)) }));
+    preview = `<p class="hint">${escapeHtml(fill(change.size === 1 ? p.previewOne : p.preview, { from: change.from, to: change.to, size: change.size, used: change.used }))}</p>`;
+    if (change.outside.length) preview += line("warn", fill(change.outside.length === 1 ? p.outsideOne : p.outside, { n: change.outside.length, names: escapeHtml(namesOf(change.outside, t)) }));
+    if (change.fixedInside.length) preview += line("info", fill(change.fixedInside.length === 1 ? p.fixedInsideOne : p.fixedInside, { n: change.fixedInside.length, names: escapeHtml(namesOf(change.fixedInside, t)) }));
     if (change.tooSmall) preview += line("bad", fill(p.tooSmall, { n: change.dynamic }));
   }
   const ok = change && !change.error && !change.same && !change.tooSmall;
@@ -542,7 +542,7 @@ export function entryPreview(m, own, draft, a) {
   const taken = inside.filter((c) => c.device).length;
   const size = range.to - range.from + 1;
   const what = size === 1 ? fill(a.entries.previewOne, { ip: `${m.baseText}${range.from}` }) : fill(a.entries.previewRange, { n: size, from: `${m.baseText}${range.from}`, to: `.${range.to}` });
-  return { ok: !taken, text: `${what} ${taken ? fill(a.entries.previewTaken, { n: taken }) : a.entries.previewFree}` };
+  return { ok: !taken, text: `${what} ${taken ? fill(taken === 1 ? a.entries.previewTakenOne : a.entries.previewTaken, { n: taken }) : a.entries.previewFree}` };
 }
 
 export const oldNames = (old, own) => (old ?? []).map((o) => `${own.names?.[o.mac] || o.name}`).join(", ");

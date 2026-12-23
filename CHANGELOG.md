@@ -48,7 +48,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Neue Ansicht „Namen“ (ab 700 px Breite) mit dem Gerät in jeder Kachel; ganz freie Reihen sind eingeklappt. Mit der Maus oder der Tastatur nennt ein Tooltip, wer die Adresse hat.
   - Die Liste ist nach Zonen unterteilt.
   - Der Filter „Geplant“ heißt „Einträge“ und zeigt alle drei Arten eigener Einträge.
-  - Ab 1000 px stehen Auffälligkeiten, Adressgruppen und die gewählte Adresse neben der Karte; gleichartige Hinweise stehen nur einmal da.
+  - Ab 1000 px stehen Auffälligkeiten, Adressgruppen und die gewählte Adresse neben der Karte (die gewählte Adresse nimmt den Platz von Auffälligkeiten und Gruppen ein); gleichartige Hinweise stehen nur einmal da.
   - „Exportieren und drucken“ öffnet einen Dialog; die Karte ist am Handy die erste Ansicht.
 
 ### Behoben

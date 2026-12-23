@@ -99,3 +99,7 @@ test("the column beside the address map stays under the header at the end of the
 test("the block buttons of a large network stand in two columns on a phone", () => {
   assert.match(PANEL_CSS, /@container app \(max-width: 600px\) \{ \.nblocks > div \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); flex-basis: 100%; \}/);
 });
+
+test("the number of a free address is not faded", () => {
+  assert.doesNotMatch(PANEL_CSS.match(/^\s*\.nb\[data-s="free"\] b \{[^}]*\}/m)[0], /opacity/);
+});

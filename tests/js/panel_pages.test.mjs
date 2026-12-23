@@ -824,15 +824,17 @@ test("/ searches the devices from every page: it opens the list and puts the foc
   }
 });
 
-test("leaving the address page closes its export dialog", () => {
+test("leaving the address page closes its dialogs", () => {
   const before = globalThis.location;
   globalThis.location = { hash: "#/box", replace() {} };
   try {
     const { p } = makePanel({}, "addresses");
-    p._state.addr.exportOpen = true;
+    Object.assign(p._state.addr, { exportOpen: true, entryOpen: true, entryDraft: {}, entryMessage: "x", groupsOpen: true, groupDraft: {}, blockMessage: "y" });
     p._onHash();
     assert.equal(p._state.tab, "box");
     assert.equal(p._state.addr.exportOpen, false);
+    assert.deepEqual([p._state.addr.entryOpen, p._state.addr.entryDraft, p._state.addr.entryMessage], [false, null, ""]);
+    assert.deepEqual([p._state.addr.groupsOpen, p._state.addr.groupDraft, p._state.addr.blockMessage], [false, null, ""]);
   } finally {
     globalThis.location = before;
   }

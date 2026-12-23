@@ -419,7 +419,7 @@ export class AddressMethods {
 
   /**
    * After an address was chosen: the popup takes the focus. Beside the map it stays where it is, unless what
-   * had it is gone (a button of a hint): then it goes to the address.
+   * had it is gone (a button of a hint): then it goes to the address, or to Close where the list does not show it.
    */
   _focusChosen() {
     const root = this.shadowRoot;
@@ -428,7 +428,9 @@ export class AddressMethods {
     const side = root.querySelector(".nside");
     if (side) side.scrollTop = 0;
     const active = root.activeElement;
-    if (!active || active.closest?.(".nside")) root.querySelector(`.nc[data-aip="${this._state.addr.sel}"], .nrow[data-aip="${this._state.addr.sel}"]`)?.focus();
+    if (active && !active.closest?.(".nside")) return;
+    const sel = this._state.addr.sel;
+    (root.querySelector(`.nc[data-aip="${sel}"], .nrow[data-aip="${sel}"]`) ?? root.querySelector('[data-k="ad-close"]'))?.focus();
   }
 
   /** Opens or closes the form of the DHCP range under the head; a range only typed is dropped. */
@@ -451,6 +453,8 @@ export class AddressMethods {
     addr.sel = null;
     // the row of the address stays open: folded again it would take the cell and the focus with it
     if (addr.view === "names" && was !== null) addr.openRows = [...(addr.openRows ?? []), was - (was % 10)];
+    // a note or a name being typed would hold the redraw back and leave the popup open
+    this._leaveField();
     this._renderAddresses();
     this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .nrow[data-aip="${was}"]`)?.focus({ preventScroll: true });
   }

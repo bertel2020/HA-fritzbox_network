@@ -317,7 +317,7 @@ export function printSheet({ m, own, t, language, opts, now = new Date() }) {
   <div class="stats">
     ${stat(a.tiles.net, net, fill(a.tiles.mask, { mask: m.mask }))}
     ${stat(a.tiles.gateway, m.gateway ?? "–", fill(a.tiles.gatewaySub, { name: m.gatewayName, dhcp: m.dhcp ? a.on : a.off }))}
-    ${stat(a.tiles.pool, m.pool ? poolText(m) : a.tiles.noPool, m.pool ? fill(a.print.poolSize, { n: m.poolSize }) : "")}
+    ${stat(a.tiles.pool, m.pool ? poolText(m) : a.tiles.noPool, m.pool ? fill(m.poolSize === 1 ? a.print.poolSizeOne : a.print.poolSize, { n: m.poolSize }) : "")}
     ${stat(a.print.usable, String(m.usable), `.${m.first} – .${m.last}`)}
   </div>
   ${zonesHtml(m, t)}

@@ -89,6 +89,9 @@ export function headHtml(m, ctx) {
   return `<section class="card nhead" style="--z:${m.zones.length + (away ? 1 : 0)}">${net}${zones}${away}</section>`;
 }
 
+// how full the range is stands in the head: a hint only once it gets tight
+const inHead = (h) => h.key === "poolUsage" && h.level === "info";
+
 // several hints of these kinds are told once, with their addresses as buttons
 const BUNDLED = ["poolFixed", "reserved", "entryConflict"];
 
@@ -96,8 +99,7 @@ const BUNDLED = ["poolFixed", "reserved", "entryConflict"];
 export function hintGroups(hints, muted) {
   const groups = [];
   for (const h of hints) {
-    // how full the range is stands in the head: a hint only once it gets tight
-    if (muted.includes(h.id) || (h.key === "poolUsage" && h.level === "info")) continue;
+    if (muted.includes(h.id) || inHead(h)) continue;
     const group = BUNDLED.includes(h.key) && groups.find((g) => g.key === h.key);
     if (group) group.list.push(h);
     else groups.push({ key: h.key, level: h.level, list: [h] });
@@ -125,7 +127,7 @@ export function hintsHtml(m, ctx) {
   const { t, own, hints, addr, wide } = ctx;
   const a = t.addr;
   const groups = hintGroups(hints, own.muted);
-  const muted = own.muted.filter((id) => hints.some((h) => h.id === id));
+  const muted = own.muted.filter((id) => hints.some((h) => h.id === id && !inHead(h)));
   const rows = groups
     .map((g) => {
       const [first] = g.list;
@@ -157,7 +159,7 @@ export function groupsHtml(m, ctx) {
       const size = b.to - b.from + 1;
       const share = (n) => ((n / size) * 100).toFixed(2);
       return `<li data-hl="${b.from}-${b.to}" style="--bc:var(${b.color})"><i></i><span class="gn"><b>${escapeHtml(b.name)}</b><small class="mono">.${b.from}${size > 1 ? ` – .${b.to}` : ""}</small></span>
-        <span class="gm" title="${escapeHtml(fill(g.cardStats, { used, held, size }))}"><small>${used}${held ? ` + ${held}` : ""} / ${size}</small><span class="nmeter" aria-hidden="true"><i style="width:${share(used)}%"></i><i class="held" style="width:${share(held)}%"></i></span></span></li>`;
+        <span class="gm" title="${escapeHtml(fill(size === 1 ? g.cardStatsOne : g.cardStats, { used, held, size }))}"><small>${used}${held ? ` + ${held}` : ""} / ${size}</small><span class="nmeter" aria-hidden="true"><i style="width:${share(used)}%"></i><i class="held" style="width:${share(held)}%"></i></span></span></li>`;
     })
     .join("");
   return `<section class="card ngroups"><div class="nch"><h2>${escapeHtml(g.title)}</h2><button class="nlink" data-agroups="open" data-k="groups-open" aria-haspopup="dialog">${ic(list.length ? "pencil" : "tag")}${escapeHtml(list.length ? g.cardEdit : g.cardNew)}</button></div>

@@ -48,7 +48,7 @@ All notable changes to this integration are recorded here.
   - New view "Names" (from 700 px of width) with the device in each tile; rows that are all free are folded. With the mouse or the keyboard a tooltip says who has the address.
   - The list is divided into the zones.
   - The filter "Planned" is now "Entries" and shows all three kinds of your own entries.
-  - From 1000 px, things to look at, address groups and the chosen address stand beside the map; hints of the same kind are told once.
+  - From 1000 px, things to look at, address groups and the chosen address stand beside the map (the chosen address takes the place of the hints and groups); hints of the same kind are told once.
   - "Export and print" opens a dialog; on a phone the map is the first view.
 
 ### Fixed

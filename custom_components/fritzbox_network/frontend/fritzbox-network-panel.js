@@ -596,7 +596,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (entered && state.tab === "wlan") this._dropSecret();
       if (entered && state.tab === "phone") this._phoneStop();
       // a dialog left open would swallow the next Escape and be there again on return
-      if (entered && state.tab === "addresses") state.addr.exportOpen = false;
+      if (entered && state.tab === "addresses") Object.assign(state.addr, { exportOpen: false, entryOpen: false, entryDraft: null, entryMessage: "", groupsOpen: false, groupDraft: null, blockMessage: "" });
       state.tab = next.tab;
       state.sel = next.device;
       state.menu = state.colMenu = false;
@@ -2578,10 +2578,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (event.key === "Escape" && state.addr?.exportOpen) return this._closeExport();
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
-    // beside the map, Escape in a text field is the field's own: the chosen address stays
-    const inField = event.target?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select") && !event.target.closest("#a-detail");
+    // beside the map, Escape in a text field is the field's own: the chosen address and the DHCP range form stay
+    const typed = Boolean(event.target?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select"));
+    const inField = typed && !event.target.closest("#a-detail");
     if (event.key === "Escape" && !inField && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
-    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.poolOpen) return this._togglePool();
+    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.poolOpen && (!typed || event.target.closest(".npool"))) return this._togglePool();
     const target = event.target;
     if (target?.classList?.contains("plot") && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (this._onPlotKey(target, event)) return;

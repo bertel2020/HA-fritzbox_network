@@ -1221,7 +1221,7 @@ test("older marks become planned entries and entries may not overlap", () => {
   const a = texts.panelTexts("de").addr;
   const m = addresses.addressModel({ ...lan, own });
   assert.match(addresses.entryPreview(m, own, { kind: "hold", range: ".200-.210" }, a).text, /11 Adressen, .*Alle frei/);
-  assert.match(addresses.entryPreview(m, own, { kind: "hold", range: ".148-.152" }, a).text, /davon sind von Geräten belegt/);
+  assert.match(addresses.entryPreview(m, own, { kind: "hold", range: ".148-.152" }, a).text, /1 davon ist von einem Gerät belegt/);
 });
 
 test("an address group is typed as one address or a range, with or without the network", () => {
@@ -1660,7 +1660,7 @@ test("the pool card is only offered to someone who may write, and warns before i
   assert.doesNotMatch(addresses.renderAddresses(ctx), /a-poolform/);
   const html = addresses.renderAddresses({ ...ctx, canWrite: true });
   assert.match(html, /a-poolform/);
-  assert.match(html, /1 dynamische Geräte<\/b> haben eine Adresse außerhalb des neuen Bereichs \(Phone\)/);
+  assert.match(html, /1 dynamisches Gerät<\/b> hat eine Adresse außerhalb des neuen Bereichs \(Phone\)/);
   assert.match(html, /Neuer Bereich \.130 – \.180: 51 Adressen/);
   assert.match(addresses.renderAddresses({ ...ctx, canWrite: true, addr: { ...addr, poolDraft: { first: "9", last: "5" } } }), /die erste nicht größer als die zweite/);
 });
@@ -3688,4 +3688,76 @@ test("a scroll hides the tooltip, but the one of the focused cell moves with it"
   p.shadowRoot.activeElement = null;
   p._onAddressScroll();
   assert.equal(tip.hidden, true);
+});
+
+test("Escape in the note of the popup closes it although the field has the focus", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", data: { clients: lan.clients, nodes: lan.nodes }, addr: { ...headAddr, sel: 150 } };
+  p._hass = { language: "de" };
+  p._html = {};
+  const view = { innerHTML: "", contains: () => true, querySelector: () => null, querySelectorAll: () => [] };
+  const note = { dataset: {}, matches: (sel) => sel.includes("textarea"), closest: (sel) => (sel === "#a-detail" ? {} : null), blur: () => (root.activeElement = null) };
+  const root = { activeElement: note, querySelector: (sel) => (sel === "#addresses-view" ? view : null), querySelectorAll: () => [] };
+  Object.defineProperty(p, "shadowRoot", { value: root });
+  Object.defineProperty(p, "clientWidth", { value: 800 });
+  p._onKey({ key: "Escape", target: note, preventDefault: () => {} });
+  assert.equal(p._state.addr.sel, null);
+  assert.equal(root.activeElement, null);
+  assert.match(view.innerHTML, /class="nmap/);
+  assert.doesNotMatch(view.innerHTML, /id="a-detail"/);
+});
+
+test("Escape in the search field leaves the form of the DHCP range and what is typed there", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  const draft = { first: "120", last: "180" };
+  p._state = { tab: "addresses", addr: { sel: null, poolOpen: true, poolDraft: draft } };
+  p._renderAddresses = () => {};
+  Object.defineProperty(p, "shadowRoot", { value: { activeElement: null, querySelector: () => null } });
+  const field = (form) => ({ matches: (sel) => sel.includes("input"), closest: (sel) => (form && sel === ".npool" ? {} : null) });
+  const press = (target) => p._onKey({ key: "Escape", target, preventDefault: () => {} });
+  press(field(false));
+  assert.equal(p._state.addr.poolOpen, true);
+  assert.equal(p._state.addr.poolDraft, draft);
+  press(field(true));
+  assert.equal(p._state.addr.poolOpen, false);
+});
+
+test("a chosen address that the list does not show leaves the focus on Close", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { sel: 77 } };
+  const focused = [];
+  const close = { focus: () => focused.push("close") };
+  const root = { activeElement: null, querySelector: (sel) => (sel === '[data-k="ad-close"]' ? close : null) };
+  Object.defineProperty(p, "shadowRoot", { value: root });
+  p._focusChosen();
+  assert.deepEqual(focused, ["close"]);
+});
+
+test("the DHCP usage below the warning is not counted among the hidden hints", () => {
+  const m = addresses.addressModel(lan);
+  const usage = addresses.addressHints(m, { fixedKnown: true }).find((h) => h.key === "poolUsage");
+  assert.equal(usage.level, "info");
+  const html = headDraw({ width: 1200 }, { own: { ...lan.own, muted: [usage.id] } });
+  assert.doesNotMatch(html, /ausgeblendet/);
+});
+
+test("a count of one is told in the singular on the address page", () => {
+  for (const language of ["de", "en"]) {
+    const words = texts.panelTexts(language);
+    const m = addresses.addressModel(lan);
+    const card = (first, last) => addresses.poolCard(m, { t: words, addr: { poolDraft: { first, last } } });
+    // one address, holding the Wallbox, which is fixed
+    const one = card("150", "150");
+    assert.match(one, language === "de" ? /: 1 Adresse, davon/ : /: 1 address, 1 of them/);
+    assert.match(one, language === "de" ? /<b>1 festes Gerät<\/b> liegt/ : /<b>1 fixed device<\/b> lies/);
+    // all but the Phone at .120
+    assert.match(card("130", "200"), language === "de" ? /<b>1 dynamisches Gerät<\/b> hat/ : /<b>1 dynamic device<\/b> has/);
+    const taken = addresses.entryPreview(m, lan.own, { kind: "hold", range: ".148-.152" }, words.addr).text;
+    assert.match(taken, language === "de" ? /1 davon ist von einem Gerät belegt\./ : /1 of them is taken by a device\./);
+    const own = { ...lan.own, blocks: [{ id: 1, name: "x", from: 40, to: 40, color: "--b1" }] };
+    const groups = head.groupsHtml(m, { t: words, own });
+    assert.match(groups, language === "de" ? /, 1 Adresse"/ : /, 1 address"/);
+    const sheet = exporter.printSheet({ m: { ...m, poolSize: 1 }, own: lan.own, t: words, language, opts: {}, now: new Date() });
+    assert.match(sheet, language === "de" ? />1 Adresse</ : />1 address</);
+  }
 });

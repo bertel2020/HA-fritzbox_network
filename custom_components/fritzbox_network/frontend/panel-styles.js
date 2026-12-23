@@ -1622,7 +1622,7 @@ export const PANEL_CSS = `
   .nb b { font-weight: 500; }
   .nb svg.i { width: 11px; height: 11px; stroke-width: 2.4; }
   .nb[data-s="box"] svg.i { width: 17px; height: 17px; stroke-width: 2; }
-  .nb[data-s="free"] b { font-weight: 400; opacity: .85; }
+  .nb[data-s="free"] b { font-weight: 400; }
   .nb[data-s="fix"], .nb[data-s="box"] { background: var(--fixed); color: var(--on-fixed); }
   .nb[data-s="dyn"] { background: var(--accent); color: var(--on-accent); }
   .nb[data-s="offfix"] { background: var(--surface); border-color: var(--fixed); color: var(--fixed); }
