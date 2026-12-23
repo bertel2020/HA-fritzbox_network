@@ -11,6 +11,14 @@ All notable changes to this integration are recorded here.
   - The address page marks such addresses, names the device and does not offer them as the first free address.
   - If the box refuses a fixed address because it still has it for another device, the panel names that device and where to delete the entry.
 
+### Changed
+
+- **Panel: "Manage" in the look of Device Proxy**
+  - The chosen entry of the sidebar is filled with the accent colour, a line divides the groups, and the sidebar stays in view while scrolling.
+  - On narrow screens "Manage" opens a list of the pages with what each is set to; a page has the way back at its top.
+  - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
+  - "Include" can discard a changed selection.
+
 ## 1.30.0 – 2026-12-22
 
 ### Added

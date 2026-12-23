@@ -85,23 +85,46 @@ export const PANEL_CSS = `
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
   .intlink { text-decoration: none; }
   .intlink[hidden] { display: none; }
-  /* Manage: the settings in a sidebar with groups; on a narrow screen it is a row above the page that scrolls */
-  .side { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-bottom: var(--gap); }
-  .sidetabs, .sidegroup { display: contents; }
-  .sidegroup > span { display: none; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .side button, .side .intout { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; }
-  .side button:hover, .side .intout:hover { color: var(--text); background: var(--soft); }
-  .side button[aria-selected="true"] { color: var(--accent-hover); background: var(--accent-soft); }
+  /* Manage, as in Device Proxy: a sidebar with groups beside the page; on a narrow screen a list of the
+     pages with what each is set to, then one page with the way back */
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .sidetabs { display: contents; }
+  .sidegroup { display: flex; flex-direction: column; gap: 2px; }
+  .sidegroup > span { padding: 4px 12px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .side button, .side .intout { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--neutral-text); text-align: left; text-decoration: none; }
+  .side button:hover, .side .intout:hover { color: var(--text); background: var(--line); }
+  .side button[aria-selected="true"] { color: var(--on-accent); background: var(--accent); font-weight: 500; }
+  .side .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .side .ssum, .side .go, .backlist { display: none; }
+  .side .intout { margin-top: -12px; }
+  .side .intout .t { flex: 1; }
   @container app (min-width: 700px) {
-    .layout:has(> #subtabs > .side) { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--gap); align-items: start; }
-    .side { flex-direction: column; align-items: stretch; gap: 2px; margin: 0; overflow: visible; }
-    .sidegroup { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
-    .sidegroup > span { display: block; padding: 4px 12px; }
-    .side button, .side .intout { min-height: 40px; text-align: left; }
-    .side .intout { margin-top: -10px; }
-    .layout:has(> #subtabs > .side) .col > .phead:first-child + * { margin-top: 0; }
-    .layout:has(> #subtabs > .side) #migrate-view > :first-child { margin-top: 0; }
+    .layout.manage { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+    /* stays in view beside a long page; below 1180 px the header has two rows */
+    .side { position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow-y: auto; }
+    .sidegroup + .sidegroup { border-top: 1px solid var(--line); padding-top: 12px; }
   }
+  @container app (min-width: 1181px) { .side { top: 72px; max-height: calc(100vh - 88px); } }
+  @container app (max-width: 699.98px) {
+    .layout.manage:not(.index) .side { display: none; }
+    .layout.manage.index .content { display: none; }
+    .backlist { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: -8px; color: var(--accent); }
+    .sidegroup { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .sidegroup > span { padding: 10px 14px 4px; }
+    .side button, .side .intout { min-height: 56px; padding: 6px 14px; border-radius: 0; color: var(--text); border-top: 1px solid var(--line-2); }
+    .side button[aria-selected="true"] { color: var(--text); background: none; font-weight: 400; }
+    .side .intout { margin-top: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .side .ssum { display: block; font-size: 13px; color: var(--muted); }
+    .side .go { display: flex; color: var(--muted); }
+  }
+  .ptitle h1 { margin: 0; font-size: 20px; font-weight: 500; }
+  .ptitle h1:focus:not(:focus-visible) { outline: none; }
+  .ptitle p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .col > .ptitle, #migrate-view > .ptitle { margin-bottom: var(--gap); }
+  .shead { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .shead .sign { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .shead h2 { margin: 0; font-size: 16px; font-weight: 500; }
+  .shead + .action { border-top: 0; padding-top: 0; }
   .brand small.subline { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
   .subline #sub:empty { display: none; }
   .fresh { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -131,12 +154,15 @@ export const PANEL_CSS = `
   .gives { display: grid; grid-template-columns: minmax(0, 260px); gap: 8px; }
   .gives .btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; text-decoration: none; }
   .gives svg { width: 18px; height: 18px; }
+  @container app (max-width: 600px) { .gives { grid-template-columns: minmax(0, 1fr); } }
   .col > p.aboutfine { font-size: 12px; color: var(--muted); }
-  .lookgroup [role="radiogroup"] { display: flex; flex-direction: column; gap: 2px; margin: 4px -10px 0; }
-  .lookgroup [role="radio"] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 8px; text-align: left; width: 100%; }
-  .lookgroup .swatch { width: 16px; height: 16px; cursor: default; flex: none; }
-  .lookgroup [role="radio"]:hover { background: var(--soft); }
-  .lookgroup [role="radio"][aria-checked="true"] { color: var(--accent-hover); background: var(--accent-soft); font-weight: 500; }
+  .lookrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+  .shead + .lookrow { border-top: 0; padding-top: 0; }
+  .looks .seg { display: flex; flex-direction: row; flex-wrap: wrap; width: min(100%, 480px); }
+  .looks .seg button { flex: 1 1 auto; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .looks .seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .looks .seg button[aria-checked="true"] .swatch { border: 1px solid var(--on-accent); }
+  .looks .swatch { width: 12px; height: 12px; cursor: inherit; flex: none; }
   @container app (max-width: 520px) { .header-end { gap: 0; } .header { gap: 0 8px; flex-wrap: nowrap; } .brand { flex: 1 1 0; } .brand small.subline { white-space: nowrap; overflow: hidden; } .subline #sub { display: none; } .header-end .iconbtn { width: 40px; height: 44px; } }
 
   .callbar { padding: 12px 24px 0; }

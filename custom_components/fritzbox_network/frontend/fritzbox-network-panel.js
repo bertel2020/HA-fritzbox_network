@@ -8,7 +8,7 @@ import {
   SUB_LABELS,
   WEAK_SIGNAL_DBM,
   errorCard,
-  escapeHtml,
+  escapeHtml, cardHead, settingsTitle,
   loadingCard,
   rememberNote,
   filterChanged,
@@ -295,18 +295,31 @@ const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look", "
  * The switch between the pages of the tab of the open page; nothing where the tab has only one.
  * Manage has its settings in a sidebar with groups (a row on a narrow screen), the others a row of words.
  */
-export function renderSubTabs(active, t, state = {}) {
+export function renderSubTabs(active, t, state = {}, sums = {}) {
   const group = groupOf(active);
   const pages = pagesOf(group, state);
   if (pages.length < 2) return "";
   const button = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
   const label = escapeHtml(t.tabs[group]);
+  // in the sidebar each entry also says what is set there; only the list of a narrow screen shows that
+  const entry = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}"><span class="sname">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}${sums[id] ? `<span class="ssum">${escapeHtml(sums[id])}</span>` : ""}</span><span class="go">${ic("right")}</span></button>`;
   if (group !== "devices") return `<div class="seg subtabs" role="tablist" aria-label="${label}">${pages.map(button).join("")}</div>`;
   const groups = Object.entries(SIDE_GROUPS)
-    .map(([key, ids]) => `<div class="sidegroup" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(button).join("")}</div>`)
+    .map(([key, ids]) => `<div class="sidegroup" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
     .join("");
   // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list
   return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
+}
+
+/** What each page of Manage is set to, for the list of a narrow screen; what is not known yet is left out. */
+export function sideSummaries(t, { filterMode, stale = 0, look, version } = {}) {
+  return {
+    filter: t.filter.modes[filterMode] ?? "",
+    cleanup: stale ? fill(t.manageStale, { n: stale }) : "",
+    migrate: t.migrate.short,
+    look: look ? [t.lookThemes[look.theme], t.lookModes[look.mode], t.lookSizes[look.size]].join(", ") : "",
+    about: version ? `Version ${version}` : "",
+  };
 }
 
 /** The icons of the tabs, shown in the bar at the bottom of a narrow screen. */
@@ -509,6 +522,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       }
       const entered = next.tab !== state.tab;
       const was = state.sel;
+      // one change of the address can arrive twice: the second time leaves the list as the first set it
+      if (this._toList !== undefined || globalThis.location.hash !== this._seenHash) state.settingsList = Boolean(this._toList);
+      this._toList = undefined;
+      this._seenHash = globalThis.location.hash;
       if (entered && state.tab === "wlan") this._dropSecret();
       if (entered && state.tab === "phone") this._phoneStop();
       state.tab = next.tab;
@@ -1517,6 +1534,7 @@ class FritzboxNetworkPanel extends HTMLElement {
           <div class="layout">
           <div id="subtabs"></div>
           <div class="content">
+          <div id="backhost"></div>
           <div id="overview-view" hidden></div>
           <div id="net-view" hidden>
             <h1 class="sr" id="ltitle" tabindex="-1">${t.tabs.netDevices}</h1>
@@ -1554,8 +1572,9 @@ class FritzboxNetworkPanel extends HTMLElement {
           <div class="col" id="look-view" hidden></div>
           <div class="col" id="about-view" hidden></div>
           <div class="col" id="cleanup-view" hidden>
-            <div class="phead"><h1 class="sr">${t.cleanup.title}</h1></div>
+            ${settingsTitle(t.tabs.cleanup, t.cleanup.lead)}
             <section class="card pad">
+              ${cardHead(ic("trash"), t.cleanup.card)}
               <div class="range"><span id="days-head">${t.cleanup.since}</span><div id="days-seg"></div></div>
               <label class="search"><span class="sr">${t.cleanup.search}</span>${ic("search")}<input type="search" id="c-search" placeholder="${t.cleanup.search}" aria-label="${t.cleanup.search}"></label>
               <div id="stale"></div>
@@ -1563,10 +1582,10 @@ class FritzboxNetworkPanel extends HTMLElement {
             <section class="card pad" id="hidden"></section>
           </div>
           <div class="col" id="filter-view" hidden>
-            <div class="phead"><h1 class="sr">${t.filter.title}</h1></div>
+            ${settingsTitle(t.tabs.filter, t.filter.lead)}
             <div id="f-controls"></div>
             <section class="card pad" id="f-picker-wrap" hidden>
-              <h2>${t.filter.pickTitle}</h2>
+              ${cardHead(ic("list"), t.filter.pickTitle)}
               <label class="search"><span class="sr">${t.filter.pickSearch}</span>${ic("search")}<input type="search" id="f-search" placeholder="${t.filter.pickSearch}" aria-label="${t.filter.pickSearch}"></label>
               <div class="selhead" id="f-picker-head"></div>
               <div id="f-picker"></div>
@@ -1774,7 +1793,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._set("bnav", ready ? renderNav(state, t, { icons: true, bottom: true, stale }) : "");
     this._set("managehost", ready ? renderManage(state, t, stale) : "");
     const drawn = this._html.subtabs;
-    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state) : "");
+    const manage = ready && groupOf(tab) === "devices";
+    const sums = manage ? sideSummaries(t, { filterMode: state.filterPage?.current?.filter_mode, stale, look: this._look, version: this._entries.find((e) => e.entry_id === this._entryId)?.version }) : {};
+    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state, sums) : "");
+    // on a narrow screen Manage is a list of its pages first, then one page with the way back
+    const layout = root.querySelector(".layout");
+    layout?.classList?.toggle("manage", manage);
+    layout?.classList?.toggle("index", manage && Boolean(state.settingsList));
+    this._set("backhost", manage ? `<button class="backlist" data-act="settings-list" data-k="settings-list">${ic("left")}<span>${escapeHtml(t.tabs.devices)}</span></button>` : "");
     if (drawn !== this._html.subtabs) this._showSubTab();
     this._set("migbanner", ready ? renderBanner(state.migrate, { t, hidden: state.migrateHidden, tab }) : "");
     if (!ready) return;
@@ -2786,7 +2812,19 @@ class FritzboxNetworkPanel extends HTMLElement {
         const offered = pagesOf(ds.tab, state);
         page = offered.includes(state.lastPage[ds.tab]) ? state.lastPage[ds.tab] : (offered[0] ?? ds.tab);
       }
+      this._toList = ds.tab === "devices" && Boolean(target.closest("#nav, #bnav, #managehost"));
+      // picked from the list of a narrow screen: the focus moves on to the page that opens
+      if (state.settingsList && target.closest(".side")) this._afterNav = "page";
       return this._go(pageHash(page));
+    } else if (ds.act === "settings-list") {
+      state.settingsList = true;
+      this._update();
+      this.shadowRoot.querySelector('.side [aria-selected="true"]')?.focus();
+      return;
+    } else if (ds.act === "fdiscard") {
+      const page = state.filterPage;
+      page.draft = structuredClone(page.current);
+      this._schedulePreview();
     } else if (ds.act === "filter-retry") {
       return this._loadFilter();
     } else if (ds.act === "cleanup-retry") {

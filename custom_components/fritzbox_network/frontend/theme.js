@@ -1,6 +1,6 @@
 /* The look of the panel the user chooses: a colour theme, light or dark, and a size of the type. */
 
-import { escapeHtml } from "./shared.js";
+import { cardHead, escapeHtml, settingsTitle } from "./shared.js";
 import { ic } from "./icons.js";
 
 const KEY = "fritzbox_network_look";
@@ -96,13 +96,14 @@ export function scaleFonts(css) {
   });
 }
 
-/** The page of the look under Manage: the colour scheme, light or dark, and the size, as lists to choose from. */
+/** The page of the look under Manage: the colour scheme, light or dark, and the size, a row of buttons each. */
 export function renderLookPage(look, t) {
-  const group = (key, ids, names, label) => `<section class="card pad lookgroup"><h2>${escapeHtml(label)}</h2>
-    <div role="radiogroup" aria-label="${escapeHtml(label)}">${ids.map((id) =>
-      `<button role="radio" aria-checked="${look[key] === id}" data-look="${key}" data-value="${id}">${key === "theme" ? `<i class="swatch ${id}"></i>` : ""}<span class="t">${escapeHtml(names[id])}</span></button>`).join("")}</div></section>`;
-  return `<div class="phead"><h1 class="sr">${escapeHtml(t.lookTitle)}</h1></div>
-    ${group("theme", THEME_IDS, t.lookThemes, t.lookTheme)}
-    ${group("mode", MODE_IDS, t.lookModes, t.lookMode)}
-    ${group("size", SIZE_IDS, t.lookSizes, t.lookSize)}`;
+  const line = (key, ids, names, label) => `<div class="lookrow"><span>${escapeHtml(label)}</span>
+    <div class="seg" role="radiogroup" aria-label="${escapeHtml(label)}">${ids.map((id) =>
+      `<button role="radio" aria-checked="${look[key] === id}" data-look="${key}" data-value="${id}">${key === "theme" ? `<i class="swatch ${id}"></i>` : ""}<span class="t">${escapeHtml(names[id])}</span></button>`).join("")}</div></div>`;
+  return `${settingsTitle(t.tabs.look, t.lookLead)}
+    <section class="card pad looks">${cardHead(ic("palette"), t.lookCard)}
+    ${line("theme", THEME_IDS, t.lookThemes, t.lookTheme)}
+    ${line("mode", MODE_IDS, t.lookModes, t.lookMode)}
+    ${line("size", SIZE_IDS, t.lookSizes, t.lookSize)}</section>`;
 }

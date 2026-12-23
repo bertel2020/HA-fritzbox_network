@@ -1,6 +1,7 @@
 /* The page that decides which devices Home Assistant gets: modes, extra rules, the picker and the preview. */
 
-import { escapeHtml, filterChanged } from "./shared.js";
+import { cardHead, escapeHtml, filterChanged } from "./shared.js";
+import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
 const MODES = ["all", "include", "exclude"];
@@ -19,8 +20,8 @@ export function renderFilterControls(page, t) {
     (m) => `<button class="modecard" data-mode="${m}" aria-pressed="${draft.filter_mode === m}">
       <b>${escapeHtml(f.modes[m])}</b><small>${escapeHtml(f.modeHints[m])}</small></button>`
   ).join("");
-  return `<div class="modecards" role="group" aria-label="${escapeHtml(f.mode)}">${cards}</div>
-    <section class="card pad"><h2>${escapeHtml(f.rulesTitle)}</h2>
+  return `<section class="card pad">${cardHead(ic("network"), f.mode)}<div class="modecards" role="group" aria-label="${escapeHtml(f.mode)}">${cards}</div></section>
+    <section class="card pad">${cardHead(ic("filter"), f.rulesTitle)}
       ${toggle("ignore_guests", f.ignoreGuests, f.ignoreGuestsHint, draft.ignore_guests)}${toggle(
         "ignore_private_macs",
         f.ignorePrivate,
@@ -88,5 +89,5 @@ export function renderPreview(page, t) {
     <div class="sum">${pill("keep", keep)}${pill("add", add, add.length ? "ok" : "")}${pill("remove", remove, remove.length ? "bad" : "")}</div>
     ${remove.length ? `<div class="note bad">${escapeHtml(fill(f.removeNote, { names: names(remove) }))}</div>` : ""}
     ${add.length ? `<p class="muted">${escapeHtml(fill(f.addNote, { names: names(add) }))}</p>` : ""}
-    <div class="btn-row"><button class="btn p ${remove.length ? "danger" : ""}" data-act="apply">${escapeHtml(f.apply)}</button></div></div>`;
+    <div class="btn-row"><button class="btn" data-act="fdiscard">${escapeHtml(f.discard)}</button><button class="btn p ${remove.length ? "danger" : ""}" data-act="apply">${escapeHtml(f.apply)}</button></div></div>`;
 }

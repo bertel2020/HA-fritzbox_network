@@ -1,6 +1,6 @@
 /* Switching over from the core integration "AVM FRITZ!Box Tools": a read-only preview and the note above the pages. */
 
-import { escapeHtml, hintNote } from "./shared.js";
+import { escapeHtml, hintNote, settingsTitle } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
@@ -115,7 +115,7 @@ function actionBanner(scan, counts, ctx, rescan) {
 export function renderMigrate(scan, ctx) {
   const { t } = ctx;
   const m = t.migrate;
-  const head = `<div class="phead"><h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(m.title)}</h1></div>`;
+  const head = settingsTitle(m.title, m.lead, "dtitle");
   const rescan = `<button class="btn" data-act="mig-rescan" data-k="mig-rescan">${escapeHtml(m.rescan)}</button>`;
   if (scan === null || scan === undefined) {
     return `${head}<section class="card sec" aria-busy="true"><p role="status">${escapeHtml(m.scanning)}</p></section>`;

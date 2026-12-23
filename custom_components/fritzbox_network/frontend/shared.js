@@ -935,3 +935,11 @@ export async function copyText(text, root = globalThis.document) {
     field.remove();
   }
 }
+
+/** The head of a page under Manage: its name and one sentence on what it is for. */
+export const settingsTitle = (title, lead = "", id = "") =>
+  `<div class="ptitle"><h1${id ? ` id="${id}"` : ""} tabindex="-1">${escapeHtml(title)}</h1>${lead ? `<p>${escapeHtml(lead)}</p>` : ""}</div>`;
+
+/** The head of a card under Manage: its sign (an icon as HTML), its heading and what stands at the end. */
+export const cardHead = (sign, title, end = "") =>
+  `<div class="shead"><span class="sign">${sign}</span><h2>${escapeHtml(title)}</h2>${end}</div>`;

@@ -11,6 +11,14 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Adressen-Seite markiert solche Adressen, nennt das Gerät und schlägt sie nicht als erste freie Adresse vor.
   - Lehnt die Box eine feste Adresse ab, weil sie sie noch bei einem anderen Gerät führt, nennt das Panel dieses Gerät und den Weg zum Löschen.
 
+### Geändert
+
+- **Panel: „Verwalten“ im Look von Device Proxy**
+  - Der gewählte Eintrag der Seitenleiste ist in der Akzentfarbe gefüllt, die Gruppen trennt eine Linie, und die Leiste bleibt beim Scrollen stehen.
+  - Auf schmalen Bildschirmen öffnet „Verwalten“ eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
+  - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
+  - „Einbinden“ kann eine geänderte Auswahl verwerfen.
+
 ## 1.30.0 – 2026-12-22
 
 ### Neu

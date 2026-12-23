@@ -1570,8 +1570,8 @@ test("the gear of Manage is the current page on all of its pages, and each page 
 
   // tabs carry aria-selected only, never aria-pressed
   const switchBar = panel.renderSubTabs("cleanup", t);
-  assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter">Einbinden/);
-  assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup">Aufräumen/);
+  assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter"><span class="sname">Einbinden/);
+  assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup"><span class="sname">Aufräumen/);
   assert.doesNotMatch(switchBar, /aria-pressed/);
   assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look", "about"]);
 });
@@ -2789,4 +2789,22 @@ test("a search finds a device by an older address and says so", () => {
   assert.equal(shared.formerIp(client, "119"), null);
   assert.ok(shared.looksLikeAddress(".50"));
   assert.ok(!shared.looksLikeAddress("switch 2"));
+});
+
+test("the list of Manage on a narrow screen says what each page is set to and leaves out what is unknown", () => {
+  const sums = panel.sideSummaries(t, { filterMode: "exclude", stale: 3, look: { theme: "ocean", mode: "ha", size: "m" }, version: "1.30.0" });
+  const side = panel.renderSubTabs("filter", t, {}, sums);
+  for (const text of ["Alle außer ausgewählten", "3 lange offline", "Ozean, Wie Home Assistant, Normal", "Version 1.30.0"]) {
+    assert.ok(side.includes(`<span class="ssum">${text}</span>`), text);
+  }
+  const none = panel.sideSummaries(t);
+  assert.deepEqual([none.filter, none.cleanup, none.look, none.about], ["", "", "", ""]);
+});
+
+test("a changed selection can be discarded, an unchanged one has nothing to discard", async () => {
+  const filter = await import(`${base}panel-filter.js`);
+  const current = { filter_mode: "all", filter_devices: [], ignore_guests: false, ignore_private_macs: false };
+  const page = { current, draft: { ...current }, preview: { keep: [], add: [], remove: [], devices: [] } };
+  assert.doesNotMatch(filter.renderPreview(page, t), /fdiscard/);
+  assert.match(filter.renderPreview({ ...page, draft: { ...current, ignore_guests: true } }, t), /data-act="fdiscard">Verwerfen/);
 });

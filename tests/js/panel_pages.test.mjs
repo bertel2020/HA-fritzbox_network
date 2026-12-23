@@ -144,7 +144,7 @@ test("VPN is offered only with WireGuard, switching over only while FRITZ!Box To
   assert.deepEqual(panel.pagesOf("devices", { migrate: "failed" }), ["filter", "cleanup", "look", "about"]);
   assert.deepEqual(panel.pagesOf("devices", { migrate: { core: null, rows: [] } }), ["filter", "cleanup", "look", "about"]);
   assert.deepEqual(panel.pagesOf("devices", { migrate: { core: { entry_id: "c" }, rows: [] } }), ["filter", "cleanup", "migrate", "look", "about"]);
-  assert.match(panel.renderSubTabs("filter", t, { migrate: { core: { entry_id: "c" } } }), /data-tab="migrate"[^>]*>Umsteigen/);
+  assert.match(panel.renderSubTabs("filter", t, { migrate: { core: { entry_id: "c" } } }), /data-tab="migrate"[^>]*><span class="sname">Umsteigen/);
 });
 
 test("the new pages are routes of their own, an old or unknown one leads to the overview", async () => {
@@ -1459,8 +1459,8 @@ test("About is the last page of Manage, has its address and is found by the sear
   assert.deepEqual(shared.routeFromHash("#/about"), { tab: "about", device: null });
   assert.equal(panel.groupOf("about"), "devices");
   const row = panel.renderSubTabs("about", t, {});
-  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about">Hilfe und Info<\/button><\/div><\/div><a class="intout"/);
-  assert.match(panel.renderSubTabs("about", en, {}), />Help and info<\/button>/);
+  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about"><span class="sname">Hilfe und Info<\/span>.*?<\/button><\/div><\/div><a class="intout"/s);
+  assert.match(panel.renderSubTabs("about", en, {}), /<span class="sname">Help and info<\/span>/);
   const pages = panel.pagesOf("devices", {}).map((id) => ({ id, group: "devices" }));
   const found = palette.searchPalette("help and info", palette.paletteEntries({ pages }, t));
   assert.equal(found[0].items[0].hash, "#/about");
