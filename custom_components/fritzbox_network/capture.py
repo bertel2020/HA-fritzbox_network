@@ -1089,13 +1089,24 @@ class CaptureManager:
         return True
 
     async def async_flush(self) -> None:
-        if self._store is not None:
-            await self._store.async_save(self._stored())
+        """Write what is kept, once the captures have ended; nothing is written after this.
+
+        The box is loaded anew from the same file: a capture that ends later must not put the
+        old state back into it.
+        """
         # an ended ring buffer drops its segments before the box is gone
-        tasks = [m._ring_task for m in self.family if m._ring_task and not m._ring_task.done()]  # noqa: SLF001
+        tasks = [
+            task
+            for member in self.family
+            for task in (member._task, member._ring_task)  # noqa: SLF001
+            if task and not task.done()
+        ]
         if tasks:
             with contextlib.suppress(TimeoutError, asyncio.CancelledError):
                 await asyncio.wait_for(asyncio.shield(asyncio.gather(*tasks)), RING_STOP_WAIT)
+        if (store := self._store) is not None:
+            self._store = None
+            await store.async_save(self._stored())
 
     def begin_detection(self) -> None:
         """Claim the box for the detection; call it in the event loop, before the executor job.
@@ -1448,18 +1459,19 @@ class CaptureManager:
             # a second save in the same second (the button and a trigger): do not overwrite
             raise ValueError(SAVED_JUST_NOW)
         self.directory.mkdir(parents=True, exist_ok=True)
-        if ring.device:
-            joined = path.with_suffix(".tmp")
-            try:
-                ring.writer.save(joined)
-                kept = pcap.filter_device(joined, path, ring.device, set(ring.ips))
-            finally:
-                joined.unlink(missing_ok=True)
-            if kept == 0:
-                path.unlink(missing_ok=True)
+        # written under other names: a full disk must not leave a half file that looks whole
+        joined, narrowed = path.with_suffix(".tmp"), path.with_suffix(".part")
+        try:
+            ring.writer.save(joined)
+            if not ring.device:
+                joined.replace(path)
+            elif pcap.filter_device(joined, narrowed, ring.device, set(ring.ips)):
+                narrowed.replace(path)
+            else:
                 raise ValueError("the device sent or received nothing in that time")
-        else:
-            ring.writer.save(path)
+        finally:
+            joined.unlink(missing_ok=True)
+            narrowed.unlink(missing_ok=True)
         meta = write_meta(
             path,
             {
@@ -1571,8 +1583,11 @@ class CaptureManager:
             )
             if job.device:
                 narrowed = path.with_suffix(".tmp")
-                kept = pcap.filter_device(path, narrowed, job.device, set(job.ips))
-                narrowed.replace(path)
+                try:
+                    kept = pcap.filter_device(path, narrowed, job.device, set(job.ips))
+                    narrowed.replace(path)
+                finally:
+                    narrowed.unlink(missing_ok=True)
                 job.bytes = path.stat().st_size
                 if kept == 0:
                     path.unlink()

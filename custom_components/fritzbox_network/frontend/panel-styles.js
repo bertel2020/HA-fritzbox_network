@@ -78,7 +78,7 @@ export const PANEL_CSS = `
   nav button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
   #nav .ni { position: relative; display: inline-grid; place-items: center; }
   #nav .ni svg.i { width: 16px; height: 16px; opacity: .85; }
-  #nav .ni .dot, #nav .ni em { position: absolute; top: -4px; right: -9px; }
+  #nav .ni .dot, #nav .ni em { position: absolute; top: -4px; right: -4px; }
   #nav .ni .dot { width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--surface); }
   #nav .ni em { top: -8px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   nav em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
@@ -663,6 +663,8 @@ export const PANEL_CSS = `
   :host([compact]) .selbar .btn-row, :host([compact]) .applybar .btn-row { width: 100%; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   :host([compact]) .selbar .btn-row .btn.p { grid-column: 1 / -1; }
   :host([compact]) .selbar .btn, :host([compact]) .applybar .btn { padding: 0 10px; }
+  /* the wrapper must not be the box the bar sticks in: it is no higher than the bar itself */
+  #f-preview { display: contents; }
   #hidden:empty { display: none; }
   .btn.danger, .btn.p.danger:not([disabled]) { background: var(--bad); border-color: var(--bad); color: var(--bg); }
   .btn.p.danger:not([disabled]):hover { filter: brightness(1.08); }
@@ -674,7 +676,7 @@ export const PANEL_CSS = `
   #hidden .hint { margin: 8px 0 0; }
   #hidden .lead { margin: 10px 0 4px; }
   .modecards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  @container app (max-width: 700px) { .modecards { grid-template-columns: minmax(0, 1fr); } }
+  @container app (max-width: 920px) { .modecards { grid-template-columns: minmax(0, 1fr); } }
   .modecard { text-align: left; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); cursor: pointer; font: inherit; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
   .modecard small { color: var(--muted); font-size: 12px; line-height: 1.4; }
   .modecard:hover { border-color: var(--accent); }
@@ -777,6 +779,8 @@ export const PANEL_CSS = `
   .xax { position: relative; height: 16px; margin-left: 26px; }
   .xax span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
   .xax em { position: absolute; right: 0; font-style: normal; font-size: 11px; color: var(--muted); }
+  /* narrow, the last figure would run into the unit */
+  @container app (max-width: 520px) { .xax span:last-of-type { display: none; } }
   .specverdict { margin: 12px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--soft); }
   .specverdict.bad { background: var(--warn-soft); color: var(--warn); }
   ul.ports { list-style: none; margin: 0; padding: 0; font-size: 13px; }
@@ -1238,7 +1242,7 @@ export const PANEL_CSS = `
   .ldot.bad { background: var(--bad); }
   .tile.err small { white-space: normal; }
   .tile.err.warn b { color: var(--warn); }
-  @container app (max-width: 420px) { .ltable { grid-template-columns: 1fr 1fr; } .ltable > .n { grid-column: 1 / -1; padding-bottom: 0; } .ltable > .v { border-top: 0; } }
+  @container app (max-width: 420px) { .ltable { grid-template-columns: 1fr 1fr; } .ltable > .n { grid-column: 1 / -1; padding-bottom: 0; } .ltable > .v { border-top: 0; } .ltable > .h:first-child { display: none; } }
   .ihead .who b { display: block; font-size: 18px; font-weight: 500; }
   /* the box: a soft green-teal that reads as "running", next to the blue of the internet card; both fade out to the surface */
   .boxhero { --tone: light-dark(#14806f, #4cc9b0); background: linear-gradient(135deg, color-mix(in srgb, var(--ok-soft) 70%, var(--accent-soft)), transparent 72%), var(--surface); }
@@ -1328,6 +1332,8 @@ export const PANEL_CSS = `
   .devtable td.vol .vup { color: var(--up); }
   .devtable th > button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; width: 100%; padding: 10px 12px; display: inline-flex; align-items: center; gap: 6px; text-align: inherit; }
   .devtable th.num > button { justify-content: flex-end; }
+  /* before the text, or the room of the unseen arrow sets the head apart from its values */
+  .devtable th.num .arrow { order: -1; }
   .devtable th > button:hover, .devtable th[aria-sort="ascending"] > button, .devtable th[aria-sort="descending"] > button { color: var(--accent-hover); }
   .devtable .arrow { width: 0; height: 0; border: 4px solid transparent; opacity: 0; }
   .devtable .arrow.up { border-bottom-color: currentColor; border-top-width: 0; opacity: 1; }
@@ -1360,7 +1366,8 @@ export const PANEL_CSS = `
   .devtable .spark.off path { stroke: var(--link); }
   .devtable .spark.off .area { fill: var(--link); }
   .tpager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 14px; padding: 10px 16px; color: var(--muted); font-size: 13px; }
-  .tpager select { margin-left: 8px; min-height: 32px; border: 1px solid var(--input-line); border-radius: 8px; background: var(--surface); padding: 0 8px; }
+  .tpager label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .tpager select { width: auto; min-height: 32px; border: 1px solid var(--input-line); border-radius: 8px; background: var(--surface); padding: 0 8px; }
   .tpager .btn { min-height: 32px; padding: 0 10px; }
   /* the columns go from the right as the room shrinks: volume and last seen first, then address and link, then the sparkline */
   @container app (max-width: 1000px) { .devtable:not(.custom) .wide.num { display: none; } }
@@ -1484,8 +1491,8 @@ export const PANEL_CSS = `
   .ahint.info { background: var(--accent-soft); color: var(--accent-hover); }
   .ahint .hbody { flex: 1; display: flex; gap: 10px; padding: 10px 12px; text-align: left; border-radius: 12px 0 0 12px; color: inherit; font: inherit; min-width: 0; }
   .ahint .hbody:disabled { cursor: default; }
-  .ahint .hx { padding: 0 12px; font-size: 12px; opacity: .75; border-left: 1px solid rgb(0 0 0 / 8%); border-radius: 0 12px 12px 0; white-space: nowrap; color: inherit; }
-  .ahint .hx:hover, .ahint .hbody:not(:disabled):hover { filter: brightness(.95); opacity: 1; }
+  .ahint .hx { padding: 0 12px; font-size: 12px; border-left: 1px solid rgb(0 0 0 / 8%); border-radius: 0 12px 12px 0; white-space: nowrap; color: inherit; }
+  .ahint .hx:hover, .ahint .hbody:not(:disabled):hover { filter: brightness(.95); }
   .ahint.flat { margin-top: 14px; }
   .ahint.flat .hbody { border-radius: 12px; }
   .muted-row { font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -1828,7 +1835,8 @@ export const PANEL_CSS = `
   .ph-hrow small { color: var(--muted); font-size: 13px; }
   .ph-hrow .k.in { color: var(--ok); } .ph-hrow .k.out { color: var(--accent); }
   @container app (max-width: 600px) { .ph-hrow { grid-template-columns: 22px minmax(0, 1fr) auto; } .ph-hrow small:nth-of-type(1) { display: none; } }
-  button[role="tab"].quiet:not([aria-selected="true"]) { opacity: .7; }
+  /* paler by its icon only: the name stays readable */
+  button[role="tab"].quiet:not([aria-selected="true"]) .ni, button[role="tab"].quiet:not([aria-selected="true"]) svg { opacity: .5; }
   .ph-src { font-size: 12px; color: var(--muted); margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
   .ph-src a { color: var(--accent); }
   .ph-src select.ph-entry { width: auto; max-width: 100%; height: 32px; font-size: 13px; }

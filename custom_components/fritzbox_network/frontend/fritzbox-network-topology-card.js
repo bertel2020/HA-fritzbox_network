@@ -309,6 +309,18 @@ const RETRY_MS = [1500, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
 
 /** Gets the topology from the integration and keeps it; the cards only draw it. */
 class FritzboxNetworkCardBase extends HTMLElement {
+  /** Draws the list of a card again; the control that had the focus keeps it. */
+  _draw(list, html) {
+    const active = this.shadowRoot?.activeElement;
+    let again = null;
+    if (active && list.contains?.(active)) {
+      const data = Object.entries(active.dataset ?? {}).filter(([key]) => key !== "on");
+      again = data.map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${String(value).replace(/["\\]/g, "\\$&")}"]`).join("");
+    }
+    list.innerHTML = html;
+    if (again) list.querySelector(again)?.focus({ preventScroll: true });
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -918,7 +930,7 @@ class FritzboxNetworkDeviceCard extends FritzboxNetworkCardBase {
       switches > 1 && plan.entities.length
         ? `<div class="all"><button class="chip act" data-action="bulk">${escapeHtml(plan.block ? t.allBlock : t.allAllow)}</button></div>`
         : "";
-    list.innerHTML = rows + all;
+    this._draw(list, rows + all);
   }
 }
 
@@ -1100,11 +1112,14 @@ class FritzboxNetworkVpnCard extends FritzboxNetworkSwitchCard {
         : "";
     const list = this.shadowRoot?.querySelector(".list");
     if (!list) return;
-    list.innerHTML = `<div class="sum"><span>${escapeHtml(fillText(t.vpnConnected, { up: m.up, n: m.connections.length }))}</span></div>
+    this._draw(list, `<div class="sum"><span>${escapeHtml(fillText(t.vpnConnected, { up: m.up, n: m.connections.length }))}</span></div>
       ${group(t.vpnDevices, m.devices)}${group(t.vpnSites, m.sites)}${remote}
-      <div class="foot"><a data-page="vpn" role="button" tabindex="0">${escapeHtml(t.openVpn)}</a></div>`;
+      <div class="foot"><a data-page="vpn" role="button" tabindex="0">${escapeHtml(t.openVpn)}</a></div>`);
   }
 }
+
+const ROUTES_REREAD_MS = 5 * 60000;
+const ROUTES_RETRY_MS = 30000;
 
 /** The static routes of the box with a switch each; adding and deleting stay in the panel. */
 class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
@@ -1113,6 +1128,7 @@ class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
     this._config = normalizeRoutesConfig();
     this._routes = null;
     this._loadedFor = null;
+    this._readAgain = 0;
   }
 
   setConfig(config) {
@@ -1153,11 +1169,15 @@ class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
     this._loadedFor = null;
   }
 
-  /** The routes are read from the box once, when the first data tells which box it is. */
+  /**
+   * The routes are read from the box when the first data tells which box it is, and again with later
+   * data: soon after a failed read, now and then otherwise, so the state of a gateway stays true.
+   */
   _onData() {
     const id = this._data?.entry_id;
-    if (id && id !== this._loadedFor && this._hass) {
+    if (id && this._hass && (id !== this._loadedFor || Date.now() >= this._readAgain)) {
       this._loadedFor = id;
+      this._readAgain = Date.now() + ROUTES_REREAD_MS;
       this._hass
         .callWS({ type: `${INTEGRATION}/routes/list`, entry_id: id })
         .then((result) => {
@@ -1165,7 +1185,9 @@ class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
           this._render();
         })
         .catch(() => {
-          this._routes = "failed";
+          // routes that are shown stay; the next data after a short wait asks again
+          if (!Array.isArray(this._routes)) this._routes = "failed";
+          this._readAgain = Date.now() + ROUTES_RETRY_MS;
           this._render();
         });
     }
@@ -1232,9 +1254,9 @@ class FritzboxNetworkRoutesCard extends FritzboxNetworkSwitchCard {
     const list = this.shadowRoot?.querySelector(".list");
     if (!list) return;
     const down = m.down.length ? `<span class="warn">${escapeHtml(fillText(t.routesDown, { n: m.down.length }))}</span>` : "";
-    list.innerHTML = `<div class="sum"><span>${escapeHtml(fillText(t.routesCount, { n: m.routes.length, on: m.on }))}</span>${down}</div>
+    this._draw(list, `<div class="sum"><span>${escapeHtml(fillText(t.routesCount, { n: m.routes.length, on: m.on }))}</span>${down}</div>
       ${alerts}${m.routes.map((r) => this._line(r)).join("")}
-      <div class="foot"><a data-page="routes" role="button" tabindex="0">${escapeHtml(t.openRoutes)}</a></div>`;
+      <div class="foot"><a data-page="routes" role="button" tabindex="0">${escapeHtml(t.openRoutes)}</a></div>`);
   }
 }
 

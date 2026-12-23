@@ -234,8 +234,16 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures
-    entry.async_on_unload(captures.async_flush)
-    entry.async_on_unload(partial(_drop_capture, hass, entry))
+
+    async def _unload_captures() -> None:
+        # one coroutine: Home Assistant runs those of async_on_unload side by side, and what the
+        # end of a capture leaves must be there before it is written
+        try:
+            await _drop_capture(hass, entry)
+        finally:
+            await captures.async_flush()
+
+    entry.async_on_unload(_unload_captures)
 
     async def _on_shutdown() -> None:
         # Home Assistant does not unload the entries when it stops: end a capture that still
@@ -258,6 +266,9 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     entry.async_on_unload(coordinator.known_devices.async_flush)
     entry.async_on_unload(coordinator.latency.async_flush)
     entry.async_on_unload(coordinator.utilization_history.async_flush)
+    # before the update listener is there: dropping a login must not load the entry once more
+    _async_forget_repeater_logins(hass, entry)
+    coordinator.logins_snapshot = dict(entry.data.get(CONF_REPEATER_LOGINS, {}))
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     entry.async_on_unload(
         coordinator.async_add_listener(lambda: async_update_internet_issues(hass, entry))
@@ -272,8 +283,6 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     )
     entry.async_on_unload(lambda: async_remove_upnp_issue(hass, entry))
     captures.forget_other_repeaters(set(repeater_macs(entry)))
-    _async_forget_repeater_logins(hass, entry)
-    coordinator.logins_snapshot = dict(entry.data.get(CONF_REPEATER_LOGINS, {}))
     async_remove_repeater_issues(hass, entry.entry_id, repeater_macs(entry) if can_write else ())
     if can_write:
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own

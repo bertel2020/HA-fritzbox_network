@@ -8,7 +8,7 @@ const MODES = ["all", "include", "exclude"];
 
 function toggle(key, label, hint, on) {
   return `<div class="action"><div>${escapeHtml(label)}<small>${escapeHtml(hint)}</small></div>
-    <button class="switch" role="switch" aria-checked="${on}" aria-label="${escapeHtml(label)}" data-ft="${key}"></button></div>`;
+    <button class="switch" role="switch" aria-checked="${on}" aria-label="${escapeHtml(label)}" data-ft="${key}" data-k="ft-${key}"></button></div>`;
 }
 
 /** The three modes as cards, each saying what it does, and the two extra rules below. */
@@ -17,7 +17,7 @@ export function renderFilterControls(page, t) {
   if (!page) return "";
   const draft = page.draft;
   const cards = MODES.map(
-    (m) => `<button class="modecard" data-mode="${m}" aria-pressed="${draft.filter_mode === m}">
+    (m) => `<button class="modecard" data-mode="${m}" aria-pressed="${draft.filter_mode === m}" data-k="mode-${m}">
       <b>${escapeHtml(f.modes[m])}</b><small>${escapeHtml(f.modeHints[m])}</small></button>`
   ).join("");
   return `<section class="card pad">${cardHead(ic("network"), f.mode)}<div class="modecards" role="group" aria-label="${escapeHtml(f.mode)}">${cards}</div></section>

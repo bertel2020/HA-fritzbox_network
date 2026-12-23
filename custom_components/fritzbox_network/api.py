@@ -85,12 +85,20 @@ def _mask_sid(text: str) -> str:
     return _SID.sub("sid=***", text)
 
 
+def _login_xml(text: str) -> ET.Element:
+    """Parse an answer of the login page; a box that is starting sends something else."""
+    try:
+        return ET.fromstring(text)
+    except ET.ParseError as err:
+        raise ValueError(f"the login page did not answer with XML: {err}") from None
+
+
 class _RedactSecrets(logging.Filter):
     """Keep the Wi-Fi passwords and session IDs out of the debug log of fritzconnection.
 
     The library redacts what the box answers when asked to (``redact_debug_log``), but not the
     request it sends: ``SetSecurityKeys`` carries the new password in it. The paths the box
-    answers with carry a session ID.
+    answers with carry a session ID, and so do the request lines urllib3 logs.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -101,10 +109,11 @@ class _RedactSecrets(logging.Filter):
         return True
 
 
-# the filter sits on the logger of the library, and only once however often the module is loaded
-_fritz_logger = logging.getLogger("fritzconnection")
-if not any(isinstance(f, _RedactSecrets) for f in _fritz_logger.filters):
-    _fritz_logger.addFilter(_RedactSecrets())
+# the filter sits on the loggers of the libraries, and only once however often the module is loaded
+for _name in ("fritzconnection", "urllib3.connectionpool"):
+    _library_logger = logging.getLogger(_name)
+    if not any(isinstance(f, _RedactSecrets) for f in _library_logger.filters):
+        _library_logger.addFilter(_RedactSecrets())
 
 DEVICEINFO_SERVICE = "DeviceInfo1"
 # the frequency band the box names for a WLANConfiguration service, as the key of its network
@@ -354,6 +363,7 @@ class FritzNetworkClient:
         # the older addresses of all devices: (when, rows), None as rows if the box did not tell.
         # Its own lock: reading them takes several requests, and the poll may go in between.
         self._old_addresses: tuple[float, list[dict[str, Any]] | None] | None = None
+        self._old_addresses_broke = False
         self._old_addresses_lock = threading.Lock()
 
     def connect(self) -> None:
@@ -456,7 +466,7 @@ class FritzNetworkClient:
 
         Asked without a login; None where users are not listed.
         """
-        root = ET.fromstring(self._web_get("/login_sid.lua?version=2"))
+        root = _login_xml(self._web_get("/login_sid.lua?version=2"))
         users = root.findall("Users/User")
         user = next((u for u in users if u.get("last") == "1"), users[0] if users else None)
         return (user.text if user is not None else None), int(root.findtext("BlockTime") or 0)
@@ -489,9 +499,9 @@ class FritzNetworkClient:
         url = "/login_sid.lua?version=2"
         # the challenge is asked with a GET: a POST without a body is refused by the box
         # ("getcgivars(): Unsupported Content-Type") and its answer is no XML
-        root = ET.fromstring(self._web_get(url))
+        root = _login_xml(self._web_get(url))
         challenge = root.findtext("Challenge") or ""
-        answer = ET.fromstring(
+        answer = _login_xml(
             self._web_post(
                 url,
                 {
@@ -877,7 +887,7 @@ class FritzNetworkClient:
                 query = "".join(f"&{key}={value}" for key, value in params.items())
                 try:
                     answer = json.loads(self._web_get(f"/query.lua?sid={sid}{query}"))
-                except ValueError:
+                except (ValueError, requests.HTTPError):
                     answer = None
                 if isinstance(answer, dict) and any(key in answer for key in params):
                     return answer
@@ -926,9 +936,14 @@ class FritzNetworkClient:
             if self._old_addresses is not None:
                 when, rows = self._old_addresses
                 wait = RESERVATION_BULK_RETRY_SECONDS if rows is None else max_age
+                # a line that broke once says nothing about the box: ask again when a fresh
+                # list is wanted
+                if rows is None and not max_age and self._old_addresses_broke:
+                    wait = 0
                 if time.monotonic() - when < wait:
                     return rows
             rows = None
+            self._old_addresses_broke = False
             try:
                 rows = self._read_old_addresses()
             except (
@@ -939,6 +954,9 @@ class FritzNetworkClient:
                 ET.ParseError,
             ) as err:
                 _LOGGER.debug("The older addresses could not be read: %s", err)
+                self._old_addresses_broke = isinstance(
+                    err, (requests.ConnectionError, requests.Timeout)
+                )
             self._old_addresses = (time.monotonic(), rows)
             return rows
 

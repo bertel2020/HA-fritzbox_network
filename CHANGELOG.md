@@ -42,9 +42,28 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
   - Die Knöpfe unter „Unterstützen“ sind höher und schmaler, mit etwas mehr Abstand; der Stern ist wie die anderen Symbole eine Linie.
   - Im Kopf steht die Suche auf breiten Bildschirmen näher bei den Reitern.
+  - Statuspunkte im Kopf verdecken keinen Text mehr; „Zeilen pro Seite“ und die Spaltenköpfe der Geräteliste stehen gerade.
+  - Das Adress-Suchfeld hat eine Lupe, „Karte“ und „Liste“ stehen nebeneinander.
+  - Auf schmalen Bildschirmen überlappen Skala und Spaltenköpfe nicht mehr, und auf dem Tablet stehen die Karten unter „Einbinden“ untereinander.
+  - Blasse Texte sind besser lesbar; „2,4 GHz“ und die Einzahl („1 Gerät“) stimmen überall.
 
 ### Behoben
 
+- **Ringpuffer und Mitschnitt**
+  - Liefert die Box beim Anmelden kein XML, etwa während eines Neustarts, versucht es der Ringpuffer weiter, statt sich zu beenden.
+  - Ein beim Neuladen laufender Mitschnitt überschreibt die Einstellungen nicht mehr mit dem alten Stand, und „Letzte Sicherung“ kennt die Sicherung beim Neuladen.
+  - Bei voller Platte bleiben keine halben Dateien liegen.
+- **Verbindung zur Box**
+  - Alte IPv4-Adressen bleiben nach einer abgelaufenen Sitzung oder einem Timeout nicht mehr minutenlang leer.
+  - Das Abwählen eines Repeaters lädt die Integration nur noch einmal neu.
+  - Die Sitzungs-ID steht nicht mehr im Debug-Log.
+- **Panel und Karten**
+  - Die Zeiträume beim Verbindungsverlauf und beim Box-Verlauf lassen sich wieder wählen.
+  - Wer das Panel bei offenem Dialog verlässt, kann in Home Assistant weiter die Tab-Taste nutzen; Abfragen und Sprachnachrichten laufen nicht mehr nach.
+  - „Änderungen anwenden“ bleibt unten im Fenster; schlägt die Vorschau fehl, bleibt der Entwurf erhalten.
+  - Auf dem Handy führt „Zurück“ zur Liste der Einstellungen, die Leitungsqualität zeigt Down- und Upload unter der richtigen Überschrift, und das Spaltenmenü hakt die sichtbaren Spalten an.
+  - Die Routen-Karte erholt sich von Fehlern; Karten, Suche und Schalter behalten den Tastaturfokus bzw. reagieren auf Esc.
+  - Beim Wechsel der Box bleiben keine alten Angaben stehen.
 - **Panel: Geräteliste bleibt beim Aktualisieren stehen** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
   - Statt die Liste neu aufzubauen, übernimmt das Panel nur die geänderten Werte; Zeilen werden bei neuer Sortierung verschoben.
   - Tastaturfokus, das Menü der weiteren Filter und die Auswahl „Zeilen pro Seite“ bleiben dabei erhalten.

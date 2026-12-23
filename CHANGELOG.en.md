@@ -42,9 +42,28 @@ All notable changes to this integration are recorded here.
   - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
   - The buttons under "Support" are taller and narrower, a little further apart; the star is a line icon like the others.
   - On wide screens the search in the header stands closer to the tabs.
+  - The status dots in the header no longer cover text; "Rows per page" and the column headings of the device list line up.
+  - The address search has a magnifier, "Map" and "List" stand side by side.
+  - On narrow screens the scale and the column headings no longer overlap, and on tablets the cards under "Integration scope" are stacked.
+  - Faint texts are easier to read; band names and singulars ("1 device") are right everywhere.
 
 ### Fixed
 
+- **Ring buffer and captures**
+  - When the box answers the login with something other than XML, for instance while restarting, the ring buffer keeps trying instead of stopping.
+  - A capture still running during a reload no longer overwrites the settings with the old state, and "Last save" knows the save made by the reload.
+  - A full disk no longer leaves half-written files behind.
+- **Connection to the box**
+  - Old IPv4 addresses no longer stay empty for minutes after an expired session or a timeout.
+  - Deselecting a repeater reloads the integration only once.
+  - The session ID no longer appears in the debug log.
+- **Panel and cards**
+  - The time ranges of the connection history and the box history can be chosen again.
+  - Leaving the panel with an open dialog no longer blocks the Tab key in Home Assistant; requests and voice messages no longer carry on.
+  - "Apply changes" stays at the bottom of the window; when the preview fails, the draft is kept.
+  - On phones "Back" returns to the list of settings, the line quality shows download and upload under the right heading, and the column menu ticks the visible columns.
+  - The routes card recovers from errors; cards, search and switches keep the keyboard focus or react to Esc.
+  - Switching the box no longer leaves old values behind.
 - **Panel: the device list stays put on a refresh** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
   - Instead of rebuilding the list, the panel only takes over the changed values; rows are moved when the order changes.
   - Keyboard focus, the menu of further filters and the "Rows per page" choice are kept.

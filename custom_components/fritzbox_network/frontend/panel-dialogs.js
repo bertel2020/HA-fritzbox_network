@@ -7,6 +7,19 @@ import { fill } from "./texts.js";
 /** The open question of a root, to be answered with no before the next one takes its place. */
 const openOnes = new WeakMap();
 
+/** How each open dialog of a root is cancelled, for when the panel is taken off the page. */
+const closers = new WeakMap();
+const track = (root, close) => {
+  const set = closers.get(root) ?? closers.set(root, new Set()).get(root);
+  set.add(close);
+  return () => set.delete(close);
+};
+
+/** Cancels whatever dialog is open, and with it its key listener on the document. */
+export function closeDialogs(root) {
+  for (const close of [...(closers.get(root) ?? [])]) close();
+}
+
 /**
  * Asks before something that cannot be taken back, or for a short text. Resolves true or
  * false, with a text field it resolves the text or null. Escape cancels, Tab stays inside.
@@ -66,12 +79,14 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     const done = (value) => {
       open = false;
       openOnes.delete(root);
+      untrack();
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
       resolve(value);
     };
     openOnes.set(root, () => done(field ? null : false));
+    const untrack = track(root, () => done(field ? null : false));
     const answer = () => {
       if (!field) return box?.checked ? "option" : true;
       const text = input.value.trim();
@@ -149,6 +164,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
     const done = (value) => {
       pw1.value = "";
       pw2.value = "";
+      untrack();
       dialog.removeAttribute("aria-busy");
       dialog.innerHTML = "";
       backdrop.classList.remove("open");
@@ -156,6 +172,7 @@ export function openPasswordDialog(root, t, { title, lead = "", warn = "", rules
       before?.focus?.();
       resolve(value);
     };
+    const untrack = track(root, () => done(false));
     const onKey = (event) => {
       if (event.key === "Escape" && !busy) return done(false);
       // Enter in a field sends, once the rules are met; on a button it keeps its own meaning
@@ -249,6 +266,7 @@ export function openFormDialog(root, t, { title, html = "", ok = null, danger = 
     onOpen?.(dialog);
 
     const done = (value) => {
+      untrack();
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
@@ -277,6 +295,7 @@ export function openFormDialog(root, t, { title, html = "", ok = null, danger = 
       }
     };
     document.addEventListener("keydown", onKey);
+    const untrack = track(root, () => done(null));
     if (controller) controller.close = () => done(null);
     no.onclick = () => done(null);
     if (yes) yes.onclick = accept;

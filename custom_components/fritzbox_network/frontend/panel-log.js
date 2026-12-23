@@ -58,7 +58,7 @@ export function renderLog(log, ctx) {
       ? `<div class="logkinds" role="group" aria-label="${escapeHtml(c.kindsLabel)}">${marks
           .map(
             (m) =>
-              `<button class="chip ${m.level}" data-log-kind="${m.id}" aria-pressed="${m.id === kind}" title="${escapeHtml(fill(c.kindTitle, { total: m.total }))}">${escapeHtml(fill(c.kinds[m.id], { n: m.recent }))}</button>`
+              `<button class="chip ${m.level}" data-log-kind="${m.id}" aria-pressed="${m.id === kind}" title="${escapeHtml(fill(c.kindTitle, { total: m.total }))}">${escapeHtml(fill((m.recent === 1 ? c.kindsOne : c.kinds)[m.id], { n: m.recent }))}</button>`
           )
           .join("")}</div>`
       : "";

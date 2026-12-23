@@ -38,7 +38,7 @@ function connectionText(client, nodes, t) {
   const how =
     client.link_type === "lan"
       ? client.port ? `LAN ${client.port}` : "LAN"
-      : `WLAN${client.band ? ` ${BANDS[client.band] ?? client.band}` : ""}`;
+      : `WLAN${client.band ? ` ${t.bandGroups[client.band] ?? BANDS[client.band] ?? client.band}` : ""}`;
   return [ap, how].filter(Boolean).join(" · ");
 }
 

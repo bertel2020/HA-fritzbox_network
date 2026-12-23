@@ -45,9 +45,11 @@ function networkRow(n, ctx) {
   const w = t.wlan;
   const busy = ctx.busy?.has(n.key);
   const ssid = n.ssid || w.noName;
-  const band = fill(w.band, { band: n.band });
+  // the number of the 2.4 GHz band is written the way of the language
+  const number = String(n.band) === "2.4" ? t.bandGroups["2_4ghz"].split(" ")[0] : n.band;
+  const band = fill(w.band, { band: number });
   const facts = [n.enabled ? n.standard : w.off, n.bssid ? n.bssid : ""].filter(Boolean);
-  const label = fill(w.switchLabel, { ssid, band: n.band });
+  const label = fill(w.switchLabel, { ssid, band: number });
   return `<div class="net ${n.enabled ? "" : "off"}">
     <span class="ico">${ic("wifi")}</span>
     <div class="n"><b>${escapeHtml(ssid)} <span class="muted">· ${escapeHtml(band)}</span></b>

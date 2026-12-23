@@ -912,7 +912,10 @@ export class PhoneMethods {
     }
     this._phoneStop();
     try {
+      const run = this._boxRun;
       const src = await this._phoneSigned(msg.recordingPath);
+      // the page, the box or the panel may have been left meanwhile
+      if (run !== this._boxRun || this._state.tab !== "phone" || this.isConnected === false) return;
       ui.play = { entityId, index: msg.index, paused: false, pos: 0, total: 0 };
       if (audio) {
         audio.src = src;

@@ -16,13 +16,24 @@ const COLUMNS = [
   ["vendor", false],
 ];
 
-export const defaultColumns = () => COLUMNS.map(([id, on]) => ({ id, on }));
+// which of the usual columns a table without a choice shows up to this width; the same steps as in the styles
+const NARROW = [
+  [520, ["rate"]],
+  [760, ["rate", "history"]],
+  [1000, ["ip", "link", "rate", "history"]],
+];
+
+export function defaultColumns(width) {
+  const shown = width > 0 ? NARROW.find(([upTo]) => width <= upTo)?.[1] : null;
+  return COLUMNS.map(([id, on]) => ({ id, on: on && (!shown || shown.includes(id)) }));
+}
 
 /**
  * A stored list made usable: unknown and repeated entries dropped, missing columns added at the end, switched off.
- * null when nothing of it can be used or it says the usual, so the table stays as it is without a choice.
+ * null when nothing of it can be used or it says what `shown` shows without a choice, so the table stays
+ * as it is. A stored choice is read back with `shown` null: it was one when it was made.
  */
-export function readColumns(raw) {
+export function readColumns(raw, shown = defaultColumns()) {
   if (!Array.isArray(raw)) return null;
   const left = new Set(COLUMNS.map(([id]) => id));
   const cols = [];
@@ -31,7 +42,7 @@ export function readColumns(raw) {
   }
   if (!cols.length) return null;
   for (const id of left) cols.push({ id, on: false });
-  const usual = cols.every((col, i) => col.id === COLUMNS[i][0] && col.on === COLUMNS[i][1]);
+  const usual = shown !== null && cols.every((col, i) => col.id === shown[i].id && col.on === shown[i].on);
   return usual ? null : cols;
 }
 
@@ -54,7 +65,7 @@ export const toggleColumn = (cols, id, on) => cols.map((col) => (col.id === id ?
 /** The menu behind "Columns": a tick, a grip and two arrows per column. It stays open while columns are changed. */
 export function renderColumnMenu(state, t) {
   if (!state.colMenu) return "";
-  const cols = state.columns ?? defaultColumns();
+  const cols = state.columns ?? defaultColumns(state.tableWidth);
   const arrow = (id, way, icon, name, off) =>
     `<button type="button" class="iconbtn" data-act="col-${way}" data-colid="${id}" data-k="col-${way}-${id}" title="${escapeHtml(fill(t.cols[way], { name }))}" aria-label="${escapeHtml(fill(t.cols[way], { name }))}"${off ? " disabled" : ""}>${ic(icon)}</button>`;
   const items = cols

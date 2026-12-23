@@ -340,7 +340,7 @@ test("a group shows in the menu with its count, and as a chip and a bar when it 
   assert.match(chips, /Kinder &lt;i&gt;<b>1<\/b>/);
   const bar = network.renderGroupBar(groupState, t, hass);
   assert.match(bar, /Kinder &lt;i&gt;/);
-  assert.match(bar, /1 Geräte/);
+  assert.match(bar, /1 Gerät</);
   assert.equal(network.renderGroupBar({ ...groupState, filter: "all" }, t, hass), "");
 });
 
@@ -1600,7 +1600,7 @@ test("the radio check lists the radios with their load and counts the weak devic
   const html = radioPage.renderRadio(radioData, { t, language: "de" });
   assert.match(html, /Funk-Check/);
   assert.match(html, /Flur<\/b>\s*<span class="chip warn">per WLAN angebunden, 5 GHz, -80 dBm<\/span><\/div>/); // no empty note after it
-  assert.match(html, /Kanal 100 · Rauschen -95 dBm · 1 Geräte/);
+  assert.match(html, /Kanal 100 · Rauschen -95 dBm · 1 Gerät</);
   assert.match(html, /88 %/);
   assert.match(html, /Funkmodul ist zu 88 % ausgelastet/); // each finding is said, not only counted
   assert.match(html, /Flur: Der Repeater hängt per schwachem WLAN \(-80 dBm\)/);

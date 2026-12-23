@@ -149,7 +149,7 @@ export function renderGroupBar(state, t, hass) {
     : "";
   const timed = state.data?.can_write && groupMembers(state.data, id).length ? renderBlockMenu(t, "group") : "";
   return `<div class="card groupbar"><span class="ico">${ic("tag")}</span>
-    <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(fill(t.groupCount, { n: count }))}</small></span>${timed}${button}</div>`;
+    <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(count === 1 ? t.groupCountOne : fill(t.groupCount, { n: count }))}</small></span>${timed}${button}</div>`;
 }
 
 /** What the list and its numbers count: with the switch on, the flat list takes box and repeaters in. */

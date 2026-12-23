@@ -75,7 +75,7 @@ function uplinkText(node, t, language) {
   return fill(r.wifi, { band, dbm });
 }
 
-function radioLine(radio, t) {
+export function radioLine(radio, t) {
   const r = t.diag.radio;
   const parts = [
     radio.ssid ?? "",
@@ -83,7 +83,7 @@ function radioLine(radio, t) {
     radio.width ? radio.width : "",
     radio.security,
     radio.noise !== null ? fill(r.noise, { dbm: radio.noise }) : "",
-    fill(r.devices, { n: radio.devices }),
+    fill(radio.devices === 1 ? r.deviceOne : r.devices, { n: radio.devices }),
     radio.weak ? fill(r.weak, { n: radio.weak }) : "",
     radio.guest ? r.guest : "",
   ].filter(Boolean);

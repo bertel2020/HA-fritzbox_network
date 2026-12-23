@@ -3,6 +3,7 @@
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
+import { ic } from "./icons.js";
 
 export const BLOCK_COLORS = ["--b1", "--b2", "--b3", "--b4", "--b5"];
 export const FILTERS = ["all", "dyn", "fix", "plan", "online", "offline", "free"];
@@ -1029,8 +1030,8 @@ export function renderAddresses(ctx) {
   return `${back}${progress}${blockPicker(model, t)}${tiles(model, t)}${hintsCard(model, hints, own, t)}
     <div class="alayout">
       <section class="card sec"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
-          <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
-        <label class="search"><span class="sr">${escapeHtml(a.search)}</span><input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
+          <div class="seg viewsw" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
+        <label class="search"><span class="sr">${escapeHtml(a.search)}</span>${ic("search")}<input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
         ${elsewhereList(elsewhere(model, all, addr.query), t)}
         ${addr.view === "map" ? mapView(model, c) : listView(model, c)}</section>
     </div>
