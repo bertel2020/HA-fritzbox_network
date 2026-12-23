@@ -26,7 +26,7 @@ import {
   copyText,
 } from "./shared.js";
 import { fill, panelTexts } from "./texts.js";
-import { defaultColumns, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
+import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
@@ -467,6 +467,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       view: rememberedView(),
       menu: false,
       colMenu: false, // the menu of the columns of the device table
+      colDrag: null, // the column being dragged in it: { id, from, to, y, pointerId, grip }
       names: true,
       // the device "In the network map" points at
       hl: null,
@@ -572,6 +573,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     };
     // Ctrl/⌘ K opens the command palette from anywhere on the page while the panel is shown
     this._onGlobalKey = (event) => {
+      if (event.key === "Escape" && this._state.colDrag) return this._escapeColDrag(event);
       if (event.key?.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (!this.getClientRects?.().length || this.shadowRoot.querySelector("#backdrop")?.classList.contains("open")) return;
       event.preventDefault();
@@ -590,7 +592,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (event) => this._onKey(event));
     // while a button is held down or a choice is open, the timed reading must not draw the page anew
     this.shadowRoot.addEventListener("pointerdown", (event) => this._onPress(event));
-    for (const type of ["pointerup", "pointercancel"]) this.shadowRoot.addEventListener(type, () => (this._pressAt = 0));
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) this.shadowRoot.addEventListener(type, (event) => this._onRelease(event));
     this.shadowRoot.addEventListener("submit", (event) => {
       if (!["a-blockform", "a-poolform", "a-entryform"].includes(event.target.id)) return;
       event.preventDefault();
@@ -601,6 +603,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // a note the reader opened stays open when the page is drawn again; "toggle" does not bubble
     this.shadowRoot.addEventListener("toggle", (event) => rememberNote(event.target), true);
     this.shadowRoot.addEventListener("pointermove", (event) => this._onPlot(event));
+    this.shadowRoot.addEventListener("pointermove", (event) => this._onColDrag(event));
     this.shadowRoot.addEventListener("pointerleave", () => this._hidePlots());
     this.shadowRoot.addEventListener("pointerover", (event) => this._phoneTip(event));
     this.shadowRoot.addEventListener("focusin", (event) => this._phoneTip(event));
@@ -609,9 +612,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (event.target?.classList?.contains("plot")) this._hidePlots();
       this._onDevBlur(event);
     });
-    // a press in the list of a device field must not take the focus from the field
+    // a press in the list of a device field must not take the focus from the field, nor one on a grip from its menu
     this.shadowRoot.addEventListener("mousedown", (event) => {
-      if (event.target?.closest?.(".clist")) event.preventDefault();
+      if (event.target?.closest?.(".clist, [data-coldrag]")) event.preventDefault();
     });
     this.shadowRoot.addEventListener("compositionstart", () => (this._composing = true));
     this.shadowRoot.addEventListener("compositionend", () => this._endComposition());
@@ -680,6 +683,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._endColDrag();
     globalThis.removeEventListener("hashchange", this._onHash);
     globalThis.removeEventListener("location-changed", this._onHash);
     globalThis.removeEventListener("popstate", this._onHash);
@@ -2249,10 +2253,23 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onPress(event) {
     this._pressAt = Date.now();
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
+    const grip = event.target?.closest?.("[data-coldrag]");
+    if (grip && event.button === 0 && event.isPrimary && !this._state.colDrag) this._startColDrag(grip, event);
+  }
+
+  _onRelease(event) {
+    this._pressAt = 0;
+    const drag = this._state.colDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (event.type !== "pointerup") return this._endColDrag();
+    this._onColDrag(event);
+    this._endColDrag();
+    if (drag.to !== drag.from) this._setColumns(moveColumn(this._state.columns ?? defaultColumns(), drag.id, drag.to), `col-on-${drag.id}`);
   }
 
   /** Whether the user is just using a control that drawing anew would take away from under them. */
   _inUse(now = Date.now()) {
+    if (this._state.colDrag) return true;
     if (this._state.devPick && this._state.tab === "capture") return true;
     if (this._pressAt && now - this._pressAt < 5000) return true;
     return this.shadowRoot.activeElement?.tagName === "SELECT" && now - (this._selectAt ?? 0) < 30000;
@@ -2371,6 +2388,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   _onKey(event) {
+    if (event.key === "Escape" && this._state.colDrag) return this._escapeColDrag(event);
     const root = this.shadowRoot;
     const state = this._state;
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
@@ -2499,6 +2517,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   /** Opens or closes the menu of the columns; open, the focus goes to its first column. */
   _setColMenu(open) {
+    this._endColDrag();
     this._state.colMenu = open;
     if (open) this._state.menu = false;
     this._update();
@@ -2507,6 +2526,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   /** Takes other columns for the device table; the menu stays open and the focus on the control with that key. */
   _setColumns(cols, key) {
+    this._endColDrag();
     const root = this.shadowRoot;
     const scrolled = root.querySelector("#colmenu")?.scrollTop ?? 0;
     this._state.columns = readColumns(cols);
@@ -2523,6 +2543,72 @@ class FritzboxNetworkPanel extends HTMLElement {
     const to = cols.findIndex((col) => col.id === id) + (way === "up" ? -1 : 1);
     const next = to <= 0 ? "down" : to >= cols.length - 1 ? "up" : way;
     this._setColumns(moveColumn(cols, id, to), `col-${next}-${id}`);
+  }
+
+  /** A column is taken by its grip. The menu is not drawn while it is dragged: that would take the grip away. */
+  _startColDrag(grip, event) {
+    const id = grip.dataset.coldrag;
+    const from = (this._state.columns ?? defaultColumns()).findIndex((col) => col.id === id);
+    grip.setPointerCapture(event.pointerId);
+    this._state.colDrag = { id, from, to: from, y: event.clientY, pointerId: event.pointerId, grip };
+    this._markColDrag();
+    this._followColDrag();
+  }
+
+  _onColDrag(event) {
+    const drag = this._state.colDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.y = event.clientY;
+    this._markColDrag();
+  }
+
+  /** Where the column would go now, measured anew each time because the menu may have been scrolled. */
+  _markColDrag() {
+    const drag = this._state.colDrag;
+    const rows = [...this.shadowRoot.querySelectorAll("#colmenu li")];
+    const middles = rows.map((row) => {
+      const box = row.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+    drag.to = dropIndex(middles, drag.from, drag.y);
+    rows.forEach((row, i) => {
+      row.classList.toggle("dragging", i === drag.from);
+      row.classList.toggle("dropbefore", i === drag.to && drag.to < drag.from);
+      row.classList.toggle("dropafter", i === drag.to && drag.to > drag.from);
+    });
+  }
+
+  /** While a column is dragged: near the upper or lower edge the menu scrolls; the drag ends if the menu is gone. */
+  _followColDrag() {
+    if (typeof requestAnimationFrame !== "function") return;
+    const drag = this._state.colDrag;
+    const step = () => {
+      if (this._state.colDrag !== drag) return;
+      if (!drag.grip.isConnected) return this._endColDrag();
+      const menu = this.shadowRoot.querySelector("#colmenu");
+      const box = menu.getBoundingClientRect();
+      const edge = 36;
+      if (drag.y < box.top + edge) menu.scrollTop -= 6;
+      else if (drag.y > box.bottom - edge) menu.scrollTop += 6;
+      this._markColDrag();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** The drag is over, dropped or broken off: the order stays as it is until _setColumns takes another. */
+  _endColDrag() {
+    const drag = this._state.colDrag;
+    if (!drag) return;
+    this._state.colDrag = null;
+    for (const row of this.shadowRoot.querySelectorAll("#colmenu li")) row.classList.remove("dragging", "dropbefore", "dropafter");
+    if (drag.grip.hasPointerCapture(drag.pointerId)) drag.grip.releasePointerCapture(drag.pointerId);
+  }
+
+  /** Escape breaks a drag off and leaves the menu open; the key may arrive outside the panel too. */
+  _escapeColDrag(event) {
+    event.preventDefault();
+    this._endColDrag();
   }
 
   _onChange(event) {

@@ -172,3 +172,16 @@ test("marks kept under the name show at every width", () => {
   assert.equal(outside.length, 1);
   assert.match(outside[0], /:not\(:empty\) \{ display: flex/);
 });
+
+test("the place a dragged row is dropped at counts the other rows above the pointer", () => {
+  assert.equal(c.dropIndex([10, 30, 50], 0, 0), 0);
+  assert.equal(c.dropIndex([10, 30, 50], 0, 35), 1);
+  assert.equal(c.dropIndex([10, 30, 50], 0, 99), 2);
+  assert.equal(c.dropIndex([10, 30, 50], 2, 0), 0);
+  assert.equal(c.dropIndex([10, 30, 50], 1, 30), 1);
+});
+
+test("the grip takes the touch, so that dragging does not scroll the sheet", () => {
+  assert.match(PANEL_CSS, /#colmenu \.grip \{[^}]*touch-action: none/);
+  assert.doesNotMatch(items(menu(null))[0].html, /data-coldrag[^>]*tabindex/);
+});

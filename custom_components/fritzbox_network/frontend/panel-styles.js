@@ -297,7 +297,12 @@ export const PANEL_CSS = `
   #colmenu label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
   #colmenu label.colname { padding-left: 32px; cursor: default; }
   #colmenu small { color: var(--muted); font-size: 12px; }
-  #colmenu .grip { flex: none; width: 32px; min-height: 40px; display: inline-grid; place-items: center; color: var(--muted); }
+  #colmenu .grip { flex: none; width: 32px; min-height: 40px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #colmenu li.dragging { background: var(--accent-soft); }
+  #colmenu li.dragging .grip { cursor: grabbing; color: var(--accent-hover); }
+  /* where the dragged column goes: a line between the rows, which stay where they are */
+  #colmenu li.dropbefore { border-radius: 0; box-shadow: 0 -2px 0 var(--accent); }
+  #colmenu li.dropafter { border-radius: 0; box-shadow: 0 2px 0 var(--accent); }
   #colmenu .iconbtn { flex: none; }
   #colmenu .iconbtn svg.i { width: 20px; height: 20px; }
   #colmenu .iconbtn[disabled] { opacity: .35; background: none; color: var(--muted); cursor: default; }

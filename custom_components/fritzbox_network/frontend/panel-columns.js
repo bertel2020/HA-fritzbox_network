@@ -45,6 +45,9 @@ export function moveColumn(cols, id, to) {
   return next;
 }
 
+/** The place for moveColumn when the row at `from` is dropped at y: how many of the other rows have their middle above it. */
+export const dropIndex = (middles, from, y) => middles.filter((middle, i) => i !== from && middle < y).length;
+
 /** A new list with the column switched on or off. */
 export const toggleColumn = (cols, id, on) => cols.map((col) => (col.id === id ? { ...col, on } : col));
 

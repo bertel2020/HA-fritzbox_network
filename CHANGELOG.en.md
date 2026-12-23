@@ -6,6 +6,11 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
+- **Panel: choose the columns of the device list** ([#18](https://github.com/bertel2020/HA-fritzbox_network/issues/18))
+  - The button "Columns" shows and hides columns of the ungrouped list and orders them by dragging the grip or with the arrows ↑/↓. The device name always comes first.
+  - MAC address and vendor are new choices; both are off at first.
+  - With your own choice a narrow screen shows all chosen columns too, and the list then scrolls sideways.
+  - The choice is remembered in this browser; "Restore default" resets it.
 - **Panel: box and repeaters in the device list** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
   - The new switch "Show box and repeaters" adds them to the ungrouped list with address, connection, rate, signal and "Last online"; search, filters, counts and sorting then include them.
   - It is off at first and remembered in this browser like the sorting.

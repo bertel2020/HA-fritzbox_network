@@ -1597,3 +1597,105 @@ test("a change in the columns menu is kept, drawn, and the focus stays where it 
     delete globalThis.localStorage;
   }
 });
+
+/** The columns menu open, its rows 40 px high from y = 0 on; `scroll` moves them up as the scrolled menu does. */
+function dragPanel() {
+  const made = columnPanel();
+  const { p, root, click } = made;
+  click({ act: "columns" });
+  const place = { scroll: 0 };
+  const rows = Array.from({ length: 8 }, (_, i) => {
+    const classes = new Set();
+    const classList = { add: (x) => classes.add(x), remove: (...xs) => xs.forEach((x) => classes.delete(x)), toggle: (x, on) => (on ? classes.add(x) : classes.delete(x)), contains: (x) => classes.has(x) };
+    return { classes, classList, getBoundingClientRect: () => ({ top: i * 40 - place.scroll, height: 40 }) };
+  });
+  root.querySelectorAll = (sel) => (sel === "#colmenu li" ? rows : []);
+  const held = [];
+  const ids = ["ip", "link", "rate", "history", "traffic", "last", "mac", "vendor"];
+  const grip = (id) => {
+    const el = { dataset: { coldrag: id }, isConnected: true, setPointerCapture: (n) => held.push(n), releasePointerCapture: () => held.pop(), hasPointerCapture: () => held.length > 0 };
+    el.closest = (sel) => (sel === "[data-coldrag]" ? el : null);
+    return el;
+  };
+  const press = (id, more) => p._onPress({ target: grip(id), button: 0, isPrimary: true, pointerId: 1, clientY: ids.indexOf(id) * 40 + 20, preventDefault() {}, ...more });
+  const move = (clientY, pointerId = 1) => p._onColDrag({ pointerId, clientY });
+  const release = (clientY, type = "pointerup", pointerId = 1) => p._onRelease({ type, pointerId, clientY });
+  const marks = () => rows.flatMap((r, i) => [...r.classes].map((x) => `${i} ${x}`));
+  const order = () => (p._state.columns ?? []).map((x) => x.id).join();
+  return { ...made, rows, place, held, press, move, release, marks, order };
+}
+
+test("dragging a column only marks its place, dropping takes it", () => {
+  const { p, root, focused, held, press, move, release, marks, order } = dragPanel();
+  const drawn = root.els["#colhost"].innerHTML;
+  press("ip");
+  assert.deepEqual(held, [1]);
+  assert.equal(p._inUse(Date.now() + 60000), true); // however long it takes
+  assert.deepEqual(marks(), ["0 dragging"]);
+  move(130);
+  assert.deepEqual(marks(), ["0 dragging", "2 dropafter"]);
+  move(110, 2); // another finger
+  assert.equal(p._state.colDrag.to, 2);
+  assert.equal(root.els["#colhost"].innerHTML, drawn);
+  release(130);
+  assert.equal(order(), "link,rate,ip,history,traffic,last,mac,vendor");
+  assert.equal(p._state.colDrag, null);
+  assert.equal(p._inUse(), false);
+  assert.equal(p._state.colMenu, true);
+  assert.equal(focused.at(-1), '#colmenu [data-k="col-on-ip"]');
+});
+
+test("dragging up marks the row the column goes before, and a scrolled menu counts as it stands", () => {
+  const { place, press, move, release, marks, order } = dragPanel();
+  press("vendor");
+  move(50);
+  assert.deepEqual(marks(), ["1 dropbefore", "7 dragging"]);
+  place.scroll = 80;
+  release(50);
+  assert.equal(order(), "ip,link,rate,vendor,history,traffic,last,mac");
+});
+
+test("a drag that is broken off changes nothing and leaves the menu open", () => {
+  const { p, held, press, move, release, marks } = dragPanel();
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    press("ip");
+    move(200);
+    release(200, type);
+    assert.deepEqual([p._state.colDrag, p._state.columns, p._state.colMenu, marks()], [null, null, true, []]);
+  }
+  press("ip");
+  move(200);
+  let stopped = 0;
+  p._onKey({ key: "Escape", target: { dataset: {}, tagName: "INPUT" }, preventDefault: () => stopped++ });
+  assert.equal(stopped, 1);
+  assert.deepEqual([p._state.colDrag, p._state.columns, p._state.colMenu, marks()], [null, null, true, []]);
+  release(200);
+  assert.equal(p._state.columns, null);
+  // the key can arrive outside the panel too, when nothing in it has the focus
+  press("ip");
+  p._onGlobalKey({ key: "Escape", preventDefault() {} });
+  assert.equal(p._state.colDrag, null);
+  // back on its own place: nothing to take
+  press("rate");
+  move(200);
+  release(100);
+  assert.equal(p._state.columns, null);
+  assert.deepEqual(marks(), []);
+  assert.equal(p._state.colMenu, true);
+  held.length = 0;
+});
+
+test("only the main button on a grip drags, and a closed or redrawn menu ends it", () => {
+  const { p, press, click, marks } = dragPanel();
+  press("ip", { button: 2 });
+  assert.equal(p._state.colDrag, null);
+  press("ip", { isPrimary: false });
+  assert.equal(p._state.colDrag, null);
+  press("ip");
+  click({ act: "col-down", colid: "ip", k: "col-down-ip" });
+  assert.equal(p._state.colDrag, null);
+  press("rate");
+  click({ act: "columns-close" });
+  assert.equal(p._state.colDrag, null);
+  assert.deepEqual(marks(), []);
+});
