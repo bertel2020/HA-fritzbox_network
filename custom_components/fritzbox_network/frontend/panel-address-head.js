@@ -1,7 +1,7 @@
 /* Around the map of the address page: the choice of the block, the network and its zones, the hints and the groups. */
 
 import { ic } from "./icons.js";
-import { blockPicker, displayName, poolText } from "./panel-addresses.js";
+import { blockPicker, displayName, elsewhere, matches, oldNames, poolText } from "./panel-addresses.js";
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
 
@@ -162,4 +162,25 @@ export function groupsHtml(m, ctx) {
     .join("");
   return `<section class="card ngroups"><div class="nch"><h2>${escapeHtml(g.title)}</h2><button class="nlink" data-agroups="open" data-k="groups-open" aria-haspopup="dialog">${ic(list.length ? "pencil" : "tag")}${escapeHtml(list.length ? g.cardEdit : g.cardNew)}</button></div>
     ${rows ? `<ul>${rows}</ul>` : `<p class="muted">${escapeHtml(g.cardNone)}</p>`}</section>`;
+}
+
+const SHOWN_HITS = 8;
+
+/**
+ * What the search finds, as buttons under the filters: the addresses of the block shown that the filter
+ * lets through, then those of the other blocks of a larger network. Empty while nothing is searched.
+ */
+export function hitsHtml(m, ctx, all) {
+  const { t, own, query } = ctx;
+  if (!String(query ?? "").trim()) return "";
+  const a = t.addr;
+  const x = a.hits;
+  const here = m.cells.filter((c) => (c.device || c.entry || c.old) && matches(m, c, ctx));
+  const there = elsewhere(m, all, query);
+  const button = (attr, k, ip, name) => `<button class="njump" ${attr} data-k="${k}"><span class="mono">${ip}</span><span class="nn">${escapeHtml(name)}</span></button>`;
+  const more = (list) => (list.length > SHOWN_HITS ? `<span>${escapeHtml(fill(x.more, { n: list.length - SHOWN_HITS }))}</span>` : "");
+  const nameOf = (c) => (c.device ? displayName(c.device, own) : c.entry ? c.entry.name || a.states[c.entry.kind] : oldNames(c.old, own));
+  const found = here.slice(0, SHOWN_HITS).map((c) => button(`data-aip="${c.n}"`, `hit-${c.n}`, `.${c.n}`, nameOf(c))).join("");
+  const away = there.slice(0, SHOWN_HITS).map((r) => button(`data-ablock="${escapeHtml(r.net)}" data-an="${r.n}"`, `else-${escapeHtml(r.ip)}`, escapeHtml(r.ip), r.name || a.nobody)).join("");
+  return `<div class="nhits"><span>${escapeHtml(here.length === 1 ? x.one : fill(x.many, { n: here.length }))}</span>${found}${more(here)}${away ? `<span class="br">${escapeHtml(fill(x.elsewhere, { n: there.length }))}</span>${away}${more(there)}` : ""}</div>`;
 }

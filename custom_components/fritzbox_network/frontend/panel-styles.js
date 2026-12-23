@@ -1601,8 +1601,17 @@ export const PANEL_CSS = `
     .ngroups .nlink { min-height: 44px; margin-block: -8px; }
     .nx { width: 40px; height: 40px; }
   }
-  .amaphead { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-  .achips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ntools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .ntools .search { flex: 1 1 200px; min-width: 0; }
+  .nview { display: flex; flex: none; width: auto; }
+  .nview button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; }
+  .nview svg.i { width: 16px; height: 16px; }
+  .achips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .nsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .achip .nb.mini[data-s="free"] { background: var(--free); border-color: var(--input-line); }
+  .nhits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .nhits .br { flex-basis: 100%; }
+  .pheadrow .btn .xs { display: none; }
   .achip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--text); }
   .achip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .achip em { font-style: normal; color: var(--muted); }
@@ -1661,7 +1670,13 @@ export const PANEL_CSS = `
   .lg { width: 18px; height: 3px; border-radius: 2px; background: var(--b2); }
   /* on a phone the ten addresses of a row take the whole width: no numbers in front, tiles a finger can hit */
   @container app (max-width: 600px) {
-    .achip { min-height: 40px; }
+    .achip { min-height: 40px; padding: 0 10px; }
+    .ntools .search { flex-basis: 100%; }
+    .nview { flex: 1; }
+    .nview button { flex: 1; min-height: 40px; }
+    .nsep { display: none; }
+    .pheadrow .btn .xl { display: none; }
+    .pheadrow .btn .xs { display: inline; }
     .rl { display: none; }
     .nmap[style*="--c:10"] .nr { grid-template-columns: repeat(10, minmax(0, 1fr)); }
     .nmap .nb { height: 37px; font-size: 12px; }
@@ -1767,6 +1782,9 @@ export const PANEL_CSS = `
   .entryform { border-top: 0; margin-top: 12px; padding-top: 0; }
   .entryinfo { margin: 12px 0; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
   @media (max-width: 520px) { .kinds { grid-template-columns: 1fr; } }
+  .nexp .hint { margin-top: 6px; }
+  .nexp .aopts { flex-direction: column; margin-top: 14px; }
+  .groups .x svg.i { display: block; width: 16px; height: 16px; }
   .gnone { margin: 14px 0 4px; }
   .groupform { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 14px; }
   .groupform h3 { font-size: 15px; font-weight: 500; margin: 0 0 10px; }
@@ -1789,11 +1807,6 @@ export const PANEL_CSS = `
   .poolform.wide .afield { width: 150px; }
   .ablock .afield { margin-top: 0; max-width: 360px; }
   .ablock .hint { margin-bottom: 0; }
-  .aelse { margin: 0 0 12px; }
-  .aelse ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
-  .elsebtn { display: flex; gap: 12px; align-items: baseline; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 8px; text-align: left; background: var(--soft); }
-  .elsebtn:hover { background: var(--accent-soft); }
-  .elsebtn .mono { color: var(--muted); flex: none; }
   .aopts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 12px; }
   .acheck { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   /* box, Wi-Fi and switching over */
@@ -2225,7 +2238,7 @@ export const PANEL_CSS = `
     /* prefixed with .app so that they beat the rules of the single pages, which come with two classes */
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
     .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
-    .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .nhits .njump, .app .sec > .label { min-height: 44px; }
     .app .devtable.dense td { height: 44px; }
     .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }
   }

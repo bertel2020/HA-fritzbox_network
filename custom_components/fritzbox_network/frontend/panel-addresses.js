@@ -1,6 +1,6 @@
 /* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
-import { blockBarHtml, groupsHtml, headHtml, hintsHtml } from "./panel-address-head.js";
+import { blockBarHtml, groupsHtml, headHtml, hintsHtml, hitsHtml } from "./panel-address-head.js";
 import { mapHtml } from "./panel-address-map.js";
 import { ic } from "./icons.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
@@ -461,20 +461,22 @@ export function fixedKnownOf(fixed) {
   return results.length === 0 || results.some((r) => r !== null && r !== undefined);
 }
 
-/** The card for the files and the sheet: the options and the three buttons. */
-function exportCard(m, ctx) {
+/** The dialog of the files and the sheet: the options and the three buttons. */
+function exportDialog(m, ctx) {
   const { t, addr } = ctx;
   const e = t.addr.export;
   const opts = addr.exportOpts ?? { free: false, mac: true, map: true, poolNames: true };
   const check = (key, label) =>
-    `<label class="acheck"><input type="checkbox" data-aopt="${key}" ${opts[key] ? "checked" : ""}><span>${escapeHtml(label)}</span></label>`;
+    `<label class="acheck"><input type="checkbox" data-aopt="${key}" data-k="x-${key}" ${opts[key] ? "checked" : ""}><span>${escapeHtml(label)}</span></label>`;
   const incomplete = addr.progress ? `<p class="hint">${escapeHtml(fill(e.incomplete, addr.progress))}</p>` : "";
-  return `<section class="card sec" id="a-export"><div class="chead"><span class="label">${escapeHtml(e.title)}</span></div><p class="hint">${escapeHtml(e.lead)}</p>${m.wider ? `<p class="hint">${escapeHtml(fill(e.oneBlock, { net: `${m.baseText}0` }))}</p>` : ""}
+  return `<div class="backdrop open" id="a-export"><div class="dialog groups" role="dialog" aria-modal="true" aria-labelledby="a-xtitle">
+    <div class="ghead"><h2 id="a-xtitle">${escapeHtml(e.title)}</h2><button class="x" data-aexport="close" data-k="x-close" aria-label="${escapeHtml(e.close)}" title="${escapeHtml(e.close)}">${ic("close")}</button></div>
+    <div class="nexp"><p class="hint">${escapeHtml(e.lead)}</p>${m.wider ? `<p class="hint">${escapeHtml(fill(e.oneBlock, { net: `${m.baseText}0` }))}</p>` : ""}
     <div class="aopts">${check("free", e.optFree)}${check("mac", e.optMac)}${check("map", e.optMap)}${check("poolNames", e.optPoolNames)}</div>${incomplete}
     <div class="btn-row"><button class="btn" data-aexport="csv" data-k="x-csv">${escapeHtml(e.csv)}</button>
       <button class="btn" data-aexport="json" data-k="x-json">${escapeHtml(e.json)}</button>
       <button class="btn p" data-aexport="print" data-k="x-print">${escapeHtml(e.print)}</button></div>
-    ${hintNote(e.printHint, t)}</section>`;
+    ${hintNote(e.printHint, t)}</div></div></div>`;
 }
 
 /** The block of the user an address is in. */
@@ -557,9 +559,10 @@ export function matches(m, cell, ctx) {
     free: cell.state === "free",
   }[filter];
   if (!ok) return false;
-  if (!query) return true;
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return true;
   const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""} ${oldNames(cell.old, own)}`;
-  return hay.toLowerCase().includes(query.toLowerCase());
+  return hay.toLowerCase().includes(wanted);
 }
 
 /**
@@ -603,19 +606,6 @@ export function elsewhere(m, own, query) {
     if (`${ip} ${e.name} ${e.note ?? ""}`.toLowerCase().includes(q)) found.push({ ip, net: intToIp(base), n: e.from, name: e.name });
   }
   return found.sort((a, b) => ipToInt(a.ip) - ipToInt(b.ip));
-}
-
-const SHOWN_ELSEWHERE = 8;
-
-function elsewhereList(list, t) {
-  if (!list.length) return "";
-  const x = t.addr.elsewhere;
-  const rows = list
-    .slice(0, SHOWN_ELSEWHERE)
-    .map((r) => `<li><button class="elsebtn" data-ablock="${escapeHtml(r.net)}" data-an="${r.n}" data-k="else-${escapeHtml(r.ip)}"><span class="mono">${escapeHtml(r.ip)}</span><span>${escapeHtml(r.name || t.addr.nobody)}</span></button></li>`)
-    .join("");
-  const more = list.length > SHOWN_ELSEWHERE ? `<p class="hint">${escapeHtml(fill(x.more, { n: list.length - SHOWN_ELSEWHERE }))}</p>` : "";
-  return `<div class="aelse"><span class="label">${escapeHtml(fill(x.title, { n: list.length }))}</span><ul>${rows}</ul>${more}</div>`;
 }
 
 function countFor(m, filter, ctx) {
@@ -951,7 +941,7 @@ export function renderAddresses(ctx) {
   // the entries and groups of the block shown; without a network there are none to sort into blocks
   const own = model ? ownOfBlock(all, model.base, model.home) : all;
   const back = `<div class="phead"><div class="pheadrow">${ctx.subTabs ?? ""}<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>
-    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button><button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
+    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button><button class="btn" data-aexport="open" data-k="x-open" aria-haspopup="dialog">${ic("download")}<span class="xl">${escapeHtml(a.export.open)}</span><span class="xs">${escapeHtml(a.export.short)}</span></button></div>` : ""}</div></div>`;
   if (addr.status === "loading") return `${back}${loadingCard(t)}`;
   if (addr.status === "failed") return `${back}${errorCard(t, a.failed, { retry: "addr-retry" })}`;
   if (!model) return `${back}<div class="card"><div class="empty"><b>${escapeHtml(a.noNetwork)}</b></div></div>`;
@@ -962,17 +952,23 @@ export function renderAddresses(ctx) {
   const picked = addr.sel !== null && addr.sel !== undefined && Boolean(model.cells[addr.sel]);
   const pool = ctx.canWrite && model.dhcp && addr.poolOpen;
   if (pool) c.preview = previewOf(model, addr.poolDraft);
-  const chips = FILTERS.map(
-    (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`
-  ).join("");
+  // the filters show the colour of the tiles they pick; what is online or offline stands apart
+  const chips = FILTERS.map((f) => {
+    const sample = ["fix", "dyn", "free", "plan"].includes(f) ? `<i class="nb mini" data-s="${f}" aria-hidden="true"></i>` : "";
+    return `${f === "online" ? '<span class="nsep" aria-hidden="true"></span>' : ""}<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${sample}${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`;
+  }).join("");
+  const names = ctx.width === undefined || ctx.width >= 700;
+  const views = [["map", a.viewMap, "squares"], ...(names ? [["names", a.viewNames, "tag"]] : []), ["list", a.viewList, "list"]]
+    .map(([id, label, icon]) => `<button data-aview="${id}" data-k="v-${id}" aria-pressed="${view === id}">${ic(icon)}${escapeHtml(label)}</button>`)
+    .join("");
   const progress = addr.progress ? `<p class="hint">${escapeHtml(fill(a.reading, addr.progress))}</p>` : "";
   // beside the map: the chosen address where there is room, else what stands out and the groups
   const side = wide && picked ? `<section class="card ndetail">${detailParts(model, c)}</section>` : `${hintsHtml(model, c)}${groupsHtml(model, c)}`;
   return `${back}${progress}${blockBarHtml(model, t)}${headHtml(model, c)}${pool ? poolCard(model, c) : ""}
-    <div class="nlay"><section class="card nmain"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
-          <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
-        <label class="search"><span class="sr">${escapeHtml(a.search)}</span><input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
-        ${elsewhereList(elsewhere(model, all, addr.query), t)}
-        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: false })}</section><aside class="nside">${side}</aside></div>
-    ${exportCard(model, c)}${picked && !wide ? detailDialog(model, c) : ""}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
+    <div class="nlay"><section class="card nmain"><div class="ntools"><label class="search"><span class="sr">${escapeHtml(a.search)}</span>${ic("search")}<input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
+          <div class="seg nview" role="group" aria-label="${escapeHtml(a.viewLabel)}">${views}</div></div>
+        <div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
+        ${hitsHtml(model, c, all)}
+        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: view === "names" })}</section><aside class="nside">${side}</aside></div>
+    ${picked && !wide ? detailDialog(model, c) : ""}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}${addr.exportOpen ? exportDialog(model, c) : ""}`;
 }

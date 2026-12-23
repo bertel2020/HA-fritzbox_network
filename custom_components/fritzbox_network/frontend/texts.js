@@ -1795,7 +1795,7 @@ const en = {
     reading: "Reading which addresses are fixed … {done} of {total}",
     block: { label: "Address block", hint: "The network {net} is larger than 256 addresses. Map, list, notes and groups show one block at a time; the DHCP range counts for the whole network.", devices: "{n} devices", deviceOne: "1 device", pool: "DHCP", box: "box" },
     otherBlock: "That address is not in the block {net}. Choose its block first.",
-    elsewhere: { title: "Also found in other blocks ({n})", more: "and {n} more. Narrow the search." },
+    hits: { one: "1 hit", many: "{n} hits", more: "and {n} more", elsewhere: "In other blocks ({n})" },
     tiles: {
       net: "Network",
       mask: "Mask {mask}",
@@ -1849,6 +1849,7 @@ const en = {
     filters: { all: "All", dyn: "Dynamic", fix: "Fixed", plan: "Entries", online: "Online", offline: "Offline", free: "Free" },
     viewLabel: "View",
     viewMap: "Map",
+    viewNames: "Names",
     viewList: "List",
     search: "Search name, address …",
     gridLabel: "The 256 addresses from {from} to {to}",
@@ -2025,6 +2026,8 @@ const en = {
     },
     export: {
       open: "Export and print",
+      short: "Export",
+      close: "Close",
       title: "Export and print",
       lead: "The addresses as a file for a spreadsheet, as a full copy, or as an A4 sheet for the documentation, without who is connected right now. Nothing leaves your browser.",
       oneBlock: "Addresses, map and numbers are those of the chosen block {net}.",
@@ -3870,7 +3873,7 @@ const de = {
     reading: "Lese, welche Adressen fest sind … {done} von {total}",
     block: { label: "Adressblock", hint: "Das Netz {net} ist größer als 256 Adressen. Karte, Liste, Notizen und Gruppen zeigen immer einen Block; der DHCP-Bereich zählt für das ganze Netz.", devices: "{n} Geräte", deviceOne: "1 Gerät", pool: "DHCP", box: "Box" },
     otherBlock: "Diese Adresse liegt nicht im Block {net}. Wähle zuerst ihren Block.",
-    elsewhere: { title: "Auch in anderen Blöcken gefunden ({n})", more: "und {n} weitere. Grenze die Suche ein." },
+    hits: { one: "1 Treffer", many: "{n} Treffer", more: "und {n} weitere", elsewhere: "In anderen Blöcken ({n})" },
     tiles: {
       net: "Netz",
       mask: "Maske {mask}",
@@ -3924,6 +3927,7 @@ const de = {
     filters: { all: "Alle", dyn: "Dynamisch", fix: "Fest", plan: "Einträge", online: "Online", offline: "Offline", free: "Frei" },
     viewLabel: "Ansicht",
     viewMap: "Karte",
+    viewNames: "Namen",
     viewList: "Liste",
     search: "Name, Adresse suchen …",
     gridLabel: "Die 256 Adressen von {from} bis {to}",
@@ -4100,6 +4104,8 @@ const de = {
     },
     export: {
       open: "Exportieren und drucken",
+      short: "Export",
+      close: "Schließen",
       title: "Exportieren und drucken",
       lead: "Die Adressen als Datei für eine Tabellenkalkulation, als vollständige Kopie oder als A4-Dokumentation ohne den aktuellen Verbindungsstatus. Nichts verlässt deinen Browser.",
       oneBlock: "Adressen, Karte und Zahlen sind die des gewählten Blocks {net}.",

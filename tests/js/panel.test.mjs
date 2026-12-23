@@ -1122,8 +1122,8 @@ test("a search and the hints reach the other blocks of a larger network", () => 
 
   const addr = { status: "ready", network: wide.network, own, fixed: wide.fixed, filter: "all", query: "wallbox", view: "map", sel: null, blockMessage: "", progress: null };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: wide.clients, nodes: lan.nodes });
-  assert.match(html, /Auch in anderen Blöcken gefunden \(1\)/);
-  assert.match(html, /<button class="elsebtn" data-ablock="192\.168\.7\.0" data-an="50"/);
+  assert.match(html, /In anderen Blöcken \(1\)/);
+  assert.match(html, /<button class="njump" data-ablock="192\.168\.7\.0" data-an="50"/);
   const hints = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, query: "" }, clients: twin.clients, nodes: lan.nodes });
   assert.match(hints, /wird doppelt benutzt<\/b>, im Block 192\.168\.3\.0[\s\S]*?<button class="njump" data-ablock="192\.168\.3\.0" data-an="255"/);
 });
@@ -1330,6 +1330,85 @@ test("the layout of the address page follows the width of the panel", () => {
   assert.deepEqual(addresses.layoutOf(759, "list"), { wide: false, cols: 10, view: "list" });
   assert.deepEqual(addresses.layoutOf(1200, "names"), { wide: true, cols: 10, view: "names" });
   assert.deepEqual(addresses.layoutOf(699, "names"), { wide: false, cols: 10, view: "map" });
+});
+
+test("search, views and export of the address page stand in one toolbar", () => {
+  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null };
+  const draw = (more, width = 1200) => addresses.renderAddresses({ t, language: "de", now: NOW, width, addr: { ...addr, ...more }, clients: lan.clients, nodes: lan.nodes });
+  const closed = draw({ exportOpen: false });
+  const head = closed.slice(closed.indexOf('class="pheadrow"'), closed.indexOf('class="card nhead"'));
+  assert.match(head, /data-aexport="open"[^>]*>[\s\S]*?<span class="xl">Exportieren und drucken<\/span><span class="xs">Export<\/span>/);
+  assert.doesNotMatch(head, /data-agroups="open"/);
+  assert.doesNotMatch(closed, /data-aexport="csv"|id="a-export"/);
+  const open = draw({ exportOpen: true, progress: { done: 2, total: 5 } });
+  assert.match(open, /<div class="backdrop open" id="a-export"><div class="dialog groups" role="dialog" aria-modal="true" aria-labelledby="a-xtitle">/);
+  for (const kind of ["close", "csv", "json", "print"]) assert.match(open, new RegExp(`data-aexport="${kind}"`));
+  for (const opt of ["free", "mac", "map", "poolNames"]) assert.match(open, new RegExp(`data-aopt="${opt}" data-k="x-${opt}"`));
+  assert.match(open, /noch nicht vollständig gelesen \(2 von 5\)/);
+  assert.match(open, /Als PDF speichern/);
+  // one toolbar: the search, the three views, then the filters with the colour of their tiles
+  assert.match(closed, /<div class="ntools"><label class="search">[\s\S]*?id="a-q"[\s\S]*?data-aview="map"[\s\S]*?data-aview="names"[\s\S]*?data-aview="list"/);
+  assert.equal((closed.match(/data-afilter=/g) ?? []).length, 7);
+  assert.match(closed, /data-afilter="fix"[^>]*><i class="nb mini" data-s="fix"/);
+  assert.match(closed, /class="nsep"[^>]*><\/span><button class="achip" data-afilter="online"/);
+  // the names need room
+  const phone = draw({ view: "names" }, 390);
+  assert.doesNotMatch(phone, /data-aview="names"/);
+  assert.match(phone, /data-aview="map"[^>]*aria-pressed="true"/);
+  assert.match(draw({ view: "names" }), /class="nmap names"/);
+});
+
+test("a search names its hits as buttons, those of other blocks behind them", () => {
+  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null };
+  const draw = (more, clients = lan.clients, network = lan.network) => addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { ...addr, network, ...more }, clients, nodes: lan.nodes });
+  assert.doesNotMatch(draw({ query: "  " }), /class="nhits"/);
+  const one = draw({ query: "wall " });
+  assert.match(one, /class="nhits"[^>]*><span>1 Treffer<\/span><button class="njump" data-aip="150"[^>]*><span class="mono">\.150<\/span><span class="nn">Wallbox<\/span>/);
+  const many = Array.from({ length: 11 }, (_, i) => ({ id: `h${i}`, mac: `H${i}`, ip: `192.168.79.${20 + i}`, name: `Hue <${i}>`, online: true }));
+  const all = draw({ query: "hue" }, many);
+  const hits = all.slice(all.indexOf('class="nhits"'), all.indexOf('class="nmap'));
+  assert.equal((hits.match(/data-aip=/g) ?? []).length, 8);
+  assert.match(hits, /11 Treffer[\s\S]*Hue &lt;0&gt;[\s\S]*und 3 weitere/);
+  const away = Array.from({ length: 10 }, (_, i) => ({ id: `w${i}`, mac: `W${i}`, ip: `192.168.7.${20 + i}`, name: `Hue ${i}`, online: true }));
+  const larger = draw({ query: "hue" }, [...wide.clients, ...away], wide.network);
+  assert.match(larger, /In anderen Blöcken \(10\)<\/span><button class="njump" data-ablock="192\.168\.7\.0" data-an="20"/);
+  assert.equal((larger.match(/data-ablock=/g) ?? []).length, 8);
+  assert.match(larger, /und 2 weitere/);
+});
+
+test("the export dialog opens, closes with Escape and the backdrop, and gives the focus back", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { own: { muted: [] }, exportOpen: false, sel: null } };
+  let drawn = 0;
+  p._renderAddresses = () => drawn++;
+  const focused = [];
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => (sel === "#backdrop" ? null : { focus: () => focused.push(sel) }), activeElement: null } });
+  p._onAddressClick({ aexport: "open" });
+  assert.equal(p._state.addr.exportOpen, true);
+  p._onKey({ key: "Escape", target: {}, preventDefault: () => {} });
+  assert.equal(p._state.addr.exportOpen, false);
+  p._onAddressClick({ aexport: "open" });
+  p._onAddressClick({ aexport: "close" });
+  assert.equal(p._state.addr.exportOpen, false);
+  assert.equal(drawn, 4);
+  assert.deepEqual(focused, ['[data-k="x-close"]', '[data-aexport="open"]', '[data-k="x-close"]', '[data-aexport="open"]']);
+});
+
+test("drawing the page anew leaves the export dialog where it was scrolled to", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  let dialog = { scrollTop: 90 };
+  const el = {
+    contains: () => false,
+    querySelector: (sel) => (sel === "#a-export .dialog" ? dialog : null),
+    querySelectorAll: () => [],
+    set innerHTML(value) {
+      dialog = { scrollTop: 0 };
+    },
+  };
+  p._html = {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => el, activeElement: null } });
+  p._set("addresses-view", "<div></div>");
+  assert.equal(dialog.scrollTop, 90);
 });
 
 const addressMap = await import(`${base}panel-address-map.js`);

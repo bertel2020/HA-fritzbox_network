@@ -138,6 +138,19 @@ export class AddressMethods {
     this.shadowRoot.querySelector('[data-aentry="new"]')?.focus();
   }
 
+  _openExport() {
+    this._state.addr.exportOpen = true;
+    this._renderAddresses();
+    this.shadowRoot.querySelector('[data-k="x-close"]')?.focus();
+  }
+
+  /** Closes the dialog of the export and gives the focus back to its button. */
+  _closeExport() {
+    this._state.addr.exportOpen = false;
+    this._renderAddresses();
+    this.shadowRoot.querySelector('[data-aexport="open"]')?.focus();
+  }
+
   /** The entry form as typed so far, kept so that a redraw does not lose it; the line under the fields follows. */
   _onEntryInput(el) {
     const addr = this._state.addr;
@@ -228,7 +241,8 @@ export class AddressMethods {
     } else if (ds.afilter) addr.filter = ds.afilter;
     else if (ds.aview) addr.view = ds.aview;
     else if (ds.aexport) {
-      if (ds.aexport === "scroll") this.shadowRoot.querySelector("#a-export")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (ds.aexport === "open") this._openExport();
+      else if (ds.aexport === "close") this._closeExport();
       else this._exportAddresses(ds.aexport);
       return true;
     }
@@ -354,7 +368,7 @@ export class AddressMethods {
     this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .arow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
-  /** The address space as a file or as the sheet; what is asked for is in the options of the card. */
+  /** The address space as a file or as the sheet; what is asked for is in the options of the dialog. */
   _exportAddresses(kind) {
     const m = this._addressModel();
     if (!m) return;

@@ -438,7 +438,7 @@ export function boxSubline(master) {
 }
 
 /** What the address page knows of one box: it is all gone when another box is chosen. */
-const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
+const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpen: false, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
 
 /** The width of the panel up to which the pages are a bar at the bottom: where the content gets its narrow layout too. */
 export const COMPACT_WIDTH = 600;
@@ -1782,6 +1782,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const sideways = el.querySelector?.(".tablewrap")?.scrollLeft ?? 0;
     // as does the column beside the map of the addresses
     const column = el.querySelector?.(".nside")?.scrollTop ?? 0;
+    const exporting = el.querySelector?.("#a-export .dialog")?.scrollTop ?? 0;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
@@ -1812,6 +1813,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (wrap) wrap.scrollLeft = sideways;
     const side = column ? el.querySelector(".nside") : null;
     if (side) side.scrollTop = column;
+    if (exporting) el.querySelector("#a-export .dialog").scrollTop = exporting;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -2548,6 +2550,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
     if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
+    if (event.key === "Escape" && state.addr?.exportOpen) return this._closeExport();
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
     // beside the map, Escape in a text field is the field's own: the chosen address stays
@@ -2940,6 +2943,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (event.target.id === "a-groups") return this._closeGroups();
     if (event.target.id === "a-entries") return this._closeEntry();
     if (event.target.id === "a-detail") return this._closeDetail();
+    if (event.target.id === "a-export") return this._closeExport();
     const target = event.target.closest("button, a[data-act], [data-filter], [data-ap], [data-dev], [data-act], [data-aip]");
     if (!target || target.disabled) return;
     const ds = target.dataset;
