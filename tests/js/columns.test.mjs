@@ -235,3 +235,8 @@ test("compact: a mark never gets cut off on a phone, and it does not make a row 
   assert.match(PANEL_CSS, /\.devtable\.dense \.chip \{[^}]*line-height: 18px/);
   assert.match(PANEL_CSS, /\.devtable\.dense svg\.spark \{[^}]*margin-top: 0/);
 });
+
+test("compact: three marks may break on a phone, and the focus ring of a name stays inside its cut", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{[^\n]*\.devtable\.dense \.who \.chips1:not\(:empty\) \{ flex: 0 1 auto; flex-wrap: wrap; \}/);
+  assert.match(PANEL_CSS, /\.devtable\.dense \.tlink:focus-visible \{ outline-offset: -\d+px; \}/);
+});
