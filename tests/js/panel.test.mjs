@@ -1276,12 +1276,54 @@ test("the list of free addresses shows ranges, noted ones on their own, sorted b
   const own = { ...lan.own, notes: { "192.168.79.60": "Printer soon" } };
   const addr = { status: "ready", network: lan.network, own, fixed: lan.fixed, filter: "free", query: "", view: "list", sort: { key: "name", dir: -1 }, sel: null, blockMessage: "", progress: null };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
-  assert.match(html, /<tr class="arow pool" data-aip="100"[^>]*><td class="mono">\.100 – \.119<\/td>/);
-  assert.match(html, /20 Adressen frei/);
+  assert.match(html, /<tr class="nrow" data-aip="100"[^>]*tabindex="0"[^>]*><td class="ad">[\s\S]*?<span class="mono ipt">\.100 – \.119<\/span>/);
+  assert.match(html, /<b>20 Adressen frei<\/b><small>Die Box kann sie jederzeit vergeben<\/small><small class="only-n">\.100 – \.119<\/small>/);
+  assert.match(html, /Gut für eine feste Adresse/);
+  assert.doesNotMatch(html, /id="n-sort"/);
   assert.match(html, /data-aip="60"[\s\S]*?Printer soon/);
   assert.doesNotMatch(html, /Früher|data-asort/);
   assert.match(html, /aria-sort="ascending"/);
   assert.ok(html.indexOf('data-aip="2"') < html.indexOf('data-aip="100"'));
+});
+
+test("the rows of the address list carry tile, name, group, note and state", () => {
+  const own = {
+    ...lan.own,
+    names: { M1: "<b>x</b>" },
+    notes: { "192.168.79.10": "<i>n</i>" },
+    blocks: [{ id: 1, name: '<g "1">', from: 1, to: 19, color: "--b2" }],
+  };
+  const clients = [...lan.clients, { id: "d8", mac: "M8", ip: "192.168.79.38", name: "Old phone", vendor: "Acme", online: false, linkType: "lan", port: 2 }];
+  const addr = { status: "ready", network: lan.network, own, fixed: lan.fixed, filter: "all", query: "", view: "list", sel: null, blockMessage: "", progress: null, sort: { key: "name", dir: -1 } };
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr, clients, nodes: lan.nodes });
+  assert.doesNotMatch(html, /<b>x<\/b>|<i>n<\/i>|<g "1">/);
+  assert.match(html, /<b>&lt;b&gt;x&lt;\/b&gt;<\/b>/);
+  assert.match(html, /<span class="nb" data-s="fix"><b>10<\/b>/);
+  assert.match(html, /<span class="nnote">[\s\S]*?&lt;i&gt;n&lt;\/i&gt;<\/span>/);
+  assert.match(html, /<td class="grp"><span class="ng"><i style="background:var\(--b2\)"><\/i><span>&lt;g &quot;1&quot;&gt;<\/span><\/span><\/td>/);
+  assert.match(html, /<tr class="nrow off" data-aip="38"/);
+  assert.match(html, /<th class="name" scope="col" aria-sort="descending"/);
+  assert.match(html, /<option value="name" selected>/);
+  // sorted by another column the zones have no dividers
+  assert.doesNotMatch(html, /class="nzr/);
+});
+
+test("a row of the address list opens with Enter, the choice of the narrow layout sorts", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { own: { muted: [] }, sel: null, sort: { key: "ip", dir: -1 } } };
+  const chosen = [];
+  p._onAddressClick = (ds) => chosen.push(ds.aip);
+  let updated = 0;
+  p._update = () => updated++;
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => null, activeElement: null } });
+  const row = { classList: { contains: (c) => c === "nrow" }, dataset: { aip: "150" } };
+  let prevented = 0;
+  for (const key of ["Enter", " "]) p._onKey({ key, target: row, preventDefault: () => prevented++ });
+  assert.deepEqual(chosen, ["150", "150"]);
+  assert.equal(prevented, 2);
+  p._onChange({ target: { id: "n-sort", value: "vendor", dataset: {} } });
+  assert.deepEqual(p._state.addr.sort, { key: "vendor", dir: 1 });
+  assert.equal(updated, 1);
 });
 
 test("the address page draws the map, escapes names and says what it is still reading", () => {
@@ -1295,18 +1337,20 @@ test("the address page draws the map, escapes names and says what it is still re
   assert.match(html, /feste Adresse mitten im DHCP-Bereich/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
   const list = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, view: "list", query: "wall", sel: null }, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
-  assert.match(list, /<tr class="arow pool rowwarn" data-aip="150"/);
-  assert.doesNotMatch(list, /<tr class="arow[^"]*" data-aip="10"/);
-  // one status column, sortable columns, the DHCP range as a second chip, no detail beside the list
+  assert.deepEqual([...list.matchAll(/<tr class="nrow[^"]*" data-aip="(\d+)"/g)].map((x) => x[1]), ["150"]);
+  // one status column, sortable columns, no detail beside the list
   assert.match(list, /aria-sort="ascending"><button class="sortb" data-asort="ip"/);
-  assert.match(list, /<span class="achipcol"><span class="badge fix">fest<\/span><span class="pchip"[^>]*>DHCP<\/span><\/span>/);
+  assert.match(list, /<span class="badge fix">fest<\/span>/);
+  assert.match(list, /<span class="nflag warn" role="img" title="[^"]*feste Adresse mitten im DHCP-Bereich/);
+  assert.match(list, /<select id="n-sort" data-k="n-sort"><option value="ip" selected>Adresse<\/option>/);
+  assert.match(list, /<tr class="nzr pool"><td colspan="5"><b>/);
   assert.doesNotMatch(list, /adetail|id="a-detail"|Zuletzt gesehen/);
-  assert.doesNotMatch(list, /<th scope="col">Gruppe/);
+  assert.doesNotMatch(list, /<th[^>]*>Gruppe/);
   // a device chosen opens the popup over the page, with the steps and the way out
   const open = addresses.renderAddresses({ t, language: "de", now: NOW, width: 900, addr: { ...addr, view: "list", query: "wall", sel: 150 }, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
   assert.match(open, /<div class="backdrop open" id="a-detail"><div class="dialog adlg" role="dialog" aria-modal="true" aria-label="192\.168\.79\.150">/);
   assert.match(open, /data-adnav="-1"[\s\S]*data-adnav="1"[\s\S]*data-adclose="1"/);
-  assert.match(open, /<tr class="arow pool rowwarn" data-aip="150" data-k="a150" aria-current="true"/);
+  assert.match(open, /<tr class="nrow" data-aip="150" data-k="a150" tabindex="0" aria-current="true"/);
   assert.match(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: null }, clients: [], nodes: [], backIcon: "" }), /meldet ihr Netz nicht/);
 });
 

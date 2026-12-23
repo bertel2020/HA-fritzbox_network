@@ -2553,6 +2553,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
     if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
+    // a row of the address list is no button: Enter and Space open it
+    if (event.target?.classList?.contains("nrow") && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      return this._onAddressClick({ aip: event.target.dataset.aip });
+    }
     if (event.key === "Escape" && state.addr?.exportOpen) return this._closeExport();
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
@@ -2784,6 +2789,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (el.dataset && "dense" in el.dataset) return this._setDense(el.checked);
     if (el.dataset?.colon) return this._setColumns(toggleColumn(this._state.columns ?? defaultColumns(), el.dataset.colon, el.checked), el.dataset.k);
     if (el.id === "a-net") return this._onAddressBlock(el);
+    if (el.id === "n-sort") {
+      this._state.addr.sort = { key: el.value, dir: 1 };
+      return this._update();
+    }
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
     if (el.name === "color" && el.closest("#a-blockform")) return this._onGroupInput(el);
     if (el.name === "kind" && el.closest("#a-entryform")) return this._onEntryInput(el);

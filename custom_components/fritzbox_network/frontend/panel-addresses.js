@@ -1,6 +1,7 @@
 /* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
 import { blockBarHtml, groupsHtml, headHtml, hintsHtml, hitsHtml } from "./panel-address-head.js";
+import { listHtml } from "./panel-address-list.js";
 import { mapHtml } from "./panel-address-map.js";
 import { ic } from "./icons.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
@@ -614,7 +615,7 @@ function countFor(m, filter, ctx) {
 
 export const displayName = (d, own) => own.names[d.mac] || d.name;
 
-const SORT_KEYS = ["ip", "name", "vendor", "kind", "status"];
+export const SORT_KEYS = ["ip", "name", "vendor", "kind", "status"];
 
 /** The sort value of a row: a list that is compared item by item; rows without a value come last. */
 function sortValue(c, key, own) {
@@ -643,98 +644,6 @@ export function sortCells(cells, sort, own) {
     return 0;
   };
   return [...cells].sort((x, y) => dir * cmp(x, y) || x.n - y.n);
-}
-
-function statusCell(d, a, t, now) {
-  if (!d) return "–";
-  if (d.online) return `<span class="st on"><i class="dot on"></i>${escapeHtml(a.online)}</span>`;
-  return `<span class="st"><i class="dot"></i>${escapeHtml(a.offline)}<small>${escapeHtml(fill(a.lastSeen, { when: whenText(d.lastOnline, now, t) }))}</small></span>`;
-}
-
-function listView(m, ctx) {
-  const { t, own, now } = ctx;
-  const a = t.addr;
-  // the free addresses stand as ranges, which only the order by address can show
-  const onlyFree = ctx.filter === "free";
-  const sort = !onlyFree && SORT_KEYS.includes(ctx.sort?.key) ? ctx.sort : { key: "ip", dir: 1 };
-  const withGroups = own.blocks.length > 0;
-  const columns = [["ip", a.columns.ip], ["name", a.columns.name], ["vendor", a.columns.vendor], ...(withGroups ? [[null, a.columns.group]] : []), ["kind", a.columns.kind], ["status", a.columns.status]];
-  const bySort = sort.key === "ip" && sort.dir === 1;
-  let zone = null;
-  const shown = m.cells.filter((c) => (onlyFree || c.device || c.state === "res" || c.entry || c.old) && matches(m, c, ctx));
-  const runs = onlyFree ? freeRuns(m, shown, own) : [];
-  const inRun = (n) => runs.some((r) => n > r.from && n <= r.to);
-  const rows = sortCells(shown.filter((c) => !inRun(c.n)), sort, own)
-    .map((c) => {
-      const ip = `${m.baseText}${c.n}`;
-      const blk = blockOf(own, c.n);
-      const note = own.notes[ip] ? `📝 ${escapeHtml(own.notes[ip])}` : "";
-      const d = c.device;
-      const group = blk ? `<span class="gchip"><i style="background:var(${blk.color})"></i>${escapeHtml(blk.name)}</span>` : "";
-      const groupCell = withGroups ? `<td>${group}</td>` : "";
-      const rowHints = ctx.hints.filter((h) => h.n === c.n && !own.muted.includes(h.id));
-      const flags = rowHints
-        .map((h) => {
-          const values = Object.fromEntries(Object.entries(h.values).map(([k, v]) => [k, escapeHtml(String(v))]));
-          // the whole text stands in the notes above the list: here a mark with it as its title
-          const text = fill(a.hints[h.key], values).replace(/<[^>]*>/g, "");
-          return `<span class="lflag ${h.level}" role="img" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">${{ bad: "⛔", warn: "⚠", info: "ℹ" }[h.level]}</span>`;
-        })
-        .join("");
-      const tone = rowHints.some((h) => h.level === "bad") ? " rowbad" : rowHints.some((h) => h.level === "warn") ? " rowwarn" : "";
-      const chips = (badge) => `<span class="achipcol">${badge}${c.pool ? `<span class="pchip" title="${escapeHtml(a.poolTitle)}">${escapeHtml(a.poolChip)}</span>` : ""}</span>`;
-      let divider = "";
-      if (bySort && m.zones.length > 1) {
-        const z = m.zones.find((x) => c.n >= x.from && c.n <= x.to);
-        if (z && z.id !== zone) {
-          zone = z.id;
-          divider = `<tr class="zonerow"><td colspan="${columns.length}"><b>${escapeHtml(a.zones[z.id])}</b> .${z.from} – .${z.to}</td></tr>`;
-        }
-      }
-      const open = (inner, off) =>
-        `${divider}<tr class="arow${c.pool ? " pool" : ""}${tone}" data-aip="${c.n}" data-k="a${c.n}"${ctx.sel === c.n ? ' aria-current="true"' : ""}${blk ? ` style="--bc:var(${blk.color})"` : ""}><td class="mono${off ? " offl" : ""}">${ip}</td>${inner}</tr>`;
-      const run = runs.find((r) => r.from === c.n);
-      if (run) {
-        const size = run.to - run.from + 1;
-        const text = size === 1 ? a.freeRunOne : fill(a.freeRun, { n: size });
-        return `${divider}<tr class="arow${run.pool ? " pool" : ""}" data-aip="${c.n}" data-k="a${c.n}"${ctx.sel === c.n ? ' aria-current="true"' : ""}><td class="mono">${size === 1 ? ip : `.${run.from} – .${run.to}`}</td><td class="name muted" colspan="${columns.length - 1}">${escapeHtml(text)}</td></tr>`;
-      }
-      if (!d && c.entry) {
-        const e = c.entry;
-        const cls = { plan: "ok", hold: "warn", ext: "" }[e.kind];
-        return open(`<td class="name"><span class="nm">${escapeHtml(e.name || a.nobody)}${flags}</span><small>${escapeHtml(e.note || note.replace("📝 ", ""))}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge ${cls}">${escapeHtml(a.states[e.kind])}</span>`)}</td><td>–</td>`);
-      }
-      if (!d && c.state === "free" && !c.old) {
-        return open(`<td class="name muted"><span class="nm">${escapeHtml(a.nobody)}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge">${escapeHtml(a.states.free)}</span>`)}</td><td>–</td>`);
-      }
-      if (!d && c.state !== "res") {
-        return open(`<td class="name muted"><span class="nm">${escapeHtml(fill(a.oldAt, { name: oldNames(c.old, own) }))}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge warn">${escapeHtml(a.oldBadge)}</span>`)}</td><td>–</td>`);
-      }
-      if (!d) {
-        return open(`<td class="name muted"><span class="nm">${escapeHtml(a.nobody)}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge warn">${escapeHtml(a.states.res)}</span>`)}</td><td>–</td>`);
-      }
-      const fixed = d.kind !== "dyn";
-      const sub = note || escapeHtml(linkText(d, t));
-      const vendor = d.vendor ? escapeHtml(d.vendor) : "–";
-      return open(
-        `<td class="name${d.online ? "" : " offl"}"><span class="nm">${escapeHtml(displayName(d, own))}${flags}</span><small>${sub}</small></td>
-        <td class="vend" title="${vendor}">${vendor}</td>${groupCell}<td>${chips(`<span class="badge ${fixed ? "fix" : "dyn"}">${escapeHtml(fixed ? a.kindFixedShort : a.kindDynamicShort)}</span>`)}</td>
-        <td class="nw">${statusCell(d, a, t, now)}</td>`,
-        !d.online
-      );
-    })
-    .join("");
-  const head = columns
-    .map(([key, label]) => {
-      if (onlyFree) return `<th scope="col"${key === "ip" ? ' aria-sort="ascending"' : ""}>${escapeHtml(label)}</th>`;
-      if (!key) return `<th scope="col">${escapeHtml(label)}</th>`;
-      const on = sort.key === key;
-      const arrow = on ? `<i aria-hidden="true">${sort.dir === 1 ? "↑" : "↓"}</i>` : "";
-      return `<th scope="col" aria-sort="${on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}"><button class="sortb" data-asort="${key}" data-k="as-${key}" title="${escapeHtml(fill(a.sortBy, { column: label }))}">${escapeHtml(label)}${arrow}</button></th>`;
-    })
-    .join("");
-  return `<div class="tablewrap"><table class="atable"><thead><tr>${head}</tr></thead>
-    <tbody>${rows || `<tr><td colspan="${columns.length}" class="muted">${escapeHtml(a.nothingFound)}</td></tr>`}</tbody></table></div>`;
 }
 
 /** One address with the steps to the one before and after and the way out: in the side column and in the popup. */
@@ -969,6 +878,6 @@ export function renderAddresses(ctx) {
           <div class="seg nview" role="group" aria-label="${escapeHtml(a.viewLabel)}">${views}</div></div>
         <div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
         ${hitsHtml(model, c, all)}
-        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: view === "names" })}</section><aside class="nside">${side}</aside></div>
+        ${view === "list" ? listHtml(model, c) : mapHtml(model, c, { cols, names: view === "names" })}</section><aside class="nside">${side}</aside></div>
     ${picked && !wide ? detailDialog(model, c) : ""}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}${addr.exportOpen ? exportDialog(model, c) : ""}`;
 }

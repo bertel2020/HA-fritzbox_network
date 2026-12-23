@@ -331,7 +331,7 @@ export class AddressMethods {
     const side = root.querySelector(".nside");
     if (side) side.scrollTop = 0;
     const active = root.activeElement;
-    if (!active || active.closest?.(".nside")) root.querySelector(`.nc[data-aip="${this._state.addr.sel}"], .arow[data-aip="${this._state.addr.sel}"]`)?.focus();
+    if (!active || active.closest?.(".nside")) root.querySelector(`.nc[data-aip="${this._state.addr.sel}"], .nrow[data-aip="${this._state.addr.sel}"]`)?.focus();
   }
 
   /** Opens or closes the form of the DHCP range under the head; a range only typed is dropped. */
@@ -353,19 +353,19 @@ export class AddressMethods {
     const was = addr.sel;
     addr.sel = null;
     this._renderAddresses();
-    this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .arow[data-aip="${was}"]`)?.focus({ preventScroll: true });
+    this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .nrow[data-aip="${was}"]`)?.focus({ preventScroll: true });
   }
 
   /** The popup goes on to the address before or after in the list as drawn (rows, or the cells that match). */
   _stepAddress(dir) {
     const addr = this._state.addr;
-    const nodes = [...this.shadowRoot.querySelectorAll(".nrow[data-aip], .arow[data-aip], .nc[data-aip]:not(.dim)")];
+    const nodes = [...this.shadowRoot.querySelectorAll(".nrow[data-aip], .nc[data-aip]:not(.dim)")];
     const at = nodes.findIndex((el) => Number(el.dataset.aip) === addr.sel);
     const next = nodes[at + dir];
     if (!next) return;
     addr.sel = Number(next.dataset.aip);
     this._renderAddresses();
-    this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .arow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
+    this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .nrow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   /** The address space as a file or as the sheet; what is asked for is in the options of the dialog. */

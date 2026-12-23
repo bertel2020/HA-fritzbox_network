@@ -1708,43 +1708,66 @@ export const PANEL_CSS = `
   .afield label { font-size: 12px; color: var(--muted); }
   .afield input, .afield textarea, .afield select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--control-radius); padding: 8px 10px; width: 100%; }
   .afield textarea { min-height: 64px; resize: vertical; }
-  .atable { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  .atable th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  .atable td { height: 56px; padding: 6px 10px; border-top: 1px solid var(--line-2); vertical-align: middle; }
-  .atable td small { display: block; color: var(--muted); font-size: 12px; }
-  .arow { cursor: pointer; }
-  .atable td.nw, .atable td.mono { white-space: nowrap; }
-  .atable td.name, .atable td.vend { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .atable td.vend { color: var(--muted); }
-  .atable td.mono.offl { color: var(--muted); }
   .sortb { font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
   @container app (max-width: 600px) { .sortb { padding-block: 14px; margin-block: -14px; } }
   .sortb i { font-style: normal; margin-left: 4px; color: var(--accent); }
   th[aria-sort="ascending"] .sortb, th[aria-sort="descending"] .sortb { color: var(--text); }
-  .zonerow td { height: 30px; padding: 4px 10px; background: var(--soft); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .zonerow td b { color: var(--text); font-weight: 500; margin-right: 4px; }
-  .achipcol { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-  .pchip { padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 500; background: var(--accent-soft); color: var(--accent-hover); }
   .st { display: inline-flex; flex-wrap: wrap; align-items: center; color: var(--muted); }
   .st.on { color: var(--ok); }
   .st .dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
   .st .dot.on { background: var(--ok); box-shadow: none; }
   .st small { flex-basis: 100%; margin: 1px 0 0 14px; font-size: 12px; color: var(--muted); }
-  .arow.pool td:first-child { box-shadow: inset 3px 0 0 var(--bc, var(--accent)); }
-  .arow.rowwarn td { background: var(--warn-soft); }
-  .arow.rowbad td { background: var(--bad-soft); }
-  .atable td.offl { color: var(--muted); }
-  .lflag { margin-left: 6px; font-size: 12px; cursor: help; }
-  .lflag.bad { color: var(--bad); }
-  .lflag.warn { color: var(--warn); }
-  .lflag.info { color: var(--accent-hover); }
-  .arow td:first-child { box-shadow: inset 3px 0 0 var(--bc, transparent); white-space: nowrap; }
-  .arow .badge.pool { margin-left: 8px; font-size: 10px; padding: 0 6px; background: var(--accent-soft); color: var(--accent-hover); }
-  .gchip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
-  .gchip i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-  .arow:hover td { background: var(--soft); }
-  .arow[aria-current="true"] td { background: var(--accent-soft); }
-  .arow[aria-current="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .nlistbox { container: nlist / inline-size; }
+  .nlist { width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed; }
+  .nlist th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 8px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nlist th.ad { width: 190px; }
+  .nlist th.vend { width: 15%; }
+  .nlist th.grp { width: 13%; }
+  .nlist th.kd { width: 112px; }
+  .nlist th.stt { width: 140px; }
+  .nlist td { padding: 6px 8px; border-top: 1px solid var(--line-2); height: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nlist td.kd { white-space: normal; }
+  .nlist small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .nrow { cursor: pointer; }
+  .nrow:hover td { background: var(--soft); }
+  .nrow[aria-current="true"] td { background: var(--accent-soft); }
+  .nrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+  .nrow .nb { display: inline-flex; width: 38px; height: 30px; vertical-align: middle; margin-right: 10px; }
+  .nlist .name b { font-weight: 500; }
+  .nrow.off .name b, .nlist td.vend { color: var(--muted); }
+  .nlist .only-n { display: none; }
+  .nlist .nzr td { height: 30px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--soft); }
+  .nlist .nzr.pool td { background: var(--range); }
+  .nzr b { color: var(--text); font-weight: 500; }
+  .ng { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+  .ng i { width: 4px; height: 16px; border-radius: 2px; flex: none; }
+  .ng span { overflow: hidden; text-overflow: ellipsis; }
+  .nflag { cursor: help; }
+  .nflag svg.i { width: 15px; height: 15px; margin-left: 6px; vertical-align: -3px; }
+  .nflag.warn { color: var(--warn); }
+  .nflag.bad { color: var(--bad); }
+  .nnote svg.i { width: 11px; height: 11px; margin-right: 4px; }
+  .nsort { display: none; }
+  /* beside the side column the list has less room than the panel: columns go before the name does */
+  /* a hidden column keeps its cells at no width: rows that span columns would else open a column of their own */
+  @container nlist (max-width: 820px) { .nlist th.vend { width: 0; } .nlist .vend { padding-inline: 0; } .nlist .vend > * { display: none; } .nlist td.vend { font-size: 0; } }
+  @container nlist (max-width: 660px) { .nlist th.grp { width: 0; } .nlist .grp { padding-inline: 0; font-size: 0; } .nlist .grp > * { display: none; } }
+  @container app (max-width: 700px) {
+    .nlist, .nlist tbody { display: block; }
+    .nlist thead { display: none; }
+    .nlist tr { display: flex; align-items: center; border-top: 1px solid var(--line-2); padding: 7px 0; }
+    .nlist td { display: block; border: 0; height: auto; padding: 0; }
+    .nlist .vend, .nlist .grp, .nlist .kd, .nlist .ipt { display: none; }
+    .nlist td.name { flex: 1; min-width: 0; }
+    .nlist .only-n { display: block; }
+    .nlist td.stt { flex: none; max-width: 45%; text-align: right; font-size: 13px; padding-left: 8px; white-space: normal; }
+    .nlist .stt .st { justify-content: flex-end; }
+    .nlist .stt small { margin: 0; }
+    .nlist .nzr { padding: 0; border: 0; }
+    .nlist .nzr td { width: 100%; padding: 6px 10px; height: auto; border-radius: 6px; }
+    .nsort { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .nsort select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--control-radius); padding: 0 10px; }
+  }
   .btn .count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin: 0; border-radius: 9px; background: var(--accent-soft); color: var(--accent-hover); font-size: 11px; font-weight: 500; }
   .dialog.groups { width: min(540px, 100%); }
   .groups .ghead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -1858,7 +1881,7 @@ export const PANEL_CSS = `
   .guest .net small span + span::before { content: "·"; margin-right: 10px; }
   .gdev { display: grid; gap: 8px; width: 100%; padding-top: 14px; border-top: 1px solid var(--line); }
   .gchips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .gchip { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+  .gchip { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
   .gchip:hover { background: var(--soft); }
   .gmore { align-self: center; color: var(--muted); font-size: 12px; }
   .gfoot { margin: 16px 0 0; display: flex; gap: 6px; align-items: flex-start; max-width: none; font-size: 12px; }
