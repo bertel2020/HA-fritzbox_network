@@ -672,6 +672,10 @@
     }
   },
   "issues": {
+    "timed_block_stuck": {
+      "title": "A device may still be blocked from the internet",
+      "description": "The timed internet block of {names} could not be lifted while the integration was disabled or removed. It will not end on its own. Allow the internet access in the FRITZ!Box; if you enable the integration again, it lifts the block at its end. The issue goes away once the device is free again."
+    },
     "timed_block_overdue": {
       "title": "A timed internet block could not be lifted",
       "description": "The time of the internet block is over, but the FRITZ!Box could not be told to allow access again: {names}. The integration keeps trying after every poll. Check that the box is reachable, or allow access in the box itself. The issue goes away once the block is lifted."

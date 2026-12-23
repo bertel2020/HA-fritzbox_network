@@ -80,6 +80,7 @@ from .repeater import RepeaterCoordinator, async_remove_repeater_issues, repeate
 from .services import async_register as async_register_services
 from .timed_block import (
     TimedBlocks,
+    async_create_stuck_issue,
     async_lift_all,
     async_remove_block_issues,
     async_update_overdue_issue,
@@ -426,8 +427,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
     """Lift the timed blocks, then delete what the integration kept for the box: histories,
     address notes, known devices and captures."""
     async_remove_repeater_issues(hass, entry.entry_id)
-    await _async_lift_blocks_of_removed(hass, entry)
     async_remove_block_issues(hass, entry.entry_id)
+    await _async_lift_blocks_of_removed(hass, entry)
     for name in (
         "history",
         "latency",
@@ -447,16 +448,26 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 async def _async_lift_blocks_of_removed(
     hass: HomeAssistant, entry: FritzNetworkConfigEntry
 ) -> None:
-    """The entry is unloaded by now, so this connects on its own; errors are only logged."""
+    """The entry is unloaded by now, so this connects on its own; errors are only logged.
+
+    What could not be lifted is named in a repair, as the store goes with the entry.
+    """
     try:
         blocks = await TimedBlocks.async_load(hass, entry.entry_id)
-        if not blocks.all():
-            return
+    except Exception as err:  # noqa: BLE001 - the removal goes on whatever happens
+        _LOGGER.warning("The timed internet blocks could not be read: %s", err)
+        return
+    if not blocks.all():
+        return
+    foreign = []
+    try:
         client = _client_of(entry)
         await hass.async_add_executor_job(client.connect)
-        await async_lift_all(hass, client, blocks)
+        foreign = await async_lift_all(hass, client, blocks)
     except Exception as err:  # noqa: BLE001 - the removal goes on whatever the box does
         _LOGGER.warning("The timed internet blocks could not be lifted: %s", err)
+    for block in (*foreign, *blocks.all()):
+        async_create_stuck_issue(hass, entry.entry_id, block)
 
 
 async def async_remove_config_entry_device(

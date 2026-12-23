@@ -101,7 +101,9 @@ from .timed_block import (
     TimedBlock,
     TimedBlocks,
     async_create_foreign_issue,
-    async_delete_foreign_issue,
+    async_create_stuck_issue,
+    async_delete_device_issues,
+    async_delete_settled_issues,
     async_lift_all,
     async_update_overdue_issue,
     release_target,
@@ -162,10 +164,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.blocks: TimedBlocks | None = None
         self._access_lock = asyncio.Lock()
         # polls are numbered as they start: a list read before a block was sent does not show it.
-        # mac -> the number of the last poll started before the block
+        # mac -> (the number of the last poll started before the block, monotonic deadline): until
+        # both are past, a list that says "free" does not mean that the block was released
         self._polls_started = 0
         self._hosts_poll = 0  # the poll that read all_hosts
-        self._block_sent: dict[str, int] = {}
+        self._block_sent: dict[str, tuple[int, float]] = {}
         self.utilization_history: UtilizationMonitor | None = None
         # Unfiltered host list: the options flow offers it for selection.
         self.all_hosts: dict[str, Host] = {}
@@ -1317,6 +1320,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             async with self._access_lock:
                 await self._async_call_by_ip(host, allowed, self.client.set_internet_access)
                 await self.blocks.async_drop(host.mac)
+                async_delete_device_issues(self.hass, self.config_entry.entry_id, host.mac)
                 self._async_update_blocks_issue()
                 await self._async_show_now(host.mac, "wan_access", allowed, refresh=False)
 
@@ -1327,6 +1331,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         """Read the timed blocks and wait for their ends."""
         self.blocks = await TimedBlocks.async_load(self.hass, self.config_entry.entry_id)
         self.blocks.async_watch(self.hass, self._async_end_block)
+        # a reload may come right after blocking: the box gets the same time to list it
+        for block in self.blocks.all():
+            self._note_block_sent(block.mac)
+
+    def _note_block_sent(self, mac: str) -> None:
+        self._block_sent[mac] = (self._polls_started, time.monotonic() + WAN_OVERRIDE_SECONDS)
 
     def blocked_until(self, mac: str) -> datetime | None:
         """The end of the timed block of a device; kept until it is lifted."""
@@ -1367,8 +1377,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     await self.blocks.async_put(previous)
                 raise
             # the box has the block now: what fails from here on must not forget it
-            self._block_sent[host.mac] = self._polls_started
-            async_delete_foreign_issue(self.hass, self.config_entry.entry_id, host.mac)
+            self._note_block_sent(host.mac)
+            async_delete_device_issues(self.hass, self.config_entry.entry_id, host.mac)
             self._async_update_blocks_issue()
             await self._async_show_now(host.mac, "wan_access", False)
             return True
@@ -1427,13 +1437,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if host is None or block.until <= now:
             # no extra poll: a box that does not answer would be asked without a pause
             await self._async_send_release(block, refresh=False)
-        elif (
-            host.wan_access is True
-            # free because it was released in the box, not because the block is not listed yet
-            and (block.mac, "wan_access") not in self._overrides
-            and self._hosts_poll > self._block_sent.get(block.mac, 0)
-        ):
-            await self.blocks.async_drop(block.mac)
+        elif host.wan_access is True:
+            # released in the box, unless the block is just not listed yet
+            poll, deadline = self._block_sent.get(block.mac, (0, 0.0))
+            if self._hosts_poll > poll and time.monotonic() >= deadline:
+                await self.blocks.async_drop(block.mac)
 
     async def _async_send_release(self, block: TimedBlock, *, refresh: bool = True) -> bool:
         """Lift a block and drop it; False if that has to be tried again or cannot be done."""
@@ -1458,6 +1466,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return False
         # done once the box took it: a device an access profile blocks stays listed as blocked
         await self.blocks.async_drop(block.mac)
+        async_delete_device_issues(self.hass, self.config_entry.entry_id, block.mac)
         self._async_update_blocks_issue()
         if host is not None:
             await self._async_show_now(block.mac, "wan_access", True, refresh=refresh)
@@ -1470,6 +1479,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             async with self._access_lock:
                 for block in await async_lift_all(self.hass, self.client, self.blocks):
                     async_create_foreign_issue(self.hass, self.config_entry.entry_id, block)
+                for block in self.blocks.all():
+                    async_create_stuck_issue(self.hass, self.config_entry.entry_id, block)
 
         await self._async_shielded(_lift(), "lift_blocks")
 
@@ -1486,7 +1497,13 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     @callback
     def _async_refresh_finished(self) -> None:
         """Look after the timed blocks after each poll."""
-        if not self.blocks or not self.blocks.all():
+        if self.blocks is None:
+            return
+        if self.last_update_success:
+            async_delete_settled_issues(
+                self.hass, self.config_entry.entry_id, self.all_hosts, self.blocks
+            )
+        if not self.blocks.all():
             return
         # also after a poll that failed: a box that does not answer is a reason a block is overdue
         self._async_update_blocks_issue()

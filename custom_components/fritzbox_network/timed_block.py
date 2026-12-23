@@ -9,7 +9,11 @@ import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import (
+    device_registry as dr,
+    issue_registry as ir,
+)
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -24,6 +28,7 @@ STORAGE_VERSION = 1
 
 ISSUE_OVERDUE = "timed_block_overdue"
 ISSUE_FOREIGN_IP = "timed_block_foreign_ip"
+ISSUE_STUCK = "timed_block_stuck"
 # how long after its end a block that could not be lifted becomes a repair
 OVERDUE_AFTER = timedelta(minutes=10)
 
@@ -150,10 +155,17 @@ def release_target(block: TimedBlock, hosts: Mapping[str, Host]) -> tuple[str | 
 
     The box's block follows the device, so it is the address the device has now. A device the box
     does not list any more has only the remembered one, which is never allowed once another device
-    carries it. ``hosts`` is the whole list of the box and must not be empty.
+    carries it. A listed device can have a stale address too: it is not allowed while another
+    device carries it, unless only the blocked one is online; (None, False) means to try again.
+    ``hosts`` is the whole list of the box and must not be empty.
     """
     if (host := hosts.get(block.mac)) is not None:
-        return host.ip or None, False
+        taken = any(
+            other.ip == host.ip and not (host.active and not other.active)
+            for mac, other in hosts.items()
+            if mac != block.mac
+        )
+        return (None if taken else host.ip or None), False
     if any(other.ip == block.ip for other in hosts.values()):
         return None, True
     return block.ip, False
@@ -236,15 +248,59 @@ def async_create_foreign_issue(hass: HomeAssistant, entry_id: str, block: TimedB
 
 
 @callback
-def async_delete_foreign_issue(hass: HomeAssistant, entry_id: str, mac: str) -> None:
-    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FOREIGN_IP}_{entry_id}_{mac}")
+def async_create_stuck_issue(hass: HomeAssistant, entry_id: str, block: TimedBlock) -> None:
+    """A repair for a block that stays because the integration is going and the box is not reached.
+
+    Kept over restarts: no integration is left running that would raise it again.
+    """
+    device = dr.async_get(hass).async_get_device_by_connection(
+        (CONNECTION_NETWORK_MAC, block.mac), entry_id
+    )
+    name = (device and (device.name_by_user or device.name)) or block.mac
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_STUCK}_{entry_id}_{block.mac}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_STUCK,
+        translation_placeholders={"names": name, "mac": block.mac},
+    )
+
+
+@callback
+def async_delete_device_issues(hass: HomeAssistant, entry_id: str, mac: str) -> None:
+    """The repairs about one device, once its access is settled."""
+    for key in (ISSUE_FOREIGN_IP, ISSUE_STUCK):
+        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry_id}_{mac}")
+
+
+@callback
+def async_delete_settled_issues(
+    hass: HomeAssistant, entry_id: str, hosts: Mapping[str, Host], blocks: TimedBlocks
+) -> None:
+    """Remove the repairs about devices the box lists as free again and no block is open for.
+
+    Also those an entry that is gone left behind.
+    """
+    for (domain, issue_id), issue in list(ir.async_get(hass).issues.items()):
+        if domain != DOMAIN or not issue_id.startswith((ISSUE_FOREIGN_IP, ISSUE_STUCK)):
+            continue
+        mac = (issue.translation_placeholders or {}).get("mac")
+        host = hosts.get(mac)
+        if host is None or host.wan_access is not True or blocks.get(mac) is not None:
+            continue
+        owner = issue_id.removesuffix(f"_{mac}").rsplit("_", 1)[-1]
+        if owner == entry_id or hass.config_entries.async_get_entry(owner) is None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @callback
 def async_remove_block_issues(hass: HomeAssistant, entry_id: str) -> None:
     """All repairs of the blocks of an entry that is removed."""
     async_update_overdue_issue(hass, entry_id, [])
-    prefix = f"{ISSUE_FOREIGN_IP}_{entry_id}_"
+    prefixes = tuple(f"{key}_{entry_id}_" for key in (ISSUE_FOREIGN_IP, ISSUE_STUCK))
     for domain, issue_id in list(ir.async_get(hass).issues):
-        if domain == DOMAIN and issue_id.startswith(prefix):
+        if domain == DOMAIN and issue_id.startswith(prefixes):
             ir.async_delete_issue(hass, DOMAIN, issue_id)

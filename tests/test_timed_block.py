@@ -14,10 +14,10 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.fritzbox_network.const import DOMAIN
+from custom_components.fritzbox_network.const import DOMAIN, WAN_OVERRIDE_SECONDS
 from custom_components.fritzbox_network.timed_block import TimedBlock, TimedBlocks
 
-from .conftest import LAN, WLAN
+from .conftest import LAN, OFFLINE, WLAN
 
 UNTIL = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
 
@@ -549,6 +549,7 @@ async def test_release_in_the_box_forgets_the_block(hass, fake_client, entry, fr
     await _poll(hass, coordinator, freezer)
 
     _set_access(fake_client, WLAN, True)
+    freezer.tick(timedelta(seconds=WAN_OVERRIDE_SECONDS))
     await _poll(hass, coordinator, freezer)
 
     assert coordinator.blocked_until(WLAN) is None
@@ -660,9 +661,9 @@ async def test_one_failing_device_does_not_stop_the_others(hass, fake_client, en
     _box_follows(fake_client)
     coordinator = await _setup(hass, entry)
     until = dt_util.utcnow() + timedelta(hours=1)
-    ips = [coordinator.data.hosts[mac].ip for mac in (WLAN, LAN)]
-    for mac in (WLAN, LAN):
-        await coordinator.async_block_until(coordinator.data.hosts[mac], until)
+    ips = [coordinator.data.hosts[mac].ip for mac in (WLAN, OFFLINE)]
+    for mac in (WLAN, OFFLINE):
+        assert await coordinator.async_block_until(coordinator.data.hosts[mac], until)
     record = fake_client.set_internet_access
 
     def _set(ip, allowed):
@@ -676,7 +677,7 @@ async def test_one_failing_device_does_not_stop_the_others(hass, fake_client, en
     await coordinator.async_reconcile_blocks()
 
     assert coordinator.blocked_until(WLAN) is not None
-    assert coordinator.blocked_until(LAN) is None
+    assert coordinator.blocked_until(OFFLINE) is None
 
 
 @pytest.mark.parametrize("first", ["block", "release"])
@@ -768,3 +769,159 @@ async def test_removing_the_entry_releases_and_deletes_the_store(
 
     assert (("internet", ip, True) in _switched(fake_client)) is not box_away
     assert f"fritzbox_network.blocks.{entry.entry_id}" not in hass_storage
+
+
+async def test_a_second_block_does_not_forget_the_first(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry)
+    until = dt_util.utcnow() + timedelta(hours=1)
+    for mac in (WLAN, OFFLINE):
+        assert await coordinator.async_block_until(coordinator.data.hosts[mac], until)
+
+    # the box still says free for both
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.blocked_until(WLAN) == until
+    assert coordinator.blocked_until(OFFLINE) == until
+
+
+async def test_reload_right_after_blocking_keeps_the_block(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry)
+    until = dt_util.utcnow() + timedelta(hours=1)
+    await coordinator.async_block_until(coordinator.data.hosts[WLAN], until)
+
+    # the box does not show the block yet
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    reloaded = entry.runtime_data
+    await _poll(hass, reloaded, freezer)
+    assert reloaded.blocked_until(WLAN) == until
+
+    freezer.tick(timedelta(seconds=WAN_OVERRIDE_SECONDS))
+    await _poll(hass, reloaded, freezer)
+    assert reloaded.blocked_until(WLAN) is None
+
+
+def _hand_address_over(fake_client, ip):
+    """The blocked device is offline with its old address, which LAN carries now."""
+    fake_client.hosts = [
+        replace(h, active=False) if h.mac == WLAN else h for h in fake_client.hosts
+    ]
+    _set_ip(fake_client, LAN, ip)
+
+
+def _stuck_issue(hass, entry, mac=WLAN):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"timed_block_stuck_{entry.entry_id}_{mac}")
+
+
+async def test_stale_address_of_a_listed_device_is_not_allowed(hass, fake_client, entry, freezer):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    ip = coordinator.data.hosts[WLAN].ip
+    await coordinator.async_block_until(
+        coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
+    )
+    _hand_address_over(fake_client, ip)
+
+    await _poll(hass, coordinator, freezer)
+    await _pass_time(hass, freezer, timedelta(hours=1, minutes=11))
+    await _poll(hass, coordinator, freezer)
+
+    assert ("internet", ip, True) not in _switched(fake_client)
+    assert coordinator.release_pending(WLAN) is True
+    assert _issue(hass, entry, "timed_block_overdue") is not None
+
+
+async def test_disabling_does_not_allow_a_stale_address(hass, fake_client, entry):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    ip = coordinator.data.hosts[WLAN].ip
+    await coordinator.async_block_until(
+        coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
+    )
+    _hand_address_over(fake_client, ip)
+
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    assert ("internet", ip, True) not in _switched(fake_client)
+    assert _stuck_issue(hass, entry) is not None
+
+
+@pytest.mark.parametrize("how", ["listed_free", "switch", "block"])
+async def test_foreign_repair_goes_away(hass, fake_client, entry, freezer, how):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    device = next(h for h in fake_client.hosts if h.mac == WLAN)
+    await coordinator.async_block_until(
+        coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
+    )
+    _unlist(fake_client, WLAN)
+    _set_ip(fake_client, LAN, device.ip)
+    await _poll(hass, coordinator, freezer)
+    assert _foreign_issue(hass, entry) is not None
+
+    # it is back, with a new address, and the box still blocks it
+    back = replace(device, ip="192.168.178.250", wan_access=how == "listed_free")
+    fake_client.hosts.append(back)
+    await _poll(hass, coordinator, freezer)
+    if how == "switch":
+        await coordinator.async_set_internet_access(coordinator.data.hosts[WLAN], True)
+    elif how == "block":
+        coordinator.data.hosts[WLAN] = replace(coordinator.data.hosts[WLAN], wan_access=True)
+        await coordinator.async_block_until(back, dt_util.utcnow() + timedelta(hours=1))
+
+    assert _foreign_issue(hass, entry) is None
+
+
+async def test_disabling_with_the_box_away_leaves_a_repair_until_released(
+    hass, fake_client, entry, freezer
+):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    name = coordinator.data.hosts[WLAN].name
+    await coordinator.async_block_until(
+        coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
+    )
+    working = fake_client.set_internet_access
+    fake_client.set_internet_access = _refuse
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    issue = _stuck_issue(hass, entry)
+    assert issue.is_persistent
+    assert issue.translation_placeholders["names"] == name
+
+    fake_client.set_internet_access = working
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert _stuck_issue(hass, entry) is not None
+
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    assert _stuck_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("away", ["call", "list", "connect"])
+async def test_removing_with_the_box_away_leaves_a_repair(hass, fake_client, entry, away):
+    _box_follows(fake_client)
+    coordinator = await _setup(hass, entry)
+    name = coordinator.data.hosts[WLAN].name
+    await coordinator.async_block_until(
+        coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
+    )
+
+    def _away():
+        raise OSError("box is away")
+
+    if away == "call":
+        fake_client.set_internet_access = _refuse
+    elif away == "list":
+        fake_client.get_hosts = _away
+    else:
+        fake_client.connect = _away
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue = _stuck_issue(hass, entry)
+    assert issue.is_persistent
+    assert issue.translation_placeholders["names"] == name
