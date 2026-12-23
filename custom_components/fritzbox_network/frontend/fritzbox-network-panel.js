@@ -438,7 +438,7 @@ export function boxSubline(master) {
 }
 
 /** What the address page knows of one box: it is all gone when another box is chosen. */
-const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
+const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
 
 /** The width of the panel up to which the pages are a bar at the bottom: where the content gets its narrow layout too. */
 export const COMPACT_WIDTH = 600;
@@ -2542,6 +2542,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
     if (event.key === "Escape" && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
+    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.poolOpen) return this._togglePool();
     const target = event.target;
     if (target?.classList?.contains("plot") && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (this._onPlotKey(target, event)) return;
@@ -2871,10 +2872,12 @@ class FritzboxNetworkPanel extends HTMLElement {
         const draft = addr.poolDraft ?? this._currentPool();
         addr.poolDraft = { ...draft, [el.id === "a-pf" ? "first" : "last"]: el.value };
       }
-      this._renderAddresses();
+      // the fields of the range keep the cursor where it is
+      const at = el.id === "a-q" ? el.value.length : (el.selectionStart ?? el.value.length);
+      this._renderAddresses(true);
       const box = this.shadowRoot.querySelector(`#${el.id}`);
       box?.focus({ preventScroll: true });
-      box?.setSelectionRange?.(el.value.length, el.value.length);
+      box?.setSelectionRange?.(at, at);
     } else if (el.id === "a-bn" || el.id === "a-br") {
       this._onGroupInput(el);
     } else if (el.id === "a-en" || el.id === "a-er" || el.id === "a-eno") {

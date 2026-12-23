@@ -10,11 +10,12 @@ import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export
 import { fill } from "./texts.js";
 
 export class AddressMethods {
-  _renderAddresses() {
+  /** `typing`: a field that changes what is shown is being typed in, so the page is drawn although it has the focus. */
+  _renderAddresses(typing = false) {
     const root = this.shadowRoot;
     const active = root.activeElement;
     // typing a note or a name: the page is drawn again when the field is left, not under the fingers
-    if (active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
+    if (!typing && active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
     const width = this.clientWidth || undefined;
     this._addressLayout = JSON.stringify(layoutOf(width, this._state.addr.view));
     this._set(
@@ -231,7 +232,23 @@ export class AddressMethods {
       else this._exportAddresses(ds.aexport);
       return true;
     }
-    else if (ds.apool === "reset") addr.poolDraft = null;
+    else if (ds.apool === "toggle") {
+      this._togglePool();
+      return true;
+    } else if (ds.apool === "reset") {
+      addr.poolDraft = null;
+      this._renderAddresses();
+      // a typed field keeps what it shows when only its attribute changes
+      const range = this._currentPool();
+      for (const [id, value] of [["a-pf", range.first], ["a-pt", range.last]]) {
+        const field = this.shadowRoot.querySelector(`#${id}`);
+        if (field) field.value = value;
+      }
+      return true;
+    } else if (ds.anet !== undefined) {
+      this._onAddressBlock({ value: ds.anet });
+      return true;
+    }
     else if (ds.ahint) {
       if (ds.an === undefined) return true;
       if (ds.ablock !== undefined) addr.block = ds.ablock;
@@ -299,13 +316,24 @@ export class AddressMethods {
     return true;
   }
 
+  /** Opens or closes the form of the DHCP range under the head; a range only typed is dropped. */
+  _togglePool() {
+    const addr = this._state.addr;
+    const open = !addr.poolOpen;
+    addr.poolOpen = open;
+    addr.poolDraft = null;
+    this._leaveField();
+    this._renderAddresses();
+    this.shadowRoot.querySelector(open ? "#a-pf" : '[data-k="pool-toggle"]')?.focus({ preventScroll: true });
+  }
+
   /** Closes the popup of an address and gives the focus back to its row or cell. */
   _closeDetail() {
     const addr = this._state.addr;
     const was = addr.sel;
     addr.sel = null;
     this._renderAddresses();
-    this.shadowRoot.querySelector(`[data-aip="${was}"]`)?.focus({ preventScroll: true });
+    this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .arow[data-aip="${was}"]`)?.focus({ preventScroll: true });
   }
 
   /** The popup goes on to the address before or after in the list as drawn (rows, or the cells that match). */
@@ -317,7 +345,7 @@ export class AddressMethods {
     if (!next) return;
     addr.sel = Number(next.dataset.aip);
     this._renderAddresses();
-    this.shadowRoot.querySelector(`[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
+    this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .arow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   /** The address space as a file or as the sheet; what is asked for is in the options of the card. */

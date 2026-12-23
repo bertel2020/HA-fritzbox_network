@@ -1042,8 +1042,6 @@ test("the model sorts the addresses of the /24 by what they are", () => {
   assert.equal(m.cells[m.firstFree].state, "free");
   assert.ok(m.firstFree >= 100 && m.firstFree <= 200);
   assert.ok(m.cells.slice(100, m.firstFree).every((c) => c.state !== "free"));
-  assert.match(addresses.poolSub(m, t.addr, 3), new RegExp(`erste freie: 192\\.168\\.79\\.${m.firstFree}$`));
-  assert.doesNotMatch(addresses.poolSub({ ...m, firstFree: null }, t.addr, 3), /erste freie/);
 });
 
 test("a network smaller than a /24 leaves the rest unusable, a missing gateway still finds the network", () => {
@@ -1080,8 +1078,8 @@ test("a network larger than a /24 is shown a block at a time, the DHCP range cou
   assert.equal(home.hasPool, false);
   assert.equal(addresses.poolText(home), "192.168.7.10 – .250");
   assert.deepEqual([home.poolSize, home.poolUsed], [241, 2]);
-  // .10 is taken by a device, .11 and .12 by an entry of that block
-  assert.match(addresses.poolSub(home, t.addr, 1), /erste freie: 192\.168\.7\.13$/);
+  // .10 is taken by a device, .11 and .12 by an entry of that block: the first free one is .13
+  assert.equal(home.base + home.firstFree, addresses.ipToInt("192.168.7.13"));
   assert.deepEqual(home.zones.map((z) => z.id), ["outside"]);
   // what was noted before there were blocks stays with the block of the box
   assert.equal(home.cells[11].state, "free");
@@ -1145,12 +1143,19 @@ test("in a larger network the DHCP range is typed as whole addresses and checked
 test("the page of a larger network offers the blocks and keeps entries to the one shown", () => {
   const addr = { status: "ready", network: wide.network, own: wide.own, fixed: wide.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, block: "192.168.7.0" };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: wide.clients, nodes: lan.nodes, canWrite: true });
-  assert.match(html, /<option value="192\.168\.7\.0" selected>192\.168\.7\.0 · 2 Geräte, DHCP<\/option>/);
-  assert.match(html, /<option value="192\.168\.0\.0">192\.168\.0\.0 · 2 Geräte, Box<\/option>/);
+  assert.match(html, /<button data-anet="192\.168\.7\.0" data-k="nb-192\.168\.7\.0" aria-pressed="true">.*?2 Geräte · DHCP</);
+  assert.match(html, /<button data-anet="192\.168\.0\.0"[^>]*aria-pressed="false">.*?2 Geräte · Box</);
+  assert.doesNotMatch(html, /id="a-net"/);
+  // more than eight blocks do not fit as buttons: the choice stays a list
+  const many = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: { ...wide.network, mask: "255.255.240.0" } }, clients: wide.clients, nodes: lan.nodes });
+  assert.match(many, /id="a-net"/);
+  assert.match(many, /<option value="192\.168\.7\.0" selected>192\.168\.7\.0 · 2 Geräte, DHCP<\/option>/);
+  assert.doesNotMatch(many, /data-anet=/);
   assert.match(html, /192\.168\.0\.0\/21/);
-  assert.match(html, /class="poolform wide"/);
+  assert.doesNotMatch(html, /class="poolform/);
+  assert.match(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, poolOpen: true }, clients: wide.clients, nodes: lan.nodes, canWrite: true }), /class="poolform wide"/);
   assert.doesNotMatch(html, /Gruppe Home/);
-  assert.doesNotMatch(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: lan.network }, clients: lan.clients, nodes: lan.nodes }), /id="a-net"/);
+  assert.doesNotMatch(addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, network: lan.network }, clients: lan.clients, nodes: lan.nodes }), /id="a-net"|data-anet=/);
   const m = addresses.addressModel({ ...wide, block: "192.168.7.0" });
   const own = addresses.ownOfBlock(wide.own, m.base, m.home);
   assert.match(addresses.entryPreview(m, own, { kind: "hold", range: "192.168.5.20" }, t.addr).text, /nicht im Block 192\.168\.7\.0/);
@@ -1282,13 +1287,10 @@ test("the list of free addresses shows ranges, noted ones on their own, sorted b
 test("the address page draws the map, escapes names and says what it is still reading", () => {
   const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "<b>x</b>" } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: 150, blockMessage: "", progress: { done: 2, total: 5 } };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
-  assert.equal((html.match(/data-aip="/g) ?? []).length, 256);
+  assert.equal((html.match(/class="nc[ "]/g) ?? []).length, 256);
   assert.match(html, /Lese, welche Adressen fest sind … 2 von 5/);
-  // used, fixed and free are one tile with a bar of the kinds; the old single tiles are gone
-  assert.equal((html.match(/class="tile wide"/g) ?? []).length, 1);
-  assert.match(html, /Belegung/);
-  assert.match(html, /\d+ online · \d+ offline · \d+ fest · \d+ frei/);
-  assert.doesNotMatch(html, /Feste Adressen<\/span>/);
+  // the head says how much of the network and of each zone is taken
+  assert.match(html, /<strong>5<\/strong> von 254 belegt/);
   assert.match(html, /Wallbox/);
   assert.match(html, /feste Adresse mitten im DHCP-Bereich/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
@@ -1436,7 +1438,7 @@ test("a new DHCP range says which devices it touches and what is wrong with it",
 });
 
 test("the pool card is only offered to someone who may write, and warns before it is applied", () => {
-  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, poolDraft: { first: "130", last: "180" } };
+  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, poolOpen: true, poolDraft: { first: "130", last: "180" } };
   const ctx = { t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" };
   assert.doesNotMatch(addresses.renderAddresses(ctx), /a-poolform/);
   const html = addresses.renderAddresses({ ...ctx, canWrite: true });
@@ -1444,6 +1446,104 @@ test("the pool card is only offered to someone who may write, and warns before i
   assert.match(html, /1 dynamische Geräte<\/b> haben eine Adresse außerhalb des neuen Bereichs \(Phone\)/);
   assert.match(html, /Neuer Bereich \.130 – \.180: 51 Adressen/);
   assert.match(addresses.renderAddresses({ ...ctx, canWrite: true, addr: { ...addr, poolDraft: { first: "9", last: "5" } } }), /die erste nicht größer als die zweite/);
+});
+
+const head = await import(`${base}panel-address-head.js`);
+const headAddr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null };
+const headDraw = (more = {}, addr = {}) => addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...headAddr, ...addr }, clients: lan.clients, nodes: lan.nodes, ...more });
+
+test("the head counts each zone and names its first free address", () => {
+  const m = addresses.addressModel(lan);
+  const pool = m.zones.find((z) => z.id === "pool");
+  const low = m.zones.find((z) => z.id === "low");
+  assert.equal(head.zoneStats(m, pool).used, 2);
+  assert.equal(head.zoneStats(m, pool).next, m.firstFree);
+  assert.deepEqual(head.zoneStats(m, low), { used: 3, entries: 1, free: 95, next: 2 });
+  const full = { ...m, cells: m.cells.map((c) => (c.n <= 99 ? { ...c, state: "dyn", device: {} } : c)) };
+  assert.equal(head.zoneStats(full, low).next, null);
+  assert.equal(head.zoneStats({ ...m, firstFree: null }, pool).next, null);
+  // an address the box still keeps for another device is not offered
+  const kept = addresses.addressModel({ ...lan, older: [{ ip: "192.168.79.2", mac: "M9", name: "Old" }] });
+  assert.equal(head.zoneStats(kept, low).next, 3);
+});
+
+test("the head shows the network and its zones, a zone without a free address says so", () => {
+  const html = headDraw();
+  assert.match(html, /<section class="card nhead" style="--z:3">/);
+  assert.match(html, /192\.168\.79\.0\/24/);
+  assert.match(html, /DHCP-Server der Box an/);
+  assert.match(html, /<button class="nfree" data-aip="2" data-k="next-low">Nächste freie <span class="mono">\.2<\/span>/);
+  assert.match(html, /data-hl="100-200"/);
+  const clients = [...lan.clients, ...Array.from({ length: 98 }, (_, i) => ({ id: `f${i}`, mac: `F${i}`, ip: `192.168.79.${i + 2}`, name: "x", online: true }))];
+  const full = addresses.renderAddresses({ t, language: "de", now: NOW, addr: headAddr, clients, nodes: lan.nodes });
+  assert.match(full, /Keine Adresse frei/);
+  assert.doesNotMatch(full, /data-k="next-low"/);
+});
+
+test("the head copes without a DHCP range and with one in another block", () => {
+  const none = headDraw({ canWrite: true }, { network: { ...lan.network, pool_from: null, pool_to: null }, poolOpen: true });
+  assert.match(none, /Ganzes Netz/);
+  assert.doesNotMatch(none, /data-apool="toggle"/);
+  const away = addresses.renderAddresses({ t, language: "de", now: NOW, canWrite: true, addr: { ...headAddr, network: wide.network, fixed: wide.fixed, own: wide.own }, clients: wide.clients, nodes: lan.nodes });
+  assert.match(away, /style="--z:2"/);
+  assert.match(away, /<b class="long">192\.168\.7\.10 – \.250<\/b>/);
+  assert.match(away, /data-apool="toggle"/);
+});
+
+test("a network smaller than a /24 offers no free address outside of it", () => {
+  const html = headDraw({}, { network: { ...lan.network, mask: "255.255.255.192", pool_from: null, pool_to: null } });
+  const next = [...html.matchAll(/class="nfree" data-aip="(\d+)"/g)].map((x) => Number(x[1]));
+  assert.ok(next.length && next.every((n) => n <= 62));
+});
+
+test("the range is changed from the head, the map shows the new one while it is typed", () => {
+  assert.doesNotMatch(headDraw(), /data-apool="toggle"/);
+  const closed = headDraw({ canWrite: true }, { poolDraft: { first: "130", last: "180" } });
+  assert.match(closed, /data-apool="toggle" data-k="pool-toggle" aria-expanded="false"/);
+  assert.doesNotMatch(closed, /a-poolform|nmap[^"]*draft/);
+  const open = headDraw({ canWrite: true }, { poolOpen: true, poolDraft: { first: "130", last: "180" } });
+  assert.match(open, /id="a-poolform"/);
+  assert.match(open, /data-apool="toggle" data-k="pool-close" aria-label="Schließen"/);
+  assert.match(open, /class="nmap[^"]*draft/);
+  const cell = (n) => open.match(new RegExp(`<button class="nc[^>]*data-aip="${n}"`))[0];
+  assert.match(cell(130), /in t/);
+  assert.doesNotMatch(cell(100), / in /);
+  assert.doesNotMatch(headDraw({ canWrite: true }, { poolOpen: true }), /nmap[^"]*draft/);
+  assert.doesNotMatch(headDraw({ canWrite: true }, { poolOpen: true, poolDraft: { first: "9", last: "5" } }), /nmap[^"]*draft/);
+});
+
+test("the range form opens and closes by its button and Escape, typing draws the preview", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { sel: null, own: lan.own, poolOpen: false, poolDraft: { first: "1", last: "2" } } };
+  let drawn = 0;
+  p._renderAddresses = () => drawn++;
+  p._update = () => drawn++;
+  p._leaveField = () => {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => null } });
+  p._onAddressClick({ apool: "toggle" });
+  assert.deepEqual([p._state.addr.poolOpen, p._state.addr.poolDraft], [true, null]);
+  p._onAddressClick({ apool: "toggle" });
+  assert.equal(p._state.addr.poolOpen, false);
+  p._onAddressClick({ apool: "toggle" });
+  p._onKey({ key: "Escape", target: null, preventDefault: () => {} });
+  assert.equal(p._state.addr.poolOpen, false);
+  assert.equal(drawn, 4);
+  p._onAddressClick({ anet: "192.168.7.0" });
+  assert.equal(p._state.addr.block, "192.168.7.0");
+
+  // the page is not drawn under the fingers, but the preview of the range follows what is typed
+  const q = Object.create(panel.FritzboxNetworkPanel.prototype);
+  const field = { matches: (sel) => sel.includes("#a-pf") };
+  const sets = [];
+  q._state = { addr: { status: "loading", view: "map" }, data: null };
+  Object.defineProperty(q, "_t", { value: t });
+  q._set = (id) => sets.push(id);
+  q._subTabs = () => "";
+  Object.defineProperty(q, "shadowRoot", { value: { activeElement: field, querySelector: () => ({ contains: () => true }) } });
+  q._renderAddresses();
+  assert.equal(sets.length, 0);
+  q._renderAddresses(true);
+  assert.deepEqual(sets, ["addresses-view"]);
 });
 
 test("the pages are tabs, the internet tab carries the state of the line, the gear of Manage the clean-up count", () => {

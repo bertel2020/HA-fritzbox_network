@@ -1,6 +1,8 @@
 /* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
+import { blockBarHtml, headHtml } from "./panel-address-head.js";
 import { mapHtml } from "./panel-address-map.js";
+import { ic } from "./icons.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
@@ -427,7 +429,7 @@ const namesOf = (list, t) => {
   return list.length > 6 ? `${shown} ${fill(t.addr.pool.more, { n: list.length - 6 })}` : shown;
 };
 
-function poolCard(m, ctx) {
+export function poolCard(m, ctx) {
   const { t, addr } = ctx;
   const p = t.addr.pool;
   const draft = addr.poolDraft ?? poolDraftOf(m);
@@ -442,7 +444,7 @@ function poolCard(m, ctx) {
     if (change.tooSmall) preview += line("bad", fill(p.tooSmall, { n: change.dynamic }));
   }
   const ok = change && !change.error && !change.same && !change.tooSmall;
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(p.title)}</span></div><p class="hint">${escapeHtml(p.lead)}</p>
+  return `<section class="card sec npool"><div class="chead"><span class="label">${escapeHtml(p.title)}</span><button class="iconbtn" data-apool="toggle" data-k="pool-close" aria-label="${escapeHtml(t.addr.head.closePool)}" title="${escapeHtml(t.addr.head.closePool)}">${ic("close")}</button></div><p class="hint">${escapeHtml(p.lead)}</p>
     <form class="poolform${m.wider ? " wide" : ""}" id="a-poolform" autocomplete="off">
       ${m.wider ? "" : `<span class="mono poolbase">${escapeHtml(m.baseText)}</span>`}
       <div class="afield"><label for="a-pf">${escapeHtml(m.wider ? p.fromWide : p.from)}</label><input id="a-pf" data-k="a-pf" inputmode="${m.wider ? "decimal" : "numeric"}" value="${escapeHtml(draft.first)}"></div>
@@ -621,44 +623,6 @@ function countFor(m, filter, ctx) {
 }
 
 export const displayName = (d, own) => own.names[d.mac] || d.name;
-
-/** Used, fixed and free in one tile: a bar of the four kinds of address, the numbers below. */
-function usageTile(m, a) {
-  const count = (...states) => m.cells.filter((c) => states.includes(c.state)).length;
-  const parts = [
-    ["fix", count("fix", "offfix", "box"), "var(--fixed)"],
-    ["dyn", count("dyn"), "var(--accent)"],
-    ["off", count("off"), "color-mix(in srgb, var(--accent) 35%, transparent)"],
-  ];
-  const total = m.usable || 1;
-  const bar = `<div class="ameter" role="img" aria-label="${escapeHtml(fill(a.tiles.usedValue, { used: m.used, total: m.usable }))}">${parts
-    .filter(([, n]) => n)
-    .map(([, n, color]) => `<i style="width:${((n / total) * 100).toFixed(2)}%;background:${color}"></i>`)
-    .join("")}</div>`;
-  const sub = fill(a.tiles.usageSub, { dyn: parts[1][1], off: parts[2][1], fixed: parts[0][1], free: m.free });
-  return `<div class="tile wide"><span class="label">${escapeHtml(a.tiles.usage)}</span><b>${escapeHtml(fill(a.tiles.usedValue, { used: m.used, total: m.usable }))}</b>${bar}<small>${escapeHtml(sub)}</small></div>`;
-}
-
-/** The text under the range: how much is used and free, and the first address that is free. */
-export function poolSub(m, a, percent) {
-  const text = fill(a.tiles.poolSub, { n: m.poolSize, used: m.poolUsed, free: m.poolSize - m.poolUsed, percent });
-  return m.firstFree === null ? text : `${text} · ${fill(a.tiles.poolFirstFree, { ip: intToIp((m.base + m.firstFree) >>> 0) })}`;
-}
-
-function tiles(m, t) {
-  const a = t.addr;
-  const percent = m.poolSize ? Math.round((m.poolUsed / m.poolSize) * 100) : 0;
-  // whole addresses of a larger network are too long for the big figures
-  const tile = (label, value, sub, meter = "", cls = "") =>
-    `<div class="tile${cls}"><span class="label">${escapeHtml(label)}</span><b${m.wider && value.length > 13 ? ' class="long"' : ""}>${escapeHtml(value)}</b>${meter}<small>${escapeHtml(sub)}</small></div>`;
-  const meter = (share, color) => `<div class="ameter"><i style="width:${Math.min(100, share * 100).toFixed(1)}%;background:${color}"></i></div>`;
-  return `<section class="card sec facts bare t-net"><div class="tiles atiles">
-    ${tile(a.tiles.net, `${m.netText}/${m.prefix}`, fill(a.tiles.mask, { mask: m.mask }))}
-    ${tile(a.tiles.gateway, m.gateway ?? "–", fill(a.tiles.gatewaySub, { name: m.gatewayName, dhcp: m.dhcp ? a.on : a.off }))}
-    ${tile(a.tiles.pool, m.pool ? poolText(m) : a.tiles.noPool, m.pool ? poolSub(m, a, percent) : "", m.pool ? meter(m.poolUsed / (m.poolSize || 1), percent >= 80 ? "var(--warn)" : "var(--accent)") : "")}
-    ${usageTile(m, a)}
-  </div></section>`;
-}
 
 function hintsCard(m, hints, own, t) {
   const a = t.addr;
@@ -963,24 +927,8 @@ function entryDialog(m, ctx) {
     </form></div></div>`;
 }
 
-function zonesCard(m, t, language) {
-  const a = t.addr;
-  const zoneTitle = (z) => `${a.zones[z.id]}: .${z.from} – .${z.to}\n${a.zoneNotes[z.id]}\n${fill(a.zoneSplit, { fixed: z.fixed, dynamic: z.dynamic })}`;
-  const bar = m.zones.map((z) => `<div class="z-${z.id}" style="flex:${Math.max(1, z.size)}" title="${escapeHtml(zoneTitle(z))}">${escapeHtml(a.zones[z.id])}</div>`).join("");
-  const rows = m.zones
-    .map((z) => {
-      const used = z.fixed + z.dynamic;
-      return `<div class="azone"><div class="name"><b>${escapeHtml(a.zones[z.id])}</b><small>.${z.from} – .${z.to} · ${escapeHtml(a.zoneNotes[z.id])}</small></div>
-        <div class="ameter" title="${escapeHtml(fill(a.zoneSplit, { fixed: z.fixed, dynamic: z.dynamic }))}"><i style="width:${(z.fixed / (z.size || 1)) * 100}%;background:var(--fixed)"></i><i style="width:${(z.dynamic / (z.size || 1)) * 100}%;background:var(--accent)"></i></div>
-        <div class="num"><b>${used}</b> / ${z.size} <span class="muted">· ${z.size ? Math.round((used / z.size) * 100) : 0} %</span></div></div>`;
-    })
-    .join("");
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(a.zonesTitle)}</span></div>
-    <div class="abar">${bar}</div><div class="azones">${rows}</div>${hintNote(a.zonesNote, t)}</section>`;
-}
-
 /** The choice of the /24 block, for a network larger than that. */
-function blockPicker(m, t) {
+export function blockPicker(m, t) {
   if (!m.wider) return "";
   const b = t.addr.block;
   const options = m.blocks
@@ -991,6 +939,12 @@ function blockPicker(m, t) {
     .join("");
   return `<section class="card sec ablock"><div class="afield"><label for="a-net">${escapeHtml(b.label)}</label><select id="a-net" data-k="a-net">${options}</select></div>
     <p class="hint">${escapeHtml(fill(b.hint, { net: `${m.netText}/${m.prefix}` }))}</p></section>`;
+}
+
+/** The range that is typed, as the last octets the map outlines; null while there is none to show. */
+function previewOf(m, draft) {
+  const change = draft ? poolChange(m, draft.first, draft.last) : null;
+  return change && !change.error ? { from: ipToInt(change.first) - m.base, to: ipToInt(change.last) - m.base } : null;
 }
 
 /**
@@ -1021,11 +975,13 @@ export function renderAddresses(ctx) {
   const hints = addressHints(model, { fixedKnown: fixedKnownOf(addr.fixed) });
   const c = { ...ctx, own, sort: addr.sort, filter: addr.filter, query: addr.query, sel: addr.sel, hints, blockMessage: addr.blockMessage, groupDraft: addr.groupDraft, entryDraft: addr.entryDraft, entryMessage: addr.entryMessage };
   const { cols, view } = layoutOf(ctx.width, addr.view);
+  const pool = ctx.canWrite && model.dhcp && model.pool && addr.poolOpen;
+  if (pool) c.preview = previewOf(model, addr.poolDraft);
   const chips = FILTERS.map(
     (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`
   ).join("");
   const progress = addr.progress ? `<p class="hint">${escapeHtml(fill(a.reading, addr.progress))}</p>` : "";
-  return `${back}${progress}${blockPicker(model, t)}${tiles(model, t)}${hintsCard(model, hints, own, t)}
+  return `${back}${progress}${blockBarHtml(model, t)}${headHtml(model, c)}${pool ? poolCard(model, c) : ""}${hintsCard(model, hints, own, t)}
     <div class="alayout">
       <section class="card sec"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
           <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
@@ -1033,5 +989,5 @@ export function renderAddresses(ctx) {
         ${elsewhereList(elsewhere(model, all, addr.query), t)}
         ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: false })}</section>
     </div>
-    ${zonesCard(model, t, ctx.language)}${ctx.canWrite && model.dhcp ? poolCard(model, c) : ""}${exportCard(model, c)}${detailDialog(model, c)}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
+    ${exportCard(model, c)}${detailDialog(model, c)}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
 }
