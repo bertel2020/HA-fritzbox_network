@@ -3200,7 +3200,7 @@ test("sorting and grouping are remembered in this browser", () => {
   }
 });
 
-test("Manage has a sidebar with groups; the link to the integration stands above the help, outside the tab list", async () => {
+test("Manage has a sidebar with groups; the link to the integration stands above the panel's own pages, outside the tab list", async () => {
   for (const page of panel.TAB_GROUPS.devices) {
     const row = panel.renderSubTabs(page, t);
     assert.match(row, /^<div class="side"><div class="sidetabs" role="tablist"/);
@@ -3209,10 +3209,10 @@ test("Manage has a sidebar with groups; the link to the integration stands above
   }
   assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout|class="side/);
   const groups = [...panel.renderSubTabs("look", t, {}).matchAll(/<span aria-hidden="true">([^<]+)<\/span>/g)].map((m) => m[1]);
-  // in the markup the link follows the tab list; the styles set the help below it
-  assert.deepEqual(groups, ["Geräte", "App", "Hilfe", "Home Assistant"]);
+  // in the markup the link follows the tab list; the styles set the group of the panel below it
+  assert.deepEqual(groups, ["Geräte", "Panel", "Home Assistant"]);
   const { PANEL_CSS } = await import("../../custom_components/fritzbox_network/frontend/panel-styles.js");
-  assert.match(PANEL_CSS, /\.sidegroup\.side-help \{ order: 1; \}/);
+  assert.match(PANEL_CSS, /\.sidegroup\.side-panel \{ order: 1; \}/);
 });
 
 // ---------- new until acknowledged ----------

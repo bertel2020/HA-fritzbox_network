@@ -338,7 +338,7 @@ export function pageTitle(root) {
 export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
 
 /** The groups in the sidebar of Manage and the pages in each; a page not offered is left out. */
-const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look"], help: ["about"] };
+const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], panel: ["look", "about"] };
 
 /**
  * The switch between the pages of the tab of the open page; nothing where the tab has only one.
@@ -357,7 +357,7 @@ export function renderSubTabs(active, t, state = {}, sums = {}) {
     .map(([key, ids]) => `<div class="sidegroup side-${key}" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
     .join("");
   // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list;
-  // the styles set it above the help, which stays the last entry
+  // the styles set it above the group of the panel, so that the help stays the last entry
   return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant</span><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div></div>`;
 }
 

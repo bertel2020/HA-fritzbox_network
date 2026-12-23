@@ -36,7 +36,7 @@ All notable changes to this integration are recorded here.
 ### Changed
 
 - **Panel: UI polish**
-  - "Manage" is now called "Settings"; the link to the integration stands in its own group "Home Assistant" above "Help".
+  - "Manage" is now called "Settings"; the link to the integration stands in its own group "Home Assistant"; "Appearance" and "Help and info" follow below it in the group "Panel".
   - The chosen entry of the sidebar is filled with the accent colour, a line divides the groups, and the sidebar stays in view while scrolling.
   - On narrow screens the settings open a list of the pages with what each is set to; a page has the way back at its top.
   - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
