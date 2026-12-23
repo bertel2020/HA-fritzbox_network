@@ -6,6 +6,13 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
+- **Blocking the internet for a while**
+  - "Block for …" on the device page, "Block all for …" for a group: 30 minutes, 1 or 2 hours, until 07:00 tomorrow or until a time. Afterwards the device is free again on its own.
+  - New action `fritzbox_network.block_internet` with `duration` or `until`, 7 days at most.
+  - The end shows on the device page, in the device list and as the attribute `blocked_until` of the "Internet access" switch; "+30 min", "Allow now" and "Block for good" change it.
+  - Devices that are already blocked (switch or access profile) get no timed block.
+  - The end survives restarts. If Home Assistant is not running at the end, the device stays blocked until it runs again.
+  - If allowing the access fails, a repair appears. Disabling or removing the integration lifts timed blocks, as far as the box answers.
 - **Panel: applying the filter and leaving it**
   - The bar with "Apply changes" only appears when there is something to apply.
   - Leaving the page with open changes asks: Apply, Discard or Keep editing.

@@ -119,7 +119,7 @@ Die Box selbst und ihre **Repeater** sind nie gefiltert.
 | Sensor | Zuletzt online | an | Zeitstempel der letzten Abfrage, die das Gerät sah; unbekannt, solange es online ist. Ändert sich nur beim Offline-Gehen und bleibt nach einem Neustart erhalten |
 | Sensor | Adresszuweisung | an | Diagnose: „Immer dieselbe“ oder „Dynamisch vergeben“. Entsteht, sobald die Box das gesagt hat; nicht für Gastgeräte |
 | Sensor | Hersteller | an | Diagnose; aus der MAC-Adresse, unabhängig von der Option für den Hersteller. Nur wenn die Liste einen kennt |
-| Schalter | Internetzugang | an | An = darf ins Internet. Nur mit dem Recht „FRITZ!Box Einstellungen“ und nur für Geräte mit IPv4-Adresse. Die Box meldet die Änderung manchmal erst nach etwa einer Minute; der Schalter zeigt sie bis dahin sofort an. |
+| Schalter | Internetzugang | an | An = darf ins Internet. Nur mit dem Recht „FRITZ!Box Einstellungen“ und nur für Geräte mit IPv4-Adresse. Die Box meldet die Änderung manchmal erst nach etwa einer Minute; der Schalter zeigt sie bis dahin sofort an. Während einer [Zeitsperre](#seitenpanel) nennt das Attribut `blocked_until` ihr Ende. |
 | Schalter | Automatisches Wake on LAN | aus | An = die Box weckt das Gerät selbst, wenn aus dem Netz etwas darauf zugreifen will. Nicht für Geräte, die als WLAN bekannt sind (außer mit der Option **Wake on LAN auch für WLAN-Geräte**). Die Einstellung steht nicht in der Geräteliste: Jeder aktivierte Schalter fragt die Box alle 10 Minuten selbst ab, einer nach dem anderen. Die Aktion ist noch nicht gegen jede Firmware geprüft |
 | Schalter | Priorisierung | aus | An = der Router bevorzugt das Gerät, wenn die Leitung ausgelastet ist. Nur mit dem Recht. Gesetzt wird sie über die IPv4-Adresse wie der Internetzugang. Die Namen der Argumente liest die Integration aus der Beschreibung der Box; die Aktion selbst ist noch nicht gegen jede Firmware geprüft |
 | Auswahl | Zugangsprofil | aus | Das Zugangsprofil der Box, in dem das Gerät ist, zum Beispiel „Kinder“. Nur mit dem Recht und wenn die Box Profile liefert. Gesetzt wird es über die IPv4-Adresse wie der Internetzugang; die Profilnamen werden bei jeder 20. Abfrage aus der Box gelesen. Das Listenformat der Box ist noch nicht gegen jede Firmware geprüft |
@@ -206,11 +206,25 @@ Bei mehreren Boxen nennt `config_entry_id` (im Editor das Feld „Box“) bei `c
 |--------|-------------|
 | `fritzbox_network.set_name` | Benennt das Gerät in der FRITZ!Box selbst um (`name`). Der Name in Home Assistant folgt, wenn Namen übernommen werden; Entity-IDs ändern sich nie. Abgelehnt bei Geräten, deren Namen die Box nicht ändern lässt. |
 | `fritzbox_network.wake_on_lan` | Sendet das Wake-on-LAN-Signal der Box an das Gerät, ohne den (standardmäßig deaktivierten) Button. |
+| `fritzbox_network.block_internet` | [Sperrt Geräte auf Zeit](#seitenpanel) vom Internet; die Freigabe kommt von allein. Ziel sind Geräte, Entitäten, Bereiche oder Labels dieser Integration, dazu genau eines von `duration` (Dauer) oder `until` (Ende, ohne Zeitzone gilt die von Home Assistant), höchstens 7 Tage. Braucht das Recht „FRITZ!Box Einstellungen“; nur für Administratoren und Automationen. Bereits gesperrte Geräte bleiben, wie sie sind; ist jedes Ziel bereits gesperrt, meldet die Aktion einen Fehler. |
 | `fritzbox_network.set_route` | Schaltet eine statische IPv4-Route der Box ein oder aus (`network`, zum Beispiel `10.8.0.0/24`, und `enabled`). Braucht das Recht „FRITZ!Box Einstellungen“ und keinen Zielbereich; die Box wird danach gefragt, ob die Route den Zustand hat, und die Aktion meldet einen Fehler, wenn nicht. Die Routen zeigt das Panel unter Netzwerk › Routen; angelegt und gelöscht werden sie im Panel (mit Prüfung der Eingaben und Rückfrage beim Löschen). |
 | `fritzbox_network.set_guest_wifi_password` | Setzt das Passwort des Gast-WLANs: `password` (8 bis 63 Zeichen) oder, ohne Passwort, ein zufälliges der Länge `length` (8 bis 63, vorbelegt 12). Antwortet mit dem Passwort (`return_response`). Braucht das Recht „FRITZ!Box Einstellungen“. Die Integration schreibt das Passwort nicht ins Log; bei eingeschaltetem Debug-Logging für `fritzconnection` steht aber die Anfrage an die Box dort, und ein von dir angegebenes Passwort steht in Traces und im Ereignisprotokoll. |
 | `fritzbox_network.capture` | Startet einen Paketmitschnitt im Hintergrund: `interface` (Name der Schnittstelle in der Box, vorbelegt `1-lan`; die Liste zeigt das Panel unter Box › Mitschnitt), `duration` in Sekunden (5 bis 600) und `size` in MB, dazu wahlweise ein Paketfilter in `filter`. Mit einem Gerät als Ziel bleibt nur dessen Verkehr. Meldet einen Fehler, wenn schon ein Mitschnitt läuft. Die Datei erscheint im Panel unter Box › Mitschnitt. |
 | `fritzbox_network.ring_save` | Sichert, was ein Ringpuffer hält; er zeichnet weiter auf. Ohne Ziel der der Box, mit `all` alle laufenden; als Ziel auch das Gerät eines Repeaters oder eine seiner Ringpuffer-Entitäten. `delay` (0 bis 1790 Sekunden) zeichnet erst weiter auf; ein zweiter Aufruf während des Wartens kommt nicht dazu. Meldet einen Fehler, wenn keiner läuft. |
 | `fritzbox_network.remove_unavailable_vpn` | Entfernt die Entitäten von WireGuard-Verbindungen, die es auf der Box nicht mehr gibt (gelöschte oder umbenannte). Tut nichts, solange die Box keine Liste der Verbindungen nennt. |
+
+Beispiel: das Tablet für eine Stunde sperren.
+
+```yaml
+action: fritzbox_network.block_internet
+target:
+  entity_id: switch.tablet_internetzugang
+data:
+  duration:
+    hours: 1
+```
+
+Statt `duration` geht auch ein Ende, zum Beispiel `until: "2027-01-15 07:00:00"`. Freigeben geht über den Schalter „Internetzugang“; eine eigene Aktion dafür gibt es nicht. Ein neuer Aufruf ersetzt das bisherige Ende.
 
 ### Ereignisse
 
@@ -414,6 +428,33 @@ Welche Werte die Box liefert, hängt von Modell und Anschluss ab; was sie nicht 
 
 Die Steuerung ist aus und nennt den Grund, wenn dem Box-Benutzer das Recht „FRITZ!Box Einstellungen“ fehlt oder das Gerät keine IPv4-Adresse hat (Wake on LAN braucht keine). Entitäten, die in Home Assistant ausgeschaltet sind, schaltest du in der Karte **In Home Assistant** ein. Gibt es mehrere Boxen, wählst du oben rechts die Box.
 
+**Internet auf Zeit sperren.** Ein Gerät oder eine Gruppe hat für eine gewählte Zeit kein Internet und ist danach von allein wieder frei. Das braucht das Recht „FRITZ!Box Einstellungen“ und ein Gerät mit IPv4-Adresse, das Home Assistant als Gerät kennt.
+
+- **Ein Gerät:** Auf der Geräteseite **Sperren für …** wählen: 30 Minuten, 1 Stunde, 2 Stunden, Bis morgen 07:00 oder Bis zu einer Uhrzeit (die nächste solche Uhrzeit, heute oder morgen, in der Zeitzone von Home Assistant).
+- **Eine Gruppe:** Ist die Gruppe der Filter im Netzwerk, gibt es neben „Alle sperren“ den Knopf **Alle sperren für …**. Das Panel nennt vorher die Geräte. Bereits gesperrte werden übersprungen und genannt.
+- **Während der Sperre:** Die Geräteseite zeigt die Zeitsperre mit der restlichen Zeit und den Knöpfen **+30 Min.**, **Jetzt freigeben** und **Dauerhaft sperren**. In der Geräteliste steht „bis 18:30“ statt „Gesperrt“ (mit „morgen“ oder dem Datum, wenn das Ende nicht heute liegt).
+
+Regeln:
+
+- Ein Gerät, das die Box bereits als gesperrt meldet (durch den Schalter oder durch sein Zugangsprofil), bekommt keine Zeitsperre. Endet das Zeitfenster des Profils früher als gewünscht, ist das Gerät also auch früher wieder online.
+- Freigeben hebt eine Sperre durch das Zugangsprofil nicht auf.
+- Der Schalter auf „an“ oder **Jetzt freigeben** beendet die Zeitsperre. Der Schalter auf „aus“, **Dauerhaft sperren** oder **Alle sperren** macht daraus eine Sperre ohne Ende.
+- Wurde ein Gerät seit der letzten Abfrage in der Box gesperrt, kann daraus noch eine Zeitsperre werden; zum Ende wird es dann freigegeben.
+- Gibt man das Gerät in der Oberfläche der Box frei, vergisst die Integration die Zeitsperre.
+- Antwortet die Box auf den Sperrbefehl zu spät, meldet das Panel oder die Aktion einen Fehler und merkt sich kein neues Ende. War das Gerät noch nicht auf Zeit gesperrt und kam der Befehl trotzdem an, bleibt das Gerät gesperrt, bis du den Schalter einschaltest.
+- Wechselt das Gerät seine IP-Adresse, bleibt es gesperrt und wird über die neue freigegeben.
+- Neuladen und Neustarts ändern nichts am Ende. **Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.**
+- Ist die Box zum Ende nicht erreichbar, steht am Gerät **Freigabe steht aus**; die Integration versucht es nach jeder Abfrage erneut.
+- Wird die Integration deaktiviert oder entfernt, hebt sie vorher alle Zeitsperren auf, soweit die Box antwortet. Sonst nennt ein Hinweis unter Reparaturen, welche Geräte vielleicht gesperrt bleiben.
+
+Unter **Einstellungen → System → Reparaturen** können diese Hinweise erscheinen:
+
+| Hinweis | Bedeutung |
+|---------|-----------|
+| Eine Zeitsperre konnte nicht aufgehoben werden | Das Ende liegt mehr als 10 Minuten zurück und die Freigabe ist noch nicht gelungen. Box prüfen oder dort freigeben; verschwindet, sobald die Sperre aufgehoben ist. |
+| Eine Internetsperre wurde nicht selbsttätig aufgehoben | Die Box listet das Gerät nicht mehr, und seine Adresse gehört jetzt einem anderen. Sie wird nicht angefasst; falls nötig, in der Box freigeben. |
+| Ein Gerät ist vielleicht noch vom Internet gesperrt | Beim Deaktivieren oder Entfernen ließ sich die Sperre nicht aufheben. Das Gerät in der Box freigeben; danach kannst du den Hinweis ignorieren. |
+
 **Gruppen.** Eine Gruppe ist ein **Label** von Home Assistant, gesetzt auf dem Schalter „Internetzugang“ des Geräts (nicht auf dem Gerät: Ein Label am Gerät träfe auch den Prioritäts-Schalter). Auf der Geräteseite setzt du Gruppen mit einem Tipp oder legst eine neue an; das Label ist danach auch in Home Assistant selbst sichtbar und nutzbar. Im Netzwerk erscheint jede Gruppe mit Geräten im Menü „Mehr“ als Filter mit Zähler und als Gruppierung „Gruppe“. Ist eine Gruppe der Filter, steht oben ein Knopf **Alle sperren** (wenn alle online dürfen) oder **Alle freigeben** (sonst die gesperrten): Er nennt vorher die Geräte, und der Server schaltet genau diese Schalter, nicht „alles mit dem Label“. Dieselbe Gruppe geht in der Geräte-Karte (Option `label`) und im Zeitplan-Blueprint (Eingabe „Gruppe“). Ein Gerät ohne die Entität „Internetzugang“ kann in keiner Gruppe sein.
 
 **Verlauf.** Die Karte **Verlauf** der Geräteseite zeigt Signal (nur WLAN) und Rate für den letzten **Tag** oder die letzte **Woche** und das Datenvolumen von heute, 7 und 30 Tagen. Das zeichnet die Integration selbst auf, unabhängig von den Sensoren (alle fünf Minuten ein Punkt, für die Woche je Stunde), und behält es über Neustarts. **Logbuch in HA** und **Verlauf in HA** im Menü ⋯ führen ins Logbuch und in den Verlauf von Home Assistant für das Gerät. Dort stehen Roaming und Online-Zeiten; Signal und Rate haben in Home Assistant nur dann einen Verlauf, wenn du ihre Sensoren in den Geräteeinstellungen aktivierst (sie sind standardmäßig aus).
@@ -552,6 +593,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 
 - Die Daten kommen per Abfrage (Standard alle 30 Sekunden); eine Änderung erscheint daher verzögert. Die Box meldet manche Änderungen selbst erst nach etwa einer Minute.
 - Der Internetzugang lässt sich nur für Geräte mit IPv4-Adresse sperren; die Box sperrt nach Adresse.
+- Eine [Zeitsperre](#seitenpanel) hebt Home Assistant auf, nicht die Box: Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.
 - Was über TR-064 hinausgeht (VPN, Adressvergabe, Mitschnitt), wird aus der Weboberfläche der Box gelesen. AVM kann sie mit einem FRITZ!OS-Update ändern; die Entitäten sind dann nicht verfügbar oder bleiben leer, bis die Integration angepasst ist.
 - Die feste IPv4-Adresse eines Geräts wird über die Weboberfläche der Box geschrieben. Erfasst ist der Aufruf an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25; andere Modelle und Versionen können abweichen.
 - Private (zufällige) MAC-Adressen gelten nach einem Wechsel als neue Geräte.

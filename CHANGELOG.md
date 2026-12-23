@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Internet auf Zeit sperren**
+  - Auf der Geräteseite „Sperren für …“, für eine Gruppe „Alle sperren für …“: 30 Minuten, 1 oder 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit. Danach ist das Gerät von allein wieder frei.
+  - Neue Aktion `fritzbox_network.block_internet` mit `duration` oder `until`, höchstens 7 Tage.
+  - Das Ende steht am Gerät, in der Geräteliste und als Attribut `blocked_until` am Schalter „Internetzugang“; „+30 Min.“, „Jetzt freigeben“ und „Dauerhaft sperren“ ändern es.
+  - Bereits gesperrte Geräte (Schalter oder Zugangsprofil) bekommen keine Zeitsperre.
+  - Das Ende übersteht Neustarts. Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.
+  - Gelingt die Freigabe nicht, erscheint ein Hinweis unter Reparaturen. Beim Deaktivieren oder Entfernen der Integration werden Zeitsperren aufgehoben, soweit die Box antwortet.
 - **Panel: Filter anwenden und verlassen**
   - Die Leiste mit „Änderungen anwenden“ erscheint nur noch, wenn es etwas anzuwenden gibt.
   - Wer die Seite mit offenen Änderungen verlässt, wird gefragt: Anwenden, Verwerfen oder Weiter bearbeiten.

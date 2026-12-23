@@ -688,7 +688,7 @@
   "issues": {
     "timed_block_stuck": {
       "title": "Ein Gerät ist vielleicht noch vom Internet gesperrt",
-      "description": "Die Zeitsperre von {names} konnte beim Deaktivieren oder Entfernen der Integration nicht aufgehoben werden. Von allein endet sie nicht. Gib den Internetzugang in der FRITZ!Box frei; wenn du die Integration wieder aktivierst, hebt sie die Sperre zum Ende auf. Der Hinweis verschwindet, sobald das Gerät wieder frei ist."
+      "description": "Die Zeitsperre von {names} konnte beim Deaktivieren oder Entfernen der Integration nicht aufgehoben werden. Von allein endet sie nicht. Gib den Internetzugang in der FRITZ!Box frei; danach kannst du den Hinweis ignorieren. Hast du die Integration nur deaktiviert und aktivierst sie wieder, hebt sie die Sperre zum Ende auf."
     },
     "timed_block_overdue": {
       "title": "Eine Zeitsperre konnte nicht aufgehoben werden",

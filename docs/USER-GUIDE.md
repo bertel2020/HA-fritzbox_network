@@ -119,7 +119,7 @@ The box itself and its **repeaters** are never filtered.
 | Sensor | Last online | on | Timestamp of the last poll that saw the device; unknown while it is online. Changes only when going offline and survives a restart |
 | Sensor | Address assignment | on | Diagnostic: “Always the same” or “Handed out”. Created once the box has told; not for guest devices |
 | Sensor | Vendor | on | Diagnostic; from the MAC address, whatever the vendor option says. Only when the list knows one |
-| Switch | Internet access | on | On = may use the internet. Only with the right "FRITZ!Box settings" and only for devices with an IPv4 address. The box sometimes reports the change only after about a minute; the switch shows it at once until then. |
+| Switch | Internet access | on | On = may use the internet. Only with the right "FRITZ!Box settings" and only for devices with an IPv4 address. The box sometimes reports the change only after about a minute; the switch shows it at once until then. While a [timed block](#side-panel) runs, the attribute `blocked_until` gives its end. |
 | Switch | Automatic Wake on LAN | off | On = the box wakes the device itself when something from the network wants to reach it. Not for devices known to be on Wi-Fi (unless the option **Wake on LAN also for Wi-Fi devices** is on). The setting is not in the host list: every enabled switch asks the box on its own every 10 minutes, one after the other. The action is not verified against every firmware yet |
 | Switch | Priority | off | On = the router prefers the device when the line is busy. Only with the right. Set by IPv4 address like the internet access. The names of the action's arguments are read from the description the box gives, the action itself is not verified against every firmware yet |
 | Select | Access profile | off | The access profile of the box the device is in, for example "Kids". Only with the right and when the box lists profiles. Set by IPv4 address like the internet access; the profile names are read from the box every 20th poll. The box layout of the list is not verified against every firmware yet |
@@ -206,11 +206,25 @@ With several boxes, `config_entry_id` (the field "Box" in the editor) names the 
 |--------|--------------|
 | `fritzbox_network.set_name` | Renames the device in the FRITZ!Box itself (`name`). The name in Home Assistant follows if names are taken over; entity ids never change. Refused for devices whose name the box does not let change. |
 | `fritzbox_network.wake_on_lan` | Sends the Wake on LAN signal of the box to the device, without the (off by default) button. |
+| `fritzbox_network.block_internet` | [Blocks devices from the internet for a while](#side-panel); the access comes back on its own. The target is devices, entities, areas or labels of this integration, plus exactly one of `duration` or `until` (the end; without a time zone it is that of Home Assistant), 7 days at most. Needs the right "FRITZ!Box settings"; for administrators and automations only. Devices that are already blocked are left as they are; if every target is already blocked, the action reports an error. |
 | `fritzbox_network.set_route` | Switches a static IPv4 route of the box on or off (`network`, for example `10.8.0.0/24`, and `enabled`). Needs the right "FRITZ!Box settings" and no target; the box is asked afterwards whether the route has the state, and the action reports an error if not. The panel shows the routes under Network › Routes; they are added and deleted in the panel (the input is checked, deleting asks first). |
 | `fritzbox_network.set_guest_wifi_password` | Sets the password of the guest Wi-Fi: `password` (8 to 63 characters) or, without one, a random password of `length` characters (8 to 63, default 12). Answers with the password (`return_response`). Needs the right "FRITZ!Box settings". The integration does not write the password to the log; with debug logging on for `fritzconnection` the request to the box shows there, and a password you give is in traces and the event log. |
 | `fritzbox_network.capture` | Starts a packet capture in the background: `interface` (name of the interface in the box, preset `1-lan`; the panel lists them under Box › Capture), `duration` in seconds (5 to 600) and `size` in MB, optionally a packet filter in `filter`. With a device as the target only its traffic is kept. Fails if a capture is already running. The file appears in the panel under Box › Capture. |
 | `fritzbox_network.ring_save` | Keeps what a ring buffer holds; it goes on recording. Without a target the one of the box, with `all` every running one; as a target also the device of a repeater or one of its ring buffer entities. `delay` (0 to 1790 seconds) records on first; a second call during the wait adds nothing. Fails when none runs. |
 | `fritzbox_network.remove_unavailable_vpn` | Removes the entities of WireGuard connections that no longer exist on the box (deleted or renamed ones). Does nothing while the box tells no list of connections. |
+
+Example: block the tablet for one hour.
+
+```yaml
+action: fritzbox_network.block_internet
+target:
+  entity_id: switch.tablet_internet_access
+data:
+  duration:
+    hours: 1
+```
+
+Instead of `duration` you can give an end, for example `until: "2027-01-15 07:00:00"`. To allow the access again use the "Internet access" switch; there is no action of its own for that. A new call replaces the earlier end.
 
 ### Events
 
@@ -414,6 +428,33 @@ Which values the box gives depends on the model and the connection; what it does
 
 The controls are off and say why when the box user lacks the "FRITZ!Box settings" right or the device has no IPv4 address (Wake on LAN needs none). Entities that are switched off in Home Assistant you turn on in the **In Home Assistant** card. With more than one box you pick the box at the top right.
 
+**Blocking the internet for a while.** A device or a group has no internet for a chosen time and is free again on its own afterwards. This needs the right "FRITZ!Box settings" and a device with an IPv4 address that Home Assistant knows as a device.
+
+- **One device:** choose **Block for …** on the device page: 30 minutes, 1 hour, 2 hours, Until 07:00 tomorrow or Until a time (the next such time, today or tomorrow, in the time zone of Home Assistant).
+- **A group:** while the group is the filter in the network, the button **Block all for …** stands next to "Block all". The panel names the devices first. Those already blocked are skipped and named.
+- **While it runs:** the device page shows the timed block with the time left and the buttons **+30 min**, **Allow now** and **Block for good**. The device list says "until 18:30" instead of "Blocked" (with "tomorrow" or the date when the end is not today).
+
+Rules:
+
+- A device the box already reports as blocked (by the switch or by its access profile) gets no timed block. So if the time window of the profile ends earlier than you wanted, the device is online earlier too.
+- Allowing the access does not lift a block by the access profile.
+- The switch set to "on" or **Allow now** ends the timed block. The switch set to "off", **Block for good** or **Block all** turns it into a block without an end.
+- A device blocked in the box since the last poll can still be given a timed block; it is then allowed at its end.
+- If you allow the device in the interface of the box, the integration forgets the timed block.
+- If the box answers the block command too late, the panel or the action reports an error and no new end is remembered. If the device had no timed block yet and the command arrived nevertheless, the device stays blocked until you switch it on.
+- If the device changes its IP address, it stays blocked and is allowed through the new one.
+- Reloads and restarts do not change the end. **If Home Assistant is not running at the end, the device stays blocked until it runs again.**
+- If the box cannot be reached at the end, the device shows **Release pending**; the integration tries again after every poll.
+- When the integration is disabled or removed, it first lifts all timed blocks, as far as the box answers. Otherwise a repair names the devices that may stay blocked.
+
+These issues can appear under **Settings → System → Repairs**:
+
+| Issue | Meaning |
+|-------|---------|
+| A timed internet block could not be lifted | The end is more than 10 minutes ago and allowing the access has not worked yet. Check the box or allow it there; goes away once the block is lifted. |
+| An internet block was not lifted automatically | The box does not list the device any more and its address belongs to another one now. It is left alone; if needed, allow the device in the box. |
+| A device may still be blocked from the internet | The block could not be lifted while the integration was disabled or removed. Allow the device in the box; after that you can ignore the issue. |
+
 **Groups.** A group is a Home Assistant **label**, put on the "Internet access" switch of the device (not on the device: a label on the device would also reach the priority switch). On the device page you set groups with a tap or make a new one; the label is then also visible and usable in Home Assistant itself. In the network every group with devices appears in the "More" menu as a filter with a count and as the grouping "Group". While a group is the filter, a button at the top says **Block all** (when all may go online) or **Allow all** (otherwise the blocked ones): it names the devices first, and the server switches exactly those switches, not "everything with the label". The same group works in the devices card (option `label`) and in the schedule blueprint (input "Group"). A device without the "Internet access" entity cannot be in a group.
 
 **History.** The **History** card of the device page shows signal (Wi-Fi only) and rate for the last **day** or **week** and the data volume of today, 7 and 30 days. The integration records this itself, independently of the sensors (a point every five minutes, hourly for the week), and keeps it over restarts. **Logbook in HA** and **History in HA** in the ⋯ menu lead to the logbook and the history of Home Assistant for the device. Roaming and the times online are there; in Home Assistant signal and rate only have a history if you enable their sensors in the device settings (they are off by default).
@@ -552,6 +593,7 @@ The integration ships its own icon in the local directory `custom_components/fri
 
 - The data come by polling (default every 30 seconds), so a change shows up with a delay. The box itself reports some changes only after about a minute.
 - Internet access can only be blocked for devices with an IPv4 address; the box blocks by address.
+- A [timed block](#side-panel) is lifted by Home Assistant, not by the box: if Home Assistant is not running at the end, the device stays blocked until it runs again.
 - Anything beyond TR-064 (VPN, address assignment, capture) is read from the web interface of the box. AVM can change it with a FRITZ!OS update; the entities then become unavailable or stay empty until the integration is adapted.
 - The fixed IPv4 address of a device is written through the web interface of the box. The request was recorded on a FRITZ!Box 7590 AX with FRITZ!OS 8.25; other models and versions may differ.
 - Private (randomized) MAC addresses count as new devices when they change.
