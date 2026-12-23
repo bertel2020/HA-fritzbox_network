@@ -1662,6 +1662,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     // the open list of a device field stays where it was scrolled to
     const list = el.querySelector?.(".clist");
     const scrolled = list ? [list.id, list.scrollTop] : null;
+    // a table wider than the page stays where it was moved to sideways
+    const sideways = el.querySelector?.(".tablewrap")?.scrollLeft ?? 0;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
@@ -1688,6 +1690,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (caret) back?.setSelectionRange?.(...caret);
     const redrawn = scrolled?.[0] ? el.querySelector(`#${scrolled[0]}`) : null;
     if (redrawn) redrawn.scrollTop = scrolled[1];
+    const wrap = sideways ? el.querySelector(".tablewrap") : null;
+    if (wrap) wrap.scrollLeft = sideways;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -2491,7 +2495,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else if (state.sel) {
         this._afterBack = "search";
         this._leaveDevice();
-      } else root.querySelector("#q")?.focus();
+      } else {
+        // an open menu would lie over the search field
+        if (state.menu) this._setMenu(false, false);
+        if (state.colMenu) this._setColMenu(false, false);
+        root.querySelector("#q")?.focus();
+      }
       return;
     }
     if (state.sel && (event.key === "j" || event.key === "k")) {
@@ -2516,12 +2525,12 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Opens or closes the menu of the columns; open, the focus goes to its first column. */
-  _setColMenu(open) {
+  _setColMenu(open, focus = true) {
     this._endColDrag();
     this._state.colMenu = open;
     if (open) this._state.menu = false;
     this._update();
-    this.shadowRoot.querySelector(open ? "#colmenu [data-colon]" : "#colbtn")?.focus();
+    if (focus) this.shadowRoot.querySelector(open ? "#colmenu [data-colon]" : "#colbtn")?.focus();
   }
 
   /** Takes other columns for the device table; the menu stays open and the focus on the control with that key. */
@@ -2593,8 +2602,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       const menu = this.shadowRoot.querySelector("#colmenu");
       const box = menu.getBoundingClientRect();
       const edge = 36;
+      // in a low window the menu can reach below it, where no pointer gets
+      const bottom = Math.min(box.bottom, innerHeight);
       if (drag.y < box.top + edge) menu.scrollTop -= 6;
-      else if (drag.y > box.bottom - edge) menu.scrollTop += 6;
+      else if (drag.y > bottom - edge) menu.scrollTop += 6;
       this._markColDrag();
     };
     requestAnimationFrame(step);

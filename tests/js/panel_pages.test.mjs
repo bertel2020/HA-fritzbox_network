@@ -1598,6 +1598,63 @@ test("a change in the columns menu is kept, drawn, and the focus stays where it 
   }
 });
 
+/** Each drawing of the part makes a new scroller, which starts at its left edge as in a browser. */
+function newWraps(el) {
+  let html = el.innerHTML;
+  let wrap = null;
+  let drawn = 0;
+  const draw = (next) => {
+    html = next;
+    drawn += 1;
+    wrap = next.includes('class="tablewrap"') ? { scrollLeft: 0 } : null;
+  };
+  Object.defineProperty(el, "innerHTML", { get: () => html, set: draw });
+  const find = el.querySelector.bind(el);
+  el.querySelector = (sel) => (sel === ".tablewrap" ? wrap : find(sel));
+  draw(html);
+  return { get wrap() { return wrap; }, get drawn() { return drawn; } };
+}
+
+test("a table scrolled sideways stays there when it is drawn anew", () => {
+  const { p, root, click } = columnPanel();
+  p._state.data.clients = Array.from({ length: 60 }, (_, i) => ({ id: `d${i}`, name: `Device ${i}`, ip: `192.0.2.${i + 1}`, mac: `02:00:00:00:00:${String(i).padStart(2, "0")}`, online: true, link_type: "lan" }));
+  p._update();
+  const body = newWraps(root.els["#body"]);
+  body.wrap.scrollLeft = 300;
+  const stays = (what, change) => {
+    const before = body.drawn;
+    change();
+    assert.equal(body.drawn, before + 1, `${what}: drawn anew`);
+    assert.equal(body.wrap.scrollLeft, 300, what);
+  };
+  stays("changed address", () => {
+    p._state.data.clients[0].ip = "192.0.2.200";
+    p._update();
+  });
+  stays("next page", () => click({ act: "page-next" }));
+  stays("sorting", () => click({ sort: "ip" }));
+  stays("columns", () => p._setColumns([{ id: "mac", on: true }], "col-on-mac"));
+  // a view without a table has nothing to restore
+  p._state.view = "map";
+  p._update();
+  assert.equal(body.wrap, null);
+  p._state.view = "list";
+  p._update();
+  assert.equal(body.wrap.scrollLeft, 0);
+});
+
+test("/ closes an open menu before the focus goes to the search behind it", () => {
+  for (const [act, open, host] of [["columns", "colMenu", "#colhost"], ["menu", "menu", "#menuhost"]]) {
+    const { p, root, focused, click } = columnPanel();
+    click({ act });
+    assert.equal(p._state[open], true);
+    p._onKey({ key: "/", target: { dataset: {}, tagName: "BUTTON" }, preventDefault() {} });
+    assert.equal(p._state[open], false);
+    assert.equal(root.els[host].innerHTML, "");
+    assert.equal(focused.at(-1), "#q");
+  }
+});
+
 /** The columns menu open, its rows 40 px high from y = 0 on; `scroll` moves them up as the scrolled menu does. */
 function dragPanel() {
   const made = columnPanel();
@@ -1703,6 +1760,7 @@ test("only the main button on a grip drags, and a closed or redrawn menu ends it
 test("a grip pressed near the edge of a scrolling menu does not move its column until the pointer moves", () => {
   const frames = [];
   globalThis.requestAnimationFrame = (step) => frames.push(step);
+  globalThis.innerHeight = 800;
   try {
     const { p, root, place, press, move, release, order } = dragPanel();
     const run = (n) => {
@@ -1727,6 +1785,17 @@ test("a grip pressed near the edge of a scrolling menu does not move its column 
     assert.equal(place.scroll, 48);
     release(190);
     assert.equal(order(), "ip,link,rate,history,last,traffic,mac,vendor");
+    // in a low window the menu reaches below it: its visible lower edge counts
+    globalThis.innerHeight = 150;
+    place.scroll = 0;
+    press("ip");
+    move(100);
+    run(8);
+    assert.equal(place.scroll, 0);
+    move(130);
+    run(8);
+    assert.equal(place.scroll, 48);
+    release(130, "pointercancel");
     // a menu that goes while the grip is only held ends the drag too
     place.scroll = 0;
     press("ip");
@@ -1734,6 +1803,7 @@ test("a grip pressed near the edge of a scrolling menu does not move its column 
     run(1);
     assert.equal(p._state.colDrag, null);
   } finally {
+    delete globalThis.innerHeight;
     delete globalThis.requestAnimationFrame;
   }
 });
