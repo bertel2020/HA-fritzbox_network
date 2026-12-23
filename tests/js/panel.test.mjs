@@ -1411,6 +1411,41 @@ test("drawing the page anew leaves the export dialog where it was scrolled to", 
   assert.equal(dialog.scrollTop, 90);
 });
 
+test("the page is drawn without error when the scrolled export dialog is closed", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  let dialog = { scrollTop: 90 };
+  let focused = 0;
+  const el = {
+    contains: () => false,
+    querySelector: (sel) => (sel === "#a-export .dialog" ? dialog : null),
+    querySelectorAll: () => [],
+    set innerHTML(value) {
+      dialog = null;
+    },
+  };
+  p._html = {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => (sel === '[data-aexport="open"]' ? { focus: () => focused++ } : el), activeElement: null } });
+  p._state = { addr: { exportOpen: true } };
+  p._renderAddresses = () => p._set("addresses-view", "<div></div>");
+  p._closeExport();
+  assert.equal(focused, 1);
+});
+
+test("the hits count every address the search marks on the map, also a free one with a note", () => {
+  const own = { ...lan.own, notes: { "192.168.79.77": "Keller <frei>" } };
+  const addr = { status: "ready", network: lan.network, own, fixed: lan.fixed, filter: "all", query: "keller", view: "map", sel: null, blockMessage: "", progress: null };
+  const draw = (more) => addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { ...addr, ...more }, clients: lan.clients, nodes: lan.nodes });
+  const html = draw({});
+  assert.match(html, /class="nhits"[^>]*><span>1 Treffer<\/span><button class="njump" data-aip="77"[^>]*><span class="mono">\.77<\/span><span class="nn">Keller &lt;frei&gt;<\/span>/);
+  assert.equal((html.match(/<button class="nc(?![^"]*dim)[ "]/g) ?? []).length, 1);
+  // by address: what somebody has or has noted stands before the free ones
+  const many = draw({ query: "192.168.79." });
+  const hits = many.slice(many.indexOf('class="nhits"'), many.indexOf('class="nmap'));
+  assert.match(hits, /256 Treffer/);
+  assert.match(hits, /data-aip="1"[\s\S]*data-aip="10"[\s\S]*data-aip="37"[\s\S]*data-aip="45"[\s\S]*data-aip="77"/);
+  assert.match(hits, /und 248 weitere/);
+});
+
 const addressMap = await import(`${base}panel-address-map.js`);
 
 test("the map marks entries, what stands out, old entries and groups, and outlines a range tried out", () => {

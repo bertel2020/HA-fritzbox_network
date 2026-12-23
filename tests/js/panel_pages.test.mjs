@@ -824,6 +824,20 @@ test("/ searches the devices from every page: it opens the list and puts the foc
   }
 });
 
+test("leaving the address page closes its export dialog", () => {
+  const before = globalThis.location;
+  globalThis.location = { hash: "#/box", replace() {} };
+  try {
+    const { p } = makePanel({}, "addresses");
+    p._state.addr.exportOpen = true;
+    p._onHash();
+    assert.equal(p._state.tab, "box");
+    assert.equal(p._state.addr.exportOpen, false);
+  } finally {
+    globalThis.location = before;
+  }
+});
+
 // ---------- the "more" menu of a device ----------
 
 test("the more menu of a device is as wide as its items, not as its 40 px button", async () => {

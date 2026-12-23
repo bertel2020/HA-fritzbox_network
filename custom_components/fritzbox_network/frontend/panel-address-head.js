@@ -167,19 +167,22 @@ export function groupsHtml(m, ctx) {
 const SHOWN_HITS = 8;
 
 /**
- * What the search finds, as buttons under the filters: the addresses of the block shown that the filter
- * lets through, then those of the other blocks of a larger network. Empty while nothing is searched.
+ * What the search finds, as buttons under the filters: every address of the block shown that the map marks
+ * (those somebody has or has noted first), then the hits of the other blocks of a larger network. Empty
+ * while nothing is searched.
  */
 export function hitsHtml(m, ctx, all) {
   const { t, own, query } = ctx;
   if (!String(query ?? "").trim()) return "";
   const a = t.addr;
   const x = a.hits;
-  const here = m.cells.filter((c) => (c.device || c.entry || c.old) && matches(m, c, ctx));
+  const noteOf = (c) => own.notes?.[`${m.baseText}${c.n}`];
+  const bare = (c) => Number(["free", "na"].includes(c.state) && !c.old && !noteOf(c));
+  const here = m.cells.filter((c) => matches(m, c, ctx)).sort((x, y) => bare(x) - bare(y) || x.n - y.n);
   const there = elsewhere(m, all, query);
   const button = (attr, k, ip, name) => `<button class="njump" ${attr} data-k="${k}"><span class="mono">${ip}</span><span class="nn">${escapeHtml(name)}</span></button>`;
   const more = (list) => (list.length > SHOWN_HITS ? `<span>${escapeHtml(fill(x.more, { n: list.length - SHOWN_HITS }))}</span>` : "");
-  const nameOf = (c) => (c.device ? displayName(c.device, own) : c.entry ? c.entry.name || a.states[c.entry.kind] : oldNames(c.old, own));
+  const nameOf = (c) => (c.device ? displayName(c.device, own) : c.entry ? c.entry.name || a.states[c.entry.kind] : c.old ? oldNames(c.old, own) : noteOf(c) || a.states[c.state]);
   const found = here.slice(0, SHOWN_HITS).map((c) => button(`data-aip="${c.n}"`, `hit-${c.n}`, `.${c.n}`, nameOf(c))).join("");
   const away = there.slice(0, SHOWN_HITS).map((r) => button(`data-ablock="${escapeHtml(r.net)}" data-an="${r.n}"`, `else-${escapeHtml(r.ip)}`, escapeHtml(r.ip), r.name || a.nobody)).join("");
   return `<div class="nhits"><span>${escapeHtml(here.length === 1 ? x.one : fill(x.many, { n: here.length }))}</span>${found}${more(here)}${away ? `<span class="br">${escapeHtml(fill(x.elsewhere, { n: there.length }))}</span>${away}${more(there)}` : ""}</div>`;

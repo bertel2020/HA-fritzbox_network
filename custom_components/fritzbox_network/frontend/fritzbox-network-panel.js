@@ -595,6 +595,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._seenHash = globalThis.location.hash;
       if (entered && state.tab === "wlan") this._dropSecret();
       if (entered && state.tab === "phone") this._phoneStop();
+      // a dialog left open would swallow the next Escape and be there again on return
+      if (entered && state.tab === "addresses") state.addr.exportOpen = false;
       state.tab = next.tab;
       state.sel = next.device;
       state.menu = state.colMenu = false;
@@ -1813,7 +1815,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (wrap) wrap.scrollLeft = sideways;
     const side = column ? el.querySelector(".nside") : null;
     if (side) side.scrollTop = column;
-    if (exporting) el.querySelector("#a-export .dialog").scrollTop = exporting;
+    const sheet = exporting ? el.querySelector("#a-export .dialog") : null;
+    if (sheet) sheet.scrollTop = exporting;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
