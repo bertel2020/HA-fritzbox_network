@@ -672,6 +672,14 @@
     }
   },
   "issues": {
+    "timed_block_overdue": {
+      "title": "A timed internet block could not be lifted",
+      "description": "The time of the internet block is over, but the FRITZ!Box could not be told to allow access again: {names}. The integration keeps trying after every poll. Check that the box is reachable, or allow access in the box itself. The issue goes away once the block is lifted."
+    },
+    "timed_block_foreign_ip": {
+      "title": "An internet block was not lifted automatically",
+      "description": "The device {mac} had a timed internet block and is no longer listed by the box. Its address {ip} belongs to another device now, so it was left as it is. If the device is still blocked, allow its access in the FRITZ!Box."
+    },
     "missing_rights": {
       "title": "Missing rights for the FRITZ!Box user",
       "description": "The user \"{user}\" may not change settings. The devices are shown, but the internet access switches and the Wake on LAN buttons are not created. Give the user the right \"FRITZ!Box settings\" under System > FRITZ!Box Users."

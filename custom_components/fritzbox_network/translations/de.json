@@ -672,6 +672,14 @@
     }
   },
   "issues": {
+    "timed_block_overdue": {
+      "title": "Eine Zeitsperre konnte nicht aufgehoben werden",
+      "description": "Die Zeit der Internetsperre ist abgelaufen, aber die FRITZ!Box konnte den Zugang noch nicht wieder freigeben: {names}. Die Integration versucht es nach jeder Abfrage erneut. Prüfe, ob die Box erreichbar ist, oder gib den Zugang in der Box selbst frei. Der Hinweis verschwindet, sobald die Sperre aufgehoben ist."
+    },
+    "timed_block_foreign_ip": {
+      "title": "Eine Internetsperre wurde nicht selbsttätig aufgehoben",
+      "description": "Das Gerät {mac} hatte eine Zeitsperre und wird von der Box nicht mehr gelistet. Seine Adresse {ip} gehört jetzt einem anderen Gerät und wurde deshalb nicht angefasst. Falls das Gerät noch gesperrt ist, gib den Zugang in der FRITZ!Box frei."
+    },
     "missing_rights": {
       "title": "Fehlende Rechte des FRITZ!Box-Benutzers",
       "description": "Der Benutzer \"{user}\" darf keine Einstellungen ändern. Die Geräte werden angezeigt, aber die Schalter für den Internetzugang und die Wake-on-LAN-Buttons werden nicht angelegt. Gib dem Benutzer unter System > FRITZ!Box-Benutzer das Recht \"FRITZ!Box Einstellungen\"."

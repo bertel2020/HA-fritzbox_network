@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .api import FritzNetworkClient
 from .const import DOMAIN
+from .models import Host
+
+_LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
+
+ISSUE_OVERDUE = "timed_block_overdue"
+ISSUE_FOREIGN_IP = "timed_block_foreign_ip"
+# how long after its end a block that could not be lifted becomes a repair
+OVERDUE_AFTER = timedelta(minutes=10)
 
 
 @dataclass(frozen=True)
@@ -132,3 +143,108 @@ class TimedBlocks:
 
     async def _async_save(self) -> None:
         await self._store.async_save({"blocks": [_as_dict(block) for block in self.all()]})
+
+
+def release_target(block: TimedBlock, hosts: Mapping[str, Host]) -> tuple[str | None, bool]:
+    """The address to allow to lift a block, and whether the remembered one is another device's.
+
+    The box's block follows the device, so it is the address the device has now. A device the box
+    does not list any more has only the remembered one, which is never allowed once another device
+    carries it. ``hosts`` is the whole list of the box and must not be empty.
+    """
+    if (host := hosts.get(block.mac)) is not None:
+        return host.ip or None, False
+    if any(other.ip == block.ip for other in hosts.values()):
+        return None, True
+    return block.ip, False
+
+
+async def async_lift_all(
+    hass: HomeAssistant, client: FritzNetworkClient, blocks: TimedBlocks
+) -> list[TimedBlock]:
+    """Lift all blocks because the integration goes: it is disabled or removed.
+
+    What the box does not take stays stored, errors are only logged. Returns the blocks dropped
+    because their address is another device's now.
+    """
+    foreign_blocks: list[TimedBlock] = []
+    if not blocks.all():
+        return foreign_blocks
+    try:
+        hosts = {h.mac: h for h in await hass.async_add_executor_job(client.get_hosts)}
+    except Exception as err:  # noqa: BLE001 - whatever it is: the box cannot be asked
+        _LOGGER.warning("The timed internet blocks could not be lifted: %s", err)
+        return foreign_blocks
+    if not hosts:
+        _LOGGER.warning("The timed internet blocks could not be lifted: the box lists no device")
+        return foreign_blocks
+    for block in blocks.all():
+        ip, foreign = release_target(block, hosts)
+        try:
+            if foreign:
+                _LOGGER.warning(
+                    "%s of the blocked device %s belongs to another one now; it stays as it is",
+                    block.ip,
+                    block.mac,
+                )
+                foreign_blocks.append(block)
+            elif ip is None:
+                _LOGGER.warning("The timed internet block of %s could not be lifted", block.mac)
+                continue
+            else:
+                await hass.async_add_executor_job(client.set_internet_access, ip, True)
+            await blocks.async_drop(block.mac)
+        except Exception as err:  # noqa: BLE001 - one device must not stop the others
+            _LOGGER.warning("Lifting the internet block of %s failed: %s", block.mac, err)
+    return foreign_blocks
+
+
+@callback
+def async_update_overdue_issue(hass: HomeAssistant, entry_id: str, names: list[str]) -> None:
+    """A repair while blocks that ended some time ago are still not lifted."""
+    issue_id = f"{ISSUE_OVERDUE}_{entry_id}"
+    if not names:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_OVERDUE,
+        translation_placeholders={"names": ", ".join(sorted(names, key=str.lower))},
+    )
+
+
+@callback
+def async_create_foreign_issue(hass: HomeAssistant, entry_id: str, block: TimedBlock) -> None:
+    """A repair for a block given up because its address is another device's now.
+
+    Kept over restarts: nothing is stored that would raise it again.
+    """
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_FOREIGN_IP}_{entry_id}_{block.mac}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_FOREIGN_IP,
+        translation_placeholders={"ip": block.ip, "mac": block.mac},
+    )
+
+
+@callback
+def async_delete_foreign_issue(hass: HomeAssistant, entry_id: str, mac: str) -> None:
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FOREIGN_IP}_{entry_id}_{mac}")
+
+
+@callback
+def async_remove_block_issues(hass: HomeAssistant, entry_id: str) -> None:
+    """All repairs of the blocks of an entry that is removed."""
+    async_update_overdue_issue(hass, entry_id, [])
+    prefix = f"{ISSUE_FOREIGN_IP}_{entry_id}_"
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefix):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)

@@ -78,6 +78,12 @@ from .repairs import (
 )
 from .repeater import RepeaterCoordinator, async_remove_repeater_issues, repeater_macs
 from .services import async_register as async_register_services
+from .timed_block import (
+    TimedBlocks,
+    async_lift_all,
+    async_remove_block_issues,
+    async_update_overdue_issue,
+)
 from .utilization import UtilizationMonitor
 from .vendor import async_load as async_load_vendors
 from .websocket_api import async_register as async_register_websocket
@@ -136,9 +142,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntr
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
-    """Set up FRITZ!Box network from a config entry."""
-    client = FritzNetworkClient(
+def _client_of(entry: FritzNetworkConfigEntry) -> FritzNetworkClient:
+    return FritzNetworkClient(
         host=entry.data[CONF_HOST],
         port=entry.data.get(CONF_PORT),
         username=entry.data[CONF_USERNAME],
@@ -146,6 +151,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
         use_tls=entry.data.get(CONF_USE_TLS, False),
         verify_tls=entry.data.get(CONF_VERIFY_TLS, False),
     )
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
+    """Set up FRITZ!Box network from a config entry."""
+    client = _client_of(entry)
 
     def _connect() -> tuple[str | None, bool]:
         client.connect()
@@ -192,6 +202,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     )
     await coordinator.async_load_blocks()
     entry.async_on_unload(coordinator.blocks.async_stop)
+    entry.async_on_unload(lambda: async_update_overdue_issue(hass, entry.entry_id, []))
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures
@@ -397,6 +408,9 @@ async def _async_update_listener(hass: HomeAssistant, entry: FritzNetworkConfigE
 
 async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.disabled_by:
+        # a disabled integration would never lift a timed block; a reload keeps them
+        await entry.runtime_data.async_lift_blocks()
     if unloaded:
         # the panel is told: its subscription belongs to the coordinator that goes,
         # whatever the reason (options, reload by hand, reauth, reconfigure)
@@ -409,9 +423,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """Delete what the integration kept for the box: histories, address notes,
-    known devices and captures."""
+    """Lift the timed blocks, then delete what the integration kept for the box: histories,
+    address notes, known devices and captures."""
     async_remove_repeater_issues(hass, entry.entry_id)
+    await _async_lift_blocks_of_removed(hass, entry)
+    async_remove_block_issues(hass, entry.entry_id)
     for name in (
         "history",
         "latency",
@@ -426,6 +442,21 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
     await hass.async_add_executor_job(shutil.rmtree, captures, True)
+
+
+async def _async_lift_blocks_of_removed(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry
+) -> None:
+    """The entry is unloaded by now, so this connects on its own; errors are only logged."""
+    try:
+        blocks = await TimedBlocks.async_load(hass, entry.entry_id)
+        if not blocks.all():
+            return
+        client = _client_of(entry)
+        await hass.async_add_executor_job(client.connect)
+        await async_lift_all(hass, client, blocks)
+    except Exception as err:  # noqa: BLE001 - the removal goes on whatever the box does
+        _LOGGER.warning("The timed internet blocks could not be lifted: %s", err)
 
 
 async def async_remove_config_entry_device(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import datetime, timedelta
 import logging
@@ -96,7 +96,16 @@ from .models import (
     parse_vpn,
 )
 from .routes import RouteRefused, home_network, validate_route
-from .timed_block import TimedBlock, TimedBlocks
+from .timed_block import (
+    OVERDUE_AFTER,
+    TimedBlock,
+    TimedBlocks,
+    async_create_foreign_issue,
+    async_delete_foreign_issue,
+    async_lift_all,
+    async_update_overdue_issue,
+    release_target,
+)
 from .utilization import UtilizationMonitor
 from .vendor import vendor_of
 
@@ -152,11 +161,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # internet access, so that of two requests the last one wins
         self.blocks: TimedBlocks | None = None
         self._access_lock = asyncio.Lock()
-        # polls are numbered as they start: only one that started after a release was sent can
-        # confirm it. mac -> the number of the last poll started before the release
+        # polls are numbered as they start: a list read before a block was sent does not show it.
+        # mac -> the number of the last poll started before the block
         self._polls_started = 0
         self._hosts_poll = 0  # the poll that read all_hosts
-        self._release_sent: dict[str, int] = {}
+        self._block_sent: dict[str, int] = {}
         self.utilization_history: UtilizationMonitor | None = None
         # Unfiltered host list: the options flow offers it for selection.
         self.all_hosts: dict[str, Host] = {}
@@ -1291,6 +1300,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         finally:
             self.deleted_macs.discard(mac)
 
+    async def _async_shielded[T](self, coro: Coroutine[Any, Any, T], name: str) -> T:
+        """Run what switches the internet access to its end, also if the caller gives up.
+
+        A cancelled caller would free the lock while its box call is still under way, which could
+        then arrive after the next one: the last request must win.
+        """
+        return await asyncio.shield(
+            self.config_entry.async_create_task(self.hass, coro, f"{DOMAIN}_{name}")
+        )
+
     async def async_set_internet_access(self, host: Host, allowed: bool) -> None:
         """Switch the internet access for good: a timed block of the device is over."""
 
@@ -1298,12 +1317,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             async with self._access_lock:
                 await self._async_call_by_ip(host, allowed, self.client.set_internet_access)
                 await self.blocks.async_drop(host.mac)
+                self._async_update_blocks_issue()
                 await self._async_show_now(host.mac, "wan_access", allowed, refresh=False)
 
-        # shielded: a caller that gives up must not leave the timer of a block that is over
-        await asyncio.shield(
-            self.config_entry.async_create_task(self.hass, _switch(), f"{DOMAIN}_internet_access")
-        )
+        await self._async_shielded(_switch(), "internet_access")
         await self.async_request_refresh()
 
     async def async_load_blocks(self) -> None:
@@ -1312,15 +1329,23 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.blocks.async_watch(self.hass, self._async_end_block)
 
     def blocked_until(self, mac: str) -> datetime | None:
-        """The end of the timed block of a device; kept until the box lists it as free."""
+        """The end of the timed block of a device; kept until it is lifted."""
         block = self.blocks.get(mac)
         return block.until if block else None
+
+    def release_pending(self, mac: str) -> bool:
+        """Whether the block of a device has ended but could not be lifted yet."""
+        block = self.blocks.get(mac)
+        return block is not None and block.until <= dt_util.utcnow()
 
     async def async_block_until(self, host: Host, until: datetime) -> bool:
         """Block the internet access of a device until a time.
 
         False, with nothing done, for a device that is blocked for good.
         """
+        return await self._async_shielded(self._async_block_until(host, until), "block_until")
+
+    async def _async_block_until(self, host: Host, until: datetime) -> bool:
         async with self._access_lock:
             # what it is now: the caller may have waited for another request
             host = self.data.hosts.get(host.mac, host)
@@ -1331,7 +1356,6 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             previous = self.blocks.get(host.mac)
             if previous is None and host.wan_access is False:
                 return False
-            self._release_sent.pop(host.mac, None)
             # stored first: a block the box has but nobody remembers would never end
             await self.blocks.async_put(TimedBlock(host.mac, host.ip, until))
             try:
@@ -1343,6 +1367,9 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     await self.blocks.async_put(previous)
                 raise
             # the box has the block now: what fails from here on must not forget it
+            self._block_sent[host.mac] = self._polls_started
+            async_delete_foreign_issue(self.hass, self.config_entry.entry_id, host.mac)
+            self._async_update_blocks_issue()
             await self._async_show_now(host.mac, "wan_access", False)
             return True
 
@@ -1351,64 +1378,119 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
         False if there is none or the box could not be told; then it is tried after every poll.
         """
+        return await self._async_shielded(self._async_release(mac), "release")
+
+    async def _async_release(self, mac: str) -> bool:
         async with self._access_lock:
             if (block := self.blocks.get(mac)) is None:
                 return False
             now = dt_util.utcnow()
             if block.until > now:
-                await self.blocks.async_put(replace(block, until=now))
-            return await self._async_send_release(mac)
+                block = replace(block, until=now)
+                await self.blocks.async_put(block)
+            return await self._async_send_release(block)
 
     async def _async_end_block(self, mac: str) -> None:
         """The timer of a block ran out."""
+        await self._async_shielded(self._async_ended(mac), "end_block")
+
+    async def _async_ended(self, mac: str) -> None:
         async with self._access_lock:
             block = self.blocks.get(mac)
-            # replaced or gone while this waited, or a poll was first and has sent the release
-            if block is None or block.until > dt_util.utcnow() or mac in self._release_sent:
+            # replaced or gone while this waited
+            if block is None or block.until > dt_util.utcnow():
                 return
-            if not await self._async_send_release(mac):
+            if not await self._async_send_release(block) and self.blocks.get(mac):
                 _LOGGER.warning(
                     "The timed internet block of %s could not be lifted yet; trying again", mac
                 )
 
     async def async_reconcile_blocks(self) -> None:
-        """After a poll: lift the blocks that have ended, forget those the box lists as free."""
-        async with self._access_lock:
-            now = dt_util.utcnow()
-            for block in self.blocks.all():
-                sent = self._release_sent.get(block.mac)
-                # a list read before the release was sent says nothing about it
-                if block.until > now or (sent is not None and self._hosts_poll <= sent):
-                    continue
-                # the list as polled, without what is only shown until the box lists it
-                host = self.all_hosts.get(block.mac)
-                if sent is not None and host is not None and host.wan_access is True:
-                    del self._release_sent[block.mac]
-                    await self.blocks.async_drop(block.mac)
-                else:
-                    # no extra poll: a box that stays blocked would be asked without a pause
-                    await self._async_send_release(block.mac, refresh=False)
+        """After a poll: lift the blocks that are due, forget those released in the box."""
+        await self._async_shielded(self._async_reconcile(), "reconcile")
 
-    async def _async_send_release(self, mac: str, *, refresh: bool = True) -> bool:
-        """Allow the internet access of a device whose block has ended."""
-        host = self.all_hosts.get(mac)
-        if host is None or not host.ip:
+    async def _async_reconcile(self) -> None:
+        async with self._access_lock:
+            # an empty list says nothing about any device
+            if self.all_hosts:
+                now = dt_util.utcnow()
+                for block in self.blocks.all():
+                    try:
+                        await self._async_reconcile_block(block, now)
+                    except Exception:
+                        _LOGGER.exception("Checking the internet block of %s failed", block.mac)
+            self._async_update_blocks_issue()
+
+    async def _async_reconcile_block(self, block: TimedBlock, now: datetime) -> None:
+        # the list as polled, without what is only shown until the box lists it
+        host = self.all_hosts.get(block.mac)
+        if host is None or block.until <= now:
+            # no extra poll: a box that does not answer would be asked without a pause
+            await self._async_send_release(block, refresh=False)
+        elif (
+            host.wan_access is True
+            # free because it was released in the box, not because the block is not listed yet
+            and (block.mac, "wan_access") not in self._overrides
+            and self._hosts_poll > self._block_sent.get(block.mac, 0)
+        ):
+            await self.blocks.async_drop(block.mac)
+
+    async def _async_send_release(self, block: TimedBlock, *, refresh: bool = True) -> bool:
+        """Lift a block and drop it; False if that has to be tried again or cannot be done."""
+        if not self.all_hosts:
             return False
-        sent = self._polls_started
+        host = self.all_hosts.get(block.mac)
+        ip, foreign = release_target(block, self.all_hosts)
+        if foreign:
+            async_create_foreign_issue(self.hass, self.config_entry.entry_id, block)
+            await self.blocks.async_drop(block.mac)
+            self._async_update_blocks_issue()
+            return False
+        if ip is None:
+            return False
         try:
-            await self._async_set_by_ip(
-                host, "wan_access", True, self.client.set_internet_access, refresh=refresh
-            )
+            if host is None:
+                await self.hass.async_add_executor_job(self.client.set_internet_access, ip, True)
+            else:
+                await self._async_call_by_ip(host, True, self.client.set_internet_access)
         except (HomeAssistantError, *ACTION_ERRORS) as err:
-            _LOGGER.debug("Lifting the internet block of %s failed: %s", mac, err)
+            _LOGGER.debug("Lifting the internet block of %s failed: %s", block.mac, err)
             return False
-        self._release_sent[mac] = sent
+        # done once the box took it: a device an access profile blocks stays listed as blocked
+        await self.blocks.async_drop(block.mac)
+        self._async_update_blocks_issue()
+        if host is not None:
+            await self._async_show_now(block.mac, "wan_access", True, refresh=refresh)
         return True
+
+    async def async_lift_blocks(self) -> None:
+        """Lift all timed blocks: the integration is being disabled."""
+
+        async def _lift() -> None:
+            async with self._access_lock:
+                for block in await async_lift_all(self.hass, self.client, self.blocks):
+                    async_create_foreign_issue(self.hass, self.config_entry.entry_id, block)
+
+        await self._async_shielded(_lift(), "lift_blocks")
+
+    @callback
+    def _async_update_blocks_issue(self) -> None:
+        now = dt_util.utcnow()
+        overdue = [
+            host.name if (host := self.all_hosts.get(block.mac)) else block.mac
+            for block in self.blocks.all()
+            if now - block.until >= OVERDUE_AFTER
+        ]
+        async_update_overdue_issue(self.hass, self.config_entry.entry_id, overdue)
 
     @callback
     def _async_refresh_finished(self) -> None:
-        """Look after the timed blocks after each poll that worked."""
-        if self.last_update_success and self.blocks and self.blocks.all():
+        """Look after the timed blocks after each poll."""
+        if not self.blocks or not self.blocks.all():
+            return
+        # also after a poll that failed: a box that does not answer is a reason a block is overdue
+        self._async_update_blocks_issue()
+        if self.last_update_success:
             self.config_entry.async_create_task(
                 self.hass, self.async_reconcile_blocks(), f"{DOMAIN}_reconcile_blocks"
             )
