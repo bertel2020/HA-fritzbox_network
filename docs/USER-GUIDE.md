@@ -441,7 +441,8 @@ Rules:
 - The switch set to "on" or **Allow now** ends the timed block. The switch set to "off", **Block for good** or **Block all** turns it into a block without an end.
 - A device blocked in the box since the last poll can still be given a timed block; it is then allowed at its end.
 - If you allow the device in the interface of the box, the integration forgets the timed block.
-- If the box answers the block command too late, the panel or the action reports an error and no new end is remembered. If the device had no timed block yet and the command arrived nevertheless, the device stays blocked until you switch it on.
+- If the box does not answer the block command, the panel or the action reports an error. The integration remembers the end all the same, because the command may have arrived: then the device is allowed at its end; if the box lists it as free instead, the timed block is forgotten shortly after. A device that had a timed block already keeps the old end.
+- With several devices, a failure of one does not stop the others; the message names those that failed.
 - If the device changes its IP address, it stays blocked and is allowed through the new one.
 - Reloads and restarts do not change the end. **If Home Assistant is not running at the end, the device stays blocked until it runs again.**
 - If the box cannot be reached at the end, the device shows **Release pending**; the integration tries again after every poll.
@@ -454,6 +455,7 @@ These issues can appear under **Settings → System → Repairs**:
 | A timed internet block could not be lifted | The end is more than 10 minutes ago and allowing the access has not worked yet. Check the box or allow it there; goes away once the block is lifted. |
 | An internet block was not lifted automatically | The box does not list the device any more and its address belongs to another one now. It is left alone; if needed, allow the device in the box. |
 | A device may still be blocked from the internet | The block could not be lifted while the integration was disabled or removed. Allow the device in the box; after that you can ignore the issue. |
+| A timed internet block cannot be lifted at the moment | The integration could not be started (box not reachable, login refused) while devices have a timed block. It is lifted once the integration runs again; if you disable the integration before that, allow the devices in the box. |
 
 **Groups.** A group is a Home Assistant **label**, put on the "Internet access" switch of the device (not on the device: a label on the device would also reach the priority switch). On the device page you set groups with a tap or make a new one; the label is then also visible and usable in Home Assistant itself. In the network every group with devices appears in the "More" menu as a filter with a count and as the grouping "Group". While a group is the filter, a button at the top says **Block all** (when all may go online) or **Allow all** (otherwise the blocked ones): it names the devices first, and the server switches exactly those switches, not "everything with the label". The same group works in the devices card (option `label`) and in the schedule blueprint (input "Group"). A device without the "Internet access" entity cannot be in a group.
 
@@ -592,7 +594,7 @@ The integration ships its own icon in the local directory `custom_components/fri
 ## Known limitations
 
 - The data come by polling (default every 30 seconds), so a change shows up with a delay. The box itself reports some changes only after about a minute.
-- Internet access can only be blocked for devices with an IPv4 address; the box blocks by address.
+- Internet access can only be blocked for devices with an IPv4 address; the box takes the command by address, the block then follows the device.
 - A [timed block](#side-panel) is lifted by Home Assistant, not by the box: if Home Assistant is not running at the end, the device stays blocked until it runs again.
 - Anything beyond TR-064 (VPN, address assignment, capture) is read from the web interface of the box. AVM can change it with a FRITZ!OS update; the entities then become unavailable or stay empty until the integration is adapted.
 - The fixed IPv4 address of a device is written through the web interface of the box. The request was recorded on a FRITZ!Box 7590 AX with FRITZ!OS 8.25; other models and versions may differ.
@@ -614,7 +616,7 @@ The integration ships its own icon in the local directory `custom_components/fri
 | A device is missing | Check the device filter, guest network, private MACs and the option for offline devices; look under "Hidden devices" |
 | A deleted device comes back | It was online, or it was shown again in the options. A device you also delete in the FRITZ!Box from the panel is new again when it next connects; if you delete it in the box's own web interface, it stays known. |
 | The internet access switch shows the old state | The box sometimes reports changes only after about a minute; the switch shows the new position at once until then |
-| Internet access cannot be switched | The device needs an IPv4 address; IPv6-only devices cannot be blocked. The box blocks by address: if the address changed since the last update, the switch refuses and works again after the next update |
+| Internet access cannot be switched | The device needs an IPv4 address; IPv6-only devices cannot be blocked. The box takes the command by address (the block then follows the device): if the address changed since the last update, the switch refuses and works again after the next update |
 | A device appears twice | It has two MAC addresses (LAN and WLAN), or a private MAC has changed; delete the extra device or hide it with the filter |
 | The capture says "no data" | The interface had no traffic in that time (guest network, unused ports) or does not exist; choose another or record longer |
 | A filtered capture is listed as "failed" | No packet matched until its end, or the box refused the expression; the list gives the reason |

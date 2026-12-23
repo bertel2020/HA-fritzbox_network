@@ -683,6 +683,9 @@
     },
     "block_in_past": {
       "message": "The end of the block has to be in the future."
+    },
+    "block_failed": {
+      "message": "The internet access of these devices could not be blocked: {names}. The other devices were handled; details are in the log."
     }
   },
   "issues": {
@@ -760,6 +763,10 @@
           "not_controlled": "This repeater is not controlled from here any more."
         }
       }
+    },
+    "timed_block_unconnected": {
+      "title": "A timed internet block cannot be lifted at the moment",
+      "description": "The integration could not be started, for example because the FRITZ!Box did not answer or refused the login. These devices have a timed internet block: {names}. As long as the integration is not running, the block is not lifted at its end; it is lifted once the integration runs again. If you disable the integration before that, the block will not end on its own: allow the internet access in the FRITZ!Box."
     }
   },
   "services": {

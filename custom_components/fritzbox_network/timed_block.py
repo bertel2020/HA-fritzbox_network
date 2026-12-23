@@ -29,21 +29,18 @@ STORAGE_VERSION = 1
 ISSUE_OVERDUE = "timed_block_overdue"
 ISSUE_FOREIGN_IP = "timed_block_foreign_ip"
 ISSUE_STUCK = "timed_block_stuck"
+ISSUE_UNCONNECTED = "timed_block_unconnected"
 # how long after its end a block that could not be lifted becomes a repair
 OVERDUE_AFTER = timedelta(minutes=10)
 
 
 @dataclass(frozen=True)
 class TimedBlock:
-    """A device without internet access until a time.
-
-    ip is the address that was blocked, old_ips are earlier ones of the same block.
-    """
+    """A device without internet access until a time; ip is the address that was blocked."""
 
     mac: str
     ip: str
     until: datetime
-    old_ips: tuple[str, ...] = ()
 
 
 def _as_dict(block: TimedBlock) -> dict[str, Any]:
@@ -51,7 +48,6 @@ def _as_dict(block: TimedBlock) -> dict[str, Any]:
         "mac": block.mac,
         "ip": block.ip,
         "until": block.until.isoformat(),
-        "old_ips": list(block.old_ips),
     }
 
 
@@ -60,15 +56,14 @@ def _from_dict(item: Any) -> TimedBlock | None:
     try:
         mac, ip = item["mac"], item["ip"]
         until = dt_util.parse_datetime(item["until"])
-        old_ips = tuple(item.get("old_ips", ()))
     except (KeyError, TypeError, ValueError):
         return None
     # without a time zone it cannot be compared with the clock
     if until is None or until.tzinfo is None:
         return None
-    if not all(isinstance(value, str) for value in (mac, ip, *old_ips)):
+    if not (isinstance(mac, str) and isinstance(ip, str)):
         return None
-    return TimedBlock(mac, ip, until, old_ips)
+    return TimedBlock(mac, ip, until)
 
 
 class TimedBlocks:
@@ -81,10 +76,11 @@ class TimedBlocks:
     def __init__(self, store: Store, blocks: list[TimedBlock]) -> None:
         self._store = store
         self._blocks = {block.mac: block for block in blocks}
-        # set while watching: who is told that a block ends, and the timers by MAC
+        # set while watching: who is told that a block ends or is overdue, and the timers by MAC
         self._hass: HomeAssistant | None = None
         self._on_end: Callable[[str], Awaitable[None]] | None = None
-        self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._on_overdue: Callable[[], None] | None = None
+        self._timers: dict[str, list[CALLBACK_TYPE]] = {}
 
     @classmethod
     async def async_load(cls, hass: HomeAssistant, entry_id: str) -> TimedBlocks:
@@ -93,7 +89,14 @@ class TimedBlocks:
         items = stored.get("blocks") if isinstance(stored, dict) else None
         if not isinstance(items, list):
             items = []
-        return cls(store, [block for item in items if (block := _from_dict(item))])
+        blocks = [block for item in items if (block := _from_dict(item))]
+        if len(blocks) < len(items):
+            _LOGGER.warning(
+                "%s stored timed internet block(s) cannot be read; allow the devices in the"
+                " FRITZ!Box if they are still blocked",
+                len(items) - len(blocks),
+            )
+        return cls(store, blocks)
 
     def get(self, mac: str) -> TimedBlock | None:
         return self._blocks.get(mac)
@@ -102,37 +105,52 @@ class TimedBlocks:
         return list(self._blocks.values())
 
     @callback
-    def async_watch(self, hass: HomeAssistant, on_end: Callable[[str], Awaitable[None]]) -> None:
-        """Call ``on_end`` with the MAC when a block ends, until ``async_stop``.
+    def async_watch(
+        self,
+        hass: HomeAssistant,
+        on_end: Callable[[str], Awaitable[None]],
+        on_overdue: Callable[[], None],
+    ) -> None:
+        """Call ``on_end`` with the MAC when a block ends and ``on_overdue`` when one is still
+        there ``OVERDUE_AFTER`` later, until ``async_stop``.
 
-        A block that has ended already gets no timer: the polls take care of it.
+        A block that has ended already gets no end timer: the polls take care of it. The overdue
+        one does not depend on them: after a refused login there are no more polls.
         """
-        self._hass, self._on_end = hass, on_end
+        self._hass, self._on_end, self._on_overdue = hass, on_end, on_overdue
         for block in self.all():
             self._arm(block)
 
     @callback
     def async_stop(self) -> None:
         """Cancel all timers; the blocks stay stored."""
-        self._on_end = None
+        self._on_end = self._on_overdue = None
         for mac in list(self._timers):
             self._disarm(mac)
 
     @callback
     def _arm(self, block: TimedBlock) -> None:
         self._disarm(block.mac)
-        if (on_end := self._on_end) is None or block.until <= dt_util.utcnow():
+        if (on_end := self._on_end) is None or (on_overdue := self._on_overdue) is None:
             return
+        now = dt_util.utcnow()
 
-        async def _end(now: datetime) -> None:
-            self._timers.pop(block.mac, None)
+        async def _end(_: datetime) -> None:
             await on_end(block.mac)
 
-        self._timers[block.mac] = async_track_point_in_utc_time(self._hass, _end, block.until)
+        @callback
+        def _overdue(_: datetime) -> None:
+            on_overdue()
+
+        self._timers[block.mac] = [
+            async_track_point_in_utc_time(self._hass, action, when)
+            for action, when in ((_end, block.until), (_overdue, block.until + OVERDUE_AFTER))
+            if when > now
+        ]
 
     @callback
     def _disarm(self, mac: str) -> None:
-        if cancel := self._timers.pop(mac, None):
+        for cancel in self._timers.pop(mac, ()):
             cancel()
 
     async def async_put(self, block: TimedBlock) -> None:
@@ -248,15 +266,43 @@ def async_create_foreign_issue(hass: HomeAssistant, entry_id: str, block: TimedB
 
 
 @callback
+def block_name(hass: HomeAssistant, entry_id: str, mac: str) -> str:
+    """The name of a device while the box cannot be asked."""
+    device = dr.async_get(hass).async_get_device_by_connection(
+        (CONNECTION_NETWORK_MAC, mac), entry_id
+    )
+    return (device and (device.name_by_user or device.name)) or mac
+
+
+@callback
+def async_update_unconnected_issue(hass: HomeAssistant, entry_id: str, names: list[str]) -> None:
+    """A repair while blocks are open and the integration cannot be set up.
+
+    Kept over restarts: a disabled entry raises it no more.
+    """
+    issue_id = f"{ISSUE_UNCONNECTED}_{entry_id}"
+    if not names:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_UNCONNECTED,
+        translation_placeholders={"names": ", ".join(sorted(names, key=str.lower))},
+    )
+
+
+@callback
 def async_create_stuck_issue(hass: HomeAssistant, entry_id: str, block: TimedBlock) -> None:
     """A repair for a block that stays because the integration is going and the box is not reached.
 
     Kept over restarts: no integration is left running that would raise it again.
     """
-    device = dr.async_get(hass).async_get_device_by_connection(
-        (CONNECTION_NETWORK_MAC, block.mac), entry_id
-    )
-    name = (device and (device.name_by_user or device.name)) or block.mac
+    name = block_name(hass, entry_id, block.mac)
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -300,6 +346,7 @@ def async_delete_settled_issues(
 def async_remove_block_issues(hass: HomeAssistant, entry_id: str) -> None:
     """All repairs of the blocks of an entry that is removed."""
     async_update_overdue_issue(hass, entry_id, [])
+    async_update_unconnected_issue(hass, entry_id, [])
     prefixes = tuple(f"{key}_{entry_id}_" for key in (ISSUE_FOREIGN_IP, ISSUE_STUCK))
     for domain, issue_id in list(ir.async_get(hass).issues):
         if domain == DOMAIN and issue_id.startswith(prefixes):

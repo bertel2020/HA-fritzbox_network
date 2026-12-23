@@ -441,7 +441,8 @@ Regeln:
 - Der Schalter auf „an“ oder **Jetzt freigeben** beendet die Zeitsperre. Der Schalter auf „aus“, **Dauerhaft sperren** oder **Alle sperren** macht daraus eine Sperre ohne Ende.
 - Wurde ein Gerät seit der letzten Abfrage in der Box gesperrt, kann daraus noch eine Zeitsperre werden; zum Ende wird es dann freigegeben.
 - Gibt man das Gerät in der Oberfläche der Box frei, vergisst die Integration die Zeitsperre.
-- Antwortet die Box auf den Sperrbefehl zu spät, meldet das Panel oder die Aktion einen Fehler und merkt sich kein neues Ende. War das Gerät noch nicht auf Zeit gesperrt und kam der Befehl trotzdem an, bleibt das Gerät gesperrt, bis du den Schalter einschaltest.
+- Antwortet die Box nicht auf den Sperrbefehl, meldet das Panel oder die Aktion einen Fehler. Die Integration merkt sich das Ende trotzdem, weil der Befehl angekommen sein kann: Dann wird das Gerät zum Ende freigegeben; führt die Box es stattdessen als frei, wird die Zeitsperre kurz darauf vergessen. War das Gerät schon auf Zeit gesperrt, bleibt das alte Ende.
+- Sind mehrere Geräte betroffen und scheitert eines, werden die übrigen trotzdem gesperrt; die Meldung nennt die gescheiterten.
 - Wechselt das Gerät seine IP-Adresse, bleibt es gesperrt und wird über die neue freigegeben.
 - Neuladen und Neustarts ändern nichts am Ende. **Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.**
 - Ist die Box zum Ende nicht erreichbar, steht am Gerät **Freigabe steht aus**; die Integration versucht es nach jeder Abfrage erneut.
@@ -454,6 +455,7 @@ Unter **Einstellungen → System → Reparaturen** können diese Hinweise ersche
 | Eine Zeitsperre konnte nicht aufgehoben werden | Das Ende liegt mehr als 10 Minuten zurück und die Freigabe ist noch nicht gelungen. Box prüfen oder dort freigeben; verschwindet, sobald die Sperre aufgehoben ist. |
 | Eine Internetsperre wurde nicht selbsttätig aufgehoben | Die Box listet das Gerät nicht mehr, und seine Adresse gehört jetzt einem anderen. Sie wird nicht angefasst; falls nötig, in der Box freigeben. |
 | Ein Gerät ist vielleicht noch vom Internet gesperrt | Beim Deaktivieren oder Entfernen ließ sich die Sperre nicht aufheben. Das Gerät in der Box freigeben; danach kannst du den Hinweis ignorieren. |
+| Eine Zeitsperre kann gerade nicht aufgehoben werden | Die Integration konnte nicht gestartet werden (Box nicht erreichbar, Anmeldung abgelehnt), während Geräte eine Zeitsperre haben. Sie wird aufgehoben, sobald die Integration wieder läuft; deaktivierst du sie vorher, gib die Geräte in der Box frei. |
 
 **Gruppen.** Eine Gruppe ist ein **Label** von Home Assistant, gesetzt auf dem Schalter „Internetzugang“ des Geräts (nicht auf dem Gerät: Ein Label am Gerät träfe auch den Prioritäts-Schalter). Auf der Geräteseite setzt du Gruppen mit einem Tipp oder legst eine neue an; das Label ist danach auch in Home Assistant selbst sichtbar und nutzbar. Im Netzwerk erscheint jede Gruppe mit Geräten im Menü „Mehr“ als Filter mit Zähler und als Gruppierung „Gruppe“. Ist eine Gruppe der Filter, steht oben ein Knopf **Alle sperren** (wenn alle online dürfen) oder **Alle freigeben** (sonst die gesperrten): Er nennt vorher die Geräte, und der Server schaltet genau diese Schalter, nicht „alles mit dem Label“. Dieselbe Gruppe geht in der Geräte-Karte (Option `label`) und im Zeitplan-Blueprint (Eingabe „Gruppe“). Ein Gerät ohne die Entität „Internetzugang“ kann in keiner Gruppe sein.
 
@@ -592,7 +594,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 ## Bekannte Einschränkungen
 
 - Die Daten kommen per Abfrage (Standard alle 30 Sekunden); eine Änderung erscheint daher verzögert. Die Box meldet manche Änderungen selbst erst nach etwa einer Minute.
-- Der Internetzugang lässt sich nur für Geräte mit IPv4-Adresse sperren; die Box sperrt nach Adresse.
+- Der Internetzugang lässt sich nur für Geräte mit IPv4-Adresse sperren; die Box nimmt den Befehl über die Adresse an, die Sperre folgt dann dem Gerät.
 - Eine [Zeitsperre](#seitenpanel) hebt Home Assistant auf, nicht die Box: Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.
 - Was über TR-064 hinausgeht (VPN, Adressvergabe, Mitschnitt), wird aus der Weboberfläche der Box gelesen. AVM kann sie mit einem FRITZ!OS-Update ändern; die Entitäten sind dann nicht verfügbar oder bleiben leer, bis die Integration angepasst ist.
 - Die feste IPv4-Adresse eines Geräts wird über die Weboberfläche der Box geschrieben. Erfasst ist der Aufruf an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25; andere Modelle und Versionen können abweichen.
@@ -614,7 +616,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 | Ein Gerät fehlt | Gerätefilter, Gastnetz, private MACs und die Option für Offline-Geräte prüfen; unter „Ausgeblendete Geräte“ nachsehen |
 | Ein gelöschtes Gerät kommt zurück | Es war online, oder es wurde in den Optionen wieder eingeblendet. Ein Gerät, das du im Panel auch in der FRITZ!Box löschst, ist beim nächsten Verbinden wieder neu; löschst du es in der Oberfläche der Box, bleibt es bekannt. |
 | Der Schalter für den Internetzugang zeigt den alten Zustand | Die Box meldet Änderungen manchmal erst nach etwa einer Minute; der Schalter zeigt die neue Stellung bis dahin sofort |
-| Internetzugang lässt sich nicht schalten | Das Gerät braucht eine IPv4-Adresse; reine IPv6-Geräte lassen sich nicht sperren. Die Box sperrt über die Adresse: Hat sie sich seit der letzten Aktualisierung geändert, lehnt der Schalter ab und funktioniert nach der nächsten Aktualisierung wieder |
+| Internetzugang lässt sich nicht schalten | Das Gerät braucht eine IPv4-Adresse; reine IPv6-Geräte lassen sich nicht sperren. Die Box nimmt den Befehl über die Adresse an (die Sperre folgt dann dem Gerät): Hat sie sich seit der letzten Aktualisierung geändert, lehnt der Schalter ab und funktioniert nach der nächsten Aktualisierung wieder |
 | Ein Gerät steht doppelt | Es hat zwei MAC-Adressen (LAN und WLAN), oder eine private MAC hat gewechselt; das überzählige Gerät löschen oder per Filter ausblenden |
 | Der Mitschnitt meldet „keine Daten“ | Die Schnittstelle hatte in der Zeit keinen Verkehr (Gastnetz, ungenutzte Anschlüsse) oder es gibt sie nicht; eine andere wählen oder länger aufzeichnen |
 | Ein gefilterter Mitschnitt steht als „fehlgeschlagen“ da | Bis zum Ende passte kein Paket, oder die Box hat den Ausdruck abgelehnt; der Grund steht in der Liste |

@@ -6,13 +6,21 @@ from datetime import UTC, datetime, timedelta
 import threading
 import time
 from unittest.mock import patch
+from xml.etree.ElementTree import ParseError
 
+from fritzconnection.core.exceptions import (
+    FritzAuthorizationError,
+    FritzConnectionException,
+    FritzSecurityError,
+    FritzServiceError,
+)
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+import requests
 
 from custom_components.fritzbox_network.const import DOMAIN, WAN_OVERRIDE_SECONDS
 from custom_components.fritzbox_network.timed_block import TimedBlock, TimedBlocks
@@ -24,7 +32,7 @@ UNTIL = datetime(2026, 12, 23, 7, 0, tzinfo=UTC)
 
 async def test_put_survives_a_reload_of_the_store(hass, hass_storage):
     blocks = await TimedBlocks.async_load(hass, "entry1")
-    block = TimedBlock(WLAN, "192.168.178.30", UNTIL, ("192.168.178.29",))
+    block = TimedBlock(WLAN, "192.168.178.30", UNTIL)
     await blocks.async_put(block)
 
     assert "fritzbox_network.blocks.entry1" in hass_storage
@@ -44,7 +52,7 @@ async def test_drop_removes(hass, hass_storage):
     assert [b.mac for b in reloaded.all()] == [LAN]
 
 
-async def test_damaged_store_loads_what_is_readable(hass, hass_storage):
+async def test_damaged_store_loads_what_is_readable(hass, hass_storage, caplog):
     good = {"mac": LAN, "ip": "192.168.178.31", "until": UNTIL.isoformat(), "old_ips": []}
     hass_storage["fritzbox_network.blocks.entry1"] = {
         "version": 1,
@@ -63,6 +71,7 @@ async def test_damaged_store_loads_what_is_readable(hass, hass_storage):
     blocks = await TimedBlocks.async_load(hass, "entry1")
 
     assert blocks.all() == [TimedBlock(LAN, "192.168.178.31", UNTIL)]
+    assert caplog.text.count("stored timed internet block") == 1
 
 
 async def _setup(hass, entry):
@@ -147,20 +156,197 @@ async def test_block_is_stored_before_the_box_is_asked(
     assert seen == [[WLAN]]
 
 
-async def test_failed_block_leaves_nothing_behind(hass, fake_client, entry, freezer):
+def _raising(error):
+    def _set(*args):
+        raise error
+
+    return _set
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError("box is away"),
+        requests.ReadTimeout("no answer"),
+        requests.ConnectionError("reset"),
+        ParseError("half an answer"),
+    ],
+)
+@pytest.mark.parametrize("arrived", [True, False])
+async def test_block_without_an_answer_is_remembered(
+    hass, fake_client, entry, freezer, error, arrived
+):
+    """The box may have carried the command out: the block must not be left without an end."""
     coordinator = await _setup(hass, entry)
+    host = coordinator.data.hosts[WLAN]
+    until = dt_util.utcnow() + timedelta(hours=1)
+    working = fake_client.set_internet_access
+    fake_client.set_internet_access = _raising(error)
 
-    def _set(ip, allowed):
-        raise OSError("box is away")
+    with pytest.raises(type(error)):
+        await coordinator.async_block_until(host, until)
+    fake_client.set_internet_access = working
+    assert coordinator.blocked_until(WLAN) == until
+    if arrived:
+        _set_access(fake_client, WLAN, False)
 
-    fake_client.set_internet_access = _set
-    with pytest.raises(OSError):
+    await _poll(hass, coordinator, freezer)
+    assert coordinator.blocked_until(WLAN) == until
+    freezer.tick(timedelta(seconds=WAN_OVERRIDE_SECONDS))
+    await _poll(hass, coordinator, freezer)
+
+    if not arrived:
+        assert coordinator.blocked_until(WLAN) is None
+        return
+    await _pass_time(hass, freezer, timedelta(hours=1))
+    assert _switched(fake_client)[-1] == ("internet", host.ip, True)
+    assert coordinator.blocked_until(WLAN) is None
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        ("set_internet_access", FritzServiceError("refused")),
+        ("set_internet_access", FritzSecurityError("not allowed")),
+        ("set_internet_access", FritzConnectionException("refused")),
+        # before the block command: nothing was sent
+        ("get_host_ip", OSError("box is away")),
+        ("get_host_ip", None),
+    ],
+)
+async def test_refused_block_leaves_nothing_behind(hass, fake_client, entry, call, error):
+    coordinator = await _setup(hass, entry)
+    setattr(fake_client, call, _raising(error) if error else lambda mac: "192.168.178.99")
+
+    with pytest.raises(type(error) if error else HomeAssistantError):
         await coordinator.async_block_until(
             coordinator.data.hosts[WLAN], dt_util.utcnow() + timedelta(hours=1)
         )
 
-    assert coordinator.blocked_until(WLAN) is None
     assert coordinator.blocks.all() == []
+
+
+async def test_refresh_after_block_and_release_is_outside_the_lock(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _setup(hass, entry)
+    locked = []
+
+    async def _refresh():
+        locked.append(coordinator._access_lock.locked())
+
+    with patch.object(coordinator, "async_request_refresh", _refresh):
+        host = coordinator.data.hosts[WLAN]
+        await coordinator.async_block_until(host, dt_util.utcnow() + timedelta(hours=1))
+        await coordinator.async_release(WLAN)
+        await coordinator.async_block_until(
+            coordinator.data.hosts[OFFLINE], dt_util.utcnow() + timedelta(seconds=5)
+        )
+        await _pass_time(hass, freezer, timedelta(seconds=6))
+
+    assert locked == [False] * 4
+
+
+def _box_refuses_login(fake_client):
+    """From now on the login fails, after which Home Assistant stops polling."""
+    fake_client.set_internet_access = _refuse
+    fake_client.get_hosts = _raising(FritzAuthorizationError("login"))
+
+
+async def test_overdue_repair_without_any_further_poll(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry)
+    host = coordinator.data.hosts[WLAN]
+    await coordinator.async_block_until(host, dt_util.utcnow() + timedelta(hours=1))
+    _box_refuses_login(fake_client)
+
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    assert _issue(hass, entry, "timed_block_overdue") is None
+    await _pass_time(hass, freezer, timedelta(minutes=10))
+
+    assert _issue(hass, entry, "timed_block_overdue").translation_placeholders == {
+        "names": host.name
+    }
+
+
+@pytest.mark.parametrize("ended", [timedelta(minutes=5), timedelta(minutes=15)])
+async def test_overdue_repair_for_a_block_loaded_at_setup(
+    hass, hass_storage, fake_client, entry, freezer, ended
+):
+    _store_block(hass_storage, entry, dt_util.utcnow() - ended)
+    fake_client.set_internet_access = _refuse
+    await _setup(hass, entry)
+    fake_client.get_hosts = _raising(FritzAuthorizationError("login"))
+
+    await _pass_time(hass, freezer, timedelta(minutes=6))
+
+    assert _issue(hass, entry, "timed_block_overdue") is not None
+
+
+def _store_block(hass_storage, entry, until):
+    key = f"fritzbox_network.blocks.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"blocks": [{"mac": WLAN, "ip": "192.168.178.30", "until": until.isoformat()}]},
+    }
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        ("connect", OSError("box is away")),
+        ("connect", FritzAuthorizationError("login")),
+        ("get_hosts", OSError("box is away")),
+    ],
+)
+async def test_failed_setup_leaves_a_repair_for_open_blocks(
+    hass, hass_storage, fake_client, entry, call, error
+):
+    _store_block(hass_storage, entry, dt_util.utcnow() + timedelta(hours=1))
+    working = getattr(fake_client, call)
+    setattr(fake_client, call, _raising(error))
+
+    await _setup_failing(hass, entry)
+
+    issue = _issue(hass, entry, "timed_block_unconnected")
+    assert issue.is_persistent
+    assert issue.translation_placeholders == {"names": WLAN}
+
+    # disabling while the setup is retried does not unload anything: the repair stays
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _issue(hass, entry, "timed_block_unconnected") is not None
+
+    setattr(fake_client, call, working)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert _issue(hass, entry, "timed_block_unconnected") is None
+
+
+async def _setup_failing(hass, entry):
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_failed_setup_without_blocks_has_no_repair(hass, fake_client, entry):
+    fake_client.connect = _raising(OSError("box is away"))
+    await _setup_failing(hass, entry)
+    assert _issue(hass, entry, "timed_block_unconnected") is None
+
+
+async def test_removing_a_never_connected_entry_removes_the_repair(
+    hass, hass_storage, fake_client, entry
+):
+    _store_block(hass_storage, entry, dt_util.utcnow() + timedelta(hours=1))
+    working = fake_client.connect
+    fake_client.connect = _raising(OSError("box is away"))
+    await _setup_failing(hass, entry)
+    fake_client.connect = working
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _issue(hass, entry, "timed_block_unconnected") is None
 
 
 async def test_failed_new_end_keeps_the_old_one(hass, fake_client, entry, freezer):

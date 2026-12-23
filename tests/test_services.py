@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import patch
 
+from fritzconnection.core.exceptions import FritzServiceError
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -465,3 +466,24 @@ async def test_block_internet_with_two_boxes_only_the_devices_box(hass, fake_cli
     assert _switched(other) == [("internet", _ip(other, WLAN), False)]
     assert coordinator.blocked_until(WLAN) is None
     assert second.runtime_data.blocked_until(WLAN) is not None
+
+
+async def test_block_internet_tries_every_device_and_names_the_failed(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry)
+    bad, record = _ip(fake_client, WLAN), fake_client.set_internet_access
+
+    def _set(ip, allowed):
+        if ip == bad:
+            raise FritzServiceError("refused")
+        record(ip, allowed)
+
+    fake_client.set_internet_access = _set
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _block(hass, entry, WLAN, OTHER, duration={"hours": 1})
+
+    assert err.value.translation_key == "block_failed"
+    assert err.value.translation_placeholders == {"names": coordinator.data.hosts[WLAN].name}
+    assert _switched(fake_client) == [("internet", _ip(fake_client, OTHER), False)]
+    assert coordinator.blocked_until(OTHER) is not None
+    assert coordinator.blocked_until(WLAN) is None

@@ -84,6 +84,8 @@ from .timed_block import (
     async_lift_all,
     async_remove_block_issues,
     async_update_overdue_issue,
+    async_update_unconnected_issue,
+    block_name,
 )
 from .utilization import UtilizationMonitor
 from .vendor import async_load as async_load_vendors
@@ -156,6 +158,31 @@ def _client_of(entry: FritzNetworkConfigEntry) -> FritzNetworkClient:
 
 async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
     """Set up FRITZ!Box network from a config entry."""
+    try:
+        await _async_set_up(hass, entry)
+    except Exception:
+        # nothing lifts an open block while the entry is not set up
+        await _async_warn_blocked(hass, entry)
+        raise
+    async_update_unconnected_issue(hass, entry.entry_id, [])
+    return True
+
+
+async def _async_warn_blocked(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+    """A repair naming the devices with a timed block, as the integration could not be set up.
+
+    Kept over restarts and left when the entry is disabled while the setup is retried.
+    """
+    try:
+        blocks = await TimedBlocks.async_load(hass, entry.entry_id)
+    except Exception as err:  # noqa: BLE001 - the setup has to report its own error
+        _LOGGER.warning("The timed internet blocks could not be read: %s", err)
+        return
+    names = [block_name(hass, entry.entry_id, block.mac) for block in blocks.all()]
+    async_update_unconnected_issue(hass, entry.entry_id, names)
+
+
+async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
     client = _client_of(entry)
 
     def _connect() -> tuple[str | None, bool]:
@@ -274,7 +301,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     # the first poll left out what the web interface of the box tells; read it now, not 30 s later
     entry.async_create_task(hass, coordinator.async_refresh(), "fritzbox_network_second_poll")
     _setup_stale_check(hass, entry)
-    return True
 
 
 @callback

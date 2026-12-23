@@ -683,6 +683,9 @@
     },
     "block_in_past": {
       "message": "Das Ende der Sperre muss in der Zukunft liegen."
+    },
+    "block_failed": {
+      "message": "Der Internetzugang dieser Geräte konnte nicht gesperrt werden: {names}. Die übrigen Geräte wurden bearbeitet; Einzelheiten stehen im Protokoll."
     }
   },
   "issues": {
@@ -760,6 +763,10 @@
           "not_controlled": "Dieser Repeater wird nicht mehr von hier gesteuert."
         }
       }
+    },
+    "timed_block_unconnected": {
+      "title": "Eine Zeitsperre kann gerade nicht aufgehoben werden",
+      "description": "Die Integration konnte nicht gestartet werden, zum Beispiel weil die FRITZ!Box nicht geantwortet oder die Anmeldung abgelehnt hat. Diese Geräte haben eine Zeitsperre: {names}. Solange die Integration nicht läuft, wird die Sperre zum Ende nicht aufgehoben; das geschieht, sobald sie wieder läuft. Deaktivierst du die Integration vorher, endet die Sperre nicht von allein: Gib den Internetzugang in der FRITZ!Box frei."
     }
   },
   "services": {

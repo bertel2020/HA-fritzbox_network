@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -47,6 +48,8 @@ from .const import (
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .models import Host, client_uid, split_client_uid
+
+_LOGGER = logging.getLogger(__name__)
 
 NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
 
@@ -284,12 +287,26 @@ async def _async_block_internet(call: ServiceCall) -> None:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="block_too_long")
     until = now + length
     blocked = False
+    failed: list[str] = []
     # by the device too: the panel blocks devices whose switch is disabled
-    for coordinator, host in await _async_targets(call.hass, call, by_device=True):
-        _require_rights(coordinator)
-        # False: blocked for good already, which a timed block must never lift
-        if await _async_failing(coordinator.async_block_until(host, until)):
-            blocked = True
+    targets = await _async_targets(call.hass, call, by_device=True)
+    for coordinator, host in targets:
+        try:
+            _require_rights(coordinator)
+            # False: blocked for good already, which a timed block must never lift
+            if await _async_failing(coordinator.async_block_until(host, until)):
+                blocked = True
+        except Exception as err:  # noqa: BLE001 - one device must not leave the others free
+            if len(targets) == 1:
+                raise  # its own message says why
+            _LOGGER.warning("Blocking the internet access of %s failed: %s", host.mac, err)
+            failed.append(host.name)
+    if failed:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="block_failed",
+            translation_placeholders={"names": ", ".join(failed)},
+        )
     if not blocked:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="already_blocked")
 
