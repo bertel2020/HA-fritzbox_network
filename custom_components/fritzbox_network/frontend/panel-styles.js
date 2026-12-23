@@ -87,7 +87,7 @@ export const PANEL_CSS = `
   @container app (min-width: 1181px) { .header-end { margin-left: -24px; } }
   .intlink { text-decoration: none; }
   .intlink[hidden] { display: none; }
-  /* Manage, as in Device Proxy: a sidebar with groups beside the page; on a narrow screen a list of the
+  /* The settings: a sidebar with groups beside the page; on a narrow screen a list of the
      pages with what each is set to, then one page with the way back */
   .side { display: flex; flex-direction: column; gap: 14px; }
   .sidetabs { display: contents; }

@@ -6,10 +6,8 @@ All notable changes to this integration are recorded here.
 
 ### Added
 
-- **Panel: settings as in EnOcean Eltako**
-  - "Manage" is now called "Settings" and has that heading; the link to the integration stands in its own group "Home Assistant".
-  - The buttons under "Support" are taller and narrower, a little further apart; the star is a line icon like the others.
 - **Panel: applying the filter and leaving it**
+  - The "Include" page can discard a changed selection.
   - The bar with "Apply changes" only appears when there is something to apply.
   - Leaving the page with open changes asks: Apply, Discard or Keep editing.
   - Switching through Home Assistant's sidebar keeps the draft.
@@ -30,11 +28,13 @@ All notable changes to this integration are recorded here.
 
 ### Changed
 
-- **Panel: "Manage" in the look of Device Proxy**
+- **Panel: UI polish**
+  - "Manage" is now called "Settings" and has that heading; the link to the integration stands in its own group "Home Assistant".
   - The chosen entry of the sidebar is filled with the accent colour, a line divides the groups, and the sidebar stays in view while scrolling.
-  - On narrow screens "Manage" opens a list of the pages with what each is set to; a page has the way back at its top.
+  - On narrow screens the settings open a list of the pages with what each is set to; a page has the way back at its top.
   - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
-  - "Include" can discard a changed selection.
+  - The buttons under "Support" are taller and narrower, a little further apart; the star is a line icon like the others.
+  - On wide screens the search in the header stands closer to the tabs.
 
 ### Fixed
 

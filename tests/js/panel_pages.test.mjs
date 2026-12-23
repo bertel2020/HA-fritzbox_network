@@ -2068,7 +2068,7 @@ test("applying writes what was counted, and a change made meanwhile stays a draf
   assert.equal(p._filterDirty(), true);
 });
 
-// ---------- the settings, laid out as in HA-Enocean-Eltako ----------
+// ---------- the layout of the settings ----------
 
 test("the settings are headed by their name; on a phone only the list of pages is", () => {
   const head = panel.renderSettingsHead(t, false);
