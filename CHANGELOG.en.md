@@ -24,7 +24,7 @@ All notable changes to this integration are recorded here.
   - With your own choice a narrow screen shows all chosen columns too, and the list then scrolls sideways.
   - The choice is remembered in this browser; "Restore default" resets it.
   - "Compact" in the same menu shows one line per device, so many more devices fit on the screen.
-  - A table scrolled sideways, the address table too, no longer jumps back to the left when it is updated.
+  - A table scrolled sideways no longer jumps back to the left when it is updated.
 - **Panel: box and repeaters in the device list** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
   - The new switch "Show box and repeaters" adds them to the ungrouped list with address, connection, rate, signal and "Last online"; search, filters, counts and sorting then include them.
   - It is off at first and remembered in this browser like the sorting.
@@ -43,9 +43,16 @@ All notable changes to this integration are recorded here.
   - The buttons under "Support" are taller and narrower, a little further apart; the star is a line icon like the others.
   - On wide screens the search in the header stands closer to the tabs.
   - The status dots in the header no longer cover text; "Rows per page" and the column headings of the device list line up.
-  - The address search has a magnifier, "Map" and "List" stand side by side.
   - On narrow screens the scale and the column headings no longer overlap, and on tablets the cards under "Integration scope" are stacked.
   - Faint texts are easier to read; band names and singulars ("1 device") are right everywhere.
+- **Panel: the address page redone**
+  - At the top stand the network and for each zone (below, DHCP range, above) the range, its use and the next free address; the DHCP range is changed there, and the map shows it beforehand.
+  - The map is arranged in tens (20 addresses a row, 10 when narrow): the colour says fixed or dynamic, filled means online, your own entries are dashed and carry an icon.
+  - New view "Names" (from 700 px of width) with the device in each tile; rows that are all free are folded. With the mouse or the keyboard a tooltip says who has the address.
+  - The list is divided into the zones.
+  - The filter "Planned" is now "Entries" and shows all three kinds of your own entries.
+  - From 1000 px, things to look at, address groups and the chosen address stand beside the map (the chosen address takes the place of the hints and groups); hints of the same kind are told once.
+  - "Export and print" opens a dialog; on a phone the map is the first view.
 
 ### Fixed
 
@@ -64,6 +71,11 @@ All notable changes to this integration are recorded here.
   - On phones "Back" returns to the list of settings, the line quality shows download and upload under the right heading, and the column menu ticks the visible columns.
   - The routes card recovers from errors; cards, search and switches keep the keyboard focus or react to Esc.
   - Switching the box no longer leaves old values behind.
+- **Panel: address page**
+  - The filter "Free" shows the free addresses in the list, consecutive ones as one row.
+  - Cells with a note are no longer shifted.
+  - Moving on to the next field (address group, entry, DHCP range) or out of the search no longer loses the focus.
+  - After deleting a group or an entry, Esc still closes.
 - **Panel: the device list stays put on a refresh** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
   - Instead of rebuilding the list, the panel only takes over the changed values; rows are moved when the order changes.
   - Keyboard focus, the menu of further filters and the "Rows per page" choice are kept.

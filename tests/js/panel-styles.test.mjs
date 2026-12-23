@@ -21,6 +21,12 @@ test("the arrow of the sorting does not hide the arrows between two ports or nam
   assert.match(PANEL_CSS, /\.devtable \.arrow \{[^}]*opacity: 0/);
 });
 
+test("the line of a group on the address map leaves the labels of the live rates alone", () => {
+  // both are called .gl: the rules of the map only count inside the map
+  assert.match(PANEL_CSS, /\.nmap \.gl \{ position: absolute/);
+  assert.doesNotMatch(PANEL_CSS, /^\s*\.gl\b/m);
+});
+
 test("the focus ring is dark enough in the light look", () => {
   const light = PANEL_CSS.match(/--focus: light-dark\((#[0-9a-f]{6}),/)?.[1];
   assert.ok(light, "--focus has a value of its own for the light look");
@@ -68,4 +74,32 @@ test("Manage is a sidebar beside the page from 700px, on a narrow screen a list 
   assert.match(PANEL_CSS, /\.side button\[aria-selected="true"\] \{ color: var\(--on-accent\); background: var\(--accent\);/);
   assert.match(PANEL_CSS, /\.layout\.manage:not\(\.index\) \.side \{ display: none; \}/);
   assert.match(PANEL_CSS, /\.layout\.manage\.index \.content \{ display: none; \}/);
+});
+
+test("a column the address list drops stays sortable and in sight, the hint mark does not shrink away", () => {
+  const drop = /@container nlist \(max-width: 820px\) \{([\s\S]*?)\n  \}/.exec(PANEL_CSS)[1];
+  assert.match(drop, /\.nsort \{ display: flex/);
+  assert.match(drop, /\.nlist \.only-m \{ display: block/);
+  assert.match(PANEL_CSS, /\.nline b \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
+  assert.match(PANEL_CSS, /\.nflag \{[^}]*flex: none/);
+});
+
+test("an address outside the group under the pointer dims with its marks", () => {
+  for (const part of ["nb", "mw", "mo", "mn"]) assert.match(PANEL_CSS, new RegExp(`\\.nc\\.away \\.${part}[ ,{]`));
+});
+
+test("the column beside the address map stays under the header at the end of the page", () => {
+  // a sticky box that with the page's bottom padding does not fit is pushed up, under the header
+  const bottom = Number(PANEL_CSS.match(/^\s*main \{ padding: \d+px \d+px (\d+)px/m)[1]);
+  const sides = [...PANEL_CSS.matchAll(/\.nside \{[^}]*?top: (\d+)px; max-height: calc\(100vh - (\d+)px\)/g)];
+  assert.equal(sides.length, 2);
+  for (const [, top, less] of sides) assert.equal(Number(less), Number(top) + bottom);
+});
+
+test("the block buttons of a large network stand in two columns on a phone", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 600px\) \{ \.nblocks > div \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); flex-basis: 100%; \}/);
+});
+
+test("the number of a free address is not faded", () => {
+  assert.doesNotMatch(PANEL_CSS.match(/^\s*\.nb\[data-s="free"\] b \{[^}]*\}/m)[0], /opacity/);
 });

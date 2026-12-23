@@ -447,7 +447,7 @@ export function boxSubline(master) {
 }
 
 /** What the address page knows of one box: it is all gone when another box is chosen. */
-const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
+const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", openRows: [], sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpen: false, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
 
 /** The width of the panel up to which the pages are a bar at the bottom: where the content gets its narrow layout too. */
 export const COMPACT_WIDTH = 600;
@@ -611,6 +611,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._seenHash = globalThis.location.hash;
       if (entered && state.tab === "wlan") this._dropSecret();
       if (entered && state.tab === "phone") this._phoneStop();
+      // a dialog left open would swallow the next Escape and be there again on return
+      if (entered && state.tab === "addresses") Object.assign(state.addr, { exportOpen: false, entryOpen: false, entryDraft: null, entryMessage: "", groupsOpen: false, groupDraft: null, blockMessage: "" });
       state.tab = next.tab;
       state.sel = next.device;
       state.menu = state.colMenu = false;
@@ -639,11 +641,14 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (this._pal) this._closePalette();
       else this._openPalette();
     };
+    // the tooltip of the address map is placed in the window: a scroll takes it away
+    this._onScroll = () => this._onAddressScroll();
     this._resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       this._syncCompact();
       this._drawLinks();
       this._placeFilterMenu();
       this._phoneResized();
+      this._addressResized();
     });
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
@@ -659,6 +664,13 @@ class FritzboxNetworkPanel extends HTMLElement {
       else if (event.target.id === "a-entryform") this._onEntryForm(event.target);
       else this._onAddressForm(event.target);
     });
+    this.shadowRoot.addEventListener("pointerover", (event) => this._onAddressHover(event));
+    this.shadowRoot.addEventListener("pointerout", (event) => this._onAddressOut(event));
+    this.shadowRoot.addEventListener("focusin", (event) => this._onAddressFocus(event));
+    this.shadowRoot.addEventListener("focusout", () => {
+      if (!this._drawing) this._hideTip();
+    });
+    this.shadowRoot.addEventListener("scroll", this._onScroll, true);
     // a note the reader opened stays open when the page is drawn again; "toggle" does not bubble
     this.shadowRoot.addEventListener("toggle", (event) => rememberNote(event.target), true);
     this.shadowRoot.addEventListener("pointermove", (event) => this._onPlot(event));
@@ -734,6 +746,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("popstate", this._onHash);
     globalThis.addEventListener("keydown", this._onGlobalKey);
     globalThis.addEventListener("beforeunload", this._onUnload);
+    globalThis.addEventListener("scroll", this._onScroll, true);
     this._path ??= globalThis.location?.pathname;
     // the same panel came back: it still has its draft itself
     if (this._filterDirty()) keptFilter = null;
@@ -756,6 +769,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("popstate", this._onHash);
     globalThis.removeEventListener("keydown", this._onGlobalKey);
     globalThis.removeEventListener("beforeunload", this._onUnload);
+    globalThis.removeEventListener("scroll", this._onScroll, true);
+    this._hideTip();
     if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
@@ -1771,7 +1786,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       <nav role="tablist" id="bnav" aria-label="${t.navLabel}"></nav>
       <div class="backdrop" id="backdrop"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" id="dialog"></div></div>
       <div class="palscrim" id="palscrim" hidden></div>
-      <div class="toast" id="toast" role="status"></div>`;
+      <div class="toast" id="toast" role="status"></div>
+      <div class="ntip" id="ntip" aria-hidden="true" hidden></div>`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) {
       menu.hass = this._hass;
@@ -1806,6 +1822,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     const scrolled = list ? [list.id, list.scrollTop] : null;
     // a table wider than the page stays where it was moved to sideways
     const sideways = el.querySelector?.(".tablewrap")?.scrollLeft ?? 0;
+    // as does the column beside the map of the addresses
+    const column = el.querySelector?.(".nside")?.scrollTop ?? 0;
+    const exporting = el.querySelector?.("#a-export .dialog")?.scrollTop ?? 0;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
@@ -1834,6 +1853,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (redrawn) redrawn.scrollTop = scrolled[1];
     const wrap = sideways ? el.querySelector(".tablewrap") : null;
     if (wrap) wrap.scrollLeft = sideways;
+    const side = column ? el.querySelector(".nside") : null;
+    if (side) side.scrollTop = column;
+    const sheet = exporting ? el.querySelector("#a-export .dialog") : null;
+    if (sheet) sheet.scrollTop = exporting;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
@@ -1971,6 +1994,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const tab = state.tab;
     if (tab !== "capture") state.devPick = null; // an open list does not wait on another page
     state.lastPage[groupOf(tab)] = tab;
+    if (tab !== "addresses") {
+      this._hideTip();
+      this._hl = null;
+    }
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
     root.querySelector("#device-view").hidden = !ready || !onDevice;
@@ -2417,6 +2444,11 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onRelease(event) {
     this._pressAt = 0;
+    // a page held back while the button was down is drawn once its click has happened
+    if (this._drawAfterPress) {
+      this._drawAfterPress = false;
+      setTimeout(() => this._update(), 0);
+    }
     const drag = this._state.colDrag;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (event.type !== "pointerup") return this._endColDrag();
@@ -2567,9 +2599,20 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
+    if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
+    // a row of the address list is no button: Enter and Space open it
+    if (event.target?.classList?.contains("nrow") && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      return this._onAddressClick({ aip: event.target.dataset.aip });
+    }
+    if (event.key === "Escape" && state.addr?.exportOpen) return this._closeExport();
     if (event.key === "Escape" && state.addr?.entryOpen) return this._closeEntry();
     if (event.key === "Escape" && state.addr?.groupsOpen) return this._closeGroups();
-    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
+    // beside the map, Escape in a text field is the field's own: the chosen address and the DHCP range form stay
+    const typed = Boolean(event.target?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select"));
+    const inField = typed && !event.target.closest("#a-detail");
+    if (event.key === "Escape" && !inField && state.tab === "addresses" && state.addr?.sel !== null && state.addr?.sel !== undefined) return this._closeDetail();
+    if (event.key === "Escape" && state.tab === "addresses" && state.addr?.poolOpen && (!typed || event.target.closest(".npool"))) return this._togglePool();
     const target = event.target;
     if (target?.classList?.contains("plot") && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (this._onPlotKey(target, event)) return;
@@ -2799,6 +2842,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (el.dataset && "dense" in el.dataset) return this._setDense(el.checked);
     if (el.dataset?.colon) return this._setColumns(toggleColumn(this._columns(), el.dataset.colon, el.checked), el.dataset.k);
     if (el.id === "a-net") return this._onAddressBlock(el);
+    if (el.id === "n-sort") {
+      this._state.addr.sort = { key: el.value, dir: 1 };
+      return this._update();
+    }
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
     if (el.name === "color" && el.closest("#a-blockform")) return this._onGroupInput(el);
     if (el.name === "kind" && el.closest("#a-entryform")) return this._onEntryInput(el);
@@ -2814,6 +2861,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._update();
     }
     if (["cap-bpf", "rg-bpf", "rg-min", "rg-mb", "rg-trig", "rg-trig-state", "rg-trig-after"].includes(el.id)) return; // taken while typing
+    // the same for the search and the forms of the address page: drawn anew now, the field entered next would be gone
+    if (["a-q", "a-bn", "a-br", "a-en", "a-er", "a-eno", "a-pf", "a-pt"].includes(el.id)) return;
     this._selectAt = 0; // the choice is made: the page may be drawn again
     if (el.id === "rg-trig-pick") {
       const custom = el.value === "__custom";
@@ -2904,10 +2953,12 @@ class FritzboxNetworkPanel extends HTMLElement {
         const draft = addr.poolDraft ?? this._currentPool();
         addr.poolDraft = { ...draft, [el.id === "a-pf" ? "first" : "last"]: el.value };
       }
-      this._renderAddresses();
+      // the fields of the range keep the cursor where it is
+      const at = el.id === "a-q" ? el.value.length : (el.selectionStart ?? el.value.length);
+      this._renderAddresses(true);
       const box = this.shadowRoot.querySelector(`#${el.id}`);
       box?.focus({ preventScroll: true });
-      box?.setSelectionRange?.(el.value.length, el.value.length);
+      box?.setSelectionRange?.(at, at);
     } else if (el.id === "a-bn" || el.id === "a-br") {
       this._onGroupInput(el);
     } else if (el.id === "a-en" || el.id === "a-er" || el.id === "a-eno") {
@@ -2927,6 +2978,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onClick(event) {
     const t = this._t;
+    this._hideTip();
     const pressed = event.target.closest?.("button[data-k]");
     if (pressed) this._refocusKey = /-retry$|^check-run$/.test(pressed.dataset.act ?? "") ? pressed.dataset.k : null;
     if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();
@@ -2959,6 +3011,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (event.target.id === "a-groups") return this._closeGroups();
     if (event.target.id === "a-entries") return this._closeEntry();
     if (event.target.id === "a-detail") return this._closeDetail();
+    if (event.target.id === "a-export") return this._closeExport();
     const target = event.target.closest("button, a[data-act], [data-filter], [data-ap], [data-dev], [data-act], [data-aip]");
     if (!target || target.disabled) return;
     const ds = target.dataset;

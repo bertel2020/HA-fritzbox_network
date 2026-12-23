@@ -4,26 +4,28 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
-import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
+import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, layoutOf, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
+import { tooltipHtml } from "./panel-address-map.js";
 import { fill } from "./texts.js";
 
 export class AddressMethods {
-  _renderAddresses() {
+  /** `typing`: a field that changes what is shown is being typed in, so the page is drawn although it has the focus. */
+  _renderAddresses(typing = false) {
     const root = this.shadowRoot;
     const active = root.activeElement;
-    // 256 cells are hard to hit on a phone: until the view is chosen, a narrow panel opens the list
-    const narrow = this._state.addr;
-    if (!narrow.viewChosen && narrow.view === "map" && this.clientWidth > 0 && this.clientWidth <= 600) narrow.view = "list";
     // typing a note or a name: the page is drawn again when the field is left, not under the fingers
-    if (active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
+    if (!typing && active && root.querySelector("#addresses-view")?.contains(active) && active.matches("textarea, [data-aown], #a-bn, #a-br, #a-en, #a-er, #a-eno, #a-pf, #a-pt")) return;
+    const width = this.clientWidth || undefined;
+    this._addressLayout = JSON.stringify(layoutOf(width, this._state.addr.view));
     this._set(
       "addresses-view",
       renderAddresses({
         t: this._t,
         language: this._hass?.language,
         now: Date.now(),
+        width,
         addr: this._state.addr,
         clients: this._addressClients(),
         nodes: this._state.data?.nodes ?? [],
@@ -32,6 +34,112 @@ export class AddressMethods {
         subTabs: this._subTabs("addresses"),
       })
     );
+    this._restoreAddressHover();
+  }
+
+  /** The mouse on the page: a cell has its tooltip, a zone or group dims every address outside it. A finger shows neither. */
+  _onAddressHover(event) {
+    if (this._state.tab !== "addresses") return;
+    const mouse = event.pointerType !== "touch";
+    this._hl = (mouse && event.target?.closest?.("[data-hl]")?.dataset.hl) || null;
+    this._applyHighlight();
+    const cell = mouse ? event.target?.closest?.(".nc") : null;
+    if (cell) this._showTip(cell);
+    else this._hideTip();
+  }
+
+  /** The pointer left the panel. */
+  _onAddressOut(event) {
+    if (this._state.tab !== "addresses" || (event.relatedTarget && this.shadowRoot.contains?.(event.relatedTarget))) return;
+    this._hideTip();
+    if (!this._hl) return;
+    this._hl = null;
+    this._applyHighlight();
+  }
+
+  /** The keyboard came to a cell. A tap or a click shows nothing here, nor the focus a redraw gives back. */
+  _onAddressFocus(event) {
+    if (this._state.tab !== "addresses" || this._drawing) return;
+    if (event.target?.matches?.(".nc:focus-visible")) this._showTip(event.target);
+    else this._hideTip();
+  }
+
+  _applyHighlight() {
+    // while a new DHCP range is tried out the map shows that one
+    const range = this._hl && !this._state.addr.poolOpen ? this._hl.split("-").map(Number) : null;
+    for (const cell of this.shadowRoot.querySelectorAll("#addresses-view .nc")) {
+      const n = Number(cell.dataset.aip);
+      cell.classList.toggle("away", Boolean(range) && (n < range[0] || n > range[1]));
+    }
+  }
+
+  /** The tooltip over a cell, or under it where there is no room above. */
+  _showTip(cell) {
+    const tip = this.shadowRoot.querySelector("#ntip");
+    if (!tip || (cell === this._tipCell && !tip.hidden)) return;
+    const m = this._addressModel();
+    if (!m) return;
+    const n = Number(cell.dataset.aip);
+    this._tipCell = cell;
+    this._tipAt = n;
+    tip.innerHTML = tooltipHtml(m, this._blockOwn(m), n, this._t, Date.now());
+    tip.hidden = false;
+    // measured at the left edge: near the right one the text would wrap narrower than it has to
+    tip.style.left = tip.style.top = "0px";
+    const at = cell.getBoundingClientRect();
+    const size = tip.getBoundingClientRect();
+    const above = at.top - size.height - 6;
+    tip.style.left = `${Math.max(8, Math.min((globalThis.innerWidth ?? Infinity) - size.width - 8, at.left + at.width / 2 - size.width / 2))}px`;
+    tip.style.top = `${above < 60 ? at.bottom + 6 : above}px`;
+  }
+
+  /** Something scrolled. The focus may just have brought its cell into view: that tooltip goes along. */
+  _onAddressScroll() {
+    const cell = this._tipCell;
+    if (cell && cell === this.shadowRoot.activeElement && cell.matches(".nc:focus-visible")) {
+      this._tipCell = null;
+      this._showTip(cell);
+    } else this._hideTip();
+  }
+
+  _hideTip() {
+    if (this._tipAt === undefined || this._tipAt === null) return;
+    this._tipAt = this._tipCell = null;
+    const tip = this.shadowRoot.querySelector("#ntip");
+    if (tip) tip.hidden = true;
+  }
+
+  /** The page was drawn anew: the highlight and the tooltip go on to the new cells, or go with their cell. */
+  _restoreAddressHover() {
+    if (this._hl) this._applyHighlight();
+    if (this._tipAt === undefined || this._tipAt === null) return;
+    const cell = this.shadowRoot.querySelector(`#addresses-view .nc[data-aip="${this._tipAt}"]`);
+    this._tipCell = null;
+    if (cell) this._showTip(cell);
+    else this._hideTip();
+  }
+
+  /** The panel has another width: the page is drawn anew only where that changes its layout. */
+  _addressResized() {
+    if (this._state.tab !== "addresses" || !this.clientWidth || !this._addressLayout) return;
+    if (JSON.stringify(layoutOf(this.clientWidth, this._state.addr.view)) !== this._addressLayout) this._renderAddresses();
+  }
+
+  /** The arrow keys on the map: one address on or back, one row up or down, over folded rows. True where the key was one of them. */
+  _onMapKey(cell, event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+    const cols = Number(cell.closest(".nmap")?.style.getPropertyValue("--c")) || 10;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
+    if (!step) return false;
+    event.preventDefault();
+    let next = null;
+    for (let n = Number(cell.dataset.aip) + step; !next && n >= 0 && n < 256; n += step) next = this.shadowRoot.querySelector(`.nc[data-aip="${n}"]`);
+    if (next) {
+      cell.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    }
+    return true;
   }
 
   /** The network of the box and the notes of the user are read when the page opens; the fixed addresses follow. */
@@ -115,6 +223,19 @@ export class AddressMethods {
     this.shadowRoot.querySelector('[data-aentry="new"]')?.focus();
   }
 
+  _openExport() {
+    this._state.addr.exportOpen = true;
+    this._renderAddresses();
+    this.shadowRoot.querySelector('[data-k="x-close"]')?.focus();
+  }
+
+  /** Closes the dialog of the export and gives the focus back to its button. */
+  _closeExport() {
+    this._state.addr.exportOpen = false;
+    this._renderAddresses();
+    this.shadowRoot.querySelector('[data-aexport="open"]')?.focus();
+  }
+
   /** The entry form as typed so far, kept so that a redraw does not lose it; the line under the fields follows. */
   _onEntryInput(el) {
     const addr = this._state.addr;
@@ -187,12 +308,21 @@ export class AddressMethods {
       if (addr.sel === n) return true;
       addr.sel = n;
       this._focusDetail = true;
-    } else if (ds.ablock !== undefined && ds.ahint === undefined) {
-      // a hit of the search in another block: go there and open the address
+    } else if (ds.ablock !== undefined) {
+      // a hit of the search or of a hint in another block: go there and open the address
       addr.block = ds.ablock;
+      addr.openRows = [];
       addr.query = "";
       addr.sel = Number(ds.an);
       this._focusDetail = true;
+    } else if (ds.aopen !== undefined) {
+      // a folded block of free addresses: all its rows stay open
+      const from = Number(ds.aopen);
+      const rows = Array.from({ length: Math.floor((Number(ds.ato) - from) / 10) + 1 }, (_, i) => from + i * 10);
+      addr.openRows = [...(addr.openRows ?? []), ...rows];
+      this._renderAddresses();
+      this.shadowRoot.querySelector(`.nc[data-aip="${from}"]`)?.focus({ preventScroll: true });
+      return true;
     } else if (ds.asort) {
       const same = addr.sort?.key === ds.asort;
       addr.sort = { key: ds.asort, dir: same ? -(addr.sort.dir ?? 1) : 1 };
@@ -203,23 +333,27 @@ export class AddressMethods {
       this._stepAddress(Number(ds.adnav));
       return true;
     } else if (ds.afilter) addr.filter = ds.afilter;
-    else if (ds.aview) {
-      addr.view = ds.aview;
-      addr.viewChosen = true;
-    }
+    else if (ds.aview) addr.view = ds.aview;
     else if (ds.aexport) {
-      if (ds.aexport === "scroll") this.shadowRoot.querySelector("#a-export")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (ds.aexport === "open") this._openExport();
+      else if (ds.aexport === "close") this._closeExport();
       else this._exportAddresses(ds.aexport);
       return true;
     }
-    else if (ds.apool === "reset") addr.poolDraft = null;
-    else if (ds.ahint) {
-      if (ds.an === undefined) return true;
-      if (ds.ablock !== undefined) addr.block = ds.ablock;
-      addr.sel = Number(ds.an);
-      this._focusDetail = true;
-    } else if (ds.amute) {
-      if (!own.muted.includes(ds.amute)) own.muted.push(ds.amute);
+    else if (ds.apool === "toggle") {
+      this._togglePool();
+      return true;
+    } else if (ds.apool === "reset") {
+      addr.poolDraft = null;
+      this._renderAddresses();
+      return true;
+    } else if (ds.anet !== undefined) {
+      this._onAddressBlock({ value: ds.anet });
+      return true;
+    }
+    else if (ds.ahints) addr.hintsOpen = !addr.hintsOpen;
+    else if (ds.amute) {
+      own.muted.push(...ds.amute.split("|").filter((id) => !own.muted.includes(id)));
       this._saveOwn();
     } else if (ds.aunmute !== undefined) {
       own.muted = [];
@@ -275,9 +409,41 @@ export class AddressMethods {
     this._update();
     if (this._focusDetail) {
       this._focusDetail = false;
-      this.shadowRoot.querySelector('#a-detail [data-k="ad-close"]')?.focus({ preventScroll: true });
+      this._focusChosen();
     }
+    // the button that deleted is gone: without a focus inside, Escape would not reach the page any more
+    const deleted = ds.adel ? '#a-groups button[data-agroups="close"]' : ds.aentry === "del" ? '[data-k="entry-new"], [data-k="ad-close"]' : null;
+    if (deleted) this.shadowRoot.querySelector(deleted)?.focus({ preventScroll: true });
     return true;
+  }
+
+  /**
+   * After an address was chosen: the popup takes the focus. Beside the map it stays where it is, unless what
+   * had it is gone (a button of a hint): then it goes to the address, or to Close where the list does not show it.
+   */
+  _focusChosen() {
+    const root = this.shadowRoot;
+    const close = root.querySelector('#a-detail [data-k="ad-close"]');
+    if (close) return close.focus({ preventScroll: true });
+    const side = root.querySelector(".nside");
+    if (side) side.scrollTop = 0;
+    const active = root.activeElement;
+    if (active && !active.closest?.(".nside")) return;
+    const sel = this._state.addr.sel;
+    (root.querySelector(`.nc[data-aip="${sel}"], .nrow[data-aip="${sel}"]`) ?? root.querySelector('[data-k="ad-close"]'))?.focus();
+  }
+
+  /** Opens or closes the form of the DHCP range under the head; a range only typed is dropped. */
+  _togglePool() {
+    const addr = this._state.addr;
+    const open = !addr.poolOpen;
+    addr.poolOpen = open;
+    addr.poolDraft = null;
+    this._leaveField();
+    this._renderAddresses();
+    this.shadowRoot.querySelector(open ? "#a-pf" : '[data-k="pool-toggle"]')?.focus({ preventScroll: true });
+    // the form stands below the head: on a phone that is out of sight
+    if (open) this.shadowRoot.querySelector(".npool")?.scrollIntoView({ block: "nearest" });
   }
 
   /** Closes the popup of an address and gives the focus back to its row or cell. */
@@ -285,23 +451,31 @@ export class AddressMethods {
     const addr = this._state.addr;
     const was = addr.sel;
     addr.sel = null;
+    // the row of the address stays open: folded again it would take the cell and the focus with it
+    if (addr.view === "names" && was !== null) addr.openRows = [...(addr.openRows ?? []), was - (was % 10)];
+    // a note or a name being typed would hold the redraw back and leave the popup open
+    this._leaveField();
     this._renderAddresses();
-    this.shadowRoot.querySelector(`[data-aip="${was}"]`)?.focus({ preventScroll: true });
+    this.shadowRoot.querySelector(`.nc[data-aip="${was}"], .nrow[data-aip="${was}"]`)?.focus({ preventScroll: true });
   }
 
-  /** The popup goes on to the address before or after in the list as drawn (rows, or the cells that match). */
+  /**
+   * The popup goes on to the address before or after in the list as drawn (rows, or the cells that match).
+   * Folded rows are no gap: they only stand on a map that nothing is filtered out of, so every address counts.
+   */
   _stepAddress(dir) {
     const addr = this._state.addr;
-    const nodes = [...this.shadowRoot.querySelectorAll(".arow[data-aip], .cell[data-aip]:not(.dim)")];
+    const nodes = [...this.shadowRoot.querySelectorAll(".nrow[data-aip], .nc[data-aip]:not(.dim)")];
+    const folded = Boolean(this.shadowRoot.querySelector(".nfold"));
     const at = nodes.findIndex((el) => Number(el.dataset.aip) === addr.sel);
-    const next = nodes[at + dir];
-    if (!next) return;
-    addr.sel = Number(next.dataset.aip);
+    const next = folded ? addr.sel + dir : Number(nodes[at + dir]?.dataset.aip);
+    if (!(next >= 0 && next < 256)) return;
+    addr.sel = next;
     this._renderAddresses();
-    this.shadowRoot.querySelector(`[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
+    this.shadowRoot.querySelector(`.nc[data-aip="${addr.sel}"], .nrow[data-aip="${addr.sel}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
-  /** The address space as a file or as the sheet; what is asked for is in the options of the card. */
+  /** The address space as a file or as the sheet; what is asked for is in the options of the dialog. */
   _exportAddresses(kind) {
     const m = this._addressModel();
     if (!m) return;
@@ -389,6 +563,7 @@ export class AddressMethods {
     const addr = this._state.addr;
     addr.block = el.value;
     addr.sel = null;
+    addr.openRows = [];
     this._update();
   }
 
@@ -440,8 +615,12 @@ export class AddressMethods {
     else delete store[key];
     addr.own = own;
     this._saveOwn();
-    // the field is still focused while the change event runs: draw the page when the focus has left
-    setTimeout(() => this._update(), 0);
+    // the field is still focused while the change event runs: draw the page when the focus has left. A press
+    // elsewhere has left it: drawing now would take the pressed button away before its click.
+    setTimeout(() => {
+      if (this._pressAt && Date.now() - this._pressAt < 5000) this._drawAfterPress = true;
+      else this._update();
+    }, 0);
   }
 
   _onAddressForm(form) {

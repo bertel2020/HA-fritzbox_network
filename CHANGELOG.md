@@ -24,7 +24,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Mit eigener Auswahl zeigt auch ein schmaler Bildschirm alle gewählten Spalten, die Liste scrollt dann seitlich.
   - Die Auswahl wird in diesem Browser gemerkt; „Standard wiederherstellen“ setzt sie zurück.
   - „Kompakt“ im selben Menü zeigt eine Zeile je Gerät, sodass deutlich mehr Geräte auf den Bildschirm passen.
-  - Eine seitlich verschobene Tabelle, auch die der Adressen, springt beim Aktualisieren nicht mehr nach links.
+  - Eine seitlich verschobene Tabelle springt beim Aktualisieren nicht mehr nach links.
 - **Panel: Box und Repeater in der Geräteliste** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
   - Der neue Schalter „Box und Repeater anzeigen“ nimmt sie mit Adresse, Verbindung, Rate, Signal und „Zuletzt online“ in die ungruppierte Liste auf; Suche, Filter, Zähler und Sortierung beziehen sie dann ein.
   - Er ist anfangs aus und wird wie die Sortierung in diesem Browser gemerkt.
@@ -43,9 +43,16 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Knöpfe unter „Unterstützen“ sind höher und schmaler, mit etwas mehr Abstand; der Stern ist wie die anderen Symbole eine Linie.
   - Im Kopf steht die Suche auf breiten Bildschirmen näher bei den Reitern.
   - Statuspunkte im Kopf verdecken keinen Text mehr; „Zeilen pro Seite“ und die Spaltenköpfe der Geräteliste stehen gerade.
-  - Das Adress-Suchfeld hat eine Lupe, „Karte“ und „Liste“ stehen nebeneinander.
   - Auf schmalen Bildschirmen überlappen Skala und Spaltenköpfe nicht mehr, und auf dem Tablet stehen die Karten unter „Einbinden“ untereinander.
   - Blasse Texte sind besser lesbar; „2,4 GHz“ und die Einzahl („1 Gerät“) stimmen überall.
+- **Panel: Adressen-Seite neu**
+  - Oben stehen das Netz und je Zone (unterhalb, DHCP-Bereich, oberhalb) Bereich, Belegung und die nächste freie Adresse; der DHCP-Bereich lässt sich dort ändern, die Karte zeigt ihn schon vorher.
+  - Die Karte ist nach Zehnern gegliedert (20 Adressen je Reihe, schmal 10): Die Farbe sagt fest oder dynamisch, gefüllt heißt online, eigene Einträge sind gestrichelt und tragen ein Symbol.
+  - Neue Ansicht „Namen“ (ab 700 px Breite) mit dem Gerät in jeder Kachel; ganz freie Reihen sind eingeklappt. Mit der Maus oder der Tastatur nennt ein Tooltip, wer die Adresse hat.
+  - Die Liste ist nach Zonen unterteilt.
+  - Der Filter „Geplant“ heißt „Einträge“ und zeigt alle drei Arten eigener Einträge.
+  - Ab 1000 px stehen Auffälligkeiten, Adressgruppen und die gewählte Adresse neben der Karte (die gewählte Adresse nimmt den Platz von Auffälligkeiten und Gruppen ein); gleichartige Hinweise stehen nur einmal da.
+  - „Exportieren und drucken“ öffnet einen Dialog; die Karte ist am Handy die erste Ansicht.
 
 ### Behoben
 
@@ -64,6 +71,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Auf dem Handy führt „Zurück“ zur Liste der Einstellungen, die Leitungsqualität zeigt Down- und Upload unter der richtigen Überschrift, und das Spaltenmenü hakt die sichtbaren Spalten an.
   - Die Routen-Karte erholt sich von Fehlern; Karten, Suche und Schalter behalten den Tastaturfokus bzw. reagieren auf Esc.
   - Beim Wechsel der Box bleiben keine alten Angaben stehen.
+- **Panel: Adressen-Seite**
+  - Der Filter „Frei“ zeigt in der Liste die freien Adressen, zusammenhängende als eine Zeile.
+  - Zellen mit Notiz sind nicht mehr verschoben.
+  - Beim Wechsel in das nächste Feld (Adressgruppe, Eintrag, DHCP-Bereich) oder aus der Suche geht der Fokus nicht mehr verloren.
+  - Nach dem Löschen einer Gruppe oder eines Eintrags schließt Esc weiterhin.
 - **Panel: Geräteliste bleibt beim Aktualisieren stehen** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
   - Statt die Liste neu aufzubauen, übernimmt das Panel nur die geänderten Werte; Zeilen werden bei neuer Sortierung verschoben.
   - Tastaturfokus, das Menü der weiteren Filter und die Auswahl „Zeilen pro Seite“ bleiben dabei erhalten.
