@@ -1125,7 +1125,7 @@ test("a search and the hints reach the other blocks of a larger network", () => 
   assert.match(html, /Auch in anderen Blöcken gefunden \(1\)/);
   assert.match(html, /<button class="elsebtn" data-ablock="192\.168\.7\.0" data-an="50"/);
   const hints = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, query: "" }, clients: twin.clients, nodes: lan.nodes });
-  assert.match(hints, /data-ablock="192\.168\.3\.0" data-an="255"[^>]*>[\s\S]*wird doppelt benutzt<\/b>, im Block 192\.168\.3\.0/);
+  assert.match(hints, /wird doppelt benutzt<\/b>, im Block 192\.168\.3\.0[\s\S]*?<button class="njump" data-ablock="192\.168\.3\.0" data-an="255"/);
 });
 
 test("in a larger network the DHCP range is typed as whole addresses and checked against all devices", () => {
@@ -1286,7 +1286,7 @@ test("the list of free addresses shows ranges, noted ones on their own, sorted b
 
 test("the address page draws the map, escapes names and says what it is still reading", () => {
   const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "<b>x</b>" } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: 150, blockMessage: "", progress: { done: 2, total: 5 } };
-  const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 900, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
   assert.equal((html.match(/class="nc[ "]/g) ?? []).length, 256);
   assert.match(html, /Lese, welche Adressen fest sind … 2 von 5/);
   // the head says how much of the network and of each zone is taken
@@ -1303,7 +1303,7 @@ test("the address page draws the map, escapes names and says what it is still re
   assert.doesNotMatch(list, /adetail|id="a-detail"|Zuletzt gesehen/);
   assert.doesNotMatch(list, /<th scope="col">Gruppe/);
   // a device chosen opens the popup over the page, with the steps and the way out
-  const open = addresses.renderAddresses({ t, language: "de", now: NOW, addr: { ...addr, view: "list", query: "wall", sel: 150 }, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
+  const open = addresses.renderAddresses({ t, language: "de", now: NOW, width: 900, addr: { ...addr, view: "list", query: "wall", sel: 150 }, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
   assert.match(open, /<div class="backdrop open" id="a-detail"><div class="dialog adlg" role="dialog" aria-modal="true" aria-label="192\.168\.79\.150">/);
   assert.match(open, /data-adnav="-1"[\s\S]*data-adnav="1"[\s\S]*data-adclose="1"/);
   assert.match(open, /<tr class="arow pool rowwarn" data-aip="150" data-k="a150" aria-current="true"/);
@@ -3127,4 +3127,70 @@ test("a changed selection can be discarded, an unchanged one has nothing to disc
   const page = { current, draft: { ...current }, preview: { keep: [], add: [], remove: [], devices: [] } };
   assert.doesNotMatch(filter.renderPreview(page, t), /fdiscard/);
   assert.match(filter.renderPreview({ ...page, draft: { ...current, ignore_guests: true } }, t), /data-act="fdiscard">Verwerfen/);
+});
+
+test("hints of one kind stand once and a quiet range usage is not one", () => {
+  const h = (id, key, level, n) => ({ id, key, level, n, values: {} });
+  const list = [h("a", "poolFixed", "warn", 1), h("b", "poolFixed", "warn", 2), h("c", "poolUsage", "info", null), h("d", "dup", "bad", 3), h("e", "dup", "bad", 4)];
+  const groups = head.hintGroups(list, ["d"]);
+  assert.deepEqual(groups.map((g) => [g.key, g.list.length]), [["poolFixed", 2], ["dup", 1]]);
+  assert.equal(head.hintGroups([h("f", "poolUsage", "warn", null)], []).length, 1);
+});
+
+const aside = (html) => html.match(/<aside class="nside">([\s\S]*?)<\/aside>/)[1];
+
+test("the chosen address stands beside the map when the panel is wide, else in a popup, and stays across the threshold", () => {
+  const wideHtml = headDraw({ width: 1200 }, { sel: 150 });
+  assert.match(wideHtml, /<div class="nlay"><section class="card nmain">/);
+  assert.match(aside(wideHtml), /class="adetail"/);
+  assert.match(aside(wideHtml), /data-adnav="-1"[\s\S]*data-adclose="1"/);
+  assert.doesNotMatch(aside(wideHtml), /Auffälligkeiten|[↑↓✕]/);
+  assert.doesNotMatch(wideHtml, /id="a-detail"/);
+  const narrow = headDraw({ width: 900 }, { sel: 150 });
+  assert.match(narrow, /id="a-detail"/);
+  assert.doesNotMatch(aside(narrow), /adetail/);
+  assert.match(headDraw({ width: 1200 }, { sel: 150 }), /class="adetail"/);
+});
+
+test("without a chosen address the side column has the hints and the groups", () => {
+  const own = { ...lan.own, blocks: [{ id: 1, name: '<b>"Cams"', from: 40, to: 49, color: "--b1" }] };
+  const side = aside(headDraw({ width: 1200 }, { own }));
+  assert.match(side, /Auffälligkeiten/);
+  assert.match(side, /Adressgruppen/);
+  assert.match(side, /data-agroups="open" data-k="groups-open"[\s\S]*Bearbeiten/);
+  assert.match(side, /&lt;b&gt;&quot;Cams&quot;/);
+  assert.match(aside(headDraw({ width: 1200 })), /Anlegen/);
+  // the button has gone from the head of the page
+  assert.equal(headDraw({ width: 1200 }).split('data-agroups="open"').length, 2);
+});
+
+test("the hints fold away below 1000 px and are hidden by kind", () => {
+  const clients = [...lan.clients, { id: "f1", mac: "F1", ip: "192.168.79.121", name: "A<", online: true }, { id: "f2", mac: "F2", ip: "192.168.79.122", name: "B", online: true }];
+  const fixed = { ...lan.fixed, F1: { fixed: true }, F2: { fixed: true } };
+  const draw = (width, addr = {}) => aside(addresses.renderAddresses({ t, language: "de", now: NOW, width, addr: { ...headAddr, fixed, ...addr }, clients, nodes: lan.nodes }));
+  assert.match(draw(900), /<button class="nhh" data-ahints="toggle" data-k="n-hints" aria-expanded="false">/);
+  assert.match(draw(900, { hintsOpen: true }), /class="card nhints open"[\s\S]*aria-expanded="true"/);
+  const side = draw(1200);
+  assert.doesNotMatch(side, /data-ahints/);
+  assert.match(side, /feste Adressen im DHCP-Bereich\.<\/b>/);
+  assert.match(side, /data-amute="(pool-fix:\d+\|){2}pool-fix:\d+"/);
+  assert.match(side, /<button class="njump" data-aip="121" data-k="nj-pool-fix:121"><span class="mono">\.121<\/span><span class="nn">A&lt;<\/span>/);
+  assert.match(draw(1200, { own: { ...lan.own, muted: ["offline-fix"] } }), /1 ausgeblendet · <button data-aunmute>/);
+
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { sel: null, own: { ...lan.own, muted: ["a"] }, hintsOpen: false } };
+  p._update = () => {};
+  p._saveOwn = () => {};
+  p._onAddressClick({ ahints: "toggle" });
+  assert.equal(p._state.addr.hintsOpen, true);
+  p._onAddressClick({ amute: "a|b|c" });
+  assert.deepEqual(p._state.addr.own.muted, ["a", "b", "c"]);
+});
+
+test("an address used twice says so in its detail, and each address has its own fields", () => {
+  const clients = [...lan.clients, { id: "d6", mac: "M6", ip: "192.168.79.150", name: "Twin<", online: true }];
+  const draw = (sel) => addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { ...headAddr, sel }, clients, nodes: lan.nodes });
+  assert.match(draw(150), /Doppelt benutzt von [^<]*Twin&lt;\./);
+  assert.match(aside(draw(150)), /<div class="adetail" data-key="ad-192\.168\.79\.150">/);
+  assert.doesNotMatch(aside(draw(45)), /Doppelt benutzt/);
 });

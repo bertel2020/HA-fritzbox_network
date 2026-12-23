@@ -438,7 +438,7 @@ export function boxSubline(master) {
 }
 
 /** What the address page knows of one box: it is all gone when another box is chosen. */
-const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
+const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
 
 /** The width of the panel up to which the pages are a bar at the bottom: where the content gets its narrow layout too. */
 export const COMPACT_WIDTH = 600;

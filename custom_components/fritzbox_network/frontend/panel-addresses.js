@@ -1,6 +1,6 @@
 /* The address page of the panel: who has which address and what is free, a /24 block at a time. */
 
-import { blockBarHtml, headHtml } from "./panel-address-head.js";
+import { blockBarHtml, groupsHtml, headHtml, hintsHtml } from "./panel-address-head.js";
 import { mapHtml } from "./panel-address-map.js";
 import { ic } from "./icons.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
@@ -624,23 +624,6 @@ function countFor(m, filter, ctx) {
 
 export const displayName = (d, own) => own.names[d.mac] || d.name;
 
-function hintsCard(m, hints, own, t) {
-  const a = t.addr;
-  const shown = hints.filter((h) => !own.muted.includes(h.id));
-  const muted = own.muted.filter((id) => hints.some((h) => h.id === id));
-  const body = shown.length
-    ? shown
-        .map((h) => {
-          const values = Object.fromEntries(Object.entries(h.values).map(([k, v]) => [k, escapeHtml(String(v))]));
-          return `<div class="ahint ${h.level}"><button class="hbody" data-ahint="${escapeHtml(h.id)}" ${h.jump ? `data-ablock="${escapeHtml(h.jump.net)}" data-an="${h.jump.n}"` : h.n === null ? "disabled" : `data-an="${h.n}"`}><span aria-hidden="true">${{ bad: "⛔", warn: "⚠", info: "ℹ" }[h.level]}</span><span>${fill(a.hints[h.key], values)}</span></button>
-            <button class="hx" data-amute="${escapeHtml(h.id)}" title="${escapeHtml(a.hintHideTitle)}">${escapeHtml(a.hintHide)}</button></div>`;
-        })
-        .join("")
-    : `<p class="hint">${escapeHtml(a.hintNone)}</p>`;
-  const again = muted.length ? `<div class="muted-row">${escapeHtml(fill(a.hintMuted, { n: muted.length }))} · <button data-aunmute>${escapeHtml(a.hintShowAgain)}</button></div>` : "";
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(a.hintsTitle)}</span></div><div class="ahints">${body}</div>${again}</section>`;
-}
-
 const SORT_KEYS = ["ip", "name", "vendor", "kind", "status"];
 
 /** The sort value of a row: a list that is compared item by item; rows without a value come last. */
@@ -764,16 +747,21 @@ function listView(m, ctx) {
     <tbody>${rows || `<tr><td colspan="${columns.length}" class="muted">${escapeHtml(a.nothingFound)}</td></tr>`}</tbody></table></div>`;
 }
 
-/** The popup of one address: the steps to the one before and after, and the way out, over the detail. */
-function detailDialog(m, ctx) {
+/** One address with the steps to the one before and after and the way out: in the side column and in the popup. */
+function detailParts(m, ctx) {
   const { t, sel } = ctx;
-  if (sel === null || sel === undefined || !m.cells[sel]) return "";
   const a = t.addr;
-  const ip = `${m.baseText}${sel}`;
-  return `<div class="backdrop open" id="a-detail"><div class="dialog adlg" role="dialog" aria-modal="true" aria-label="${escapeHtml(ip)}">
-    <div class="adnav"><button class="iconbtn" data-adnav="-1" data-k="ad-prev" aria-label="${escapeHtml(a.prevAddress)}" title="${escapeHtml(a.prevAddress)}">↑</button><button class="iconbtn" data-adnav="1" data-k="ad-next" aria-label="${escapeHtml(a.nextAddress)}" title="${escapeHtml(a.nextAddress)}">↓</button>
-      <span class="sp"></span><button class="iconbtn" data-adclose="1" data-k="ad-close" aria-label="${escapeHtml(a.closeDetail)}" title="${escapeHtml(a.closeDetail)}">✕</button></div>
-    <div class="adetail">${detail(m, ctx)}</div></div></div>`;
+  const button = (attr, k, label, icon) => `<button class="iconbtn" ${attr} data-k="${k}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${ic(icon)}</button>`;
+  // keyed by the address: the fields of one address are not taken over for the next
+  return `<div class="adnav">${button('data-adnav="-1"', "ad-prev", a.prevAddress, "left")}${button('data-adnav="1"', "ad-next", a.nextAddress, "right")}
+      <span class="sp"></span>${button('data-adclose="1"', "ad-close", a.closeDetail, "close")}</div>
+    <div class="adetail" data-key="ad-${m.baseText}${sel}">${detail(m, ctx)}</div>`;
+}
+
+/** The popup of one address, for a panel without room for the side column. */
+function detailDialog(m, ctx) {
+  return `<div class="backdrop open" id="a-detail"><div class="dialog adlg" role="dialog" aria-modal="true" aria-label="${escapeHtml(`${m.baseText}${ctx.sel}`)}">
+    ${detailParts(m, ctx)}</div></div>`;
 }
 
 export function linkText(d, t) {
@@ -820,6 +808,8 @@ function detail(m, ctx) {
   const ip = `${m.baseText}${sel}`;
   const entry = cell.entry;
   const entryBlock = entry ? entryInfo(m, cell, a) : "";
+  const list = m.duplicates.get(sel);
+  const twins = list ? `<div class="ahint bad flat dupw"><span class="hbody">${ic("alert")}<span>${escapeHtml(fill(a.twins, { names: list.map((x) => displayName(x, own)).join(", ") }))}</span></span></div>` : "";
   if (!d) {
     const head = cell.state === "na" ? badge("", a.badges.na) : cell.state === "res" ? badge("warn", a.badges.res) : entry ? badge({ plan: "ok", hold: "warn", ext: "" }[entry.kind], a.badges[entry.kind]) : badge("ok", a.badges.free);
     const text = cell.state === "na" ? a.na : cell.state === "res" ? a.reservedNone : entry ? a.entries.kindNote[entry.kind] : cell.pool ? a.freeInPool : a.freeOutside;
@@ -829,7 +819,7 @@ function detail(m, ctx) {
       : "";
     // "the box can give it to a new device at any time" is not said of an address it still keeps
     const plain = cell.old && cell.state === "free" ? "" : `<p class="muted">${escapeHtml(text)}</p>`;
-    return `<h2><span class="mono">${ip}</span> ${head}</h2>${plain}${older}${entryBlock}
+    return `<h2><span class="mono">${ip}</span> ${head}</h2>${twins}${plain}${older}${entryBlock}
       ${cell.state === "na" ? "" : ownFields(m, sel, null, own, t)}${actions}`;
   }
   const fixed = d.kind !== "dyn";
@@ -838,7 +828,7 @@ function detail(m, ctx) {
   const kind = d.kind === "box" ? badge("fix", a.kindBox) : fixed ? badge("fix", a.kindFixed) : badge("dyn", d.fixedKnown ? a.kindDynamic : a.kindDynamicMaybe);
   const warnPool = d.kind === "fix" && cell.pool ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${escapeHtml(fill(a.poolFixedAdvice, { from: m.wider ? intToIp(m.pool?.start ?? 0) : `.${m.poolFrom}` }))}</span></span></div>` : "";
   const warnOff = d.kind === "fix" && !d.online ? `<div class="ahint info flat"><span class="hbody"><span aria-hidden="true">ℹ</span><span>${escapeHtml(fill(a.offlineFixedAdvice, { when: seen }))}</span></span></div>` : "";
-  return `<h2><span class="mono">${ip}</span> ${d.online ? badge("ok", a.online) : badge("", a.offline)}</h2>
+  return `<h2><span class="mono">${ip}</span> ${d.online ? badge("ok", a.online) : badge("", a.offline)}</h2>${twins}
     <div class="big">${escapeHtml(displayName(d, own))}</div>
     <div class="muted">${[own.names[d.mac] ? fill(a.boxName, { name: d.name }) : "", d.vendor ?? a.noVendor].filter(Boolean).map(escapeHtml).join(" · ")}</div>
     <dl><dt>${escapeHtml(a.kind)}</dt><dd>${kind}</dd><dt>${escapeHtml(a.area)}</dt><dd>${escapeHtml(where)}</dd>
@@ -847,12 +837,6 @@ function detail(m, ctx) {
     ${entryBlock}${ownFields(m, sel, d, own, t)}${warnPool}${warnOff}
     <div class="actions">${d.id ? `<button class="btn p" data-dev="${escapeHtml(d.id)}" data-k="open-dev">${escapeHtml(a.openDevice)}</button>` : ""}</div>
     <p class="soon">${escapeHtml(a.ownHint)}</p>`;
-}
-
-/** The button in the head of the page: how many groups there are, and the way to the dialog. */
-function groupsButton(own, t) {
-  const n = own.blocks.length;
-  return `<button class="btn" data-agroups="open" data-k="groups-open" aria-haspopup="dialog">${escapeHtml(t.addr.groups.open)}${n ? ` <span class="count">${n}</span>` : ""}</button>`;
 }
 
 /** The dialog of the address groups: the list, and a form with one field for an address or a range. */
@@ -968,26 +952,28 @@ export function renderAddresses(ctx) {
   // the entries and groups of the block shown; without a network there are none to sort into blocks
   const own = model ? ownOfBlock(all, model.base, model.home) : all;
   const back = `<div class="phead"><div class="pheadrow">${ctx.subTabs ?? ""}<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>
-    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button>${groupsButton(own, t)}<button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
+    ${addr.status === "ready" ? `<div class="btn-row tight"><button class="btn" data-aentry="new" data-k="entry-open" aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escapeHtml(a.entries.open)}</button><button class="btn" data-aexport="scroll" data-k="x-scroll">${escapeHtml(a.export.open)}</button></div>` : ""}</div></div>`;
   if (addr.status === "loading") return `${back}${loadingCard(t)}`;
   if (addr.status === "failed") return `${back}${errorCard(t, a.failed, { retry: "addr-retry" })}`;
   if (!model) return `${back}<div class="card"><div class="empty"><b>${escapeHtml(a.noNetwork)}</b></div></div>`;
   const hints = addressHints(model, { fixedKnown: fixedKnownOf(addr.fixed) });
   const c = { ...ctx, own, sort: addr.sort, filter: addr.filter, query: addr.query, sel: addr.sel, hints, blockMessage: addr.blockMessage, groupDraft: addr.groupDraft, entryDraft: addr.entryDraft, entryMessage: addr.entryMessage };
-  const { cols, view } = layoutOf(ctx.width, addr.view);
+  const { wide, cols, view } = layoutOf(ctx.width, addr.view);
+  c.wide = wide;
+  const picked = addr.sel !== null && addr.sel !== undefined && Boolean(model.cells[addr.sel]);
   const pool = ctx.canWrite && model.dhcp && addr.poolOpen;
   if (pool) c.preview = previewOf(model, addr.poolDraft);
   const chips = FILTERS.map(
     (f) => `<button class="achip" data-afilter="${f}" data-k="f-${f}" aria-pressed="${addr.filter === f}">${escapeHtml(a.filters[f])}<em>${countFor(model, f, c)}</em></button>`
   ).join("");
   const progress = addr.progress ? `<p class="hint">${escapeHtml(fill(a.reading, addr.progress))}</p>` : "";
-  return `${back}${progress}${blockBarHtml(model, t)}${headHtml(model, c)}${pool ? poolCard(model, c) : ""}${hintsCard(model, hints, own, t)}
-    <div class="alayout">
-      <section class="card sec"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
+  // beside the map: the chosen address where there is room, else what stands out and the groups
+  const side = wide && picked ? `<section class="card ndetail">${detailParts(model, c)}</section>` : `${hintsHtml(model, c)}${groupsHtml(model, c)}`;
+  return `${back}${progress}${blockBarHtml(model, t)}${headHtml(model, c)}${pool ? poolCard(model, c) : ""}
+    <div class="nlay"><section class="card nmain"><div class="amaphead"><div class="achips" role="group" aria-label="${escapeHtml(a.filterLabel)}">${chips}</div>
           <div class="seg" role="group" aria-label="${escapeHtml(a.viewLabel)}"><button data-aview="map" data-k="v-map" aria-pressed="${addr.view === "map"}">${escapeHtml(a.viewMap)}</button><button data-aview="list" data-k="v-list" aria-pressed="${addr.view === "list"}">${escapeHtml(a.viewList)}</button></div></div>
         <label class="search"><span class="sr">${escapeHtml(a.search)}</span><input type="search" id="a-q" data-k="a-q" placeholder="${escapeHtml(a.search)}" aria-label="${escapeHtml(a.search)}" value="${escapeHtml(addr.query)}"></label>
         ${elsewhereList(elsewhere(model, all, addr.query), t)}
-        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: false })}</section>
-    </div>
-    ${exportCard(model, c)}${detailDialog(model, c)}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
+        ${view === "list" ? listView(model, c) : mapHtml(model, c, { cols, names: false })}</section><aside class="nside">${side}</aside></div>
+    ${exportCard(model, c)}${picked && !wide ? detailDialog(model, c) : ""}${addr.groupsOpen ? groupsDialog(model, c) : ""}${addr.entryOpen ? entryDialog(model, c) : ""}`;
 }

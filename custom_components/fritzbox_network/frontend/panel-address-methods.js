@@ -210,8 +210,8 @@ export class AddressMethods {
       if (addr.sel === n) return true;
       addr.sel = n;
       this._focusDetail = true;
-    } else if (ds.ablock !== undefined && ds.ahint === undefined) {
-      // a hit of the search in another block: go there and open the address
+    } else if (ds.ablock !== undefined) {
+      // a hit of the search or of a hint in another block: go there and open the address
       addr.block = ds.ablock;
       addr.query = "";
       addr.sel = Number(ds.an);
@@ -243,13 +243,9 @@ export class AddressMethods {
       this._onAddressBlock({ value: ds.anet });
       return true;
     }
-    else if (ds.ahint) {
-      if (ds.an === undefined) return true;
-      if (ds.ablock !== undefined) addr.block = ds.ablock;
-      addr.sel = Number(ds.an);
-      this._focusDetail = true;
-    } else if (ds.amute) {
-      if (!own.muted.includes(ds.amute)) own.muted.push(ds.amute);
+    else if (ds.ahints) addr.hintsOpen = !addr.hintsOpen;
+    else if (ds.amute) {
+      own.muted.push(...ds.amute.split("|").filter((id) => !own.muted.includes(id)));
       this._saveOwn();
     } else if (ds.aunmute !== undefined) {
       own.muted = [];
@@ -305,9 +301,23 @@ export class AddressMethods {
     this._update();
     if (this._focusDetail) {
       this._focusDetail = false;
-      this.shadowRoot.querySelector('#a-detail [data-k="ad-close"]')?.focus({ preventScroll: true });
+      this._focusChosen();
     }
     return true;
+  }
+
+  /**
+   * After an address was chosen: the popup takes the focus. Beside the map it stays where it is, unless what
+   * had it is gone (a button of a hint): then it goes to the address.
+   */
+  _focusChosen() {
+    const root = this.shadowRoot;
+    const close = root.querySelector('#a-detail [data-k="ad-close"]');
+    if (close) return close.focus({ preventScroll: true });
+    const side = root.querySelector(".nside");
+    if (side) side.scrollTop = 0;
+    const active = root.activeElement;
+    if (!active || active.closest?.(".nside")) root.querySelector(`.nc[data-aip="${this._state.addr.sel}"], .arow[data-aip="${this._state.addr.sel}"]`)?.focus();
   }
 
   /** Opens or closes the form of the DHCP range under the head; a range only typed is dropped. */

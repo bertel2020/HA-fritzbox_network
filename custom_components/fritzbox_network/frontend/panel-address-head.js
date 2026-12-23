@@ -1,7 +1,7 @@
-/* The head of the address page: the choice of the block, the network and what is free in each of its zones. */
+/* Around the map of the address page: the choice of the block, the network and its zones, the hints and the groups. */
 
 import { ic } from "./icons.js";
-import { blockPicker, poolText } from "./panel-addresses.js";
+import { blockPicker, displayName, poolText } from "./panel-addresses.js";
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
 
@@ -87,4 +87,79 @@ export function headHtml(m, ctx) {
     ? `<div class="nz"><span class="label"><i class="sw"></i>${escapeHtml(t.addr.areaPool)}${edit}</span><b class="long">${escapeHtml(poolText(m))}</b><small>${fill(h.used, { used: strong(m.poolUsed), total: m.poolSize })}</small></div>`
     : "";
   return `<section class="card nhead" style="--z:${m.zones.length + (away ? 1 : 0)}">${net}${zones}${away}</section>`;
+}
+
+// several hints of these kinds are told once, with their addresses as buttons
+const BUNDLED = ["poolFixed", "reserved", "entryConflict"];
+
+/** The hints as they are shown: [{ key, level, list }] in the order given, without the muted ones. */
+export function hintGroups(hints, muted) {
+  const groups = [];
+  for (const h of hints) {
+    // how full the range is stands in the head: a hint only once it gets tight
+    if (muted.includes(h.id) || (h.key === "poolUsage" && h.level === "info")) continue;
+    const group = BUNDLED.includes(h.key) && groups.find((g) => g.key === h.key);
+    if (group) group.list.push(h);
+    else groups.push({ key: h.key, level: h.level, list: [h] });
+  }
+  return groups;
+}
+
+/** The buttons of a hint: the addresses it is about. */
+function jumps(m, own, group) {
+  const [first] = group.list;
+  const button = (n, id, name) => `<button class="njump" data-aip="${n}" data-k="nj-${escapeHtml(id)}"><span class="mono">.${n}</span>${name ? `<span class="nn">${escapeHtml(name)}</span>` : ""}</button>`;
+  if (first.jump) return `<button class="njump" data-ablock="${escapeHtml(first.jump.net)}" data-an="${first.jump.n}" data-k="nj-${escapeHtml(first.id)}"><span class="mono">${escapeHtml(first.values.ip)}</span></button>`;
+  if (first.key.startsWith("offlineFixed")) {
+    return [...m.devices.values()].filter((d) => d.kind === "fix" && !d.online).sort((x, y) => x.n - y.n).map((d) => button(d.n, `${first.id}:${d.n}`, displayName(d, own))).join("");
+  }
+  return group.list
+    .filter((h) => h.n !== null)
+    .sort((x, y) => x.n - y.n)
+    .map((h) => button(h.n, h.id, h.key !== "dup" && m.devices.has(h.n) ? displayName(m.devices.get(h.n), own) : ""))
+    .join("");
+}
+
+/** What stands out; in a narrow panel the list folds away behind its heading. */
+export function hintsHtml(m, ctx) {
+  const { t, own, hints, addr, wide } = ctx;
+  const a = t.addr;
+  const groups = hintGroups(hints, own.muted);
+  const muted = own.muted.filter((id) => hints.some((h) => h.id === id));
+  const rows = groups
+    .map((g) => {
+      const [first] = g.list;
+      const values = Object.fromEntries(Object.entries(first.values).map(([k, v]) => [k, escapeHtml(String(v))]));
+      const text = g.list.length > 1 ? fill(a.hintsMany[g.key], { n: g.list.length }) : fill(a.hints[g.key], values);
+      const buttons = jumps(m, own, g);
+      return `<li class="nh ${g.level}">${ic(g.level === "info" ? "info" : "alert")}<div><p>${text}</p>${buttons ? `<div class="njumps">${buttons}</div>` : ""}</div>
+        <button class="nx" data-amute="${escapeHtml(g.list.map((h) => h.id).join("|"))}" title="${escapeHtml(a.hintHideTitle)}" aria-label="${escapeHtml(a.hintHideTitle)}">${ic("eyeOff")}</button></li>`;
+    })
+    .join("");
+  const open = wide || Boolean(addr.hintsOpen);
+  const title = `<span class="cnt ${groups[0]?.level ?? ""}">${groups.length}</span><h2>${escapeHtml(a.hintsTitle)}</h2>`;
+  const heading = wide ? `<div class="nhh">${title}</div>` : `<button class="nhh" data-ahints="toggle" data-k="n-hints" aria-expanded="${open}">${title}${ic("chev")}</button>`;
+  const again = muted.length ? `<p class="muted-row">${escapeHtml(fill(a.hintMuted, { n: muted.length }))} · <button data-aunmute>${escapeHtml(a.hintShowAgain)}</button></p>` : "";
+  return `<section class="card nhints${open ? " open" : ""}">${heading}
+    <div class="nhb">${rows ? `<ul>${rows}</ul>` : `<p class="muted">${escapeHtml(a.hintNone)}</p>`}${again}</div></section>`;
+}
+
+/** The address groups of the block with how full each is, and the way to the dialog. */
+export function groupsHtml(m, ctx) {
+  const { t, own } = ctx;
+  const g = t.addr.groups;
+  const list = [...own.blocks].sort((x, y) => x.from - y.from);
+  const rows = list
+    .map((b) => {
+      const inside = m.cells.filter((c) => c.n >= b.from && c.n <= b.to);
+      const used = inside.filter((c) => c.device).length;
+      const held = inside.filter((c) => c.entry && !c.device).length;
+      const size = b.to - b.from + 1;
+      const share = (n) => ((n / size) * 100).toFixed(2);
+      return `<li data-hl="${b.from}-${b.to}" style="--bc:var(${b.color})"><i></i><span class="gn"><b>${escapeHtml(b.name)}</b><small class="mono">.${b.from}${size > 1 ? ` – .${b.to}` : ""}</small></span>
+        <span class="gm" title="${escapeHtml(fill(g.cardStats, { used, held, size }))}"><small>${used}${held ? ` + ${held}` : ""} / ${size}</small><span class="nmeter" aria-hidden="true"><i style="width:${share(used)}%"></i><i class="held" style="width:${share(held)}%"></i></span></span></li>`;
+    })
+    .join("");
+  return `<section class="card ngroups"><div class="nch"><h2>${escapeHtml(g.title)}</h2><button class="nlink" data-agroups="open" data-k="groups-open" aria-haspopup="dialog">${ic(list.length ? "pencil" : "tag")}${escapeHtml(list.length ? g.cardEdit : g.cardNew)}</button></div>
+    ${rows ? `<ul>${rows}</ul>` : `<p class="muted">${escapeHtml(g.cardNone)}</p>`}</section>`;
 }
