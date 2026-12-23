@@ -295,7 +295,8 @@ export const PANEL_CSS = `
   #colmenu li { display: flex; align-items: center; border-radius: 8px; }
   #colmenu li:hover { background: var(--soft); }
   #colmenu label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
-  #colmenu label.colname { padding-left: 32px; cursor: default; }
+  #colmenu label.colname { padding-left: 32px; }
+  #colmenu label.colfixed { cursor: default; }
   #colmenu small { color: var(--muted); font-size: 12px; }
   #colmenu .grip { flex: none; width: 32px; min-height: 40px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   #colmenu li.dragging { background: var(--accent-soft); }
@@ -1366,6 +1367,20 @@ export const PANEL_CSS = `
   .devtable.custom .who small { white-space: normal; overflow-wrap: anywhere; }
   .devtable.custom td:has(> .spark) { width: 120px; }
 
+  /* compact: one line per device, so what stands under each other stands side by side */
+  .devtable.dense td { padding-top: 4px; padding-bottom: 4px; white-space: nowrap; }
+  .devtable.dense .who { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  .devtable.dense .who .tlink, .devtable.dense .who > b { min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .devtable.dense .who small { flex: none; white-space: nowrap; }
+  .devtable.dense .who .chips1:not(:empty) { flex: none; flex-wrap: nowrap; margin-top: 0; }
+  .devtable.dense .who .btn.known { flex: none; margin-top: 0; }
+  .devtable.dense td.vol .vl { display: inline; }
+  .devtable.dense td.vol .vl + .vl { margin-left: 8px; }
+  .devtable.dense svg.spark { height: 18px; margin-top: 0; }
+  .devtable.dense .chip { min-height: 0; line-height: 18px; padding: 0 8px; }
+  /* on a phone a mark that finds no room goes to a second line: better than cut off */
+  @container app (max-width: 520px) { .devtable.dense .who { flex-wrap: wrap; row-gap: 2px; } }
+
   /* the head of every card: the label left, what belongs to the whole card (range, chip, button) right */
   .chead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 34px; margin-bottom: 10px; }
   .chead > .label { flex: 1 1 auto; }
@@ -2069,6 +2084,7 @@ export const PANEL_CSS = `
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
     .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
     .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .devtable.dense td { height: 44px; }
     .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */

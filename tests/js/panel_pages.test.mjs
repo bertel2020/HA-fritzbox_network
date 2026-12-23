@@ -1807,3 +1807,23 @@ test("a grip pressed near the edge of a scrolling menu does not move its column 
     delete globalThis.requestAnimationFrame;
   }
 });
+
+test("compact is ticked in the columns menu, kept, and reset with the columns", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    const { p, root, focused, click } = columnPanel();
+    click({ act: "columns" });
+    p._onChange({ target: { dataset: { dense: "", k: "col-dense" }, checked: true, closest: () => null } });
+    assert.equal(p._state.dense, true);
+    assert.equal(p._state.columns, null);
+    assert.equal(store.get("fritzbox_network_panel_dense"), "1");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-dense"]');
+    assert.match(root.els["#colhost"].innerHTML, /data-dense[^>]* checked/);
+    click({ act: "col-reset", k: "col-reset" });
+    assert.equal(p._state.dense, false);
+    assert.equal(store.has("fritzbox_network_panel_dense"), false);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

@@ -66,7 +66,8 @@ export function renderColumnMenu(state, t) {
     .join("");
   return `<div class="sheet-scrim" data-act="columns-close"></div>
     <div class="fmenu" id="colmenu" role="dialog" aria-label="${escapeHtml(t.cols.button)}">
-      <label class="colname"><input type="checkbox" checked disabled><span>${escapeHtml(t.cols.name)} <small>(${escapeHtml(t.cols.always)})</small></span></label>
+      <label class="colname"><input type="checkbox" data-dense data-k="col-dense"${state.dense ? " checked" : ""}><span>${escapeHtml(t.cols.dense)}</span></label>
+      <label class="colname colfixed"><input type="checkbox" checked disabled><span>${escapeHtml(t.cols.name)} <small>(${escapeHtml(t.cols.always)})</small></span></label>
       <ul>${items}</ul>
       <button type="button" class="btn" data-act="col-reset" data-k="col-reset">${ic("restart")}${escapeHtml(t.cols.reset)}</button>
     </div>`;

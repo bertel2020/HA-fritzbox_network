@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Neu wählbar sind MAC-Adresse und Hersteller; beide sind anfangs aus.
   - Mit eigener Auswahl zeigt auch ein schmaler Bildschirm alle gewählten Spalten, die Liste scrollt dann seitlich.
   - Die Auswahl wird in diesem Browser gemerkt; „Standard wiederherstellen“ setzt sie zurück.
+  - „Kompakt“ im selben Menü zeigt eine Zeile je Gerät, sodass deutlich mehr Geräte auf den Bildschirm passen.
+  - Eine seitlich verschobene Tabelle, auch die der Adressen, springt beim Aktualisieren nicht mehr nach links.
 - **Panel: Box und Repeater in der Geräteliste** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
   - Der neue Schalter „Box und Repeater anzeigen“ nimmt sie mit Adresse, Verbindung, Rate, Signal und „Zuletzt online“ in die ungruppierte Liste auf; Suche, Filter, Zähler und Sortierung beziehen sie dann ein.
   - Er ist anfangs aus und wird wie die Sortierung in diesem Browser gemerkt.

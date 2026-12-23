@@ -185,3 +185,53 @@ test("the grip takes the touch, so that dragging does not scroll the sheet", () 
   assert.match(PANEL_CSS, /#colmenu \.grip \{[^}]*touch-action: none/);
   assert.doesNotMatch(items(menu(null))[0].html, /data-coldrag[^>]*tabindex/);
 });
+
+test("compact gives one line per device, and only when it is chosen", () => {
+  const tv = { ...client, vendor: "ACME", guest: false };
+  assert.doesNotMatch(html(null, tv), /devtable[^"]*dense/);
+  assert.match(html(null, tv), /<small>ACME<\/small>/);
+  const out = html(null, tv, { dense: true });
+  assert.match(out, /<table class="devtable dense">/);
+  assert.doesNotMatch(out, /<small>/);
+  assert.match(html(pick("ip"), tv, { dense: true }), /<table class="devtable custom dense">/);
+  assert.doesNotMatch(html(null, { ...tv, online: false }, { dense: true }), /<small>/);
+});
+
+test("compact keeps what explains a row: the former address and box or repeater", () => {
+  const moved = { ...client, vendor: "ACME", old: [{ ip: "192.168.178.99" }] };
+  assert.match(sub(html(null, moved, { dense: true, query: "178.99" })), /192\.168\.178\.99/);
+  const repeater = { ...client, node: "repeater", online: false, vendor: "AVM" };
+  const out = html(null, repeater, { dense: true });
+  assert.match(sub(out), /Repeater/);
+  assert.doesNotMatch(sub(out), /AVM|online/i);
+});
+
+test("the menu offers compact above the columns", () => {
+  const menu = (extra) => c.renderColumnMenu({ colMenu: true, columns: null, ...extra }, TEXTS.de);
+  assert.match(menu({ dense: true }), /<input type="checkbox" data-dense data-k="col-dense" checked>/);
+  assert.match(menu({}), /<input type="checkbox" data-dense data-k="col-dense">/);
+  assert.ok(menu({}).indexOf("Kompakt") < menu({}).indexOf("<ul>"));
+});
+
+test("compact is remembered in this browser", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    assert.equal(panel.rememberedDense(), false);
+    panel.rememberDense(true);
+    assert.deepEqual([...store.keys()], ["fritzbox_network_panel_dense"]);
+    assert.equal(panel.rememberedDense(), true);
+    panel.rememberDense(false);
+    assert.equal(store.size, 0);
+  } finally {
+    delete globalThis.localStorage;
+  }
+  assert.equal(panel.rememberedDense(), false);
+  assert.doesNotThrow(() => panel.rememberDense(true));
+});
+
+test("compact: a mark never gets cut off on a phone, and it does not make a row taller", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{ \.devtable\.dense \.who \{ flex-wrap: wrap;/);
+  assert.match(PANEL_CSS, /\.devtable\.dense \.chip \{[^}]*line-height: 18px/);
+  assert.match(PANEL_CSS, /\.devtable\.dense svg\.spark \{[^}]*margin-top: 0/);
+});

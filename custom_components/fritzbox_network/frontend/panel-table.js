@@ -82,6 +82,8 @@ function row(client, state, t, now, volumes, columns) {
   const vendor = columns.some((c) => c.id === "vendor") ? "" : client.vendor ?? "";
   const sub = former ? fill(t.formerly, { ip: former }) : client.online ? vendor : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
   const link = client.link_type === "lan" ? "lan" : client.link_type === "wlan" ? "wifi" : "help";
+  // compact, there is no line under the name; what a row cannot do without stays beside it
+  const line = state.dense ? (former ? sub : "") : sub;
   // box and repeaters say which they are where others have their vendor
   const kind = client.node ? `<span class="chip info">${escapeHtml(t.nodeKinds[client.node])}</span>` : "";
   const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
@@ -93,9 +95,11 @@ function row(client, state, t, now, volumes, columns) {
     ? `<b>${escapeHtml(client.name)}</b>`
     : `<button class="tlink" data-dev="${escapeHtml(client.id)}">${escapeHtml(client.name)}</button>`;
   const context = { client, state, t, now, volumes, chips };
+  const text = kind ? `${kind}${line && (state.dense || !client.online) ? ` ${escapeHtml(line)}` : ""}` : escapeHtml(line);
+  const under = state.dense && !text ? "" : `<small>${text}</small>`;
   return `<tr data-key="${escapeHtml(client.id)}"${open} class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <td><span class="who2"><span class="dot ${client.online ? "on" : ""}"></span><span class="link">${ic(client.node === "box" ? "router" : link)}</span>
-      <span class="who">${name}<small>${kind ? `${kind}${client.online ? "" : ` ${escapeHtml(sub)}`}` : escapeHtml(sub)}</small><span class="chips1${keep}">${chips}</span>${state.filter === "new" && client.new ? knownButton(client, t) : ""}</span></span></td>${columns
+      <span class="who">${name}${under}<span class="chips1${keep}">${chips}</span>${state.filter === "new" && client.new ? knownButton(client, t) : ""}</span></span></td>${columns
       .map((c) => {
         const cls = cellClass(c, custom, c.extra);
         return `
@@ -125,7 +129,7 @@ export function renderTable(state, t, now, clients) {
     <button class="btn" data-act="page-next" aria-label="${escapeHtml(t.pageNext)}" ${page.page < page.pages - 1 ? "" : "disabled"}>${ic("right")}</button>` : ""}</div>`;
   const custom = Boolean(state.columns);
   const columns = shownColumns(state.columns);
-  return `<section class="card tablecard"><div class="tablewrap"><table class="devtable${custom ? " custom" : ""}">
+  return `<section class="card tablecard"><div class="tablewrap"><table class="devtable${custom ? " custom" : ""}${state.dense ? " dense" : ""}">
     <thead><tr>${[{ id: "name", sort: "name" }, ...columns].map((c) => head(c, custom, state, t)).join("")}</tr></thead>
     <tbody>${page.items.map((c) => row(c, state, t, now, volumes, columns)).join("")}</tbody></table></div>${pager}</section>`;
 }

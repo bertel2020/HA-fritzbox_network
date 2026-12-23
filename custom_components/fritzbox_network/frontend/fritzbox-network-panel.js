@@ -95,6 +95,7 @@ const VPN_HISTORY_REFRESH_MS = 60000;
 const PAGE_KEY = "fritzbox_network_page_size";
 const LIST_KEY = `${DOMAIN}_panel_list`;
 const COLUMNS_KEY = `${DOMAIN}_panel_columns`;
+const DENSE_KEY = `${DOMAIN}_panel_dense`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -183,6 +184,24 @@ export function rememberColumns(cols) {
     else localStorage.removeItem(COLUMNS_KEY);
   } catch {
     // without storage the table has its usual columns next time
+  }
+}
+
+/** Whether the device table has one line per device in this browser. */
+export function rememberedDense() {
+  try {
+    return localStorage.getItem(DENSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberDense(on) {
+  try {
+    if (on) localStorage.setItem(DENSE_KEY, "1");
+    else localStorage.removeItem(DENSE_KEY);
+  } catch {
+    // without storage the table starts with two lines next time
   }
 }
 
@@ -449,6 +468,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       query: "",
       ...rememberedList(),
       columns: rememberedColumns(), // of the device table; null: as usual
+      dense: rememberedDense(), // one line per device; "compact" is the narrow panel
       page: 0,
       pageSize: rememberedPageSize(),
       history: null,
@@ -2546,6 +2566,13 @@ class FritzboxNetworkPanel extends HTMLElement {
     root.querySelector(`#colmenu [data-k="${CSS.escape(key)}"]`)?.focus();
   }
 
+  _setDense(on) {
+    this._state.dense = on;
+    rememberDense(on);
+    this._update();
+    this.shadowRoot.querySelector('#colmenu [data-k="col-dense"]')?.focus();
+  }
+
   /** One place up or down; at the end of the list that arrow is off, so the other one takes the focus. */
   _stepColumn(id, way) {
     const cols = this._state.columns ?? defaultColumns();
@@ -2630,6 +2657,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const el = event.target;
     if (el.dataset?.devpick) return; // what is typed there only searches
     if (el.dataset?.aown) return this._onAddressOwn(el);
+    if (el.dataset && "dense" in el.dataset) return this._setDense(el.checked);
     if (el.dataset?.colon) return this._setColumns(toggleColumn(this._state.columns ?? defaultColumns(), el.dataset.colon, el.checked), el.dataset.k);
     if (el.id === "a-net") return this._onAddressBlock(el);
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
@@ -2844,6 +2872,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.act === "col-up" || ds.act === "col-down") {
       return this._stepColumn(ds.colid, ds.act.slice(4));
     } else if (ds.act === "col-reset") {
+      this._state.dense = false;
+      rememberDense(false);
       return this._setColumns(null, ds.k);
     } else if (ds.look) {
       this._look = { ...this._look, [ds.look]: ds.value };

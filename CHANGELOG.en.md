@@ -11,6 +11,8 @@ All notable changes to this integration are recorded here.
   - MAC address and vendor are new choices; both are off at first.
   - With your own choice a narrow screen shows all chosen columns too, and the list then scrolls sideways.
   - The choice is remembered in this browser; "Restore default" resets it.
+  - "Compact" in the same menu shows one line per device, so many more devices fit on the screen.
+  - A table scrolled sideways, the address table too, no longer jumps back to the left when it is updated.
 - **Panel: box and repeaters in the device list** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
   - The new switch "Show box and repeaters" adds them to the ungrouped list with address, connection, rate, signal and "Last online"; search, filters, counts and sorting then include them.
   - It is off at first and remembered in this browser like the sorting.
