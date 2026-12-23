@@ -17,20 +17,11 @@ import { formerIp,
   trafficByDevice,
 } from "./shared.js";
 import { ic } from "./icons.js";
+import { defaultColumns } from "./panel-columns.js";
 import { fill } from "./texts.js";
 import { emptyList, knownButton, whenAt } from "./panel-network.js";
 
 export { DEFAULT_PAGE_SIZE, PAGE_SIZES };
-
-const COLUMNS = [
-  { id: "name", sort: "name" },
-  { id: "ip", sort: "ip", wide: true },
-  { id: "link", sort: "link", wide: true },
-  { id: "rate", sort: "rate" },
-  { id: "history" },
-  { id: "traffic", sort: "traffic", wide: true },
-  { id: "last", sort: "last", wide: true },
-];
 
 /** A sparkline of the last day of a device; empty without a history. */
 export function sparkHtml(client, history, t) {
@@ -56,41 +47,66 @@ function volumeText(client, volumes, language) {
   return volume ? `<span class="vl"><i class="vdn">↓</i> ${formatBytes(volume[0], language)}</span><span class="vl"><i class="vup">↑</i> ${formatBytes(volume[1], language)}</span>` : "–";
 }
 
-function row(client, state, t, now, volumes) {
-  const weak = isWeak(client, state.threshold);
+// every column apart from the name; wide ones give way on narrow screens as long as there is no own choice
+const COLUMNS = {
+  ip: { sort: "ip", wide: true, cell: ({ client }) => escapeHtml(client.ip ?? "–") },
+  link: { sort: "link", wide: true, cell: ({ client, state, t }) => escapeHtml(connectionText(client, state.data?.nodes ?? [], t)) },
+  rate: { sort: "rate", num: true, cell: ({ client, chips }) => `${escapeHtml(client.online ? rateText(client) : "–")}${signalHtml(client)}<span class="chips2">${chips}</span>` },
+  history: { only: "hist", cell: ({ client, state, t }) => sparkHtml(client, state.history, t) },
+  traffic: { sort: "traffic", wide: true, num: true, extra: "vol", cell: ({ client, state, volumes }) => volumeText(client, volumes, state.language) },
+  last: { sort: "last", wide: true, num: true, cell: ({ client, state, t, now }) => escapeHtml(client.online ? t.nowText : whenAt(client.last_online, now, t, state.language)) },
+  mac: { cell: ({ client }) => escapeHtml(client.mac || "–") },
+  vendor: { cell: ({ client }) => escapeHtml(client.vendor || "–") },
+};
+
+/** The columns after the name: the chosen ones, or the usual ones without a choice. */
+const shownColumns = (chosen) => (chosen ?? defaultColumns()).filter((c) => c.on).map((c) => ({ id: c.id, ...COLUMNS[c.id] }));
+
+/** Classes of a head or body cell; a chosen table hides nothing, so it has neither `wide` nor `hist`. */
+const cellClass = (column, custom, extra) => [!custom && column.wide ? "wide" : "", !custom ? column.only : "", column.num ? "num" : "", extra].filter(Boolean).join(" ");
+
+function signalHtml(client) {
+  if (client.link_type !== "wlan" || !client.online) return "";
   const level = client.signal_dbm > -65 ? "" : client.signal_dbm > -75 ? "mid" : "low";
   const bars = signalBars(client.signal_dbm);
-  const signal =
-    client.link_type === "wlan" && client.online
-      ? `<span class="bars ${level}" title="${escapeHtml(client.signal_dbm ?? "")} dBm">${[1, 2, 3, 4]
-          .map((i) => `<i class="${i <= bars ? "on" : ""}" style="height:${3 + i * 3}px"></i>`)
-          .join("")}</span>`
-      : "";
+  return `<span class="bars ${level}" title="${escapeHtml(client.signal_dbm ?? "")} dBm">${[1, 2, 3, 4]
+    .map((i) => `<i class="${i <= bars ? "on" : ""}" style="height:${3 + i * 3}px"></i>`)
+    .join("")}</span>`;
+}
+
+function row(client, state, t, now, volumes, columns) {
+  const custom = Boolean(state.columns);
+  const weak = isWeak(client, state.threshold);
   const former = formerIp(client, state.query);
-  const sub = former ? fill(t.formerly, { ip: former }) : client.online ? client.vendor ?? "" : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
+  // the vendor is not said twice when it has its own column
+  const vendor = columns.some((c) => c.id === "vendor") ? "" : client.vendor ?? "";
+  const sub = former ? fill(t.formerly, { ip: former }) : client.online ? vendor : fill(t.lastOnline, { when: whenAt(client.last_online, now, t, state.language) });
   const link = client.link_type === "lan" ? "lan" : client.link_type === "wlan" ? "wifi" : "help";
   // box and repeaters say which they are where others have their vendor
   const kind = client.node ? `<span class="chip info">${escapeHtml(t.nodeKinds[client.node])}</span>` : "";
   const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
+  // without the rate column the marks have no other place than under the name
+  const keep = custom && !columns.some((c) => c.id === "rate") ? " keep" : "";
   // box and repeaters have no device page: their row does not open anything
   const open = client.node ? "" : ` data-dev="${escapeHtml(client.id)}"`;
   const name = client.node
     ? `<b>${escapeHtml(client.name)}</b>`
     : `<button class="tlink" data-dev="${escapeHtml(client.id)}">${escapeHtml(client.name)}</button>`;
+  const context = { client, state, t, now, volumes, chips };
   return `<tr data-key="${escapeHtml(client.id)}"${open} class="${client.online ? "" : "off"}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <td><span class="who2"><span class="dot ${client.online ? "on" : ""}"></span><span class="link">${ic(client.node === "box" ? "router" : link)}</span>
-      <span class="who">${name}<small>${kind ? `${kind}${client.online ? "" : ` ${escapeHtml(sub)}`}` : escapeHtml(sub)}</small><span class="chips1">${chips}</span>${state.filter === "new" && client.new ? knownButton(client, t) : ""}</span></span></td>
-    <td class="wide">${escapeHtml(client.ip ?? "–")}</td>
-    <td class="wide">${escapeHtml(connectionText(client, state.data?.nodes ?? [], t))}</td>
-    <td class="num">${escapeHtml(client.online ? rateText(client) : "–")}${signal}<span class="chips2">${chips}</span></td>
-    <td class="hist">${sparkHtml(client, state.history, t)}</td>
-    <td class="wide num vol">${volumeText(client, volumes, state.language)}</td>
-    <td class="wide num">${escapeHtml(client.online ? t.nowText : whenAt(client.last_online, now, t, state.language))}</td></tr>`;
+      <span class="who">${name}<small>${kind ? `${kind}${client.online ? "" : ` ${escapeHtml(sub)}`}` : escapeHtml(sub)}</small><span class="chips1${keep}">${chips}</span>${state.filter === "new" && client.new ? knownButton(client, t) : ""}</span></span></td>${columns
+      .map((c) => {
+        const cls = cellClass(c, custom, c.extra);
+        return `
+    <td class="${cls}">${c.cell(context)}</td>`;
+      })
+      .join("")}</tr>`;
 }
 
-function head(column, state, t) {
+function head(column, custom, state, t) {
   const label = escapeHtml(t.columns[column.id]);
-  const cls = [column.wide ? "wide" : "", column.id === "history" ? "hist" : "", ["rate", "last", "traffic"].includes(column.id) ? "num" : ""].filter(Boolean).join(" ");
+  const cls = cellClass(column, custom);
   if (!column.sort) return `<th class="${cls}" scope="col">${label}</th>`;
   const sorted = state.sort === column.sort;
   const order = sorted ? (state.sortDesc ? "descending" : "ascending") : "none";
@@ -107,7 +123,9 @@ export function renderTable(state, t, now, clients) {
     <span aria-live="polite">${escapeHtml(fill(t.pageRange, { from: page.from, to: page.to, total: page.total }))}</span>
     ${page.pages > 1 ? `<button class="btn" data-act="page-prev" aria-label="${escapeHtml(t.pagePrev)}" ${page.page > 0 ? "" : "disabled"}>${ic("left")}</button>
     <button class="btn" data-act="page-next" aria-label="${escapeHtml(t.pageNext)}" ${page.page < page.pages - 1 ? "" : "disabled"}>${ic("right")}</button>` : ""}</div>`;
-  return `<section class="card tablecard"><div class="tablewrap"><table class="devtable">
-    <thead><tr>${COLUMNS.map((c) => head(c, state, t)).join("")}</tr></thead>
-    <tbody>${page.items.map((c) => row(c, state, t, now, volumes)).join("")}</tbody></table></div>${pager}</section>`;
+  const custom = Boolean(state.columns);
+  const columns = shownColumns(state.columns);
+  return `<section class="card tablecard"><div class="tablewrap"><table class="devtable${custom ? " custom" : ""}">
+    <thead><tr>${[{ id: "name", sort: "name" }, ...columns].map((c) => head(c, custom, state, t)).join("")}</tr></thead>
+    <tbody>${page.items.map((c) => row(c, state, t, now, volumes, columns)).join("")}</tbody></table></div>${pager}</section>`;
 }
