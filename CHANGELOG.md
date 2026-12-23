@@ -42,9 +42,22 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
   - Die Knöpfe unter „Unterstützen“ sind höher und schmaler, mit etwas mehr Abstand; der Stern ist wie die anderen Symbole eine Linie.
   - Im Kopf steht die Suche auf breiten Bildschirmen näher bei den Reitern.
+- **Panel: Adressen-Seite neu**
+  - Oben stehen das Netz und je Zone (unterhalb, DHCP-Bereich, oberhalb) Bereich, Belegung und die nächste freie Adresse; der DHCP-Bereich lässt sich dort ändern, die Karte zeigt ihn schon vorher.
+  - Die Karte ist nach Zehnern gegliedert (20 Adressen je Reihe, schmal 10): Die Farbe sagt fest oder dynamisch, gefüllt heißt online, eigene Einträge sind gestrichelt und tragen ein Symbol.
+  - Neue Ansicht „Namen“ (ab 700 px Breite) mit dem Gerät in jeder Kachel; ganz freie Reihen sind eingeklappt. Mit der Maus oder der Tastatur nennt ein Tooltip, wer die Adresse hat.
+  - Die Liste ist nach Zonen unterteilt.
+  - Der Filter „Geplant“ heißt „Einträge“ und zeigt alle drei Arten eigener Einträge.
+  - Ab 1000 px stehen Auffälligkeiten, Adressgruppen und die gewählte Adresse neben der Karte; gleichartige Hinweise stehen nur einmal da.
+  - „Exportieren und drucken“ öffnet einen Dialog; die Karte ist am Handy die erste Ansicht.
 
 ### Behoben
 
+- **Panel: Adressen-Seite**
+  - Der Filter „Frei“ zeigt in der Liste die freien Adressen, zusammenhängende als eine Zeile.
+  - Zellen mit Notiz sind nicht mehr verschoben.
+  - Beim Wechsel in das nächste Feld (Adressgruppe, Eintrag, DHCP-Bereich) oder aus der Suche geht der Fokus nicht mehr verloren.
+  - Nach dem Löschen einer Gruppe oder eines Eintrags schließt Esc weiterhin.
 - **Panel: Geräteliste bleibt beim Aktualisieren stehen** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
   - Statt die Liste neu aufzubauen, übernimmt das Panel nur die geänderten Werte; Zeilen werden bei neuer Sortierung verschoben.
   - Tastaturfokus, das Menü der weiteren Filter und die Auswahl „Zeilen pro Seite“ bleiben dabei erhalten.
