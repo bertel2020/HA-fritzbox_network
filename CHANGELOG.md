@@ -46,6 +46,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Auf schmalen Bildschirmen überlappen Skala und Spaltenköpfe nicht mehr, und auf dem Tablet stehen die Karten unter „Einbinden“ untereinander.
   - Blasse Texte sind besser lesbar; „2,4 GHz“ und die Einzahl („1 Gerät“) stimmen überall.
   - Die Kopfkarte der Adressen-Seite sieht aus wie die auf den Seiten Box, Internet und WLAN: oben das Netz mit DHCP-Status, darunter die Zonen mit großen Werten.
+  - Auswahlfelder (etwa Farbschema, Zeitraum oder Ansicht) sind ein umrandeter Kasten mit Trennlinien; das gewählte Feld ist in der Akzentfarbe gefüllt. Beschriftung und Schrift sind kleiner und ruhiger, die Auswahlkarten sehen überall gleich aus.
 - **Panel: Adressen-Seite neu**
   - Oben stehen das Netz und je Zone (unterhalb, DHCP-Bereich, oberhalb) Bereich, Belegung und die nächste freie Adresse; der DHCP-Bereich lässt sich dort ändern, die Karte zeigt ihn schon vorher.
   - Die Karte ist nach Zehnern gegliedert (20 Adressen je Reihe, schmal 10): Die Farbe sagt fest oder dynamisch, gefüllt heißt online, eigene Einträge sind gestrichelt und tragen ein Symbol.

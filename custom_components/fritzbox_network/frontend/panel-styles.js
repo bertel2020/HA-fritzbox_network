@@ -169,9 +169,9 @@ export const PANEL_CSS = `
   .col > p.aboutfine { font-size: 12px; color: var(--muted); }
   .lookrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
   .shead + .lookrow { border-top: 0; padding-top: 0; }
-  .looks .seg { display: flex; flex-direction: row; flex-wrap: wrap; width: min(100%, 480px); }
-  .looks .seg button { flex: 1 1 auto; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-  .looks .seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .lookrow > span { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .looks .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: min(100%, 480px); }
+  .looks .seg button { min-width: 0; white-space: normal; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
   .looks .seg button[aria-checked="true"] .swatch { border: 1px solid var(--on-accent); }
   .looks .swatch { width: 12px; height: 12px; cursor: inherit; flex: none; }
   @container app (max-width: 520px) { .header-end { gap: 0; } .header { gap: 0 8px; flex-wrap: nowrap; } .brand { flex: 1 1 0; } .brand small.subline { white-space: nowrap; overflow: hidden; } .subline #sub { display: none; } .header-end .iconbtn { width: 40px; height: 44px; } }
@@ -613,17 +613,21 @@ export const PANEL_CSS = `
   .picker .row .who b, #stale .row .who b, #stale .row .who small { white-space: normal; overflow-wrap: anywhere; }
   input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
   .selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--accent-soft); }
-  .seg { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 3px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--control-radius); max-width: 100%; }
-  .seg button { padding: 0 12px; min-height: 32px; font-weight: 500; color: var(--muted); border-radius: 7px; white-space: nowrap; transition: color .15s, background .15s; }
-  .seg button:hover { color: var(--text); }
-  .seg button[aria-pressed="true"], .seg button[aria-selected="true"], .seg button[aria-checked="true"] { background: var(--surface); color: var(--accent-hover); box-shadow: 0 1px 2px var(--shadow-c), 0 0 0 1px var(--line); }
+  /* a choice of a few: one outlined box, the gap shows its background as the dividing lines, the chosen field is filled */
+  .seg { display: inline-grid; grid-auto-flow: column; gap: 1px; background: var(--input-line); border: 1px solid var(--input-line); border-radius: var(--control-radius); overflow: hidden; max-width: 100%; }
+  .seg button { padding: 0 14px; min-height: 38px; border: 0; border-radius: 0; font-size: 13px; font-weight: 500; background: var(--surface); color: var(--text); white-space: nowrap; transition: color .15s, background .15s; }
+  .seg button:hover { background: var(--soft); }
+  .seg button[aria-pressed="true"], .seg button[aria-selected="true"], .seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+  .seg button:focus-visible { outline-offset: -3px; }
+  .seg button[aria-pressed="true"]:focus-visible, .seg button[aria-checked="true"]:focus-visible { outline-color: var(--on-accent); }
   @container app (max-width: 600px) { .seg { grid-auto-flow: row; width: 100%; } .seg button { border-left: 0; border-top: 0; text-align: left; } .seg button:first-child { border-top: 0; }
     .seg.subtabs { display: flex; grid-auto-flow: column; overflow-x: auto; scrollbar-width: none; }
     .seg.subtabs button { flex: 1 0 auto; border-top: 0; border-left: 0; text-align: center; }
     .seg.subtabs button:first-child { border-left: 0; } }
   /* the pages of a tab: a flat row of words with a line under the open one, no box */
   .seg.subtabs { display: flex; gap: 4px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow-x: auto; scrollbar-width: none; }
-  .seg.subtabs button { min-height: 36px; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .seg.subtabs button { min-height: 36px; padding: 0 12px; background: none; color: var(--muted); border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .seg.subtabs button:hover { color: var(--text); }
   .seg.subtabs button[aria-selected="true"] { background: none; box-shadow: none; color: var(--accent-hover); border-bottom-color: var(--accent); }
   .pheadrow > .subtabs { margin-bottom: 0; }
   @container app (max-width: 600px) { .seg.subtabs button { min-height: 44px; } }
@@ -683,11 +687,10 @@ export const PANEL_CSS = `
   #hidden .lead { margin: 10px 0 4px; }
   .modecards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   @container app (max-width: 920px) { .modecards { grid-template-columns: minmax(0, 1fr); } }
-  .modecard { text-align: left; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); cursor: pointer; font: inherit; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
+  .modecard { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--input-line); background: var(--surface); cursor: pointer; font: inherit; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
   .modecard small { color: var(--muted); font-size: 12px; line-height: 1.4; }
   .modecard:hover { border-color: var(--accent); }
-  .modecard[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-  .modecard[aria-pressed="true"] b { color: var(--accent-hover); }
+  .modecard[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
   .selhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 8px 0; }
   .selhead .count { margin: 0; }
   .applybar { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
@@ -1442,7 +1445,10 @@ export const PANEL_CSS = `
     .ph-bar .ph-src { margin: 0; justify-content: flex-start; text-align: left; }
     .stile .s { align-items: flex-start; } .stile .s > .dot { margin-top: 5px; flex: none; }
     /* a row of pages that goes on beyond the edge shows it with a shade at that edge, which goes when it is scrolled to the end */
-    .seg.logseg, .ph-seg { background: linear-gradient(to right, var(--soft) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--soft) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--soft); }
+    .seg.logseg, .ph-seg { background: linear-gradient(to right, var(--surface) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--surface) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--shadow-c), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--shadow-c), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--surface); }
+    .seg.logseg, .seg.ph-seg { gap: 0; }
+    .seg.logseg button:not([aria-pressed="true"], [aria-checked="true"]), .seg.ph-seg button:not([aria-pressed="true"]) { background: none; }
+    .seg.logseg button + button, .seg.ph-seg button + button { box-shadow: -1px 0 var(--input-line); }
     .seg.subtabs { background: linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 28px 100% no-repeat local, linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--muted) 45%, transparent), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--muted) 45%, transparent), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--bg); }
   }
   .sec > .label { display: flex; align-items: center; min-height: 34px; }
@@ -1844,9 +1850,9 @@ export const PANEL_CSS = `
   .agroup .gname small { display: block; color: var(--muted); font-size: 12px; }
   .agroup .mono { white-space: nowrap; font-size: 13px; }
   .kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
-  .kind { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--input-line); border-radius: var(--control-radius); cursor: pointer; background: var(--surface); }
+  .kind { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--input-line); border-radius: 12px; cursor: pointer; background: var(--surface); }
   .kind input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-  .kind:has(input:checked) { border: 2px solid var(--accent); padding: 9px; background: var(--accent-soft); }
+  .kind:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
   .kind:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
   .kind b { display: block; font-weight: 500; font-size: 13px; }
   .kind small { display: block; color: var(--muted); font-size: 12px; }

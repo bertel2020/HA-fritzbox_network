@@ -46,6 +46,7 @@ All notable changes to this integration are recorded here.
   - On narrow screens the scale and the column headings no longer overlap, and on tablets the cards under "Integration scope" are stacked.
   - Faint texts are easier to read; band names and singulars ("1 device") are right everywhere.
   - The card at the top of the addresses page now looks like those on the box, internet and Wi-Fi pages: the network with its DHCP state on top, the zones with large values below.
+  - Choice fields (such as colour scheme, period or view) are one outlined box with dividing lines; the chosen field is filled with the accent colour. Labels and type are smaller and calmer, and the choice cards look the same everywhere.
 - **Panel: the address page redone**
   - At the top stand the network and for each zone (below, DHCP range, above) the range, its use and the next free address; the DHCP range is changed there, and the map shows it beforehand.
   - The map is arranged in tens (20 addresses a row, 10 when narrow): the colour says fixed or dynamic, filled means online, your own entries are dashed and carry an icon.
