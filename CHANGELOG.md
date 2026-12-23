@@ -36,7 +36,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Geändert
 
 - **Panel: UI-Kosmetik**
-  - „Verwalten“ heißt jetzt „Einstellungen“ und hat die Überschrift oben; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“ über „Hilfe“.
+  - „Verwalten“ heißt jetzt „Einstellungen“; der Link zur Integration steht in der eigenen Gruppe „Home Assistant“ über „Hilfe“.
   - Der gewählte Eintrag der Seitenleiste ist in der Akzentfarbe gefüllt, die Gruppen trennt eine Linie, und die Leiste bleibt beim Scrollen stehen.
   - Auf schmalen Bildschirmen öffnen die Einstellungen eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
   - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
@@ -56,6 +56,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **UI-Kosmetik: schmale Ansichten**
+  - „Umsteigen“: Hinweis und Tabelle bleiben neben der Seitenleiste lesbar, übersprungene Zeilen sind nicht mehr so blass.
+  - Übersicht: Die Zeilen unter den Kacheln sind ganz zu lesen, und die Telefon-Kachel steht nicht mehr allein.
+  - Handy: Routen, Übertragungsraten, der Zeitraum im Verbindungstest, die Anrufliste und der Schalter des Anrufbeantworters brechen nicht mehr unschön um oder ab.
 - **Panel: Tastatur und Einzahl**
   - Der Tastaturfokus bleibt beim Schalten von VPN-Verbindungen und Routen, nach dem Schließen des QR-Codes und beim Filtern des Protokolls erhalten; „Hilfe und Info“ bekommt ihn beim Öffnen.
   - Bei genau einem steht überall die Einzahl, etwa „1 Sache fällt auf“, „1 Gerät entfernen?“, „1 Kontakt“ oder „1 Stunde“.

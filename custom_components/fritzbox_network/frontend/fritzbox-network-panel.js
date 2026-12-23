@@ -361,11 +361,6 @@ export function renderSubTabs(active, t, state = {}, sums = {}) {
   return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant</span><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div></div>`;
 }
 
-/** The heading over the settings; "deep" is one page of theirs, where a narrow screen leaves it out. */
-export function renderSettingsHead(t, list) {
-  return `<p class="settitle${list ? "" : " deep"}">${escapeHtml(t.tabs.devices)}</p>`;
-}
-
 /**
  * Whether a narrow screen shows the list of the settings after a change of the address. A click says so
  * itself; else the entry of the history does, so that "back" returns to the list it came from.
@@ -1717,7 +1712,6 @@ class FritzboxNetworkPanel extends HTMLElement {
         <main>
           <div id="migbanner"></div>
           <div id="note"></div>
-          <div id="sethead"></div>
           <div class="layout">
           <div id="subtabs"></div>
           <div class="content">
@@ -2024,7 +2018,6 @@ class FritzboxNetworkPanel extends HTMLElement {
     layout?.classList?.toggle("manage", manage);
     layout?.classList?.toggle("index", manage && Boolean(state.settingsList));
     this._set("backhost", manage ? `<button class="backlist" data-act="settings-list" data-k="settings-list">${ic("left")}<span>${escapeHtml(t.tabs.devices)}</span></button>` : "");
-    this._set("sethead", manage ? renderSettingsHead(t, Boolean(state.settingsList)) : "");
     if (drawn !== this._html.subtabs) this._showSubTab();
     this._set("migbanner", ready ? renderBanner(state.migrate, { t, hidden: state.migrateHidden, tab }) : "");
     if (!ready) return;

@@ -2087,14 +2087,6 @@ test("applying writes what was counted, and a change made meanwhile stays a draf
 
 // ---------- the layout of the settings ----------
 
-test("the settings are headed by their name; on a phone only the list of pages is", () => {
-  const head = panel.renderSettingsHead(t, false);
-  assert.match(head, /^<p class="settitle deep">Einstellungen<\/p>$/);
-  assert.match(panel.renderSettingsHead(t, true), /^<p class="settitle">Einstellungen<\/p>$/);
-  assert.equal(panel.renderSettingsHead(en, true), '<p class="settitle">Settings</p>');
-  assert.equal(t.tabs.devices, "Einstellungen");
-});
-
 test("the link to the integration stands in a group of its own", () => {
   const side = panel.renderSubTabs("about", t, { data: {} });
   assert.match(side, /<\/div><\/div><div class="sidegroup" role="presentation"><span aria-hidden="true">Home Assistant<\/span><a class="intout" [^>]*>.*<\/a><\/div><\/div>$/);

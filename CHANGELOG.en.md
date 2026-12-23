@@ -36,7 +36,7 @@ All notable changes to this integration are recorded here.
 ### Changed
 
 - **Panel: UI polish**
-  - "Manage" is now called "Settings" and has that heading; the link to the integration stands in its own group "Home Assistant" above "Help".
+  - "Manage" is now called "Settings"; the link to the integration stands in its own group "Home Assistant" above "Help".
   - The chosen entry of the sidebar is filled with the accent colour, a line divides the groups, and the sidebar stays in view while scrolling.
   - On narrow screens the settings open a list of the pages with what each is set to; a page has the way back at its top.
   - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
@@ -56,6 +56,10 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Visual polish: narrow views**
+  - "Switch over": the note and the table stay readable beside the sidebar, skipped rows are no longer as pale.
+  - Overview: the lines under the tiles show in full, and the phone tile no longer stands alone.
+  - Phones: routes, transfer rates, the time range of the connection test, the call list and the answering machine switch no longer wrap badly or get cut off.
 - **Panel: keyboard and singular**
   - The keyboard focus is kept when switching VPN connections and routes, after closing the QR code and when filtering the event log; "Help and info" receives it on opening.
   - Exactly one is now written in the singular everywhere, such as "1 thing stands out", "Remove 1 device?", "1 contact" or "1 hour".

@@ -520,7 +520,7 @@ function tamCard(tam, model, ctx) {
   const facts = [enabled === null ? "" : enabled ? a.on : a.off, tam.capacity !== null ? fill(a.capacity, { n: tam.capacity }) : "", a.playHint].filter(Boolean).join(" · ");
   const rows = tam.messages.length ? tam.messages.map((m) => messageRow(m, tam, model, ctx)).join("") : `<div class="empty ph-small">${ic("tam")}<b>${esc(a.noMessages)}</b></div>`;
   return `<section class="card sec" aria-labelledby="ph-tam-${esc(tam.entityId)}">
-    <div class="chead"><span class="label" id="ph-tam-${esc(tam.entityId)}">${esc(tam.name)}</span>${newCount ? `<span class="chip info">${esc(fill(a.nNew, { n: newCount }))}</span>` : `<span class="chip ok">${esc(a.allHeard)}</span>`}${timer.button}${sw}</div>
+    <div class="chead ph-tamhead"><span class="label" id="ph-tam-${esc(tam.entityId)}">${esc(tam.name)}</span>${newCount ? `<span class="chip info">${esc(fill(a.nNew, { n: newCount }))}</span>` : `<span class="chip ok">${esc(a.allHeard)}</span>`}${timer.button}${sw}</div>
     ${timer.note ? `<p class="ph-timer-note">${ic("clock")}<span>${esc(timer.note)}</span></p>` : ""}
     ${tam.offline ? staleNote({ offline: true, staleAt: tam.staleAt }, ctx) : ""}
     ${tamDetailRows(tam, model, ctx)}
