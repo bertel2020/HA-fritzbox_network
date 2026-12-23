@@ -5,7 +5,7 @@ import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
 
 export const BLOCK_COLORS = ["--b1", "--b2", "--b3", "--b4", "--b5"];
-export const FILTERS = ["all", "dyn", "fix", "plan", "online", "offline", "free"];
+export const FILTERS = ["all", "fix", "dyn", "plan", "free", "online", "offline"];
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -541,22 +541,38 @@ export function entryPreview(m, own, draft, a) {
 
 const oldNames = (old, own) => (old ?? []).map((o) => `${own.names?.[o.mac] || o.name}`).join(", ");
 
-function matches(m, cell, ctx) {
+export function matches(m, cell, ctx) {
   const { filter, query, own } = ctx;
   const d = cell.device;
   const ok = {
     all: true,
     dyn: cell.state === "dyn" || cell.state === "off",
     fix: ["fix", "offfix", "box"].includes(cell.state),
-    plan: cell.state === "plan",
+    plan: Boolean(cell.entry),
     online: Boolean(d?.online),
     offline: Boolean(d && !d.online),
-    free: cell.state === "free" || cell.state === "plan",
+    free: cell.state === "free",
   }[filter];
   if (!ok) return false;
   if (!query) return true;
   const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""} ${oldNames(cell.old, own)}`;
   return hay.toLowerCase().includes(query.toLowerCase());
+}
+
+/**
+ * The free addresses among `cells` that follow one another, as [{ from, to, pool }]. An address with a
+ * note or an old entry of the box is not part of a range, and a range ends where a zone ends.
+ */
+export function freeRuns(m, cells, own) {
+  const zoneOf = (n) => m.zones.find((z) => n >= z.from && n <= z.to);
+  const runs = [];
+  for (const c of cells) {
+    if (c.state !== "free" || c.old || own.notes?.[`${m.baseText}${c.n}`]) continue;
+    const run = runs[runs.length - 1];
+    if (run && run.to === c.n - 1 && zoneOf(run.from) === zoneOf(c.n)) run.to = c.n;
+    else runs.push({ from: c.n, to: c.n, pool: c.pool });
+  }
+  return runs;
 }
 
 /**
@@ -743,12 +759,17 @@ function statusCell(d, a, t, now) {
 function listView(m, ctx) {
   const { t, own, now } = ctx;
   const a = t.addr;
-  const sort = SORT_KEYS.includes(ctx.sort?.key) ? ctx.sort : { key: "ip", dir: 1 };
+  // the free addresses stand as ranges, which only the order by address can show
+  const onlyFree = ctx.filter === "free";
+  const sort = !onlyFree && SORT_KEYS.includes(ctx.sort?.key) ? ctx.sort : { key: "ip", dir: 1 };
   const withGroups = own.blocks.length > 0;
   const columns = [["ip", a.columns.ip], ["name", a.columns.name], ["vendor", a.columns.vendor], ...(withGroups ? [[null, a.columns.group]] : []), ["kind", a.columns.kind], ["status", a.columns.status]];
   const bySort = sort.key === "ip" && sort.dir === 1;
   let zone = null;
-  const rows = sortCells(m.cells.filter((c) => (c.device || c.state === "res" || c.entry || c.old) && matches(m, c, ctx)), sort, own)
+  const shown = m.cells.filter((c) => (onlyFree || c.device || c.state === "res" || c.entry || c.old) && matches(m, c, ctx));
+  const runs = onlyFree ? freeRuns(m, shown, own) : [];
+  const inRun = (n) => runs.some((r) => n > r.from && n <= r.to);
+  const rows = sortCells(shown.filter((c) => !inRun(c.n)), sort, own)
     .map((c) => {
       const ip = `${m.baseText}${c.n}`;
       const blk = blockOf(own, c.n);
@@ -777,10 +798,19 @@ function listView(m, ctx) {
       }
       const open = (inner, off) =>
         `${divider}<tr class="arow${c.pool ? " pool" : ""}${tone}" data-aip="${c.n}" data-k="a${c.n}"${ctx.sel === c.n ? ' aria-current="true"' : ""}${blk ? ` style="--bc:var(${blk.color})"` : ""}><td class="mono${off ? " offl" : ""}">${ip}</td>${inner}</tr>`;
+      const run = runs.find((r) => r.from === c.n);
+      if (run) {
+        const size = run.to - run.from + 1;
+        const text = size === 1 ? a.freeRunOne : fill(a.freeRun, { n: size });
+        return `${divider}<tr class="arow${run.pool ? " pool" : ""}" data-aip="${c.n}" data-k="a${c.n}"${ctx.sel === c.n ? ' aria-current="true"' : ""}><td class="mono">${size === 1 ? ip : `.${run.from} – .${run.to}`}</td><td class="name muted" colspan="${columns.length - 1}">${escapeHtml(text)}</td></tr>`;
+      }
       if (!d && c.entry) {
         const e = c.entry;
         const cls = { plan: "ok", hold: "warn", ext: "" }[e.kind];
         return open(`<td class="name"><span class="nm">${escapeHtml(e.name || a.nobody)}${flags}</span><small>${escapeHtml(e.note || note.replace("📝 ", ""))}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge ${cls}">${escapeHtml(a.states[e.kind])}</span>`)}</td><td>–</td>`);
+      }
+      if (!d && c.state === "free" && !c.old) {
+        return open(`<td class="name muted"><span class="nm">${escapeHtml(a.nobody)}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge">${escapeHtml(a.states.free)}</span>`)}</td><td>–</td>`);
       }
       if (!d && c.state !== "res") {
         return open(`<td class="name muted"><span class="nm">${escapeHtml(fill(a.oldAt, { name: oldNames(c.old, own) }))}${flags}</span><small>${note}</small></td><td class="vend">–</td>${groupCell}<td>${chips(`<span class="badge warn">${escapeHtml(a.oldBadge)}</span>`)}</td><td>–</td>`);
@@ -801,6 +831,7 @@ function listView(m, ctx) {
     .join("");
   const head = columns
     .map(([key, label]) => {
+      if (onlyFree) return `<th scope="col"${key === "ip" ? ' aria-sort="ascending"' : ""}>${escapeHtml(label)}</th>`;
       if (!key) return `<th scope="col">${escapeHtml(label)}</th>`;
       const on = sort.key === key;
       const arrow = on ? `<i aria-hidden="true">${sort.dir === 1 ? "↑" : "↓"}</i>` : "";

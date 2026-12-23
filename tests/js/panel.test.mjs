@@ -1248,6 +1248,37 @@ test("a block must be a range of the network and may not overlap another", () =>
   assert.equal(addresses.blockOf(own, 70), null);
 });
 
+test("the filters count entries of every kind and only really free addresses", () => {
+  const own = { ...lan.own, entries: [{ id: 1, name: "A", from: 45, to: 45, kind: "plan", note: "" }, { id: 2, name: "B", from: 46, to: 46, kind: "hold", note: "" }] };
+  const m = addresses.addressModel({ ...lan, own });
+  const pick = (filter) => m.cells.filter((c) => addresses.matches(m, c, { filter, query: "", own })).map((c) => c.n);
+  assert.deepEqual(addresses.FILTERS, ["all", "fix", "dyn", "plan", "free", "online", "offline"]);
+  assert.deepEqual(pick("plan"), [45, 46]);
+  assert.ok(!pick("free").includes(45));
+  assert.equal(pick("free").length, m.cells.filter((c) => c.state === "free").length);
+});
+
+test("free addresses in a row are one range, cut at the zones and at notes", () => {
+  const own = { ...lan.own, notes: { "192.168.79.60": "x" } };
+  const m = addresses.addressModel({ ...lan, own });
+  const runs = addresses.freeRuns(m, m.cells, own);
+  assert.ok(runs.some((r) => r.to === 59) && runs.some((r) => r.from === 61));
+  assert.ok(runs.some((r) => r.to === 99) && runs.some((r) => r.from === 100 && r.pool));
+  assert.ok(runs.every((r) => r.from >= 1 && r.to <= 254));
+});
+
+test("the list of free addresses shows ranges, noted ones on their own, sorted by address", () => {
+  const own = { ...lan.own, notes: { "192.168.79.60": "Printer soon" } };
+  const addr = { status: "ready", network: lan.network, own, fixed: lan.fixed, filter: "free", query: "", view: "list", sort: { key: "name", dir: -1 }, sel: null, blockMessage: "", progress: null };
+  const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
+  assert.match(html, /<tr class="arow pool" data-aip="100"[^>]*><td class="mono">\.100 – \.119<\/td>/);
+  assert.match(html, /20 Adressen frei/);
+  assert.match(html, /data-aip="60"[\s\S]*?Printer soon/);
+  assert.doesNotMatch(html, /Früher|data-asort/);
+  assert.match(html, /aria-sort="ascending"/);
+  assert.ok(html.indexOf('data-aip="2"') < html.indexOf('data-aip="100"'));
+});
+
 test("the address page draws the map, escapes names and says what it is still reading", () => {
   const addr = { status: "ready", network: lan.network, own: { ...lan.own, notes: { "192.168.79.10": "<b>x</b>" } }, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: 150, blockMessage: "", progress: { done: 2, total: 5 } };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, addr, clients: lan.clients, nodes: lan.nodes, backIcon: "" });
