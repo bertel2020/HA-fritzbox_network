@@ -1297,7 +1297,7 @@ test("the rows of the address list carry tile, name, group, note and state", () 
   const addr = { status: "ready", network: lan.network, own, fixed: lan.fixed, filter: "all", query: "", view: "list", sel: null, blockMessage: "", progress: null, sort: { key: "name", dir: -1 } };
   const html = addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr, clients, nodes: lan.nodes });
   assert.doesNotMatch(html, /<b>x<\/b>|<i>n<\/i>|<g "1">/);
-  assert.match(html, /<b>&lt;b&gt;x&lt;\/b&gt;<\/b>/);
+  assert.match(html, /<b title="&lt;b&gt;x&lt;\/b&gt;">&lt;b&gt;x&lt;\/b&gt;<\/b>/);
   assert.match(html, /<span class="nb" data-s="fix"><b>10<\/b>/);
   assert.match(html, /<span class="nnote">[\s\S]*?&lt;i&gt;n&lt;\/i&gt;<\/span>/);
   assert.match(html, /<td class="grp"><span class="ng"><i style="background:var\(--b2\)"><\/i><span>&lt;g &quot;1&quot;&gt;<\/span><\/span><\/td>/);
@@ -1306,6 +1306,40 @@ test("the rows of the address list carry tile, name, group, note and state", () 
   assert.match(html, /<option value="name" selected>/);
   // sorted by another column the zones have no dividers
   assert.doesNotMatch(html, /class="nzr/);
+});
+
+const listOf = (more, language = "de", words = t) => {
+  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "list", sel: null, blockMessage: "", progress: null, sort: { key: "ip", dir: 1 }, ...more.addr };
+  return addresses.renderAddresses({ t: words, language, now: NOW, width: 1010, addr, clients: more.clients ?? lan.clients, nodes: lan.nodes, older: more.older });
+};
+
+test("the hint mark of a list row keeps its whole text in the title, quotes included", () => {
+  const own = { ...lan.own, entries: [{ id: 2, name: 'Say "hi"', from: 150, to: 150, kind: "hold", note: "" }] };
+  const html = listOf({ addr: { own } }, "en", texts.panelTexts("en"));
+  const [, title, label] = /<span class="nflag warn" role="img" title="([^"]*)" aria-label="([^"]*)">/.exec(html);
+  assert.equal(title, label);
+  assert.match(title, /&quot;Say &quot;hi&quot;&quot;/);
+  assert.match(title, /Wallbox/);
+  assert.doesNotMatch(title, /<|&lt;b&gt;/);
+});
+
+test("a long name is cut before the hint mark and carries the whole name as title", () => {
+  const html = listOf({});
+  assert.match(html, /<span class="nline"><b title="Wallbox">Wallbox<\/b><span class="nflag warn"/);
+});
+
+test("what a column of the list shows stands under the name too, for where the column is dropped", () => {
+  const own = { ...lan.own, blocks: [{ id: 1, name: "<Cams>", from: 1, to: 19, color: "--b2" }] };
+  const clients = lan.clients.map((c) => (c.id === "d1" ? { ...c, vendor: "A <co>" } : c));
+  const html = listOf({ addr: { own }, clients });
+  assert.match(html, /<small class="only-m"><span class="ov">A &lt;co&gt;<\/span><span class="og">&lt;Cams&gt;<\/span><\/small>/);
+});
+
+test("an address reserved in the box says so although the box has an old entry for it", () => {
+  const html = listOf({ older: [{ ip: "192.168.79.250", mac: "Q", name: "Gone" }] });
+  const row = /<tr class="nrow" data-aip="250"[\s\S]*?<\/tr>/.exec(html)[0];
+  assert.match(row, /<td class="kd"><span class="badge warn">in der Box reserviert<\/span>/);
+  assert.doesNotMatch(row, /alter Eintrag/);
 });
 
 test("a row of the address list opens with Enter, the choice of the narrow layout sorts", () => {

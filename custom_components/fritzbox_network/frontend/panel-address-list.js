@@ -16,12 +16,8 @@ function statusCell(d, a, t, now) {
 /** A mark on the name for what stands out at the address; the whole text is in its title. */
 function flagHtml(hints, a) {
   if (!hints.length) return "";
-  const text = hints
-    .map((h) => {
-      const values = Object.fromEntries(Object.entries(h.values).map(([k, v]) => [k, escapeHtml(String(v))]));
-      return fill(a.hints[h.key], values).replace(/<[^>]*>/g, "");
-    })
-    .join("\n");
+  // the tags of the text go before the names come in; the result is escaped as one, for the attribute
+  const text = escapeHtml(hints.map((h) => fill(a.hints[h.key].replace(/<[^>]*>/g, ""), h.values)).join("\n"));
   return `<span class="nflag ${hints[0].level}" role="img" title="${text}" aria-label="${text}">${ic("alert")}</span>`;
 }
 
@@ -78,10 +74,10 @@ export function listHtml(m, ctx) {
         ? badge(fixed ? "fix" : "dyn", fixed ? a.kindFixedShort : a.kindDynamicShort)
         : c.entry
           ? badge("", a.states[c.state])
-          : c.old
-            ? badge("warn", a.oldBadge)
-            : c.state === "res"
-              ? badge("warn", a.badges.res)
+          : c.state === "res"
+            ? badge("warn", a.badges.res)
+            : c.old
+              ? badge("warn", a.oldBadge)
               : badge("", a.states.free);
       // the columns a phone leaves out, as one line under the name
       const narrow = [
@@ -96,10 +92,12 @@ export function listHtml(m, ctx) {
         ? `<td class="grp">${blk ? `<span class="ng"><i style="background:var(${blk.color})"></i><span>${escapeHtml(blk.name)}</span></span>` : ""}</td>`
         : "";
       const vendor = escapeHtml(d?.vendor || "–");
+      // what a column says, for where the list has no room for that column
+      const moved = [["ov", d?.vendor], ["og", blk?.name]].filter(([, text]) => text).map(([cls, text]) => `<span class="${cls}">${escapeHtml(text)}</span>`).join("");
       return `${divider}${row(
         c,
         d && !d.online ? " off" : "",
-        `${address(c, ip)}<td class="name"><b>${escapeHtml(name)}</b>${flag}<small>${sub}</small><small class="only-n">${narrow}</small></td><td class="vend" title="${vendor}">${vendor}</td>${group}<td class="kd">${kind}</td><td class="stt">${statusCell(d, a, t, now)}</td>`
+        `${address(c, ip)}<td class="name"><span class="nline"><b title="${escapeHtml(name)}">${escapeHtml(name)}</b>${flag}</span><small>${sub}</small>${moved ? `<small class="only-m">${moved}</small>` : ""}<small class="only-n">${narrow}</small></td><td class="vend" title="${vendor}">${vendor}</td>${group}<td class="kd">${kind}</td><td class="stt">${statusCell(d, a, t, now)}</td>`
       )}`;
     })
     .join("");

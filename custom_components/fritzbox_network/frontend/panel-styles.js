@@ -1734,15 +1734,17 @@ export const PANEL_CSS = `
   .nrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .nrow .nb { display: inline-flex; width: 38px; height: 30px; vertical-align: middle; margin-right: 10px; }
   .nlist .name b { font-weight: 500; }
+  .nline { display: flex; align-items: center; }
+  .nline b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nrow.off .name b, .nlist td.vend { color: var(--muted); }
-  .nlist .only-n { display: none; }
+  .nlist .only-n, .nlist .only-m, .nlist .og { display: none; }
   .nlist .nzr td { height: 30px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--soft); }
   .nlist .nzr.pool td { background: var(--range); }
   .nzr b { color: var(--text); font-weight: 500; }
   .ng { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
   .ng i { width: 4px; height: 16px; border-radius: 2px; flex: none; }
   .ng span { overflow: hidden; text-overflow: ellipsis; }
-  .nflag { cursor: help; }
+  .nflag { flex: none; cursor: help; }
   .nflag svg.i { width: 15px; height: 15px; margin-left: 6px; vertical-align: -3px; }
   .nflag.warn { color: var(--warn); }
   .nflag.bad { color: var(--bad); }
@@ -1750,8 +1752,23 @@ export const PANEL_CSS = `
   .nsort { display: none; }
   /* beside the side column the list has less room than the panel: columns go before the name does */
   /* a hidden column keeps its cells at no width: rows that span columns would else open a column of their own */
-  @container nlist (max-width: 820px) { .nlist th.vend { width: 0; } .nlist .vend { padding-inline: 0; } .nlist .vend > * { display: none; } .nlist td.vend { font-size: 0; } }
-  @container nlist (max-width: 660px) { .nlist th.grp { width: 0; } .nlist .grp { padding-inline: 0; font-size: 0; } .nlist .grp > * { display: none; } }
+  @container nlist (max-width: 820px) {
+    .nlist th.vend { width: 0; }
+    .nlist .vend { padding-inline: 0; }
+    .nlist .vend > * { display: none; }
+    .nlist td.vend { font-size: 0; }
+    .nlist .only-m { display: block; }
+    /* a dropped column is still sorted by: the choice stands in for its head */
+    .nsort { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .nsort select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--control-radius); padding: 0 10px; }
+  }
+  @container nlist (max-width: 660px) {
+    .nlist th.grp { width: 0; }
+    .nlist .grp { padding-inline: 0; font-size: 0; }
+    .nlist .grp > * { display: none; }
+    .nlist .og { display: inline; }
+    .nlist .ov + .og::before { content: " · "; }
+  }
   @container app (max-width: 700px) {
     .nlist, .nlist tbody { display: block; }
     .nlist thead { display: none; }
@@ -1760,13 +1777,12 @@ export const PANEL_CSS = `
     .nlist .vend, .nlist .grp, .nlist .kd, .nlist .ipt { display: none; }
     .nlist td.name { flex: 1; min-width: 0; }
     .nlist .only-n { display: block; }
+    .nlist .only-m { display: none; }
     .nlist td.stt { flex: none; max-width: 45%; text-align: right; font-size: 13px; padding-left: 8px; white-space: normal; }
     .nlist .stt .st { justify-content: flex-end; }
     .nlist .stt small { margin: 0; }
     .nlist .nzr { padding: 0; border: 0; }
     .nlist .nzr td { width: 100%; padding: 6px 10px; height: auto; border-radius: 6px; }
-    .nsort { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--muted); }
-    .nsort select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--control-radius); padding: 0 10px; }
   }
   .btn .count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin: 0; border-radius: 9px; background: var(--accent-soft); color: var(--accent-hover); font-size: 11px; font-weight: 500; }
   .dialog.groups { width: min(540px, 100%); }

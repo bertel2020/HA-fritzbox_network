@@ -75,3 +75,11 @@ test("Manage is a sidebar beside the page from 700px, on a narrow screen a list 
   assert.match(PANEL_CSS, /\.layout\.manage:not\(\.index\) \.side \{ display: none; \}/);
   assert.match(PANEL_CSS, /\.layout\.manage\.index \.content \{ display: none; \}/);
 });
+
+test("a column the address list drops stays sortable and in sight, the hint mark does not shrink away", () => {
+  const drop = /@container nlist \(max-width: 820px\) \{([\s\S]*?)\n  \}/.exec(PANEL_CSS)[1];
+  assert.match(drop, /\.nsort \{ display: flex/);
+  assert.match(drop, /\.nlist \.only-m \{ display: block/);
+  assert.match(PANEL_CSS, /\.nline b \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
+  assert.match(PANEL_CSS, /\.nflag \{[^}]*flex: none/);
+});
