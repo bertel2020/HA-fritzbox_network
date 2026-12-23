@@ -240,3 +240,7 @@ test("compact: three marks may break on a phone, and the focus ring of a name st
   assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{[^\n]*\.devtable\.dense \.who \.chips1:not\(:empty\) \{ flex: 0 1 auto; flex-wrap: wrap; \}/);
   assert.match(PANEL_CSS, /\.devtable\.dense \.tlink:focus-visible \{ outline-offset: -\d+px; \}/);
 });
+
+test("in the one-row header the search stands as close to the tabs as they stand to each other", () => {
+  assert.match(PANEL_CSS, /@container app \(min-width: 1181px\) \{ \.header-end \{ margin-left: -24px; \} \}/);
+});

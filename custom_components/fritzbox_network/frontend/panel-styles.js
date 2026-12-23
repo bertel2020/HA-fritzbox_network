@@ -83,6 +83,8 @@ export const PANEL_CSS = `
   #nav .ni em { top: -8px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   nav em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
+  /* in one row the paddings of the last tab and of the search are spacing enough, without the gap of the header */
+  @container app (min-width: 1181px) { .header-end { margin-left: -24px; } }
   .intlink { text-decoration: none; }
   .intlink[hidden] { display: none; }
   /* Manage, as in Device Proxy: a sidebar with groups beside the page; on a narrow screen a list of the
