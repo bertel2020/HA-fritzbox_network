@@ -3,14 +3,20 @@
 import { ic } from "./icons.js";
 import { blockOf, displayName, matches, oldNames } from "./panel-addresses.js";
 import { escapeHtml } from "./shared.js";
+import { whenText } from "./panel-network.js";
 import { fill } from "./texts.js";
 
 const ENTRY_ICON = { plan: "clock", hold: "lock", ext: "eyeOff" };
 
-/** The tile of an address: its number (the box has an icon), the icon of an entry, and what is put in. */
-export function tileHtml(cell, inner = "") {
-  const icon = ENTRY_ICON[cell.state];
-  return `<span class="nb" data-s="${cell.state}">${cell.state === "box" ? ic("router") : `<b>${cell.n}</b>`}${icon ? ic(icon) : ""}${inner}</span>`;
+/**
+ * The tile of an address: its number, the icon of an entry, and what is put in. The box has an icon in
+ * place of its number; a tile that says who has it (`named`) is wide enough for both.
+ */
+export function tileHtml(cell, inner = "", named = false) {
+  const box = cell.state === "box";
+  const icon = box ? "router" : ENTRY_ICON[cell.state];
+  const number = box && !named ? "" : `<b>${cell.n}</b>`;
+  return `<span class="nb" data-s="${cell.state}">${number}${icon ? ic(icon) : ""}${inner}</span>`;
 }
 
 /** The classes of an address inside the range: which of its sides are the edge of the area. */
@@ -55,8 +61,31 @@ function legendHtml(a, preview) {
     .join("");
 }
 
+/** What the tooltip says about one address; `own` are the entries and groups of the block shown. */
+export function tooltipHtml(m, own, n, t, now) {
+  const a = t.addr;
+  const cell = m.cells[n];
+  const ip = `${m.baseText}${n}`;
+  const d = cell.device;
+  const group = blockOf(own, n);
+  const old = cell.old ? fill(a.oldAt, { name: oldNames(cell.old, own) }) : "";
+  const what = d ? displayName(d, own) : cell.entry ? cell.entry.name || a.states[cell.state] : old && cell.state !== "na" ? old : a.states[cell.state];
+  const sub = [
+    d ? (d.kind === "box" ? "" : d.kind === "dyn" ? a.kindDynamicShort : a.kindFixedShort) : cell.entry?.name ? a.states[cell.state] : "",
+    d ? (d.online ? a.online : `${a.offline}, ${fill(a.lastSeen, { when: whenText(d.lastOnline, now, t) })}`) : "",
+    d ? old : "",
+    cell.pool ? a.tipPool : "",
+    group ? fill(a.inBlock, { name: group.name }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const small = (text) => (text ? `<small>${escapeHtml(text)}</small>` : "");
+  return `<span class="mono">${ip}</span><b>${escapeHtml(what)}</b>${small(sub)}${small(own.notes[ip])}`;
+}
+
 /**
- * The map and its legend. `cols` is 10 or 20; with `names` the tiles carry who has the address.
+ * The map and its legend. `cols` is 10 or 20; with `names` the tiles carry who has the address, and rows
+ * with nothing but free addresses are folded into one line, unless ctx.addr.openRows has their start.
  * ctx.preview is { from, to } (last octets) of a DHCP range being tried out: it is outlined instead of the one in use.
  */
 export function mapHtml(m, ctx, { cols, names }) {
@@ -64,8 +93,20 @@ export function mapHtml(m, ctx, { cols, names }) {
   const a = t.addr;
   const inRange = (n) => n >= 0 && n < 256 && (preview ? n >= preview.from && n <= preview.to : m.cells[n].pool);
   const warned = new Set(ctx.hints.filter((h) => h.n !== null && h.level !== "info" && !own.muted.includes(h.id)).map((h) => h.n));
-  // only one address is a stop of the Tab key, the arrow keys go on from there
-  const stop = sel ?? m.gatewayOctet ?? 1;
+  const folds = names && ctx.filter === "all" && !ctx.query.trim();
+  const plain = (c) => c.state === "free" && !c.old && !own.notes[`${m.baseText}${c.n}`] && !warned.has(c.n) && c.n !== sel;
+  const lines = [];
+  for (let start = 0; start < 256; start += cols) {
+    const cells = m.cells.slice(start, start + cols);
+    const quiet = folds && !ctx.addr?.openRows?.includes(start) && cells.every((c) => plain(c) && inRange(c.n) === inRange(start));
+    const last = lines[lines.length - 1];
+    if (quiet && last?.quiet && inRange(last.start) === inRange(start)) last.cells.push(...cells);
+    else lines.push({ start, quiet, cells });
+  }
+  // only one address is a stop of the Tab key, the arrow keys go on from there; it has to be one that is shown
+  const shown = lines.filter((line) => !line.quiet).flatMap((line) => line.cells);
+  const wanted = sel ?? m.gatewayOctet ?? 1;
+  const stop = shown.some((c) => c.n === wanted) ? wanted : shown[0]?.n;
 
   const cellHtml = (c, col) => {
     const ip = `${m.baseText}${c.n}`;
@@ -77,14 +118,21 @@ export function mapHtml(m, ctx, { cols, names }) {
     const who = name || old || (c.entry ? a.states[c.state] : "");
     const marks = `${warned.has(c.n) ? '<i class="mw">!</i>' : ""}${c.old ? '<i class="mo"></i>' : ""}${own.notes[ip] ? '<i class="mn"></i>' : ""}`;
     const line = group ? `<i class="gl${c.n === group.from || col === 0 ? " s" : ""}${c.n === group.to || col === cols - 1 ? " e" : ""}" style="--bc:var(${group.color})"></i>` : "";
-    return `<button class="${cls}" data-aip="${c.n}" data-k="a${c.n}" tabindex="${c.n === stop ? 0 : -1}" aria-label="${escapeHtml(label)}">${tileHtml(c, names && who ? `<span class="nm">${escapeHtml(who)}</span>` : "")}${marks}${line}</button>`;
+    return `<button class="${cls}" data-aip="${c.n}" data-k="a${c.n}" tabindex="${c.n === stop ? 0 : -1}" aria-label="${escapeHtml(label)}">${tileHtml(c, names && who ? `<span class="nm">${escapeHtml(who)}</span>` : "", names)}${marks}${line}</button>`;
   };
 
-  let rows = "";
-  for (let start = 0; start < 256; start += cols) {
-    const row = m.cells.slice(start, start + cols).map((c, col) => `${col === 10 ? gapHtml(c.n, cols, inRange, own) : ""}${cellHtml(c, col)}`);
-    rows += `<div class="nr"><span class="rl" aria-hidden="true">.${start}</span>${row.join("")}</div>`;
-  }
+  const foldHtml = ({ start, cells }) => {
+    const to = start + cells.length - 1;
+    const range = inRange(start) ? ` in${inRange(start - 1) ? "" : " t"}${inRange(to + 1) ? "" : " b"}` : "";
+    return `<button class="nfold${range}" data-aopen="${start}" data-ato="${to}" data-k="nfold-${start}">${ic("chev")}<span class="mono">.${start} – .${to}</span><span>${escapeHtml(fill(a.freeRun, { n: cells.length }))}</span></button>`;
+  };
+  const rows = lines
+    .map((line) => {
+      if (line.quiet) return foldHtml(line);
+      const row = line.cells.map((c, col) => `${col === 10 ? gapHtml(c.n, cols, inRange, own) : ""}${cellHtml(c, col)}`);
+      return `<div class="nr"><span class="rl" aria-hidden="true">.${line.start}</span>${row.join("")}</div>`;
+    })
+    .join("");
   const label = fill(a.gridLabel, { from: `${m.baseText}0`, to: `${m.baseText}255` });
   return `<div class="nmap${names ? " names" : ""}${preview ? " draft" : ""}" style="--c:${cols}" role="group" aria-label="${escapeHtml(label)}">${rows}</div>
     <div class="nlegend">${legendHtml(a, preview)}</div>`;

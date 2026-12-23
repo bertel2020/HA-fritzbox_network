@@ -438,7 +438,7 @@ export function boxSubline(master) {
 }
 
 /** What the address page knows of one box: it is all gone when another box is chosen. */
-const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpen: false, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
+const addrState = () => ({ status: "loading", network: null, own: null, fixed: {}, filter: "all", query: "", view: "map", openRows: [], sort: { key: "ip", dir: 1 }, sel: null, poolOpen: false, hintsOpen: false, block: null, blockMessage: "", groupsOpen: false, groupDraft: null, entryOpen: false, entryDraft: null, entryMessage: "", progress: null, exportOpen: false, exportOpts: { free: false, mac: true, map: true, poolNames: true } });
 
 /** The width of the panel up to which the pages are a bar at the bottom: where the content gets its narrow layout too. */
 export const COMPACT_WIDTH = 600;
@@ -624,6 +624,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (this._pal) this._closePalette();
       else this._openPalette();
     };
+    // the tooltip of the address map is placed in the window: it goes when anything under it moves
+    this._onScroll = () => this._hideTip();
     this._resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       this._syncCompact();
       this._drawLinks();
@@ -645,6 +647,13 @@ class FritzboxNetworkPanel extends HTMLElement {
       else if (event.target.id === "a-entryform") this._onEntryForm(event.target);
       else this._onAddressForm(event.target);
     });
+    this.shadowRoot.addEventListener("pointerover", (event) => this._onAddressHover(event));
+    this.shadowRoot.addEventListener("pointerout", (event) => this._onAddressOut(event));
+    this.shadowRoot.addEventListener("focusin", (event) => this._onAddressFocus(event));
+    this.shadowRoot.addEventListener("focusout", () => {
+      if (!this._drawing) this._hideTip();
+    });
+    this.shadowRoot.addEventListener("scroll", this._onScroll, true);
     // a note the reader opened stays open when the page is drawn again; "toggle" does not bubble
     this.shadowRoot.addEventListener("toggle", (event) => rememberNote(event.target), true);
     this.shadowRoot.addEventListener("pointermove", (event) => this._onPlot(event));
@@ -720,6 +729,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("popstate", this._onHash);
     globalThis.addEventListener("keydown", this._onGlobalKey);
     globalThis.addEventListener("beforeunload", this._onUnload);
+    globalThis.addEventListener("scroll", this._onScroll, true);
     this._path ??= globalThis.location?.pathname;
     // the same panel came back: it still has its draft itself
     if (this._filterDirty()) keptFilter = null;
@@ -741,6 +751,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("popstate", this._onHash);
     globalThis.removeEventListener("keydown", this._onGlobalKey);
     globalThis.removeEventListener("beforeunload", this._onUnload);
+    globalThis.removeEventListener("scroll", this._onScroll, true);
+    this._hideTip();
     if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
@@ -1747,7 +1759,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       <nav role="tablist" id="bnav" aria-label="${t.navLabel}"></nav>
       <div class="backdrop" id="backdrop"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" id="dialog"></div></div>
       <div class="palscrim" id="palscrim" hidden></div>
-      <div class="toast" id="toast" role="status"></div>`;
+      <div class="toast" id="toast" role="status"></div>
+      <div class="ntip" id="ntip" aria-hidden="true" hidden></div>`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) {
       menu.hass = this._hass;
@@ -1954,6 +1967,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const tab = state.tab;
     if (tab !== "capture") state.devPick = null; // an open list does not wait on another page
     state.lastPage[groupOf(tab)] = tab;
+    if (tab !== "addresses") {
+      this._hideTip();
+      this._hl = null;
+    }
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
     root.querySelector("#device-view").hidden = !ready || !onDevice;
@@ -2923,6 +2940,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _onClick(event) {
     const t = this._t;
+    this._hideTip();
     const pressed = event.target.closest?.("button[data-k]");
     if (pressed) this._refocusKey = /-retry$|^check-run$/.test(pressed.dataset.act ?? "") ? pressed.dataset.k : null;
     if (this._state.triggerForm?.open && !event.target.closest?.(".rgentity")) this._closePicks();

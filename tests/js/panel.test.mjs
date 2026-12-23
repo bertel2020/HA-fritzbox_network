@@ -3453,3 +3453,149 @@ test("Escape in a text field beside the column keeps the chosen address", () => 
   press({ matches: () => false, closest: () => null });
   assert.equal(closed, 2);
 });
+
+const namesDraw = (more = {}, width = 1200) => addresses.renderAddresses({ t, language: "de", now: NOW, width, addr: { ...headAddr, view: "names", ...more }, clients: lan.clients, nodes: lan.nodes });
+const namesCell = (html, n) => html.match(new RegExp(`<button class="nc[^>]*data-aip="${n}".*?</button>`))?.[0];
+
+test("the names view writes who has an address into the tile and folds the rows that are all free", () => {
+  const html = namesDraw();
+  assert.match(namesCell(html, 150), /<span class="nm">Wallbox<\/span>/);
+  assert.match(namesCell(html, 1), /data-s="box"><b>1<\/b><svg[\s\S]*<span class="nm">FRITZ!Box 7590<\/span>/);
+  // .50 to .99 are free and outside the range: one line for them, the range starts a new one
+  assert.match(html, /<button class="nfold" data-aopen="50" data-ato="99" data-k="nfold-50">[\s\S]*?\.50 – \.99<\/span><span>50 Adressen frei<\/span><\/button>/);
+  assert.match(html, /<button class="nfold in[^"]*" data-aopen="130" data-ato="149"/);
+  assert.equal(namesCell(html, 60), undefined);
+  // an opened block stands in full
+  const open = namesDraw({ openRows: [50, 60, 70, 80, 90] });
+  for (const n of [50, 99]) assert.ok(namesCell(open, n));
+  assert.doesNotMatch(open, /data-aopen="50"/);
+  // nothing is folded while filtering or searching, nor the row of the chosen address
+  assert.doesNotMatch(namesDraw({ query: "wall" }), /class="nfold/);
+  assert.doesNotMatch(namesDraw({ filter: "free" }), /class="nfold/);
+  assert.ok(namesCell(namesDraw({ sel: 75 }), 75));
+  // too narrow for names: the map
+  assert.doesNotMatch(namesDraw({}, 600), /class="nm"|class="nfold/);
+});
+
+test("one address of the names view is a stop of the Tab key, also without the box in a shown row", () => {
+  const m = addresses.addressModel(lan);
+  const ctx = { t, own: lan.own, filter: "all", query: "", sel: null, hints: [] };
+  const bare = { ...m, gatewayOctet: null, cells: m.cells.map((c) => (c.n < 10 ? { ...c, state: "free", device: null } : c)) };
+  const html = addressMap.mapHtml(bare, ctx, { cols: 10, names: true });
+  assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1);
+});
+
+test("the tooltip says address, holder, kind, state, range, group and note, all escaped", () => {
+  const own = { ...lan.own, names: { M1: "NAS" }, notes: { "192.168.79.10": '<b>"x"</b>' }, blocks: [{ id: 1, name: "<i>", from: 10, to: 12, color: "--b1" }] };
+  const m = addresses.addressModel({ ...lan, own });
+  const tip = addressMap.tooltipHtml(m, own, 10, t, NOW);
+  assert.match(tip, /<span class="mono">192\.168\.79\.10<\/span><b>NAS<\/b>/);
+  assert.match(tip, /<small>fest · online · Gruppe &lt;i&gt;<\/small>/);
+  assert.match(tip, /<small>&lt;b&gt;&quot;x&quot;&lt;\/b&gt;<\/small>/);
+  assert.match(addressMap.tooltipHtml(m, own, 120, t, NOW), /dynamisch · online · im DHCP-Bereich/);
+  assert.match(addressMap.tooltipHtml(m, own, 37, t, NOW), /offline, zuletzt /);
+  assert.match(addressMap.tooltipHtml(m, own, 45, t, NOW), /<b>Neu<\/b><small>Geplant<\/small>$/);
+  assert.match(addressMap.tooltipHtml(m, own, 60, t, NOW), /<b>Frei<\/b>$/);
+  assert.match(addressMap.tooltipHtml(m, own, 0, t, NOW), /<b>Nicht nutzbar<\/b>/);
+});
+
+/** A panel on the address page with cells that can be hovered. */
+const hoverPanel = (addr = {}) => {
+  const classes = () => {
+    const set = new Set();
+    return { set, contains: (c) => set.has(c), toggle: (c, on) => (on ? set.add(c) : set.delete(c)) };
+  };
+  const cells = [10, 65, 150].map((n) => {
+    const el = { dataset: { aip: String(n) }, classList: classes(), matches: () => false, getBoundingClientRect: () => ({ left: 100, top: 300, bottom: 340, width: 40 }) };
+    el.closest = (sel) => (sel === ".nc" ? el : null);
+    return el;
+  });
+  const tip = { hidden: true, innerHTML: "", style: {}, getBoundingClientRect: () => ({ width: 120, height: 60 }) };
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { tab: "addresses", addr: { ...headAddr, ...addr }, data: { clients: lan.clients, nodes: lan.nodes }, oldAddr: null };
+  Object.defineProperty(p, "_t", { value: t });
+  Object.defineProperty(p, "shadowRoot", {
+    value: {
+      querySelector: (sel) => (sel === "#ntip" ? tip : (cells.find((c) => sel === `#addresses-view .nc[data-aip="${c.dataset.aip}"]`) ?? null)),
+      querySelectorAll: () => cells,
+    },
+  });
+  const zone = { closest: (sel) => (sel === "[data-hl]" ? { dataset: { hl: "60-69" } } : null) };
+  const away = () => cells.filter((c) => c.classList.set.has("away")).map((c) => c.dataset.aip);
+  return { p, cells, tip, zone, away };
+};
+
+test("resting on a cell shows its tooltip, on a zone or group dims the rest, never for a finger", () => {
+  const { p, cells, tip, zone, away } = hoverPanel();
+  p._onAddressHover({ pointerType: "mouse", target: cells[0] });
+  assert.equal(tip.hidden, false);
+  assert.match(tip.innerHTML, /192\.168\.79\.10/);
+  assert.deepEqual([tip.style.left, tip.style.top], ["60px", "234px"]);
+  p._onAddressHover({ pointerType: "mouse", target: zone });
+  assert.equal(tip.hidden, true);
+  assert.deepEqual(away(), ["10", "150"]);
+  p._onAddressHover({ pointerType: "touch", target: cells[0] });
+  assert.equal(tip.hidden, true);
+  assert.deepEqual(away(), []);
+  // the form of the range shows its own outline
+  p._state.addr.poolOpen = true;
+  p._onAddressHover({ pointerType: "mouse", target: zone });
+  assert.deepEqual(away(), []);
+});
+
+test("the tooltip of the keyboard, and what a redraw, a click and another page leave of it", () => {
+  const { p, cells, tip, zone, away } = hoverPanel();
+  // focus by a tap or a click shows nothing
+  p._onAddressFocus({ target: cells[0] });
+  assert.equal(tip.hidden, true);
+  cells[0].matches = (sel) => sel === ".nc:focus-visible";
+  p._onAddressFocus({ target: cells[0] });
+  assert.equal(tip.hidden, false);
+  // drawn anew: found again on the new cell, gone with it
+  tip.innerHTML = "";
+  p._restoreAddressHover();
+  assert.match(tip.innerHTML, /192\.168\.79\.10/);
+  cells[0].dataset.aip = "11";
+  p._restoreAddressHover();
+  assert.equal(tip.hidden, true);
+  p._onAddressHover({ pointerType: "mouse", target: zone });
+  cells[1].classList.set.clear();
+  cells[0].classList.set.clear();
+  p._restoreAddressHover();
+  assert.deepEqual(away(), ["11", "150"]);
+  p._onAddressHover({ pointerType: "mouse", target: cells[2] });
+  p._hideTip();
+  p._restoreAddressHover();
+  assert.equal(tip.hidden, true);
+});
+
+test("a folded block opens in full, another block folds again", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  const focused = [];
+  let drawn = 0;
+  p._state = { tab: "addresses", addr: { sel: null, openRows: [] } };
+  p._renderAddresses = () => drawn++;
+  p._update = () => {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => ({ focus: () => focused.push(sel) }) } });
+  assert.equal(p._onAddressClick({ aopen: "50", ato: "99" }), true);
+  assert.deepEqual(p._state.addr.openRows, [50, 60, 70, 80, 90]);
+  assert.equal(drawn, 1);
+  assert.deepEqual(focused, ['.nc[data-aip="50"]']);
+  p._onAddressClick({ anet: "192.168.7.0" });
+  assert.deepEqual(p._state.addr.openRows, []);
+  p._state.addr.openRows = [50];
+  p._onAddressClick({ ablock: "192.168.7.0", an: "3" });
+  assert.deepEqual(p._state.addr.openRows, []);
+});
+
+test("the arrow keys step over a folded block", () => {
+  const grid = { style: { getPropertyValue: () => "10" } };
+  const cells = [45, 49, 100, 105].map((n) => ({ dataset: { aip: String(n) }, tabIndex: -1, focused: 0, classList: { contains: (c) => c === "nc" }, closest: () => grid, focus() { this.focused++; } }));
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => cells.find((c) => sel === `.nc[data-aip="${c.dataset.aip}"]`) ?? null } });
+  const key = (target, name) => p._onMapKey(target, { key: name, preventDefault: () => {} });
+  key(cells[0], "ArrowDown");
+  key(cells[1], "ArrowRight");
+  key(cells[3], "ArrowUp");
+  assert.deepEqual(cells.map((c) => c.focused), [1, 0, 1, 1]);
+});

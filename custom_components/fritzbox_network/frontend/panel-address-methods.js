@@ -7,6 +7,7 @@
 import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fixedTodo, checkEntry, emptyOwn, entryPreview, groupPreview, intToIp, layoutOf, normalizeOwn, otherBlock, ownOfBlock, parseRange, poolChange, poolDraftOf, renderAddresses } from "./panel-addresses.js";
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
+import { tooltipHtml } from "./panel-address-map.js";
 import { fill } from "./texts.js";
 
 export class AddressMethods {
@@ -33,6 +34,78 @@ export class AddressMethods {
         subTabs: this._subTabs("addresses"),
       })
     );
+    this._restoreAddressHover();
+  }
+
+  /** The mouse on the page: a cell has its tooltip, a zone or group dims every address outside it. A finger shows neither. */
+  _onAddressHover(event) {
+    if (this._state.tab !== "addresses") return;
+    const mouse = event.pointerType !== "touch";
+    this._hl = (mouse && event.target?.closest?.("[data-hl]")?.dataset.hl) || null;
+    this._applyHighlight();
+    const cell = mouse ? event.target?.closest?.(".nc") : null;
+    if (cell) this._showTip(cell);
+    else this._hideTip();
+  }
+
+  /** The pointer left the panel. */
+  _onAddressOut(event) {
+    if (this._state.tab !== "addresses" || (event.relatedTarget && this.shadowRoot.contains?.(event.relatedTarget))) return;
+    this._hideTip();
+    if (!this._hl) return;
+    this._hl = null;
+    this._applyHighlight();
+  }
+
+  /** The keyboard came to a cell. A tap or a click shows nothing here, nor the focus a redraw gives back. */
+  _onAddressFocus(event) {
+    if (this._state.tab !== "addresses" || this._drawing) return;
+    if (event.target?.matches?.(".nc:focus-visible")) this._showTip(event.target);
+    else this._hideTip();
+  }
+
+  _applyHighlight() {
+    // while a new DHCP range is tried out the map shows that one
+    const range = this._hl && !this._state.addr.poolOpen ? this._hl.split("-").map(Number) : null;
+    for (const cell of this.shadowRoot.querySelectorAll("#addresses-view .nc")) {
+      const n = Number(cell.dataset.aip);
+      cell.classList.toggle("away", Boolean(range) && (n < range[0] || n > range[1]));
+    }
+  }
+
+  /** The tooltip over a cell, or under it where there is no room above. */
+  _showTip(cell) {
+    const tip = this.shadowRoot.querySelector("#ntip");
+    if (!tip || (cell === this._tipCell && !tip.hidden)) return;
+    const m = this._addressModel();
+    if (!m) return;
+    const n = Number(cell.dataset.aip);
+    this._tipCell = cell;
+    this._tipAt = n;
+    tip.innerHTML = tooltipHtml(m, this._blockOwn(m), n, this._t, Date.now());
+    tip.hidden = false;
+    const at = cell.getBoundingClientRect();
+    const size = tip.getBoundingClientRect();
+    const above = at.top - size.height - 6;
+    tip.style.left = `${Math.max(8, Math.min((globalThis.innerWidth ?? Infinity) - size.width - 8, at.left + at.width / 2 - size.width / 2))}px`;
+    tip.style.top = `${above < 60 ? at.bottom + 6 : above}px`;
+  }
+
+  _hideTip() {
+    if (this._tipAt === undefined || this._tipAt === null) return;
+    this._tipAt = this._tipCell = null;
+    const tip = this.shadowRoot.querySelector("#ntip");
+    if (tip) tip.hidden = true;
+  }
+
+  /** The page was drawn anew: the highlight and the tooltip go on to the new cells, or go with their cell. */
+  _restoreAddressHover() {
+    if (this._hl) this._applyHighlight();
+    if (this._tipAt === undefined || this._tipAt === null) return;
+    const cell = this.shadowRoot.querySelector(`#addresses-view .nc[data-aip="${this._tipAt}"]`);
+    this._tipCell = null;
+    if (cell) this._showTip(cell);
+    else this._hideTip();
   }
 
   /** The panel has another width: the page is drawn anew only where that changes its layout. */
@@ -41,14 +114,15 @@ export class AddressMethods {
     if (JSON.stringify(layoutOf(this.clientWidth, this._state.addr.view)) !== this._addressLayout) this._renderAddresses();
   }
 
-  /** The arrow keys on the map: one address on or back, one row up or down. True where the key was one of them. */
+  /** The arrow keys on the map: one address on or back, one row up or down, over folded rows. True where the key was one of them. */
   _onMapKey(cell, event) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
     const cols = Number(cell.closest(".nmap")?.style.getPropertyValue("--c")) || 10;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
     if (!step) return false;
     event.preventDefault();
-    const next = this.shadowRoot.querySelector(`.nc[data-aip="${Number(cell.dataset.aip) + step}"]`);
+    let next = null;
+    for (let n = Number(cell.dataset.aip) + step; !next && n >= 0 && n < 256; n += step) next = this.shadowRoot.querySelector(`.nc[data-aip="${n}"]`);
     if (next) {
       cell.tabIndex = -1;
       next.tabIndex = 0;
@@ -226,9 +300,18 @@ export class AddressMethods {
     } else if (ds.ablock !== undefined) {
       // a hit of the search or of a hint in another block: go there and open the address
       addr.block = ds.ablock;
+      addr.openRows = [];
       addr.query = "";
       addr.sel = Number(ds.an);
       this._focusDetail = true;
+    } else if (ds.aopen !== undefined) {
+      // a folded block of free addresses: all its rows stay open
+      const from = Number(ds.aopen);
+      const rows = Array.from({ length: Math.floor((Number(ds.ato) - from) / 10) + 1 }, (_, i) => from + i * 10);
+      addr.openRows = [...(addr.openRows ?? []), ...rows];
+      this._renderAddresses();
+      this.shadowRoot.querySelector(`.nc[data-aip="${from}"]`)?.focus({ preventScroll: true });
+      return true;
     } else if (ds.asort) {
       const same = addr.sort?.key === ds.asort;
       addr.sort = { key: ds.asort, dir: same ? -(addr.sort.dir ?? 1) : 1 };
@@ -456,6 +539,7 @@ export class AddressMethods {
     const addr = this._state.addr;
     addr.block = el.value;
     addr.sel = null;
+    addr.openRows = [];
     this._update();
   }
 
