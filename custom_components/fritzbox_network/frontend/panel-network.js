@@ -128,7 +128,9 @@ export function groupPlan(data, labelId, hass) {
   const timed = members.filter((c) => c.blocked_until).map((c) => c.actions.internet_access);
   if (timed.length && switches.some((id) => states[id]?.state === "on")) {
     const free = Object.fromEntries(timed.filter((id) => states[id]?.state === "off").map((id) => [id, { state: "on" }]));
-    plan = bulkPlan(switches, { ...states, ...free });
+    // only for blocking: when allowing, the timed ones have to be among those allowed
+    const blocking = bulkPlan(switches, { ...states, ...free });
+    if (blocking.block) plan = blocking;
   }
   const names = new Map(members.map((c) => [c.actions.internet_access, c.name]));
   return { ...plan, names: plan.entities.map((entity) => names.get(entity)) };

@@ -81,14 +81,14 @@ export function blockMark(client, t, now, timeZone, { long = false } = {}) {
   return isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : "";
 }
 
-/** The button "Block for a while" with its durations; scope is "device" or "group". */
+/** The button "Block for …" with its durations; scope is "device" or "group". */
 export function renderBlockMenu(t, scope) {
   const key = `block-${scope}`;
   const items = CHOICES.map(
     (choice) =>
       `<button type="button" class="mitem" data-act="block-for" data-choice="${choice}" data-scope="${scope}" data-k="${key}-${choice}"><span class="t">${escapeHtml(t.timed.choices[choice])}</span></button>`
   ).join("");
-  return `<details class="moremenu blockmenu" data-note="${key}"${noteOpen(key) ? " open" : ""}><summary class="btn sm" data-k="${key}">${ic("clock")}${escapeHtml(t.timed.title)}</summary>
+  return `<details class="moremenu blockmenu" data-note="${key}"${noteOpen(key) ? " open" : ""}><summary class="btn sm" data-k="${key}">${ic("clock")}${escapeHtml(t.timed.buttons[scope])}</summary>
     <div class="fmenu mlist">${items}</div></details>`;
 }
 
@@ -116,7 +116,7 @@ export function blockRow(client, t, now, reason) {
   if (isBlocked(client)) return "";
   const dead = reason || (noDevice ? r.noDevice : "");
   const control = dead
-    ? `<button type="button" class="btn sm" data-k="block-device" disabled>${ic("clock")}${escapeHtml(r.title)}</button>`
+    ? `<button type="button" class="btn sm" data-k="block-device" disabled>${ic("clock")}${escapeHtml(r.buttons.device)}</button>`
     : renderBlockMenu(t, "device");
-  return row(r.title, noDevice && !reason ? r.noDevice : r.hint, control);
+  return row(r.timed, noDevice && !reason ? r.noDevice : r.hint, control);
 }

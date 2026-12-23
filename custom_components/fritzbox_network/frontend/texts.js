@@ -145,7 +145,7 @@ const en = {
   internetOn: "Internet allowed",
   internetOff: "Internet blocked",
   timed: {
-    title: "Block for a while",
+    buttons: { device: "Block for …", group: "Block all for …" },
     hint: "Free again on its own afterwards",
     choices: { "30m": "30 minutes", "1h": "1 hour", "2h": "2 hours", tomorrow7: "Until 07:00 tomorrow", clock: "Until a time …" },
     until: "until {when}",
@@ -175,7 +175,7 @@ const en = {
     bulkOk: "Block",
     toastOne: "Internet for {name} blocked until {when}",
     toastMany: "{n} devices blocked until {when}",
-    toastSkipped: "Already blocked for good: {names}",
+    toastSkipped: "Already blocked: {names}",
     toastNot: "Not blocked: {names}",
   },
   ents: {
@@ -2207,7 +2207,7 @@ const de = {
   internetOn: "Internet erlaubt",
   internetOff: "Internet gesperrt",
   timed: {
-    title: "Auf Zeit sperren",
+    buttons: { device: "Sperren für …", group: "Alle sperren für …" },
     hint: "Danach von allein wieder frei",
     choices: { "30m": "30 Minuten", "1h": "1 Stunde", "2h": "2 Stunden", tomorrow7: "Bis morgen 07:00", clock: "Bis zu einer Uhrzeit …" },
     until: "bis {when}",
@@ -2237,7 +2237,7 @@ const de = {
     bulkOk: "Sperren",
     toastOne: "Internet für {name} bis {when} gesperrt",
     toastMany: "{n} Geräte bis {when} gesperrt",
-    toastSkipped: "Bereits dauerhaft gesperrt: {names}",
+    toastSkipped: "Bereits gesperrt: {names}",
     toastNot: "Nicht gesperrt: {names}",
   },
   ents: {

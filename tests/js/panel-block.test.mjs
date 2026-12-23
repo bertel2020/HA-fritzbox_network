@@ -9,6 +9,7 @@ const device = await import(`${base}panel-device.js`);
 const network = await import(`${base}panel-network.js`);
 const table = await import(`${base}panel-table.js`);
 const texts = await import(`${base}texts.js`);
+const map = await import(`${base}panel-map.js`);
 const { FritzboxNetworkPanel } = await import(`${base}fritzbox-network-panel.js`);
 
 const t = texts.panelTexts("de");
@@ -134,6 +135,45 @@ test("a group that is all timed offers to allow all", () => {
   assert.equal(network.groupPlan({ clients: all }, "kids", { states }).block, false);
 });
 
+test("allowing a mixed group takes the timed one along", () => {
+  const clients = [...members, { ...forever, mac: "03", name: "TV", actions: { internet_access: "switch.tv_i" } }];
+  const states = { ...hass.states, "switch.tv_i": { state: "off" } };
+  const plan = network.groupPlan({ clients }, "kids", { states });
+  assert.equal(plan.block, false);
+  assert.deepEqual(plan.entities, ["switch.phone_i", "switch.tv_i"]);
+  assert.deepEqual(plan.names, ["Phone", "TV"]);
+});
+
+test("the buttons say what they block", () => {
+  const row = page(free);
+  assert.match(row, /<div>Zeitsperre<small>/);
+  assert.match(row, />Sperren für …<\/summary>/);
+  assert.doesNotMatch(row, /Alle sperren für/);
+  const bar = network.renderGroupBar({ filter: "label:kids", data: { can_write: true, clients: members, labels: [{ id: "kids", name: "Kinder" }] } }, t, hass);
+  assert.match(bar, />Alle sperren für …<\/summary>/);
+  const en = texts.panelTexts("en");
+  assert.match(block.renderBlockMenu(en, "device"), />Block for …</);
+  assert.match(block.renderBlockMenu(en, "group"), />Block all for …</);
+});
+
+test("the map says the end too", () => {
+  const label = (client) => map.renderMap({ data: { nodes: [{ mac: "aa", name: "Box", role: "master", radios: {} }], clients: [{ ...client, ap_mac: "aa" }] }, filter: "all", query: "", closed: new Set(), threshold: -75, timeZone: ZONE }, t, NOW, [{ ...client, ap_mac: "aa" }]);
+  assert.match(label(timed), /gesperrt bis 18:30/);
+  assert.match(label(pending), /Freigabe steht aus/);
+  assert.doesNotMatch(label(forever), /gesperrt bis/);
+  assert.match(label(forever), /gesperrt/);
+});
+
+test("the tick does not redraw under an open select", () => {
+  for (const [used, drawn] of [[true, 0], [false, 1]]) {
+    let count = 0;
+    FritzboxNetworkPanel.prototype._tickBlock.apply({
+      _state: { tab: "net", sel: "1" }, _selected: () => timed, _inUse: () => used, _renderDetail: () => count++,
+    });
+    assert.equal(count, drawn);
+  }
+});
+
 test("the group bar offers the menu only with the right to change", () => {
   const state = { filter: "label:kids", data: { can_write: true, clients: members, labels: [{ id: "kids", name: "Kinder" }] } };
   assert.match(network.renderGroupBar(state, t, hass), /data-scope="group"/);
@@ -195,7 +235,7 @@ test("a group is blocked one by one, naming the skipped and the failed", async (
   assert.deepEqual(fake.calls.map((c) => c[2]), ["d1", "d3", "d4"]);
   assert.deepEqual(fake.asked[0].list, ["Tablet", "Laptop", "Phone"]);
   assert.equal(fake.asked[0].title, "3 Geräte bis 18:48 sperren?");
-  assert.deepEqual(fake.toasts, ["2 Geräte bis 18:48 gesperrt. Bereits dauerhaft gesperrt: TV. Nicht gesperrt: Laptop (no answer)"]);
+  assert.deepEqual(fake.toasts, ["2 Geräte bis 18:48 gesperrt. Bereits gesperrt: TV. Nicht gesperrt: Laptop (no answer)"]);
 });
 
 test("a group that is blocked for good already is not asked about", async () => {
@@ -203,7 +243,7 @@ test("a group that is blocked for good already is not asked about", async () => 
   await run("_blockFor", fake, "1h", "group");
   assert.equal(fake.asked.length, 0);
   assert.equal(fake.calls.length, 0);
-  assert.deepEqual(fake.toasts, ["Bereits dauerhaft gesperrt: Tablet"]);
+  assert.deepEqual(fake.toasts, ["Bereits gesperrt: Tablet"]);
 });
 
 test("no to the question blocks nothing", async () => {

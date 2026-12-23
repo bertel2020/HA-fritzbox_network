@@ -1920,7 +1920,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** The time left of a timed block on the open device page moves on without new data. */
   _tickBlock() {
     const state = this._state;
-    if (state.tab === "net" && state.sel && !this._error && this._selected()?.blocked_until) this._renderDetail();
+    if (state.tab === "net" && state.sel && !this._error && !this._inUse() && this._selected()?.blocked_until) this._renderDetail();
   }
 
   _update() {

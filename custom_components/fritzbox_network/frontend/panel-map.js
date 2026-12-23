@@ -13,14 +13,22 @@ import {
 } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
+import { isPending, untilLabel } from "./panel-block.js";
 import { whenText } from "./panel-network.js";
 import { nodeLabel as internetLabel, nodeRates } from "./panel-internet.js";
 
 // up to this width the islands stand below each other and the lines run as a trunk on the left
 export const NARROW_MAP = 600;
 
+/** The mark of a node in words, with the end of a timed block. */
+function blockedLabel(client, t, now, timeZone) {
+  if (isPending(client, now)) return t.timed.pending;
+  if (client.blocked_until) return fill(t.timed.blockedUntil, { when: untilLabel(client.blocked_until, now, t, timeZone) });
+  return isBlocked(client) ? t.map.blocked : "";
+}
+
 /** What a screen reader says for a node: "iPad Ben, online, WLAN 5 GHz, -71 dBm, weak link". */
-export function nodeLabel(client, t, now, threshold) {
+export function nodeLabel(client, t, now, threshold, timeZone) {
   const m = t.map;
   const link =
     client.link_type === "lan"
@@ -38,7 +46,7 @@ export function nodeLabel(client, t, now, threshold) {
     client.online ? m.online : fill(m.offline, { when: whenText(client.last_online, now, t) }),
     link,
     isWeak(client, threshold) ? m.weak : "",
-    isBlocked(client) ? m.blocked : "",
+    blockedLabel(client, t, now, timeZone),
     client.guest ? m.guest : "",
   ]
     .filter(Boolean)
@@ -70,7 +78,7 @@ function nodeHtml(client, state, t, now) {
     client.link_type === "wlan" && client.online && bars
       ? `<span class="sg ${level}">${[1, 2, 3, 4].map((i) => `<i class="${i <= bars ? "on" : ""}" style="height:${2 + i * 2}px"></i>`).join("")}</span>`
       : "";
-  return `<button class="${cls}" data-dev="${escapeHtml(client.id)}" aria-label="${escapeHtml(nodeLabel(client, t, now, state.threshold))}" title="${escapeHtml(client.name)}"><span class="c" aria-hidden="true">${escapeHtml(initials(client.name))}${badge}${signal}</span><span class="nm" aria-hidden="true">${escapeHtml(client.name)}</span></button>`;
+  return `<button class="${cls}" data-dev="${escapeHtml(client.id)}" aria-label="${escapeHtml(nodeLabel(client, t, now, state.threshold, state.timeZone))}" title="${escapeHtml(client.blocked_until ? `${client.name}, ${blockedLabel(client, t, now, state.timeZone)}` : client.name)}"><span class="c" aria-hidden="true">${escapeHtml(initials(client.name))}${badge}${signal}</span><span class="nm" aria-hidden="true">${escapeHtml(client.name)}</span></button>`;
 }
 
 function islandHtml(island, state, t, now) {
