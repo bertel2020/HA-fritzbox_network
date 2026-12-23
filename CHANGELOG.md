@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- **Panel: UI-Kosmetik**
+  - Kopfleiste: Die Zahl neuer Nachrichten am Reiter „Telefon“ überdeckt den Anfang des Namens nicht mehr.
+
 ## 1.31.0 – 2026-12-23
 
 ### Neu

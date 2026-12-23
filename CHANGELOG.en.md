@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- **Panel: UI polish**
+  - Header: The number of new messages on the "Phone" tab no longer covers the beginning of its name.
+
 ## 1.31.0 – 2026-12-23
 
 ### Added

@@ -103,3 +103,10 @@ test("the block buttons of a large network stand in two columns on a phone", () 
 test("the number of a free address is not faded", () => {
   assert.doesNotMatch(PANEL_CSS.match(/^\s*\.nb\[data-s="free"\] b \{[^}]*\}/m)[0], /opacity/);
 });
+
+test("the number on a tab of the header does not cover the name of the tab", () => {
+  const gap = Number(PANEL_CSS.match(/^\s*nav button \{[^}]*\bgap: (\d+)px/m)[1]);
+  const over = Number(PANEL_CSS.match(/^\s*#nav \.ni em \{[^}]*\bright: -(\d+)px/m)[1]);
+  const room = Number(PANEL_CSS.match(/^\s*#nav \.ni:has\(em\) \{[^}]*\bmargin-right: (\d+)px/m)?.[1] ?? 0);
+  assert.ok(gap + room > over, `${over}px beyond the icon, ${gap + room}px up to the name`);
+});

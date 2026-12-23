@@ -88,6 +88,8 @@ export const PANEL_CSS = `
   #nav .ni .dot, #nav .ni em { position: absolute; top: -4px; right: -4px; }
   #nav .ni .dot { width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--surface); }
   #nav .ni em { top: -8px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  /* the number reaches past the icon: the name of the tab makes room for it */
+  #nav .ni:has(em) { margin-right: 6px; }
   nav em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
   /* in one row the paddings of the last tab and of the search are spacing enough, without the gap of the header */
