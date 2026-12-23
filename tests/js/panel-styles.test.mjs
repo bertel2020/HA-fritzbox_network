@@ -62,3 +62,10 @@ test("every page starts the same short way below the header", () => {
   // the title for screen readers takes no room, so what follows it takes no gap either
   assert.match(PANEL_CSS, /#overview-view > \.sr \+ \* \{ margin-top: 0; \}/);
 });
+
+test("Manage is a sidebar beside the page from 700px, on a narrow screen a list and then one page", () => {
+  assert.match(PANEL_CSS, /@container app \(min-width: 700px\) \{\s*\.layout\.manage \{ display: grid;/);
+  assert.match(PANEL_CSS, /\.side button\[aria-selected="true"\] \{ color: var\(--on-accent\); background: var\(--accent\);/);
+  assert.match(PANEL_CSS, /\.layout\.manage:not\(\.index\) \.side \{ display: none; \}/);
+  assert.match(PANEL_CSS, /\.layout\.manage\.index \.content \{ display: none; \}/);
+});

@@ -1,12 +1,14 @@
 /* FRITZ!Box Cockpit panel: the whole network in the sidebar, for administrators. */
 
 import {
+  withOldAddresses,
+  looksLikeAddress,
   formatBytes,
   STALE_STEPS,
   SUB_LABELS,
   WEAK_SIGNAL_DBM,
   errorCard,
-  escapeHtml,
+  escapeHtml, cardHead, settingsTitle,
   loadingCard,
   rememberNote,
   filterChanged,
@@ -24,10 +26,12 @@ import {
   copyText,
 } from "./shared.js";
 import { fill, panelTexts } from "./texts.js";
+import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
 import {
+  whenAt,
   groupPlan,
   listOrder,
   renderChips,
@@ -41,12 +45,14 @@ import {
 import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
+import { renderAbout } from "./panel-about.js";
 import { gatewayCandidates, renderRoutes } from "./panel-routes.js";
 import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, addHost, cleanBpf, defaultInterface, filterToSend, rememberedForms, rememberForms, renderCapture, ringCommand, ringDefaults, triggerDefaults, downloadName } from "./panel-capture.js";
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
+import { patch } from "./patch.js";
 import { renderHints } from "./panel-hints.js";
 import { enablePlan, isIpv4, renderDevice } from "./panel-device.js";
 import { pickOptions, renderPickList } from "./panel-devpick.js";
@@ -88,6 +94,8 @@ const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
 const PAGE_KEY = "fritzbox_network_page_size";
 const LIST_KEY = `${DOMAIN}_panel_list`;
+const COLUMNS_KEY = `${DOMAIN}_panel_columns`;
+const DENSE_KEY = `${DOMAIN}_panel_dense`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -149,14 +157,57 @@ export function rememberedList() {
     sort: SORT_KEYS.includes(stored?.sort) ? stored.sort : "name",
     sortDesc: stored?.sortDesc === true,
     group: GROUPINGS.includes(stored?.group) ? stored.group : "flat",
+    showNodes: stored?.showNodes === true,
   };
 }
 
-export function rememberList({ sort, sortDesc, group }) {
+export function rememberList({ sort, sortDesc, group, showNodes }) {
   try {
-    localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group }));
+    localStorage.setItem(LIST_KEY, JSON.stringify({ sort, sortDesc, group, showNodes }));
   } catch {
     // without storage the panel starts sorted by name next time
+  }
+}
+
+/** The columns of the device table chosen in this browser; null without a choice of its own. */
+export function rememberedColumns() {
+  try {
+    return readColumns(JSON.parse(localStorage.getItem(COLUMNS_KEY)));
+  } catch {
+    return null;
+  }
+}
+
+export function rememberColumns(cols) {
+  try {
+    if (cols) localStorage.setItem(COLUMNS_KEY, JSON.stringify(cols));
+    else localStorage.removeItem(COLUMNS_KEY);
+  } catch {
+    // without storage the table has its usual columns next time
+  }
+}
+
+/**
+ * A filter draft the panel still had when Home Assistant took it off the page: its own menu cannot
+ * be held up, so the draft waits here for the next look at the filter.
+ */
+let keptFilter = null;
+
+/** Whether the device table has one line per device in this browser. */
+export function rememberedDense() {
+  try {
+    return localStorage.getItem(DENSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberDense(on) {
+  try {
+    if (on) localStorage.setItem(DENSE_KEY, "1");
+    else localStorage.removeItem(DENSE_KEY);
+  } catch {
+    // without storage the table starts with two lines next time
   }
 }
 
@@ -242,7 +293,7 @@ export const TAB_GROUPS = {
   internet: ["internet", "volume", "ports", "vpn"],
   box: ["box", "check", "log", "capture"],
   phone: ["phone"],
-  devices: ["filter", "cleanup", "migrate", "look"],
+  devices: ["filter", "cleanup", "migrate", "look", "about"],
 };
 export const TABS = Object.keys(TAB_GROUPS);
 
@@ -284,19 +335,38 @@ export function pageTitle(root) {
 /** The pages that have a row of buttons of their own: the switch between the pages stands in that row. */
 export const SUBTABS_IN_HEAD = new Set(["addresses", "routes"]);
 
-/** The switch between the pages of the tab of the open page; nothing where the tab has only one. */
-export function renderSubTabs(active, t, state = {}) {
+/** The groups in the sidebar of Manage and the pages in each; a page not offered is left out. */
+const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], app: ["look", "about"] };
+
+/**
+ * The switch between the pages of the tab of the open page; nothing where the tab has only one.
+ * Manage has its settings in a sidebar with groups (a row on a narrow screen), the others a row of words.
+ */
+export function renderSubTabs(active, t, state = {}, sums = {}) {
   const group = groupOf(active);
   const pages = pagesOf(group, state);
   if (pages.length < 2) return "";
-  const row = `<div class="seg subtabs" role="tablist" aria-label="${escapeHtml(t.tabs[group])}">${pages
-    .map((id) => {
-      return `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
-    })
-    .join("")}</div>`;
-  if (group !== "devices") return row;
-  // it leaves the panel: a link beside the pages, no page of its own
-  return `<div class="subrow">${row}<a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
+  const button = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
+  const label = escapeHtml(t.tabs[group]);
+  // in the sidebar each entry also says what is set there; only the list of a narrow screen shows that
+  const entry = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}"><span class="sname">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}${sums[id] ? `<span class="ssum">${escapeHtml(sums[id])}</span>` : ""}</span><span class="go">${ic("right")}</span></button>`;
+  if (group !== "devices") return `<div class="seg subtabs" role="tablist" aria-label="${label}">${pages.map(button).join("")}</div>`;
+  const groups = Object.entries(SIDE_GROUPS)
+    .map(([key, ids]) => `<div class="sidegroup" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
+    .join("");
+  // the link leaves the panel: an entry of the sidebar, no page and so outside the tab list
+  return `<div class="side"><div class="sidetabs" role="tablist" aria-label="${label}">${groups}</div><a class="intout" href="/config/integrations/integration/${DOMAIN}" data-act="integration" data-k="sub-integration" title="${escapeHtml(t.integrationTitle)}" aria-label="${escapeHtml(t.integrationTitle)}"><span class="t">${escapeHtml(t.integration)}</span>${ic("external")}</a></div>`;
+}
+
+/** What each page of Manage is set to, for the list of a narrow screen; what is not known yet is left out. */
+export function sideSummaries(t, { filterMode, stale = 0, look, version } = {}) {
+  return {
+    filter: t.filter.modes[filterMode] ?? "",
+    cleanup: stale ? fill(t.manageStale, { n: stale }) : "",
+    migrate: t.migrate.short,
+    look: look ? [t.lookThemes[look.theme], t.lookModes[look.mode], t.lookSizes[look.size]].join(", ") : "",
+    about: version ? `Version ${version}` : "",
+  };
 }
 
 /** The icons of the tabs, shown in the bar at the bottom of a narrow screen. */
@@ -403,10 +473,14 @@ class FritzboxNetworkPanel extends HTMLElement {
       filter: "all",
       query: "",
       ...rememberedList(),
+      columns: rememberedColumns(), // of the device table; null: as usual
+      dense: rememberedDense(), // one line per device; "compact" is the narrow panel
       page: 0,
       pageSize: rememberedPageSize(),
       history: null,
       ip: null,
+      // the addresses the box keeps beside the present ones: { at, rows }
+      oldAddr: null,
       addr: addrState(),
       traffic: null,
       trafficRange: 7,
@@ -418,6 +492,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       threshold: WEAK_SIGNAL_DBM,
       view: rememberedView(),
       menu: false,
+      colMenu: false, // the menu of the columns of the device table
+      colDrag: null, // the column being dragged in it: { id, from, to, y, moved, pointerId, grip }
       names: true,
       // the device "In the network map" points at
       hl: null,
@@ -475,18 +551,27 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._epoch = 0;
     this._boxRun = 0;
     this._updatedAt = 0;
+    // reload and closing the tab: the browser's own question is all there is
+    this._onUnload = (event) => {
+      if (!this._filterDirty()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
     this._onHash = () => {
       // an address outside the panel (the settings of the integration, a logbook) is not ours to draw
       if (this._path && globalThis.location.pathname !== this._path) return;
       this._path = globalThis.location.pathname;
+      // the question is open: the second event of one navigation, or another one, waits for the answer
+      if (this._leaveAsking) return this._backToFilter();
       const state = this._state;
       const next = routeFromHash(globalThis.location.hash);
       const params = hashParams(globalThis.location.hash);
+      if (this._leavesFilter(next, params)) return this._holdFilter();
       const box = this._takeBox();
       if (box && box !== this._entryId && this._started) {
         // a link to another box: start over with it, then show what the link asks for
         state.tab = next.tab;
-        state.menu = false;
+        state.menu = state.colMenu = false;
         this._openedHere = false;
         this._switchBox(box, () => {
           state.sel = next.device;
@@ -497,11 +582,15 @@ class FritzboxNetworkPanel extends HTMLElement {
       }
       const entered = next.tab !== state.tab;
       const was = state.sel;
+      // one change of the address can arrive twice: the second time leaves the list as the first set it
+      if (this._toList !== undefined || globalThis.location.hash !== this._seenHash) state.settingsList = Boolean(this._toList);
+      this._toList = undefined;
+      this._seenHash = globalThis.location.hash;
       if (entered && state.tab === "wlan") this._dropSecret();
       if (entered && state.tab === "phone") this._phoneStop();
       state.tab = next.tab;
       state.sel = next.device;
-      state.menu = false;
+      state.menu = state.colMenu = false;
       if (!next.device) this._openedHere = false;
       this._applyParams(next.tab, params);
       if (entered) this._enterTab();
@@ -519,6 +608,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     };
     // Ctrl/⌘ K opens the command palette from anywhere on the page while the panel is shown
     this._onGlobalKey = (event) => {
+      if (event.key === "Escape" && this._state.colDrag) return this._escapeColDrag(event);
       if (event.key?.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (!this.getClientRects?.().length || this.shadowRoot.querySelector("#backdrop")?.classList.contains("open")) return;
       event.preventDefault();
@@ -537,7 +627,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (event) => this._onKey(event));
     // while a button is held down or a choice is open, the timed reading must not draw the page anew
     this.shadowRoot.addEventListener("pointerdown", (event) => this._onPress(event));
-    for (const type of ["pointerup", "pointercancel"]) this.shadowRoot.addEventListener(type, () => (this._pressAt = 0));
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) this.shadowRoot.addEventListener(type, (event) => this._onRelease(event));
     this.shadowRoot.addEventListener("submit", (event) => {
       if (!["a-blockform", "a-poolform", "a-entryform"].includes(event.target.id)) return;
       event.preventDefault();
@@ -548,6 +638,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // a note the reader opened stays open when the page is drawn again; "toggle" does not bubble
     this.shadowRoot.addEventListener("toggle", (event) => rememberNote(event.target), true);
     this.shadowRoot.addEventListener("pointermove", (event) => this._onPlot(event));
+    this.shadowRoot.addEventListener("pointermove", (event) => this._onColDrag(event));
     this.shadowRoot.addEventListener("pointerleave", () => this._hidePlots());
     this.shadowRoot.addEventListener("pointerover", (event) => this._phoneTip(event));
     this.shadowRoot.addEventListener("focusin", (event) => this._phoneTip(event));
@@ -556,9 +647,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (event.target?.classList?.contains("plot")) this._hidePlots();
       this._onDevBlur(event);
     });
-    // a press in the list of a device field must not take the focus from the field
+    // a press in the list of a device field must not take the focus from the field, nor one on a grip from its menu
     this.shadowRoot.addEventListener("mousedown", (event) => {
-      if (event.target?.closest?.(".clist")) event.preventDefault();
+      if (event.target?.closest?.(".clist, [data-coldrag]")) event.preventDefault();
     });
     this.shadowRoot.addEventListener("compositionstart", () => (this._composing = true));
     this.shadowRoot.addEventListener("compositionend", () => this._endComposition());
@@ -618,6 +709,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.addEventListener("location-changed", this._onHash);
     globalThis.addEventListener("popstate", this._onHash);
     globalThis.addEventListener("keydown", this._onGlobalKey);
+    globalThis.addEventListener("beforeunload", this._onUnload);
+    this._path ??= globalThis.location?.pathname;
+    // the same panel came back: it still has its draft itself
+    if (this._filterDirty()) keptFilter = null;
     this._clock = setInterval(() => this._tick(), 5000);
     this._callClock = setInterval(() => this._tickCall(), 1000);
     this._recClock = setInterval(() => this._tickRecording(), 1000);
@@ -627,10 +722,13 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._endColDrag();
     globalThis.removeEventListener("hashchange", this._onHash);
     globalThis.removeEventListener("location-changed", this._onHash);
     globalThis.removeEventListener("popstate", this._onHash);
     globalThis.removeEventListener("keydown", this._onGlobalKey);
+    globalThis.removeEventListener("beforeunload", this._onUnload);
+    if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
     clearInterval(this._recClock);
@@ -712,7 +810,7 @@ class FritzboxNetworkPanel extends HTMLElement {
             this._onBoxReload();
             return;
           }
-          this._state.data = data;
+          this._state.data = { ...data, clients: withOldAddresses(data.clients, this._state.oldAddr?.rows) };
           this._error = null;
           this._updatedAt = Date.now();
           this._update();
@@ -1305,11 +1403,21 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.filterFailed = false;
     try {
       const result = await this._ws("filter/preview");
+      // a draft that is here, or one the panel was taken off the page with, is read on, not over
+      const kept = keptFilter?.entryId === this._entryId ? keptFilter : null;
+      const draft = this._filterDirty() ? this._state.filterPage.draft : kept?.draft;
+      // a draft gets its own numbers, so that applying never counts against the filter in force
+      const preview = draft ? await this._ws("filter/preview", { options: draft }) : result;
+      // taken only where the reader sees it; else it waits for the next look
+      if (kept && this.isConnected !== false && this._state.tab === "filter") {
+        keptFilter = null;
+        if (filterChanged(kept.current, result.options)) showToast(this.shadowRoot, this._t.filter.toastChangedElsewhere);
+      }
       this._state.filterPage = {
         current: result.options,
-        draft: { ...result.options, filter_devices: [...result.options.filter_devices] },
-        preview: result,
-        search: "",
+        draft: draft ?? { ...result.options, filter_devices: [...result.options.filter_devices] },
+        preview,
+        search: this._state.filterPage?.search ?? "",
       };
       this._update();
     } catch (err) {
@@ -1319,6 +1427,59 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._state.filterFailed = true;
       this._update();
     }
+  }
+
+  _filterDirty() {
+    const page = this._state.filterPage;
+    return Boolean(page && filterChanged(page.current, page.draft));
+  }
+
+  /** Whether this address would take the reader away from a filter that is not applied. */
+  _leavesFilter(next, params) {
+    if (this._state.tab !== "filter" || !this._filterDirty()) return false;
+    const otherBox = params.box && params.box !== this._entryId && this._entries.some((e) => e.entry_id === params.box);
+    return next.tab !== "filter" || Boolean(next.device) || Boolean(otherBox);
+  }
+
+  /** Puts the address of the filter back and asks; the way the reader chose is taken afterwards. */
+  _holdFilter() {
+    const target = globalThis.location.hash;
+    this._backToFilter();
+    if (this._pal) this._closePalette();
+    this._askBeforeLeaving(() => this._go(target));
+  }
+
+  _backToFilter() {
+    if (globalThis.location.hash === pageHash("filter")) return;
+    globalThis.history.replaceState(globalThis.history.state, "", `${globalThis.location.pathname}${pageHash("filter")}`);
+  }
+
+  async _askBeforeLeaving(go) {
+    if (this._leaveAsking) return;
+    this._leaveAsking = true;
+    const box = this._entryId;
+    let leave = false;
+    try {
+      const answer = await this._askLeave();
+      if (answer === "alt") {
+        const page = this._state.filterPage;
+        if (page) page.draft = structuredClone(page.current);
+        leave = true;
+      } else if (answer) {
+        leave = await this._applyFilter();
+      }
+    } finally {
+      this._leaveAsking = false;
+    }
+    // writing takes a while: who went elsewhere meanwhile stays there
+    if (leave && this.isConnected !== false && this._state.tab === "filter" && this._entryId === box) return go();
+    // staying: what the way out wanted to do on arrival is dropped with it
+    this._toList = this._afterNav = undefined;
+  }
+
+  _askLeave() {
+    const f = this._t.filter;
+    return openDialog(this.shadowRoot, this._t, { title: f.applyTitle, body: f.leaveBody, ok: f.leaveApply, alt: f.discard, cancel: f.keepEditing });
   }
 
   _schedulePreview() {
@@ -1380,7 +1541,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.sel = null;
     // everything read from the old box, and the marks of reads still on their way
     Object.assign(this._state, {
-      history: null, traffic: null, trafficYear: null, trend: null, ip: null,
+      history: null, traffic: null, trafficYear: null, trend: null, ip: null, oldAddr: null,
       vpnHistory: null, addr: addrState(), capture: null, captureSummary: null,
       check: null, latency: null, boxHistory: null, boxSpark: null, log: null, routesSel: null, routesFixed: {}, wlanError: "", devPick: null,
     });
@@ -1502,7 +1663,10 @@ class FritzboxNetworkPanel extends HTMLElement {
         <main>
           <div id="migbanner"></div>
           <div id="note"></div>
+          <div class="layout">
           <div id="subtabs"></div>
+          <div class="content">
+          <div id="backhost"></div>
           <div id="overview-view" hidden></div>
           <div id="net-view" hidden>
             <h1 class="sr" id="ltitle" tabindex="-1">${t.tabs.netDevices}</h1>
@@ -1512,6 +1676,8 @@ class FritzboxNetworkPanel extends HTMLElement {
                 <label class="search"><span class="sr">${t.search}</span>${ic("search")}<input type="search" id="q" placeholder="${t.search}" title="${t.searchTitle}" aria-label="${t.searchTitle}" aria-describedby="meta" value="${escapeHtml(state.query)}"><kbd aria-hidden="true">/</kbd></label>
                 <label class="list-only"><span class="sr">${t.sort}</span><select id="sort">${Object.entries(t.sorts).map(([k, v]) => `<option value="${k}" ${k === state.sort ? "selected" : ""}>${v}</option>`).join("")}</select></label>
                 <label class="list-only"><span class="sr">${t.group}</span><select id="group">${Object.entries(t.groups).map(([k, v]) => `<option value="${k}" ${k === state.group ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+                <label class="list-only nodesw" id="nodesw"><input type="checkbox" id="nodes" ${state.showNodes ? "checked" : ""}>${t.showNodes}</label>
+                <div class="list-only colwrap" id="colwrap"><button type="button" class="btn" id="colbtn" data-act="columns" data-k="columns" aria-haspopup="dialog" aria-expanded="false" aria-controls="colmenu">${ic("columns")}${escapeHtml(t.cols.button)}</button><div id="colhost"></div></div>
                 <div class="seg viewsw" role="group" aria-label="${t.viewLabel}">${VIEWS.map((v) => `<button data-view="${v}" aria-pressed="${state.view === v}">${ic(v)}${t.views[v]}</button>`).join("")}</div>
               </div>
               <div class="chipwrap">
@@ -1538,9 +1704,11 @@ class FritzboxNetworkPanel extends HTMLElement {
           <div id="wlan-view" hidden></div>
           <div id="migrate-view" hidden></div>
           <div class="col" id="look-view" hidden></div>
+          <div class="col" id="about-view" hidden></div>
           <div class="col" id="cleanup-view" hidden>
-            <div class="phead"><h1 class="sr">${t.cleanup.title}</h1></div>
+            ${settingsTitle(t.tabs.cleanup, t.cleanup.lead)}
             <section class="card pad">
+              ${cardHead(ic("trash"), t.cleanup.card)}
               <div class="range"><span id="days-head">${t.cleanup.since}</span><div id="days-seg"></div></div>
               <label class="search"><span class="sr">${t.cleanup.search}</span>${ic("search")}<input type="search" id="c-search" placeholder="${t.cleanup.search}" aria-label="${t.cleanup.search}"></label>
               <div id="stale"></div>
@@ -1548,15 +1716,17 @@ class FritzboxNetworkPanel extends HTMLElement {
             <section class="card pad" id="hidden"></section>
           </div>
           <div class="col" id="filter-view" hidden>
-            <div class="phead"><h1 class="sr">${t.filter.title}</h1></div>
+            ${settingsTitle(t.tabs.filter, t.filter.lead)}
             <div id="f-controls"></div>
             <section class="card pad" id="f-picker-wrap" hidden>
-              <h2>${t.filter.pickTitle}</h2>
+              ${cardHead(ic("list"), t.filter.pickTitle)}
               <label class="search"><span class="sr">${t.filter.pickSearch}</span>${ic("search")}<input type="search" id="f-search" placeholder="${t.filter.pickSearch}" aria-label="${t.filter.pickSearch}"></label>
               <div class="selhead" id="f-picker-head"></div>
               <div id="f-picker"></div>
             </section>
             <div id="f-preview"></div>
+          </div>
+          </div>
           </div>
         </main>
       </div>
@@ -1596,6 +1766,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     // the open list of a device field stays where it was scrolled to
     const list = el.querySelector?.(".clist");
     const scrolled = list ? [list.id, list.scrollTop] : null;
+    // a table wider than the page stays where it was moved to sideways
+    const sideways = el.querySelector?.(".tablewrap")?.scrollLeft ?? 0;
     // a tip that is open on a chart stays open: the pointer has not moved, only the drawing was renewed
     const hadTip = Boolean(this._pointer && el.querySelector(".plot .tip:not([hidden]), .vbar .tip:not([hidden])"));
     // a text field keeps the caret too: it may be written anew while someone types in it
@@ -1607,9 +1779,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._html[id] = html;
     // taking the focused element away tells of a lost focus: that is not the reader leaving
     this._drawing = true;
-    el.innerHTML = html;
+    this._write(id, el, html);
     for (const keep of open) el.querySelector(`details[data-keep="${CSS.escape(keep)}"]`)?.setAttribute("open", "");
-    const back = again ? el.querySelector(again) : null;
+    // a control that stayed takes the focus back itself; a moved row loses it on the way
+    const stayed = active && active.isConnected && el.contains(active);
+    const back = stayed ? active : again ? el.querySelector(again) : null;
     back?.focus({ preventScroll: true });
     const returned = refocus && !back ? el.querySelector(refocus) : null;
     if (returned) {
@@ -1620,10 +1794,22 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (caret) back?.setSelectionRange?.(...caret);
     const redrawn = scrolled?.[0] ? el.querySelector(`#${scrolled[0]}`) : null;
     if (redrawn) redrawn.scrollTop = scrolled[1];
+    const wrap = sideways ? el.querySelector(".tablewrap") : null;
+    if (wrap) wrap.scrollLeft = sideways;
     if (hadTip) {
       const hit = this.shadowRoot.elementFromPoint?.(this._pointer.x, this._pointer.y);
       if (hit?.closest?.(".plot, .vbar")) this._onPlot({ target: hit, clientX: this._pointer.x });
     }
+  }
+
+  /** The device list and its menu change in place, so a poll is not seen there; everything else is written anew. */
+  _write(id, el, html) {
+    const inPlace = id === "menuhost" || (id === "body" && this._state.view !== "map");
+    if (inPlace && el.firstElementChild) {
+      const next = el.ownerDocument.createElement("template");
+      next.innerHTML = html;
+      patch(el, next.content);
+    } else el.innerHTML = html;
   }
 
   /** The parsed data of a chart, kept per element: the pointer moves far more often than a chart is drawn. */
@@ -1645,13 +1831,37 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** In a narrow panel the row of pages scrolls: bring the chosen one into it, without moving the page. */
   _showSubTab() {
     // the page of another tab may still hold its own row, hidden
-    const row = [...this.shadowRoot.querySelectorAll(".subtabs")].find((el) => el.offsetParent !== null);
+    const row = [...this.shadowRoot.querySelectorAll(".side, .subtabs")].find((el) => el.offsetParent !== null);
     const chosen = row?.querySelector('[aria-selected="true"]');
     if (!chosen?.getBoundingClientRect) return;
     const outer = row.getBoundingClientRect();
     const inner = chosen.getBoundingClientRect();
     if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
     else if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
+  }
+
+  _renderAbout() {
+    const version = this._entries.find((e) => e.entry_id === this._entryId)?.version;
+    this._set("about-view", renderAbout({ version, ...this._state.data.box }, { t: this._t }));
+  }
+
+  /** The diagnostics of the chosen box, as Home Assistant offers them on the page of the integration. */
+  async _downloadDiagnostics() {
+    try {
+      const signed = await this._hass.callWS({ type: "auth/sign_path", path: `/api/diagnostics/config_entry/${this._entryId}`, expires: 60 });
+      this._saveFile(signed.path);
+    } catch (err) {
+      showToast(this.shadowRoot, fill(this._t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  _saveFile(path) {
+    const a = document.createElement("a");
+    a.href = path;
+    a.download = "";
+    this.shadowRoot.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   _renderBox() {
@@ -1720,7 +1930,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
     root.querySelector("#device-view").hidden = !ready || !onDevice;
-    for (const page of ["overview", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "wlan", "addresses", "routes", "cleanup", "filter", "migrate", "look"]) {
+    for (const page of ["overview", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "wlan", "addresses", "routes", "cleanup", "filter", "migrate", "look", "about"]) {
       root.querySelector(`#${page}-view`).hidden = !ready || tab !== page;
     }
     root.querySelector("#live-chip").hidden = !ready;
@@ -1733,7 +1943,14 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._set("bnav", ready ? renderNav(state, t, { icons: true, bottom: true, stale }) : "");
     this._set("managehost", ready ? renderManage(state, t, stale) : "");
     const drawn = this._html.subtabs;
-    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state) : "");
+    const manage = ready && groupOf(tab) === "devices";
+    const sums = manage ? sideSummaries(t, { filterMode: state.filterPage?.current?.filter_mode, stale, look: this._look, version: this._entries.find((e) => e.entry_id === this._entryId)?.version }) : {};
+    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state, sums) : "");
+    // on a narrow screen Manage is a list of its pages first, then one page with the way back
+    const layout = root.querySelector(".layout");
+    layout?.classList?.toggle("manage", manage);
+    layout?.classList?.toggle("index", manage && Boolean(state.settingsList));
+    this._set("backhost", manage ? `<button class="backlist" data-act="settings-list" data-k="settings-list">${ic("left")}<span>${escapeHtml(t.tabs.devices)}</span></button>` : "");
     if (drawn !== this._html.subtabs) this._showSubTab();
     this._set("migbanner", ready ? renderBanner(state.migrate, { t, hidden: state.migrateHidden, tab }) : "");
     if (!ready) return;
@@ -1752,6 +1969,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (tab === "wlan") return this._renderWlan();
     if (tab === "migrate") return this._renderMigrate();
     if (tab === "look") return this._set("look-view", renderLookPage(this._look, t));
+    if (tab === "about") return this._renderAbout();
     if (tab === "cleanup") return this._renderCleanup();
     if (tab === "filter") return this._renderFilter();
     if (onDevice) return this._renderDetail();
@@ -1765,9 +1983,18 @@ class FritzboxNetworkPanel extends HTMLElement {
       const select = root.querySelector(`#${id}`);
       if (select && select.value !== value) select.value = value;
     }
-    const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize].join("|");
+    // the switch only does something in the ungrouped list
+    root.querySelector("#nodesw").hidden = state.group !== "flat";
+    // so do the columns: neither the map nor the groups have any
+    const columned = !map && state.group === "flat";
+    if (!columned) state.colMenu = false;
+    root.querySelector("#colwrap").hidden = !columned;
+    root.querySelector("#colbtn").setAttribute("aria-expanded", String(Boolean(state.colMenu)));
+    this._set("colhost", renderColumnMenu(state, t));
+    const listKey = [state.filter, state.query, state.sort, state.sortDesc, state.group, state.pageSize, state.showNodes].join("|");
     if (this._listKey !== listKey) state.page = 0;
     this._listKey = listKey;
+    if (looksLikeAddress(state.query)) this._loadOldAddresses();
     const shown = visibleClients(state, now);
     this._set("hints", renderHints(state.data, t));
     this._set("chips", renderChips(state, t, now, shown.length));
@@ -1780,12 +2007,17 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** The lines of the map follow the islands: after each drawing and when the width changes. */
-  /** The menu behind "More" hangs under that button, not at the left end of the row of filters. */
+  /** The menus behind "More" and "Columns" hang under their button, not at the left end of the row, and stay inside it. */
   _placeFilterMenu() {
+    this._placeMenu("#fmenu", "#morebtn", ".chipwrap");
+    this._placeMenu("#colmenu", "#colbtn", "#tools");
+  }
+
+  _placeMenu(menuId, buttonId, rowId) {
     const root = this.shadowRoot;
-    const menu = root.querySelector("#fmenu");
-    const button = root.querySelector("#morebtn");
-    const row = root.querySelector(".chipwrap");
+    const menu = root.querySelector(menuId);
+    const button = root.querySelector(buttonId);
+    const row = root.querySelector(rowId);
     if (!menu || !button || !row || typeof getComputedStyle !== "function") return;
     // in a narrow panel the menu is a sheet from the bottom and needs no place
     if (getComputedStyle(menu).position !== "absolute") {
@@ -1794,7 +2026,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     const r = row.getBoundingClientRect();
     const b = button.getBoundingClientRect();
-    menu.style.left = `${menuLeft(r.width, b.left - r.left, b.right - r.left, menu.offsetWidth)}px`;
+    // the place is counted from the row, the style from the box the menu hangs in
+    const from = (menu.offsetParent ?? row).getBoundingClientRect().left - r.left;
+    menu.style.left = `${menuLeft(r.width, b.left - r.left, b.right - r.left, menu.offsetWidth) - from}px`;
   }
 
   _drawLinks() {
@@ -2030,10 +2264,31 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._renderDetail();
   }
 
+  /** The older addresses the box keeps: read when a page or a search needs them, then kept for a while. */
+  async _loadOldAddresses() {
+    const known = this._state.oldAddr;
+    const run = this._boxRun;
+    if (this._oldBusy === run || (known && Date.now() - known.at < 600000)) return;
+    this._oldBusy = run;
+    let rows = null;
+    try {
+      ({ addresses: rows } = await this._ws("address/old"));
+    } catch {
+      // the box did not tell: the pages show the present addresses only
+    }
+    if (run !== this._boxRun) return;
+    this._oldBusy = null;
+    this._state.oldAddr = { at: Date.now(), rows };
+    if (this._state.data) this._state.data = { ...this._state.data, clients: withOldAddresses(this._state.data.clients, rows) };
+    this._update();
+    if (this._pal) this._palSearch(this._pal.query);
+  }
+
   /** Whether the box always gives the open device the same address: read once when its page opens. */
   async _maybeLoadIp() {
     const client = this._selected();
     const known = this._state.ip;
+    if (client) this._loadOldAddresses();
     if (!client || this._ipBusy || (known?.mac === client.mac && Date.now() - known.at < HISTORY_REFRESH_MS)) return;
     this._ipBusy = true;
     const generation = this._ipGeneration;
@@ -2106,10 +2361,23 @@ class FritzboxNetworkPanel extends HTMLElement {
   _onPress(event) {
     this._pressAt = Date.now();
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
+    const grip = event.target?.closest?.("[data-coldrag]");
+    if (grip && event.button === 0 && event.isPrimary && !this._state.colDrag) this._startColDrag(grip, event);
+  }
+
+  _onRelease(event) {
+    this._pressAt = 0;
+    const drag = this._state.colDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (event.type !== "pointerup") return this._endColDrag();
+    this._onColDrag(event);
+    this._endColDrag();
+    if (drag.to !== drag.from) this._setColumns(moveColumn(this._state.columns ?? defaultColumns(), drag.id, drag.to), `col-on-${drag.id}`);
   }
 
   /** Whether the user is just using a control that drawing anew would take away from under them. */
   _inUse(now = Date.now()) {
+    if (this._state.colDrag) return true;
     if (this._state.devPick && this._state.tab === "capture") return true;
     if (this._pressAt && now - this._pressAt < 5000) return true;
     return this.shadowRoot.activeElement?.tagName === "SELECT" && now - (this._selectAt ?? 0) < 30000;
@@ -2228,6 +2496,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   _onKey(event) {
+    if (event.key === "Escape" && this._state.colDrag) return this._escapeColDrag(event);
     const root = this.shadowRoot;
     const state = this._state;
     if (event.target?.tagName === "SELECT") this._selectAt = Date.now();
@@ -2270,6 +2539,16 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
     }
+    const colmenu = root.querySelector("#colmenu");
+    if (state.colMenu && event.key === "Tab" && colmenu?.contains(target)) {
+      // leaving the menu closes it: from its button Tab goes on to what follows, back stays on the button
+      const stops = [...colmenu.querySelectorAll("input:not([disabled]), button:not([disabled])")];
+      if (target === (event.shiftKey ? stops[0] : stops.at(-1))) {
+        if (event.shiftKey) event.preventDefault();
+        this._setColMenu(false);
+      }
+      return;
+    }
     if (event.key === "Escape") {
       if (state.tab === "phone") this._phoneTip(null);
       const more = root.querySelector("details.moremenu[open]");
@@ -2282,6 +2561,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (state.menu) {
         event.preventDefault();
         this._setMenu(false);
+        return;
+      }
+      if (state.colMenu) {
+        event.preventDefault();
+        this._setColMenu(false);
         return;
       }
       if ((state.sel && state.tab === "net") && !/SELECT/.test(target.tagName)) {
@@ -2315,7 +2599,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else if (state.sel) {
         this._afterBack = "search";
         this._leaveDevice();
-      } else root.querySelector("#q")?.focus();
+      } else {
+        // an open menu would lie over the search field
+        if (state.menu) this._setMenu(false, false);
+        if (state.colMenu) this._setColMenu(false, false);
+        root.querySelector("#q")?.focus();
+      }
       return;
     }
     if (state.sel && (event.key === "j" || event.key === "k")) {
@@ -2330,6 +2619,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** Opens or closes the "More" menu; open, the focus goes to the chosen item or the first. */
   _setMenu(open, focus = true) {
     this._state.menu = open;
+    if (open) this._state.colMenu = false;
     this._update();
     if (!focus) return;
     const root = this.shadowRoot;
@@ -2338,10 +2628,121 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else root.querySelector("#morebtn")?.focus();
   }
 
+  /** Opens or closes the menu of the columns; open, the focus goes to its first column. */
+  _setColMenu(open, focus = true) {
+    this._endColDrag();
+    this._state.colMenu = open;
+    if (open) this._state.menu = false;
+    this._update();
+    if (focus) this.shadowRoot.querySelector(open ? "#colmenu [data-colon]" : "#colbtn")?.focus();
+  }
+
+  /** Takes other columns for the device table; the menu stays open and the focus on the control with that key. */
+  _setColumns(cols, key) {
+    this._endColDrag();
+    const root = this.shadowRoot;
+    const scrolled = root.querySelector("#colmenu")?.scrollTop ?? 0;
+    this._state.columns = readColumns(cols);
+    rememberColumns(this._state.columns);
+    this._update();
+    const menu = root.querySelector("#colmenu");
+    if (menu) menu.scrollTop = scrolled;
+    root.querySelector(`#colmenu [data-k="${CSS.escape(key)}"]`)?.focus();
+  }
+
+  _setDense(on) {
+    this._state.dense = on;
+    rememberDense(on);
+    this._update();
+    this.shadowRoot.querySelector('#colmenu [data-k="col-dense"]')?.focus();
+  }
+
+  /** One place up or down; at the end of the list that arrow is off, so the other one takes the focus. */
+  _stepColumn(id, way) {
+    const cols = this._state.columns ?? defaultColumns();
+    const to = cols.findIndex((col) => col.id === id) + (way === "up" ? -1 : 1);
+    const next = to <= 0 ? "down" : to >= cols.length - 1 ? "up" : way;
+    this._setColumns(moveColumn(cols, id, to), `col-${next}-${id}`);
+  }
+
+  /** A column is taken by its grip. The menu is not drawn while it is dragged: that would take the grip away. */
+  _startColDrag(grip, event) {
+    const id = grip.dataset.coldrag;
+    const from = (this._state.columns ?? defaultColumns()).findIndex((col) => col.id === id);
+    grip.setPointerCapture(event.pointerId);
+    this._state.colDrag = { id, from, to: from, y: event.clientY, moved: false, pointerId: event.pointerId, grip };
+    this._markColDrag();
+    this._followColDrag();
+  }
+
+  _onColDrag(event) {
+    const drag = this._state.colDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    // a press that hardly moves is no drag: near the edge the menu would scroll and the column change its place
+    if (!drag.moved && Math.abs(event.clientY - drag.y) < 4) return;
+    drag.moved = true;
+    drag.y = event.clientY;
+    this._markColDrag();
+  }
+
+  /** Where the column would go now, measured anew each time because the menu may have been scrolled. */
+  _markColDrag() {
+    const drag = this._state.colDrag;
+    const rows = [...this.shadowRoot.querySelectorAll("#colmenu li")];
+    const middles = rows.map((row) => {
+      const box = row.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+    drag.to = dropIndex(middles, drag.from, drag.y);
+    rows.forEach((row, i) => {
+      row.classList.toggle("dragging", i === drag.from);
+      row.classList.toggle("dropbefore", i === drag.to && drag.to < drag.from);
+      row.classList.toggle("dropafter", i === drag.to && drag.to > drag.from);
+    });
+  }
+
+  /** While a column is dragged: near the upper or lower edge the menu scrolls; the drag ends if the menu is gone. */
+  _followColDrag() {
+    if (typeof requestAnimationFrame !== "function") return;
+    const drag = this._state.colDrag;
+    const step = () => {
+      if (this._state.colDrag !== drag) return;
+      if (!drag.grip.isConnected) return this._endColDrag();
+      requestAnimationFrame(step);
+      if (!drag.moved) return;
+      const menu = this.shadowRoot.querySelector("#colmenu");
+      const box = menu.getBoundingClientRect();
+      const edge = 36;
+      // in a low window the menu can reach below it, where no pointer gets
+      const bottom = Math.min(box.bottom, innerHeight);
+      if (drag.y < box.top + edge) menu.scrollTop -= 6;
+      else if (drag.y > bottom - edge) menu.scrollTop += 6;
+      this._markColDrag();
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** The drag is over, dropped or broken off: the order stays as it is until _setColumns takes another. */
+  _endColDrag() {
+    const drag = this._state.colDrag;
+    if (!drag) return;
+    this._state.colDrag = null;
+    for (const row of this.shadowRoot.querySelectorAll("#colmenu li")) row.classList.remove("dragging", "dropbefore", "dropafter");
+    if (drag.grip.hasPointerCapture(drag.pointerId)) drag.grip.releasePointerCapture(drag.pointerId);
+  }
+
+  /** Escape breaks a drag off and leaves the menu open; the key may arrive outside the panel too. */
+  _escapeColDrag(event) {
+    event.preventDefault();
+    this._endColDrag();
+  }
+
   _onChange(event) {
     const el = event.target;
     if (el.dataset?.devpick) return; // what is typed there only searches
     if (el.dataset?.aown) return this._onAddressOwn(el);
+    if (el.dataset && "dense" in el.dataset) return this._setDense(el.checked);
+    if (el.dataset?.colon) return this._setColumns(toggleColumn(this._state.columns ?? defaultColumns(), el.dataset.colon, el.checked), el.dataset.k);
     if (el.id === "a-net") return this._onAddressBlock(el);
     if (el.dataset?.act === "ph-dialsel") return this._phoneDialSelect(el.dataset.phEnt, el.value);
     if (el.name === "color" && el.closest("#a-blockform")) return this._onGroupInput(el);
@@ -2391,8 +2792,19 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (el.id === "group") {
       this._state.group = el.value;
       rememberList(this._state);
+    } else if (el.id === "nodes") {
+      this._state.showNodes = el.checked;
+      rememberList(this._state);
     }
-    else if (el.id === "box") return this._switchBox(el.value);
+    else if (el.id === "box") {
+      const to = el.value;
+      if (this._state.tab !== "filter" || !this._filterDirty()) return this._switchBox(to);
+      el.value = this._entryId; // the list shows the old box until the question is answered
+      return this._askBeforeLeaving(() => {
+        this._switchBox(to);
+        this._renderBox();
+      });
+    }
     else if (el.id === "ph-entry") return this._phoneChooseEntry(el.value);
     else if (el.matches("[data-profile]")) return this._deviceAction("filter_profile", el.value, this._t.toastProfile);
     else if (el.dataset.pick) {
@@ -2545,6 +2957,16 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._setMenu(!state.menu);
     } else if (ds.act === "menu-close") {
       return this._setMenu(false);
+    } else if (ds.act === "columns") {
+      return this._setColMenu(!state.colMenu);
+    } else if (ds.act === "columns-close") {
+      return this._setColMenu(false);
+    } else if (ds.act === "col-up" || ds.act === "col-down") {
+      return this._stepColumn(ds.colid, ds.act.slice(4));
+    } else if (ds.act === "col-reset") {
+      this._state.dense = false;
+      rememberDense(false);
+      return this._setColumns(null, ds.k);
     } else if (ds.look) {
       this._look = { ...this._look, [ds.look]: ds.value };
       rememberLook(this._look);
@@ -2699,12 +3121,18 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._removeDevice((state.data?.clients ?? []).find((c) => c.id === ds.rid));
     } else if (ds.act === "rename-row") {
       return this._rename((state.data?.clients ?? []).find((c) => c.id === ds.rid));
+    } else if (ds.act === "known") {
+      return this._acknowledge((state.data?.clients ?? []).filter((c) => c.id === ds.rid));
+    } else if (ds.act === "known-all") {
+      return this._acknowledge((state.data?.clients ?? []).filter((c) => c.new));
     } else if (ds.act === "ha") {
       return this._openInHa();
     } else if (ds.label) {
       return this._toggleLabel(ds.label);
     } else if (ds.act === "new-group") {
       return this._newGroup();
+    } else if (ds.act === "diag") {
+      return this._downloadDiagnostics();
     } else if (ds.act === "group-bulk") {
       return this._groupBulk();
     } else if (ds.act === "logbook" || ds.act === "history") {
@@ -2716,7 +3144,22 @@ class FritzboxNetworkPanel extends HTMLElement {
         const offered = pagesOf(ds.tab, state);
         page = offered.includes(state.lastPage[ds.tab]) ? state.lastPage[ds.tab] : (offered[0] ?? ds.tab);
       }
+      this._toList = ds.tab === "devices" && Boolean(target.closest("#nav, #bnav, #managehost"));
+      // picked from the list of a narrow screen: the focus moves on to the page that opens
+      if (state.settingsList && target.closest(".side")) this._afterNav = "page";
       return this._go(pageHash(page));
+    } else if (ds.act === "settings-list") {
+      state.settingsList = true;
+      this._update();
+      this.shadowRoot.querySelector('.side [aria-selected="true"]')?.focus();
+      return;
+    } else if (ds.act === "fdiscard") {
+      const page = state.filterPage;
+      page.draft = structuredClone(page.current);
+      this._schedulePreview();
+      // the bar goes away with the button that was pressed
+      this._update();
+      return this._focusFirst('#f-controls [data-mode][aria-pressed="true"]', "#f-controls [data-mode]");
     } else if (ds.act === "filter-retry") {
       return this._loadFilter();
     } else if (ds.act === "cleanup-retry") {
@@ -3259,8 +3702,10 @@ class FritzboxNetworkPanel extends HTMLElement {
       return;
     }
     try {
-      const { result } = await this._ws("device/reservation", { mac: client.mac, expected_ip: client.ip, ip, fixed: !lift });
-      if (result === "saved") {
+      const { result, holder } = await this._ws("device/reservation", { mac: client.mac, expected_ip: client.ip, ip, fixed: !lift });
+      if (holder) {
+        await this._explainHolder(ip, holder);
+      } else if (result === "saved") {
         showToast(this.shadowRoot, lift ? r.result.lifted : ip === client.ip ? r.result.saved : fill(r.result.savedNew, { ip }));
       } else {
         showToast(this.shadowRoot, r.result[result] ?? r.result.failed);
@@ -3270,11 +3715,44 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     // whatever came of it, ask the box again how the address is now
     this._state.ip = null;
+    this._state.oldAddr = null;
     this._ipGeneration = (this._ipGeneration ?? 0) + 1;
     this._ipBusy = false;
     delete this._state.routesFixed[client.mac];
     if (this._state.addr?.fixed) delete this._state.addr.fixed[client.mac];
     this._renderDetail();
+  }
+
+  /** The box refused an address another device has: says which, and what to do about an old one. */
+  async _explainHolder(ip, holder) {
+    const r = this._t.reservation;
+    const when = holder.last_used ? whenAt(new Date(holder.last_used * 1000).toISOString(), Date.now(), this._t, this._hass?.language) : null;
+    const lines = holder.old
+      ? [fill(when ? r.holderOldUsed : r.holderOld, { ip, name: holder.name, when }), fill(r.holderHow, { name: holder.name, current: holder.current })]
+      : [fill(r.holderNow, { ip, name: holder.name })];
+    await openFormDialog(this.shadowRoot, this._t, { title: r.holderTitle, html: lines.map((l) => `<p>${escapeHtml(l)}</p>`).join(""), close: r.holderClose });
+  }
+
+  /** Ticks new devices off as known, with a way back. The undo goes to the box the tick was made for. */
+  async _acknowledge(clients) {
+    if (!clients.length) return;
+    const t = this._t;
+    const entryId = this._entryId;
+    const macs = clients.map((c) => c.mac);
+    if (!(await this._setKnown(entryId, macs, true))) return;
+    const message = macs.length === 1 ? fill(t.toastKnown, { name: clients[0].name }) : fill(t.toastKnownN, { n: macs.length });
+    showToast(this.shadowRoot, message, { label: t.undo, run: () => this._setKnown(entryId, macs, false) });
+  }
+
+  /** Tells the integration which devices are known; it then pushes the new list itself. */
+  async _setKnown(entryId, macs, known) {
+    try {
+      await this._hass.callWS({ type: `${DOMAIN}/known_devices`, entry_id: entryId, macs, known });
+      return true;
+    } catch (err) {
+      showToast(this.shadowRoot, fill(this._t.toastFailed, { error: err?.message ?? err }));
+      return false;
+    }
   }
 
   /** Removes one offline device from Home Assistant (the same as on the tidy-up page): the one of the list row, else the open one. */
@@ -3328,6 +3806,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
       showToast(this.shadowRoot, t.boxDelete.done);
+      this._state.oldAddr = null;
       if (this._state.sel === client.id) this._leaveDevice();
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
@@ -3349,7 +3828,11 @@ class FritzboxNetworkPanel extends HTMLElement {
   async _applyFilter() {
     const t = this._t;
     const page = this._state.filterPage;
-    if (!page?.preview || !filterChanged(page.current, page.draft)) return;
+    if (!page?.preview || !filterChanged(page.current, page.draft)) return false;
+    // the numbers asked about are those of what will be written
+    clearTimeout(this._previewTimer);
+    await this._runPreview();
+    const sent = structuredClone(page.draft);
     const { remove, add } = page.preview;
     const ok = await openDialog(this.shadowRoot, t, {
       title: t.filter.applyTitle,
@@ -3358,9 +3841,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       ok: t.filter.apply,
       danger: remove.length > 0,
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
-      await this._ws("filter/apply", { options: page.draft, expected_remove: remove.map((d) => d.mac) });
+      await this._ws("filter/apply", { options: sent, expected_remove: remove.map((d) => d.mac) });
     } catch (err) {
       if (err?.code === "changed") {
         showToast(this.shadowRoot, t.filter.toastChanged);
@@ -3368,12 +3851,17 @@ class FritzboxNetworkPanel extends HTMLElement {
       } else {
         showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
       }
-      return;
+      return false;
     }
+    // written: the draft is the filter in force, so the bar goes and leaving asks nothing
+    page.current = sent;
+    this._leaveAsking = false; // nothing is asked any more; going elsewhere works while the box reloads
+    this._renderFilter();
     showToast(this.shadowRoot, t.filter.toastApplied);
     if (await this._resubscribeAfterReload()) await this._loadFilter();
     // the apply button is disabled again (nothing differs): the focus goes to the chosen mode
     this._focusFirst('#f-controls [data-mode][aria-pressed="true"]', "#f-controls [data-mode]");
+    return true;
   }
 
   /**
@@ -3474,10 +3962,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     const host = root.querySelector("#palscrim");
     if (!host || !this._state.data || this._error) return;
     if (this._state.menu) this._setMenu(false, false);
+    if (this._state.colMenu) this._setColMenu(false);
     this._pal = { query: "", sel: 0, groups: [], back: root.activeElement ?? null };
     host.innerHTML = renderPalette(this._t);
     host.hidden = false;
     this._palSearch("");
+    this._loadOldAddresses();
     host.querySelector("#pal-q")?.focus();
   }
 

@@ -4,15 +4,64 @@ All notable changes to this integration are recorded here.
 
 ## Unreleased
 
+### Added
+
+- **Panel: applying the filter and leaving it**
+  - The bar with "Apply changes" only appears when there is something to apply.
+  - Leaving the page with open changes asks: Apply, Discard or Keep editing.
+  - Switching through Home Assistant's sidebar keeps the draft.
+- **Panel: choose the columns of the device list** ([#18](https://github.com/bertel2020/HA-fritzbox_network/issues/18))
+  - The button "Columns" shows and hides columns of the ungrouped list and orders them by dragging the grip or with the arrows ↑/↓. The device name always comes first.
+  - MAC address and vendor are new choices; both are off at first.
+  - With your own choice a narrow screen shows all chosen columns too, and the list then scrolls sideways.
+  - The choice is remembered in this browser; "Restore default" resets it.
+  - "Compact" in the same menu shows one line per device, so many more devices fit on the screen.
+  - A table scrolled sideways, the address table too, no longer jumps back to the left when it is updated.
+- **Panel: box and repeaters in the device list** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
+  - The new switch "Show box and repeaters" adds them to the ungrouped list with address, connection, rate, signal and "Last online"; search, filters, counts and sorting then include them.
+  - It is off at first and remembered in this browser like the sorting.
+- **Panel: older IPv4 addresses of a device** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
+  - The device page shows addresses the box keeps beside the present one, with their last use; the search (Ctrl/⌘ K and device list) finds the device by them too.
+  - The address page marks such addresses, names the device and does not offer them as the first free address.
+  - If the box refuses a fixed address because it still has it for another device, the panel names that device and where to delete the entry.
+
 ### Changed
 
-- Panel: the space between the header and the content is smaller and the same on every page.
+- **Panel: "Manage" in the look of Device Proxy**
+  - The chosen entry of the sidebar is filled with the accent colour, a line divides the groups, and the sidebar stays in view while scrolling.
+  - On narrow screens "Manage" opens a list of the pages with what each is set to; a page has the way back at its top.
+  - The pages have a title, an explanation and cards with an icon; "Appearance" chooses with a row of buttons each.
+  - "Include" can discard a changed selection.
+
+### Fixed
+
+- **Panel: the device list stays put on a refresh** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
+  - Instead of rebuilding the list, the panel only takes over the changed values; rows are moved when the order changes.
+  - Keyboard focus, the menu of further filters and the "Rows per page" choice are kept.
+
+## 1.30.0 – 2026-12-22
+
+### Added
+
+- **Panel: "Help and info" page** under "Manage"
+  - Version of the integration, box model and FRITZ!OS, with links to the source code, the guide, the changes, bug reports and ways to support the project. Opening it loads nothing from outside.
+  - The diagnostics of the integration can be downloaded there.
+- **Panel: sidebar under "Manage"**
+  - The pages stand on the left in the groups "Devices" and "App", with "Integration" at the end; on narrow screens it is a row above the content.
+
+### Changed
+
 - Options: the dialog is grouped into five collapsible sections (Polling and presence, Devices in Home Assistant, Device filter, Notices, Switches and repeaters); seconds and days are shown as units of their fields. The settings themselves are unchanged.
-- Panel: the two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
-- **Panel: header**
-  - It is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
-  - The link to the settings of the integration is no longer at the top right but under "Manage", at the end of the row of pages. Only while the panel cannot load data does it stay at the top.
-- Panel: the bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
+- **Panel: header, navigation and spacing**
+  - The header is now as high as the header of Home Assistant, so both lines meet where the header is a single row.
+  - The link to the settings of the integration is no longer at the top right but under "Manage", as the last entry of the sidebar. Only while the panel cannot load data does it stay at the top.
+  - The space between the header and the content is smaller and the same on every page.
+  - The two cards of the overview end where the tiles above them end (3 and 2 of 5 tiles, without the phone 2 and 2).
+  - The bottom navigation of the narrow view shows the open page with its icon in a pill and a line under the whole tab; labels and touch targets are a little larger.
+- **Panel: ticking off new devices**
+  - A device is new until you tick it off; the 7-day limit is gone, and the filter is called "New". On the update and on a new setup all devices the box then lists count as known; what joins later is new, also if Home Assistant was down at the time. A device you also delete in the FRITZ!Box from the panel is new again when it next connects; if you delete it in the box's own web interface, it stays known.
+  - Tick off with "Known" (per row in the filter "New", just the tick on narrow screens, and on the device page) or "Mark all as known", with "Undo". Administrators only; nothing changes on the box.
+  - Phones with a private MAC address can appear as new again after the address changes. "Last 24 hours" and the event `fritzbox_network_new_device` are unchanged.
 - **Panel: device list**
   - Sorting, sort direction and grouping are remembered in this browser ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
   - Sorted by address, online and offline devices are listed together in numeric order, devices without an address always last. "Address" is also a choice under "Sort", and in the grouped views offline devices then name their address too ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).

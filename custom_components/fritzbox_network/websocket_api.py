@@ -24,6 +24,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 import requests
 import voluptuous as vol
@@ -101,9 +102,11 @@ ENTRIES_COMMAND = f"{DOMAIN}/entries"
 CLEANUP_LIST_COMMAND = f"{DOMAIN}/cleanup/list"
 HIDE_COMMAND = f"{DOMAIN}/devices/hide"
 UNHIDE_COMMAND = f"{DOMAIN}/devices/unhide"
+KNOWN_COMMAND = f"{DOMAIN}/known_devices"
 BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
 BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
 RESERVATION_COMMAND = f"{DOMAIN}/device/reservation"
+OLD_ADDRESSES_COMMAND = f"{DOMAIN}/address/old"
 RECONNECT_COMMAND = f"{DOMAIN}/internet/reconnect"
 REFRESH_COMMAND = f"{DOMAIN}/refresh"
 REBOOT_COMMAND = f"{DOMAIN}/box/reboot"
@@ -295,6 +298,24 @@ def _uplink(
     return None
 
 
+def _node_row(
+    hass: HomeAssistant,
+    coordinator: FritzNetworkCoordinator,
+    mesh: MeshTopology,
+    node: MeshNode,
+) -> dict[str, Any]:
+    """What the device list shows of the box or a repeater, beyond what the map needs."""
+    link = None if node.role == "master" else mesh.uplink_of(node)
+    host = _node_host(coordinator, node)
+    last = last_online(hass, coordinator.serial, host) if host else None
+    return {
+        "ap_mac": link.ap_mac if link else None,
+        "rate_download": link.rate_download if link else None,
+        "rate_upload": link.rate_upload if link else None,
+        "last_online": last.isoformat() if last else None,
+    }
+
+
 def _link_type(
     coordinator: FritzNetworkCoordinator, host: Host, link: ClientLink | None
 ) -> str | None:
@@ -388,6 +409,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
     if mesh:
         nodes = [
             {
+                **_node_row(hass, coordinator, mesh, n),
                 "mac": n.mac,
                 "name": coordinator.node_name(n),
                 "role": n.role,
@@ -466,6 +488,10 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "filter_profile": coordinator.filter_profiles.get(host.filter_profile or ""),
                 "filter_profile_id": host.filter_profile,
                 "private_mac": is_private_mac(host.mac),
+                # not ticked off yet; without a list of the known ones nothing is new
+                "new": bool(
+                    coordinator.known_devices and coordinator.known_devices.is_new(host.mac)
+                ),
                 "device_id": device.id if device else None,
                 "last_online": last.isoformat() if last else None,
                 "created_at": device.created_at.isoformat() if device else None,
@@ -496,6 +522,11 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
         ],
         "internet": _internet(coordinator),
         "firmware": _firmware(coordinator),
+        # what the box is and runs, for the About page: also where it offers no newer firmware
+        "box": {
+            "model": coordinator.client.model_name,
+            "firmware": coordinator.installed_firmware,
+        },
         "vpn": _vpn(coordinator),
         "ring": captures.overview() if captures else None,
         "nodes": nodes,
@@ -584,11 +615,15 @@ def ws_subscribe_topology(
 def ws_entries(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The boxes the panel can show, so it can offer a choice when there are several."""
+    """The boxes the panel can show, so it can offer a choice when there are several.
+
+    Each names the version of the integration (from the manifest) for the About page.
+    """
+    version = str(async_get_loaded_integration(hass, DOMAIN).version)
     connection.send_result(
         msg["id"],
         [
-            {"entry_id": entry.entry_id, "title": entry.title}
+            {"entry_id": entry.entry_id, "title": entry.title, "version": version}
             for entry in hass.config_entries.async_loaded_entries(DOMAIN)
         ],
     )
@@ -715,6 +750,29 @@ async def ws_hide_devices(
         await coordinator.async_request_refresh()
         await async_update_stale_issue(hass, entry)
     connection.send_result(msg["id"], {"hidden": done, "refused": refused})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): KNOWN_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("macs"): [str],
+        vol.Required("known"): bool,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_known_devices(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Tick new devices off, or take the tick back. Nothing changes on the box."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    _, coordinator = found
+    changed = coordinator.known_devices.async_set(msg["macs"], msg["known"])
+    # the open panels and cards show it at once, not with the next poll
+    coordinator.async_update_listeners()
+    connection.send_result(msg["id"], {"changed": changed})
 
 
 def _box_target(coordinator: FritzNetworkCoordinator, mac: str) -> tuple[Any, str | None]:
@@ -1050,7 +1108,55 @@ async def ws_device_reservation(
             result = check_fixed_address(network, ip)
     if result is None:
         result = await coordinator.async_set_reservation(mac, expected, ip, msg["fixed"])
-    connection.send_result(msg["id"], {"result": result})
+    answer: dict[str, Any] = {"result": result}
+    # the box says no more than "no": name who has the address. A refusal can come as an answer
+    # without the change or as an error, which reads like a box that could not be asked.
+    if ip != expected and result in ("taken", "refused", "failed"):
+        if holder := await _address_holder(hass, coordinator, mac, ip):
+            answer["holder"] = holder
+    connection.send_result(msg["id"], answer)
+
+
+def _device_name(coordinator: FritzNetworkCoordinator, mac: str) -> str:
+    host = coordinator.all_hosts.get(mac)
+    return host.name if host else mac
+
+
+async def _address_holder(
+    hass: HomeAssistant, coordinator: FritzNetworkCoordinator, mac: str, ip: str
+) -> dict[str, Any] | None:
+    """Which other device the box has an address for: as its present one or as an older one."""
+    for host in coordinator.all_hosts.values():
+        if host.mac != mac and host.ip == ip and host.active:
+            return {"name": host.name, "old": False, "current": host.ip, "last_used": None}
+    rows = await hass.async_add_executor_job(coordinator.client.get_old_addresses, 0)
+    for row in sorted(rows or [], key=lambda r: r["last_used"] or 0, reverse=True):
+        if row["mac"] != mac and row["ip"] == ip:
+            return {
+                "name": _device_name(coordinator, row["mac"]),
+                "old": True,
+                "current": row["current"],
+                "last_used": row["last_used"],
+            }
+    return None
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): OLD_ADDRESSES_COMMAND, vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_old_addresses(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The addresses the box keeps beside the present ones; null where it does not tell."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    rows = await hass.async_add_executor_job(coordinator.client.get_old_addresses)
+    if rows is not None:
+        rows = [row | {"name": _device_name(coordinator, row["mac"])} for row in rows]
+    connection.send_result(msg["id"], {"addresses": rows})
 
 
 def _unlisted_devices(coordinator: FritzNetworkCoordinator) -> list[dict[str, Any]]:
@@ -2410,6 +2516,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_cleanup_list)
     websocket_api.async_register_command(hass, ws_hide_devices)
     websocket_api.async_register_command(hass, ws_unhide_devices)
+    websocket_api.async_register_command(hass, ws_known_devices)
     websocket_api.async_register_command(hass, ws_box_device_state)
     websocket_api.async_register_command(hass, ws_box_delete_device)
     websocket_api.async_register_command(hass, ws_device_reservation)
@@ -2422,6 +2529,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_ip)
     websocket_api.async_register_command(hass, ws_address_overview)
     websocket_api.async_register_command(hass, ws_address_fixed)
+    websocket_api.async_register_command(hass, ws_old_addresses)
     websocket_api.async_register_command(hass, ws_address_save)
     websocket_api.async_register_command(hass, ws_address_pool)
     websocket_api.async_register_command(hass, ws_history_summary)

@@ -125,6 +125,7 @@ class FakeClient:
         self.vpn: dict | None = None
         self.vpn_ignores = False
         self.reservation_result = "saved"
+        self.old_addresses: list | None = []
         self.network: dict | None = {
             "mask": "255.255.255.0",
             "gateway": "192.168.178.1",
@@ -177,6 +178,9 @@ class FakeClient:
     def set_box_reservation(self, mac: str, expected_ip: str, ip: str, fixed: bool) -> str:
         self.calls.append(("reservation", mac, expected_ip, ip, fixed))
         return self.reservation_result
+
+    def get_old_addresses(self, max_age: float = 600) -> list | None:
+        return self.old_addresses
 
     def get_ip_reservations(self, macs: list[str], max_age: float = 600, limit=None) -> dict:
         return {mac: {"fixed": mac == BOX, "editable": True} for mac in macs}

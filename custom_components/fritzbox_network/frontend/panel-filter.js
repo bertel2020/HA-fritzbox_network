@@ -1,6 +1,7 @@
 /* The page that decides which devices Home Assistant gets: modes, extra rules, the picker and the preview. */
 
-import { escapeHtml, filterChanged } from "./shared.js";
+import { cardHead, escapeHtml, filterChanged } from "./shared.js";
+import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
 const MODES = ["all", "include", "exclude"];
@@ -19,8 +20,8 @@ export function renderFilterControls(page, t) {
     (m) => `<button class="modecard" data-mode="${m}" aria-pressed="${draft.filter_mode === m}">
       <b>${escapeHtml(f.modes[m])}</b><small>${escapeHtml(f.modeHints[m])}</small></button>`
   ).join("");
-  return `<div class="modecards" role="group" aria-label="${escapeHtml(f.mode)}">${cards}</div>
-    <section class="card pad"><h2>${escapeHtml(f.rulesTitle)}</h2>
+  return `<section class="card pad">${cardHead(ic("network"), f.mode)}<div class="modecards" role="group" aria-label="${escapeHtml(f.mode)}">${cards}</div></section>
+    <section class="card pad">${cardHead(ic("filter"), f.rulesTitle)}
       ${toggle("ignore_guests", f.ignoreGuests, f.ignoreGuestsHint, draft.ignore_guests)}${toggle(
         "ignore_private_macs",
         f.ignorePrivate,
@@ -68,19 +69,13 @@ function names(devices) {
 }
 
 /**
- * What applying does, in a bar that stays at the bottom: the three numbers, the warning, the button.
- * While the draft is the setting already saved, applying does nothing: the bar says so alone, with no
- * numbers, no warning and no red button.
+ * What applying does, in a bar that stays at the bottom: the three numbers, the warning, the buttons.
+ * While the draft is the setting already saved there is nothing to apply, and no bar.
  */
 export function renderPreview(page, t) {
   const f = t.filter;
   if (!page?.preview) return `<div class="empty"><span>${escapeHtml(t.loading)}</span></div>`;
-  const changed = filterChanged(page.current, page.draft);
-  if (!changed) {
-    return `<div class="applybar sticky">
-    <p class="muted">${escapeHtml(f.unchanged)}</p>
-    <div class="btn-row"><button class="btn p" data-act="apply" disabled>${escapeHtml(f.apply)}</button></div></div>`;
-  }
+  if (!filterChanged(page.current, page.draft)) return "";
   const { keep, add, remove } = page.preview;
   const pill = (key, list, cls = "") =>
     `<span class="pill2 ${cls}"><b>${list.length}</b> ${escapeHtml(f[key])}</span>`;
@@ -88,5 +83,5 @@ export function renderPreview(page, t) {
     <div class="sum">${pill("keep", keep)}${pill("add", add, add.length ? "ok" : "")}${pill("remove", remove, remove.length ? "bad" : "")}</div>
     ${remove.length ? `<div class="note bad">${escapeHtml(fill(f.removeNote, { names: names(remove) }))}</div>` : ""}
     ${add.length ? `<p class="muted">${escapeHtml(fill(f.addNote, { names: names(add) }))}</p>` : ""}
-    <div class="btn-row"><button class="btn p ${remove.length ? "danger" : ""}" data-act="apply">${escapeHtml(f.apply)}</button></div></div>`;
+    <div class="btn-row"><button class="btn" data-act="fdiscard">${escapeHtml(f.discard)}</button><button class="btn p ${remove.length ? "danger" : ""}" data-act="apply">${escapeHtml(f.apply)}</button></div></div>`;
 }

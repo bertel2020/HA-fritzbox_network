@@ -52,6 +52,8 @@ globalThis.HTMLElement = class {
 };
 globalThis.CSS = { escape: (s) => String(s) };
 globalThis.document = { addEventListener() {}, removeEventListener() {} };
+globalThis.addEventListener ??= () => {};
+globalThis.removeEventListener ??= () => {};
 
 const base = "../../custom_components/fritzbox_network/frontend/";
 const panel = await import(`${base}fritzbox-network-panel.js`);
@@ -60,6 +62,9 @@ const boxPage = await import(`${base}panel-box.js`);
 const wlanPage = await import(`${base}panel-wlan.js`);
 const migratePage = await import(`${base}panel-migrate.js`);
 const dialogs = await import(`${base}panel-dialogs.js`);
+const aboutPage = await import(`${base}panel-about.js`);
+const palette = await import(`${base}panel-palette.js`);
+const shared = await import(`${base}shared.js`);
 
 const t = texts.panelTexts("de");
 const en = texts.panelTexts("en");
@@ -137,15 +142,14 @@ test("VPN is offered only with WireGuard, switching over only while FRITZ!Box To
   const sub = panel.renderSubTabs("internet", t, { data: {} });
   assert.deepEqual([...sub.matchAll(/>([^<]+)<\/button>/g)].map((m) => m[1]), ["Verbindung", "Datenvolumen", "Portfreigaben"]);
   assert.match(panel.renderSubTabs("internet", t, { data: { vpn: [] } }), /Portfreigaben<\/button><button[^>]*data-tab="vpn"/);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: null }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: "failed" }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: null, rows: [] } }), ["filter", "cleanup", "look"]);
-  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: { entry_id: "c" }, rows: [] } }), ["filter", "cleanup", "migrate", "look"]);
-  assert.match(panel.renderSubTabs("filter", t, { migrate: { core: { entry_id: "c" } } }), /data-tab="migrate"[^>]*>Umsteigen/);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: null }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: "failed" }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: null, rows: [] } }), ["filter", "cleanup", "look", "about"]);
+  assert.deepEqual(panel.pagesOf("devices", { migrate: { core: { entry_id: "c" }, rows: [] } }), ["filter", "cleanup", "migrate", "look", "about"]);
+  assert.match(panel.renderSubTabs("filter", t, { migrate: { core: { entry_id: "c" } } }), /data-tab="migrate"[^>]*><span class="sname">Umsteigen/);
 });
 
 test("the new pages are routes of their own, an old or unknown one leads to the overview", async () => {
-  const shared = await import(`${base}shared.js`);
   for (const page of ["wlan", "box", "migrate", "vpn", "addresses", "routes", "volume", "ports", "check", "log", "capture"]) assert.deepEqual(shared.routeFromHash(`#/${page}`), { tab: page, device: null });
   assert.deepEqual(shared.routeFromHash("#/nonsense"), { tab: "overview", device: null });
   // the diagnosis moved into the box: its old address opens the connection test
@@ -624,7 +628,7 @@ test("the panel asks migrate/scan, shows the note, and Later takes it away", asy
   await p._loadMigrate({ quiet: true });
   assert.deepEqual(calls[0], { type: "fritzbox_network/migrate/scan", entry_id: "e1" });
   assert.match(p._html.migbanner, /FRITZ!Box Tools fragt dieselbe Box ab/);
-  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "migrate", "look"]);
+  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "migrate", "look", "about"]);
   p._onMigrateClick({ act: "mig-later" });
   assert.equal(p._state.migrateHidden, true);
   assert.equal(p._html.migbanner, "");
@@ -634,7 +638,7 @@ test("a failing scan leaves no note and no page to switch over", async () => {
   const { p } = makePanel({ "migrate/scan": Object.assign(new Error("Unknown command."), { code: "unknown_command" }) }, "filter");
   await p._loadMigrate({ quiet: true });
   assert.equal(p._state.migrate, null);
-  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "look"]);
+  assert.deepEqual(panel.pagesOf("devices", p._state), ["filter", "cleanup", "look", "about"]);
   await p._loadMigrate();
   assert.equal(p._state.migrate, "failed");
 });
@@ -1094,7 +1098,6 @@ test("the radio check is on the Wi-Fi page; the connection test keeps its verdic
 });
 
 test("a page that loads shows the grey card, a failed read the card with Try again", async () => {
-  const shared = await import(`${base}shared.js`);
   assert.equal(shared.loadingCard(t), '<div class="card skel" aria-busy="true"><span class="sr">Lädt…</span><i></i><i></i><i></i></div>');
   const card = shared.errorCard(t, "Kaputt <b>", { retry: "x-retry", detail: "E 401" });
   assert.match(card, /role="alert"/);
@@ -1398,4 +1401,669 @@ test("a failed read of the clean-up list or the filter stays on its page and the
   const refused = makePanel({ "cleanup/list": Object.assign(new Error("No right"), { code: "unauthorized" }) }, "cleanup");
   await refused.p._loadCleanup();
   assert.equal(refused.p._error, "admin");
+});
+
+// ---------- new devices are acknowledged ----------
+
+const fresh = (mac, name, isNew = true) => ({ mac, id: mac.replaceAll(":", ""), name, new: isNew, online: true });
+const press = (p, dataset) => p._onClick({ target: { dataset: {}, closest: (sel) => (sel.startsWith("button, a[data-act]") ? { dataset } : null) }, preventDefault() {} });
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const knownCalls = (calls) => calls.filter((c) => c.type === "fritzbox_network/known_devices");
+const undoButton = (root) => root.els["#toast"].querySelector("#toast-act");
+
+function makeNew(clients, answer = { changed: [] }) {
+  const made = makePanel({ known_devices: answer }, "net");
+  made.p._update = () => {};
+  made.p._state.data.clients = clients;
+  return made;
+}
+
+test("one device is acknowledged, and undo takes back the same, for the same box", async () => {
+  const { p, calls, root } = makeNew([fresh("aa:01", "Pixel"), fresh("aa:02", "Tab")]);
+  press(p, { act: "known", rid: "aa01" });
+  await settle();
+  assert.deepEqual(knownCalls(calls), [{ type: "fritzbox_network/known_devices", entry_id: "e1", macs: ["aa:01"], known: true }]);
+  assert.match(root.els["#toast"].innerHTML, /„Pixel“ ist jetzt bekannt\.<\/span>.*Rückgängig/);
+  // another box was chosen meanwhile: the undo still goes to the one the tick was made for
+  p._entryId = "e2";
+  undoButton(root).onclick();
+  await settle();
+  assert.deepEqual(knownCalls(calls)[1], { type: "fritzbox_network/known_devices", entry_id: "e1", macs: ["aa:01"], known: false });
+});
+
+test("mark all sends every new device of the box, whatever the search shows", async () => {
+  const { p, calls, root } = makeNew([fresh("aa:01", "Pixel"), fresh("aa:02", "Tab"), fresh("aa:03", "Alt", false)]);
+  p._state.query = "pix";
+  press(p, { act: "known-all" });
+  await settle();
+  assert.deepEqual(knownCalls(calls)[0].macs, ["aa:01", "aa:02"]);
+  assert.match(root.els["#toast"].innerHTML, /2 Geräte sind jetzt bekannt\./);
+  undoButton(root).onclick();
+  await settle();
+  assert.deepEqual([knownCalls(calls)[1].macs, knownCalls(calls)[1].known], [["aa:01", "aa:02"], false]);
+});
+
+test("a command that fails says so", async () => {
+  const { p, root } = makeNew([fresh("aa:01", "Pixel")], new Error("nein"));
+  press(p, { act: "known", rid: "aa01" });
+  await settle();
+  assert.match(root.els["#toast"].textContent, /nein/);
+});
+
+// ---------- Manage › About ----------
+
+const facts = { version: "1.30.0", model: "FRITZ!Box 7590", firmware: "8.25" };
+const links = (html) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)].map((m) => m[1]);
+const repo = "https://github.com/bertel2020/HA-fritzbox_network";
+
+test("About is the last page of Manage, has its address and is found by the search", () => {
+  assert.equal(panel.pagesOf("devices", { migrate: null }).at(-1), "about");
+  assert.deepEqual(shared.routeFromHash("#/about"), { tab: "about", device: null });
+  assert.equal(panel.groupOf("about"), "devices");
+  const row = panel.renderSubTabs("about", t, {});
+  assert.match(row, /data-tab="about" aria-selected="true" data-k="sub-about"><span class="sname">Hilfe und Info<\/span>.*?<\/button><\/div><\/div><a class="intout"/s);
+  assert.match(panel.renderSubTabs("about", en, {}), /<span class="sname">Help and info<\/span>/);
+  const pages = panel.pagesOf("devices", {}).map((id) => ({ id, group: "devices" }));
+  const found = palette.searchPalette("help and info", palette.paletteEntries({ pages }, t));
+  assert.equal(found[0].items[0].hash, "#/about");
+});
+
+test("the head of About names the versions, the box and the license, leaves out what is unknown and leads to the source", () => {
+  assert.match(aboutPage.renderAbout(facts, { t }), /FRITZ!Box Cockpit<\/h2>\s*<p[^>]*>Version 1\.30\.0 · FRITZ!Box 7590 · FRITZ!OS 8\.25 · MIT-Lizenz<\/p>/);
+  assert.match(aboutPage.renderAbout({ version: "1.30.0", model: null, firmware: "8.25" }, { t }), />Version 1\.30\.0 · FRITZ!OS 8\.25 · MIT-Lizenz<\/p>/);
+  assert.match(aboutPage.renderAbout({ model: "<b>" }, { t }), />&lt;b&gt; · MIT-Lizenz<\/p>/);
+  assert.doesNotMatch(aboutPage.renderAbout({}, { t }), /Version|FRITZ!OS|undefined|null/);
+  assert.match(aboutPage.renderAbout(facts, { t }), /Quellcode auf GitHub/);
+});
+
+test("Help offers the diagnostics of the box, with a word on what they contain", () => {
+  const html = aboutPage.renderAbout(facts, { t });
+  assert.match(html, /<button type="button" data-act="diag" data-k="diag">[\s\S]*Diagnose-Paket herunterladen/);
+  assert.match(html, /WLAN-Namen/);
+});
+
+test("the links of About lead out in a new tab, guide and changelog by language, and nothing is loaded from outside", () => {
+  const de = aboutPage.renderAbout(facts, { t });
+  const common = [repo, "https://buymeacoffee.com/bertel2020", "https://ko-fi.com/bertel2020", "https://paypal.me/RobertoMartins"];
+  assert.deepEqual(links(de), [repo, `${repo}/blob/main/docs/USER-GUIDE.de.md`, `${repo}/blob/main/CHANGELOG.md`, `${repo}/issues/new/choose`, ...common]);
+  assert.deepEqual(links(aboutPage.renderAbout(facts, { t: en })), [repo, `${repo}/blob/main/docs/USER-GUIDE.md`, `${repo}/blob/main/CHANGELOG.en.md`, `${repo}/issues/new/choose`, ...common]);
+  assert.equal([...de.matchAll(/target="_blank" rel="noopener noreferrer"/g)].length, 8);
+  assert.doesNotMatch(de, /src="http|url\(/);
+  for (const text of ["Hilfe", "Anleitung", "Was ist neu", "Fehler oder Idee melden", "Unterstützen", "Ein Hobbyprojekt, das kostenlos bleibt.", "Stern auf GitHub", "Ohne Gewähr. Inoffizielles Projekt ohne Verbindung zu AVM; FRITZ! und FRITZ!Box sind Marken ihrer Inhaber."]) assert.ok(de.includes(text), text);
+  const english = aboutPage.renderAbout(facts, { t: en });
+  for (const text of ["Help", "Guide", "What&#39;s new", "Report a bug or an idea", "Support", "A hobby project that stays free.", "Star on GitHub", "No warranty. Unofficial project, not affiliated with AVM; FRITZ! and FRITZ!Box are trademarks of their owners."]) assert.ok(english.includes(text) || english.includes(text.replace("&#39;", "'")), text);
+});
+
+test("the panel draws About with the version of the chosen box", () => {
+  const { p } = makePanel({}, "about");
+  p._entries = [{ entry_id: "e1", title: "Zuhause", version: "9.8.7" }];
+  p._state.data = { nodes: [], clients: [], box: { model: "FRITZ!Box 6690", firmware: "8.03" } };
+  p._update();
+  assert.match(p.shadowRoot.els["#about-view"].innerHTML, /Version 9\.8\.7 · FRITZ!Box 6690 · FRITZ!OS 8\.03 · MIT-Lizenz/);
+});
+
+test("the diagnostics are downloaded through a signed address of the chosen box", async () => {
+  const { p } = makePanel({}, "about");
+  p._entryId = "e1";
+  const asked = [], clicked = [];
+  p._hass = { callWS: async (msg) => { asked.push(msg); return { path: "/signed" }; } };
+  p._saveFile = (path) => clicked.push(path);
+  await p._downloadDiagnostics();
+  assert.deepEqual(asked, [{ type: "auth/sign_path", path: "/api/diagnostics/config_entry/e1", expires: 60 }]);
+  assert.deepEqual(clicked, ["/signed"]);
+});
+
+// ---------- the columns of the device table ----------
+
+/** A panel on the device list; what gets the focus is written down. */
+function columnPanel() {
+  const { p, root } = makePanel({}, "net");
+  p._update();
+  p._drawLinks = () => {};
+  const focused = [];
+  const find = root.querySelector;
+  root.querySelector = (sel) => {
+    if (sel === "details.moremenu[open]") return null;
+    const el = find(sel);
+    el.focus = () => focused.push(sel);
+    return el;
+  };
+  const click = (dataset) => {
+    const target = { dataset, closest: (sel) => (sel.startsWith("button") ? target : null) };
+    p._onClick({ target, preventDefault() {} });
+  };
+  return { p, root, focused, click };
+}
+
+test("the columns button opens and closes its menu, and only one menu is open at a time", () => {
+  const { p, root, focused, click } = columnPanel();
+  click({ act: "columns" });
+  assert.equal(p._state.colMenu, true);
+  assert.match(root.els["#colhost"].innerHTML, /id="colmenu"/);
+  assert.equal(root.els["#colbtn"].attrs["aria-expanded"], "true");
+  click({ act: "menu" });
+  assert.deepEqual([p._state.menu, p._state.colMenu], [true, false]);
+  assert.equal(root.els["#colhost"].innerHTML, "");
+  click({ act: "columns" });
+  assert.deepEqual([p._state.menu, p._state.colMenu], [false, true]);
+  p._onKey({ key: "Escape", target: { dataset: {}, tagName: "INPUT" }, preventDefault() {} });
+  assert.equal(p._state.colMenu, false);
+  assert.equal(focused.at(-1), "#colbtn");
+  click({ act: "columns" });
+  click({ act: "columns-close" });
+  assert.equal(p._state.colMenu, false);
+  assert.equal(root.els["#colbtn"].attrs["aria-expanded"], "false");
+});
+
+test("the columns button is only there for the ungrouped list", () => {
+  const { p, root } = columnPanel();
+  const hidden = () => root.els["#colwrap"].hidden;
+  assert.equal(hidden(), false);
+  for (const change of [{ view: "map" }, { group: "ap" }]) {
+    const before = { view: p._state.view, group: p._state.group };
+    Object.assign(p._state, change, { colMenu: true });
+    p._update();
+    assert.equal(hidden(), true);
+    assert.equal(p._state.colMenu, false);
+    Object.assign(p._state, before);
+    p._update();
+    assert.equal(hidden(), false);
+  }
+});
+
+test("a change in the columns menu is kept, drawn, and the focus stays where it was", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    const { p, root, focused, click } = columnPanel();
+    const kept = () => JSON.parse(store.get("fritzbox_network_panel_columns") ?? "null");
+    click({ act: "columns" });
+    p._onChange({ target: { dataset: { colon: "mac", k: "col-on-mac" }, checked: true, closest: () => null } });
+    assert.equal(p._state.columns.find((c) => c.id === "mac").on, true);
+    assert.deepEqual(kept(), p._state.columns);
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-on-mac"]');
+    assert.match(root.els["#colhost"].innerHTML, /data-colon="mac"[^>]* checked/);
+    click({ act: "col-up", colid: "mac", k: "col-up-mac" });
+    assert.equal(p._state.columns[5].id, "mac");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-up-mac"]');
+    // at the end of the list the arrow is off: the other one takes the focus
+    click({ act: "col-down", colid: "last", k: "col-down-last" });
+    assert.equal(p._state.columns.at(-1).id, "last");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-up-last"]');
+    click({ act: "col-reset", k: "col-reset" });
+    assert.equal(p._state.columns, null);
+    assert.equal(kept(), null);
+    assert.equal(p._state.colMenu, true);
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-reset"]');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+/** Each drawing of the part makes a new scroller, which starts at its left edge as in a browser. */
+function newWraps(el) {
+  let html = el.innerHTML;
+  let wrap = null;
+  let drawn = 0;
+  const draw = (next) => {
+    html = next;
+    drawn += 1;
+    wrap = next.includes('class="tablewrap"') ? { scrollLeft: 0 } : null;
+  };
+  Object.defineProperty(el, "innerHTML", { get: () => html, set: draw });
+  const find = el.querySelector.bind(el);
+  el.querySelector = (sel) => (sel === ".tablewrap" ? wrap : find(sel));
+  draw(html);
+  return { get wrap() { return wrap; }, get drawn() { return drawn; } };
+}
+
+test("a table scrolled sideways stays there when it is drawn anew", () => {
+  const { p, root, click } = columnPanel();
+  p._state.data.clients = Array.from({ length: 60 }, (_, i) => ({ id: `d${i}`, name: `Device ${i}`, ip: `192.0.2.${i + 1}`, mac: `02:00:00:00:00:${String(i).padStart(2, "0")}`, online: true, link_type: "lan" }));
+  p._update();
+  const body = newWraps(root.els["#body"]);
+  body.wrap.scrollLeft = 300;
+  const stays = (what, change) => {
+    const before = body.drawn;
+    change();
+    assert.equal(body.drawn, before + 1, `${what}: drawn anew`);
+    assert.equal(body.wrap.scrollLeft, 300, what);
+  };
+  stays("changed address", () => {
+    p._state.data.clients[0].ip = "192.0.2.200";
+    p._update();
+  });
+  stays("next page", () => click({ act: "page-next" }));
+  stays("sorting", () => click({ sort: "ip" }));
+  stays("columns", () => p._setColumns([{ id: "mac", on: true }], "col-on-mac"));
+  // a view without a table has nothing to restore
+  p._state.view = "map";
+  p._update();
+  assert.equal(body.wrap, null);
+  p._state.view = "list";
+  p._update();
+  assert.equal(body.wrap.scrollLeft, 0);
+});
+
+test("/ closes an open menu before the focus goes to the search behind it", () => {
+  for (const [act, open, host] of [["columns", "colMenu", "#colhost"], ["menu", "menu", "#menuhost"]]) {
+    const { p, root, focused, click } = columnPanel();
+    click({ act });
+    assert.equal(p._state[open], true);
+    p._onKey({ key: "/", target: { dataset: {}, tagName: "BUTTON" }, preventDefault() {} });
+    assert.equal(p._state[open], false);
+    assert.equal(root.els[host].innerHTML, "");
+    assert.equal(focused.at(-1), "#q");
+  }
+});
+
+/** The columns menu open, its rows 40 px high from y = 0 on; `scroll` moves them up as the scrolled menu does. */
+function dragPanel() {
+  const made = columnPanel();
+  const { p, root, click } = made;
+  click({ act: "columns" });
+  const place = { scroll: 0 };
+  const rows = Array.from({ length: 8 }, (_, i) => {
+    const classes = new Set();
+    const classList = { add: (x) => classes.add(x), remove: (...xs) => xs.forEach((x) => classes.delete(x)), toggle: (x, on) => (on ? classes.add(x) : classes.delete(x)), contains: (x) => classes.has(x) };
+    return { classes, classList, getBoundingClientRect: () => ({ top: i * 40 - place.scroll, height: 40 }) };
+  });
+  root.querySelectorAll = (sel) => (sel === "#colmenu li" ? rows : []);
+  const held = [];
+  const ids = ["ip", "link", "rate", "history", "traffic", "last", "mac", "vendor"];
+  const grip = (id) => {
+    const el = { dataset: { coldrag: id }, isConnected: true, setPointerCapture: (n) => held.push(n), releasePointerCapture: () => held.pop(), hasPointerCapture: () => held.length > 0 };
+    el.closest = (sel) => (sel === "[data-coldrag]" ? el : null);
+    return el;
+  };
+  const press = (id, more) => p._onPress({ target: grip(id), button: 0, isPrimary: true, pointerId: 1, clientY: ids.indexOf(id) * 40 + 20, preventDefault() {}, ...more });
+  const move = (clientY, pointerId = 1) => p._onColDrag({ pointerId, clientY });
+  const release = (clientY, type = "pointerup", pointerId = 1) => p._onRelease({ type, pointerId, clientY });
+  const marks = () => rows.flatMap((r, i) => [...r.classes].map((x) => `${i} ${x}`));
+  const order = () => (p._state.columns ?? []).map((x) => x.id).join();
+  return { ...made, rows, place, held, press, move, release, marks, order };
+}
+
+test("dragging a column only marks its place, dropping takes it", () => {
+  const { p, root, focused, held, press, move, release, marks, order } = dragPanel();
+  const drawn = root.els["#colhost"].innerHTML;
+  press("ip");
+  assert.deepEqual(held, [1]);
+  assert.equal(p._inUse(Date.now() + 60000), true); // however long it takes
+  assert.deepEqual(marks(), ["0 dragging"]);
+  move(130);
+  assert.deepEqual(marks(), ["0 dragging", "2 dropafter"]);
+  move(110, 2); // another finger
+  assert.equal(p._state.colDrag.to, 2);
+  assert.equal(root.els["#colhost"].innerHTML, drawn);
+  release(130);
+  assert.equal(order(), "link,rate,ip,history,traffic,last,mac,vendor");
+  assert.equal(p._state.colDrag, null);
+  assert.equal(p._inUse(), false);
+  assert.equal(p._state.colMenu, true);
+  assert.equal(focused.at(-1), '#colmenu [data-k="col-on-ip"]');
+});
+
+test("dragging up marks the row the column goes before, and a scrolled menu counts as it stands", () => {
+  const { place, press, move, release, marks, order } = dragPanel();
+  press("vendor");
+  move(50);
+  assert.deepEqual(marks(), ["1 dropbefore", "7 dragging"]);
+  place.scroll = 80;
+  release(50);
+  assert.equal(order(), "ip,link,rate,vendor,history,traffic,last,mac");
+});
+
+test("a drag that is broken off changes nothing and leaves the menu open", () => {
+  const { p, held, press, move, release, marks } = dragPanel();
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    press("ip");
+    move(200);
+    release(200, type);
+    assert.deepEqual([p._state.colDrag, p._state.columns, p._state.colMenu, marks()], [null, null, true, []]);
+  }
+  press("ip");
+  move(200);
+  let stopped = 0;
+  p._onKey({ key: "Escape", target: { dataset: {}, tagName: "INPUT" }, preventDefault: () => stopped++ });
+  assert.equal(stopped, 1);
+  assert.deepEqual([p._state.colDrag, p._state.columns, p._state.colMenu, marks()], [null, null, true, []]);
+  release(200);
+  assert.equal(p._state.columns, null);
+  // the key can arrive outside the panel too, when nothing in it has the focus
+  press("ip");
+  p._onGlobalKey({ key: "Escape", preventDefault() {} });
+  assert.equal(p._state.colDrag, null);
+  // back on its own place: nothing to take
+  press("rate");
+  move(200);
+  release(100);
+  assert.equal(p._state.columns, null);
+  assert.deepEqual(marks(), []);
+  assert.equal(p._state.colMenu, true);
+  held.length = 0;
+});
+
+test("only the main button on a grip drags, and a closed or redrawn menu ends it", () => {
+  const { p, press, click, marks } = dragPanel();
+  press("ip", { button: 2 });
+  assert.equal(p._state.colDrag, null);
+  press("ip", { isPrimary: false });
+  assert.equal(p._state.colDrag, null);
+  press("ip");
+  click({ act: "col-down", colid: "ip", k: "col-down-ip" });
+  assert.equal(p._state.colDrag, null);
+  press("rate");
+  click({ act: "columns-close" });
+  assert.equal(p._state.colDrag, null);
+  assert.deepEqual(marks(), []);
+});
+
+test("a grip pressed near the edge of a scrolling menu does not move its column until the pointer moves", () => {
+  const frames = [];
+  globalThis.requestAnimationFrame = (step) => frames.push(step);
+  globalThis.innerHeight = 800;
+  try {
+    const { p, root, place, press, move, release, order } = dragPanel();
+    const run = (n) => {
+      for (let i = 0; i < n; i++) for (const step of frames.splice(0)) step();
+    };
+    // the menu shows the rows down to y = 200, "history" (120 to 160) and "traffic" (160 to 200) stand at its lower edge
+    const menu = root.querySelector("#colmenu");
+    menu.getBoundingClientRect = () => ({ top: 0, bottom: 200 });
+    Object.defineProperty(menu, "scrollTop", { get: () => place.scroll, set: (y) => (place.scroll = Math.max(0, Math.min(y, 120))) });
+    press("traffic");
+    run(8);
+    move(182); // a finger is never quite still
+    run(8);
+    release(182);
+    assert.equal(place.scroll, 0);
+    assert.equal(p._state.columns, null);
+    assert.equal(p._state.colDrag, null);
+    // moved, it scrolls and the place follows
+    press("traffic");
+    move(190);
+    run(8);
+    assert.equal(place.scroll, 48);
+    release(190);
+    assert.equal(order(), "ip,link,rate,history,last,traffic,mac,vendor");
+    // in a low window the menu reaches below it: its visible lower edge counts
+    globalThis.innerHeight = 150;
+    place.scroll = 0;
+    press("ip");
+    move(100);
+    run(8);
+    assert.equal(place.scroll, 0);
+    move(130);
+    run(8);
+    assert.equal(place.scroll, 48);
+    release(130, "pointercancel");
+    // a menu that goes while the grip is only held ends the drag too
+    place.scroll = 0;
+    press("ip");
+    p._state.colDrag.grip.isConnected = false;
+    run(1);
+    assert.equal(p._state.colDrag, null);
+  } finally {
+    delete globalThis.innerHeight;
+    delete globalThis.requestAnimationFrame;
+  }
+});
+
+test("compact is ticked in the columns menu, kept, and reset with the columns", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    const { p, root, focused, click } = columnPanel();
+    click({ act: "columns" });
+    p._onChange({ target: { dataset: { dense: "", k: "col-dense" }, checked: true, closest: () => null } });
+    assert.equal(p._state.dense, true);
+    assert.equal(p._state.columns, null);
+    assert.equal(store.get("fritzbox_network_panel_dense"), "1");
+    assert.equal(focused.at(-1), '#colmenu [data-k="col-dense"]');
+    assert.match(root.els["#colhost"].innerHTML, /data-dense[^>]* checked/);
+    click({ act: "col-reset", k: "col-reset" });
+    assert.equal(p._state.dense, false);
+    assert.equal(store.has("fritzbox_network_panel_dense"), false);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+// ---------- a filter that is not applied yet ----------
+
+const FILTER = { filter_mode: "all", filter_devices: [], ignore_guests: false, ignore_private_macs: false };
+
+/** A panel on the filter page, with a draft that differs; `answer` is what the question on leaving gets. */
+function leavingPanel(answer) {
+  const { p, calls, root } = makePanel({ "filter/preview": { options: FILTER, keep: [], add: [], remove: [], devices: [] } }, "filter");
+  p._state.filterPage = { current: FILTER, draft: { ...FILTER, ignore_guests: true }, preview: { keep: [], add: [], remove: [], devices: [] }, search: "" };
+  const asked = [];
+  p._askLeave = async () => (asked.push(true), answer);
+  return { p, calls, root, asked };
+}
+
+/** Runs with an address bar that replaceState writes to, like the browser's. */
+async function atAddress(hash, run) {
+  const before = { location: globalThis.location, history: globalThis.history };
+  globalThis.location = { pathname: "/fritzbox-network", hash };
+  globalThis.history = { state: null, replaceState: (_s, _t, url) => (globalThis.location.hash = url.slice(url.indexOf("#"))) };
+  try {
+    await run();
+  } finally {
+    Object.assign(globalThis, before);
+  }
+}
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("leaving the filter with a draft asks first; keeping on stays on the page with the draft", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._onHash();
+    assert.equal(p._state.tab, "filter");
+    assert.equal(globalThis.location.hash, "#/filter");
+    await settled();
+    assert.equal(asked.length, 1);
+    assert.equal(p._state.tab, "filter");
+    assert.equal(p._state.filterPage.draft.ignore_guests, true);
+  });
+});
+
+test("discarding on leaving drops the draft and goes where the reader wanted", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel("alt");
+    p._onHash();
+    await settled();
+    assert.equal(p._state.filterPage.draft.ignore_guests, false);
+    assert.equal(globalThis.location.hash, "#/overview");
+  });
+});
+
+test("applying on leaving goes on only when the filter was written", async () => {
+  for (const [written, hash] of [[true, "#/overview"], [false, "#/filter"]]) {
+    await atAddress("#/overview", async () => {
+      const { p } = leavingPanel(true);
+      p._applyFilter = async () => written;
+      p._onHash();
+      await settled();
+      assert.equal(globalThis.location.hash, hash);
+    });
+  }
+});
+
+test("without a change nothing is asked", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._state.filterPage.draft = { ...FILTER };
+    p._onHash();
+    assert.equal(p._state.tab, "overview");
+    assert.equal(asked.length, 0);
+  });
+});
+
+test("choosing another box asks first too, and the list keeps the old one while staying", async () => {
+  const { p, root } = leavingPanel(false);
+  const switched = [];
+  p._switchBox = (id) => switched.push(id);
+  const select = { id: "box", value: "e2", dataset: {}, closest: () => null };
+  p._onChange({ target: select });
+  await settled();
+  assert.deepEqual(switched, []);
+  assert.equal(select.value, "e1");
+  p._askLeave = async () => "alt";
+  p._onChange({ target: { ...select, value: "e2" } });
+  await settled();
+  assert.deepEqual(switched, ["e2"]);
+});
+
+test("a draft left through Home Assistant's own menu is there again, once", async () => {
+  const gone = leavingPanel(false);
+  gone.p.disconnectedCallback();
+  const next = leavingPanel(false);
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, true);
+  assert.equal(next.p._state.filterPage.current.ignore_guests, false);
+  assert.deepEqual(next.calls.at(-1).options.ignore_guests, true); // the numbers are read for the draft
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, false);
+});
+
+test("reload and closing the tab get the browser's question only with a draft", () => {
+  const { p } = leavingPanel(false);
+  let asked = 0;
+  const event = { preventDefault: () => asked++ };
+  p._onUnload(event);
+  assert.equal(asked, 1);
+  p._state.filterPage.draft = { ...FILTER };
+  p._onUnload(event);
+  assert.equal(asked, 1);
+});
+
+test("a dialog can have a second way on, beside yes and no", async () => {
+  const root = fakeRoot();
+  const asked = dialogs.openDialog(root, t, { title: "t", ok: "Anwenden", alt: "Verwerfen", cancel: "Weiter bearbeiten" });
+  const dialog = root.els["#dialog"];
+  assert.match(dialog.innerHTML, /id="dlg-no">Weiter bearbeiten<\/button>\s*<button class="btn" id="dlg-alt">Verwerfen<\/button>\s*<button class="btn p" id="dlg-yes">Anwenden/);
+  dialog.querySelector("#dlg-alt").onclick();
+  assert.equal(await asked, "alt");
+});
+
+test("on a phone the three answers stand under each other", async () => {
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /:host\(\[compact\]\) \.dialog > \.btn-row:has\(#dlg-alt\) \{ display: grid; \}/);
+});
+
+test("opened on the filter, another page of Home Assistant keeps its address", async () => {
+  await atAddress("#/filter", async () => {
+    const { p, asked } = leavingPanel(false);
+    p._started = true;
+    p.connectedCallback();
+    clearInterval(p._clock);
+    clearInterval(p._callClock);
+    clearInterval(p._recClock);
+    Object.assign(globalThis.location, { pathname: "/lovelace", hash: "" });
+    p._onHash();
+    assert.equal(globalThis.location.hash, "");
+    assert.equal(asked.length, 0);
+  });
+});
+
+test("after the question the box list is drawn again", async () => {
+  const { p } = leavingPanel("alt");
+  const done = [];
+  p._switchBox = () => done.push("switch");
+  p._renderBox = () => done.push("draw");
+  p._onChange({ target: { id: "box", value: "e2", dataset: {}, closest: () => null } });
+  await settled();
+  assert.deepEqual(done, ["switch", "draw"]);
+});
+
+test("a reader who went on while the filter was written is not pulled back", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel(true);
+    p._applyFilter = async () => ((p._state.tab = "log"), true);
+    const went = [];
+    p._go = (hash) => went.push(hash);
+    p._onHash();
+    await settled();
+    assert.deepEqual(went, []);
+  });
+});
+
+test("the second event of one navigation, and one during the question, change nothing", async () => {
+  await atAddress("#/overview", async () => {
+    const { p, asked } = leavingPanel(false);
+    let answer;
+    p._askLeave = () => (asked.push(true), new Promise((resolve) => (answer = resolve)));
+    p._afterNav = "page";
+    p._onHash();
+    p._onHash();
+    assert.equal(p._afterNav, "page");
+    globalThis.location.hash = "#/cleanup";
+    p._onHash();
+    assert.equal(globalThis.location.hash, "#/filter");
+    assert.equal(p._state.tab, "filter");
+    assert.equal(asked.length, 1);
+    answer(false);
+    await settled();
+  });
+});
+
+test("the question closes an open palette", async () => {
+  await atAddress("#/overview", async () => {
+    const { p } = leavingPanel(false);
+    p._pal = {};
+    let closed = 0;
+    p._closePalette = () => closed++;
+    p._onHash();
+    assert.equal(closed, 1);
+    await settled();
+  });
+});
+
+test("a second dialog answers the first with no", async () => {
+  const root = fakeRoot();
+  const first = dialogs.openDialog(root, t, { title: "a", ok: "ok" });
+  const second = dialogs.openDialog(root, t, { title: "b", ok: "ok" });
+  assert.equal(await first, false);
+  root.els["#dialog"].querySelector("#dlg-yes").onclick();
+  assert.equal(await second, true);
+});
+
+test("reading the filter again keeps the draft that is there", async () => {
+  const { p } = leavingPanel(false);
+  await p._loadFilter();
+  assert.equal(p._state.filterPage.draft.ignore_guests, true);
+});
+
+test("a kept draft that lands after the page was left is not lost", async () => {
+  leavingPanel(false).p.disconnectedCallback();
+  const away = leavingPanel(false);
+  away.p._state.filterPage = null;
+  away.p._state.tab = "overview";
+  await away.p._loadFilter();
+  const next = leavingPanel(false);
+  next.p._state.filterPage = null;
+  await next.p._loadFilter();
+  assert.equal(next.p._state.filterPage.draft.ignore_guests, true);
+});
+
+test("applying writes what was counted, and a change made meanwhile stays a draft", async () => {
+  const sent = [];
+  let p;
+  const answer = { options: FILTER, keep: [], add: [], remove: [], devices: [] };
+  const made = makePanel({ "filter/preview": answer, "filter/apply": (msg) => (sent.push(msg.options), (p._state.filterPage.draft.ignore_private_macs = true), {}) }, "filter");
+  p = made.p;
+  p._state.filterPage = { current: FILTER, draft: { ...FILTER, ignore_guests: true }, preview: answer, search: "" };
+  p._resubscribeAfterReload = async () => false;
+  const applying = p._applyFilter();
+  await settled();
+  made.root.els["#dialog"].querySelector("#dlg-yes").onclick();
+  await applying;
+  assert.equal(typesOf(made.calls)[0], "filter/preview");
+  assert.equal(sent[0].ignore_private_macs, false);
+  assert.equal(p._filterDirty(), true);
 });

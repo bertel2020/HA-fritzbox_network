@@ -439,3 +439,37 @@ async def test_a_doubtful_write_forgets_what_was_read(
     await hass.async_block_till_done()
 
     assert coordinator.ip_reservations.get(LAN, (0, None))[0] != float("inf")
+
+
+async def test_a_refused_address_names_the_device_that_still_has_it(
+    hass, hass_ws_client, entry, fake_client
+):
+    """The box keeps older addresses of a device and does not give them to another one."""
+    coordinator = await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    hosts = [h for h in coordinator.all_hosts.values() if h.ip and not h.guest]
+    holder, other = hosts[0], hosts[1]
+    fake_client.old_addresses = [
+        {"mac": holder.mac, "ip": "192.168.178.250", "last_used": 5, "current": holder.ip}
+    ]
+
+    listed = await _call(client, f"{DOMAIN}/address/old", entry_id=entry.entry_id)
+    assert listed["result"]["addresses"][0]["name"] == holder.name
+
+    for result in ("refused", "failed", "taken"):
+        fake_client.reservation_result = result
+        answer = await _call(
+            client,
+            RESERVATION,
+            entry_id=entry.entry_id,
+            mac=other.mac,
+            expected_ip=other.ip,
+            ip="192.168.178.250",
+            fixed=True,
+        )
+        assert answer["result"]["holder"] == {
+            "name": holder.name,
+            "old": True,
+            "current": holder.ip,
+            "last_used": 5,
+        }

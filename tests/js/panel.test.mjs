@@ -13,6 +13,7 @@ const filter = await import(`${base}panel-filter.js`);
 const panel = await import(`${base}fritzbox-network-panel.js`);
 const map = await import(`${base}panel-map.js`);
 const shared = await import(`${base}shared.js`);
+const { ic } = await import(`${base}icons.js`);
 
 const t = texts.panelTexts("de");
 const NOW = Date.parse("2026-11-01T12:00:00Z");
@@ -65,7 +66,7 @@ test("the time with the clock says today or yesterday with the time, else the da
 });
 
 test("in the filter new a row says since when the device is known", () => {
-  const fresh = { ...data.clients[0], created_at: day(2) };
+  const fresh = { ...data.clients[0], created_at: day(2), new: true };
   const html = network.renderGroups({ ...state, language: "de", filter: "new", data: { ...data, clients: [fresh] } }, t, NOW);
   assert.match(html, /neu seit 30\. Okt\. · 192\.0\.2\.1 · ACME/);
   assert.doesNotMatch(network.renderGroups({ ...state, language: "de", data: { ...data, clients: [fresh] } }, t, NOW), /neu seit/);
@@ -315,11 +316,8 @@ test("the preview says what is removed, and applying needs a change", () => {
   const html = filter.renderPreview(page, t);
   assert.match(html, /Wird samt Entitäten entfernt: lost &lt;b&gt;/);
   assert.match(html, /data-act="apply">/);
-  // nothing changes: the bar says so alone, with no numbers, no warning and no red button, even if the preview lists removals
-  const same = filter.renderPreview({ ...page, draft: page.current }, t);
-  assert.match(same, /Mit diesem Filter ändert sich nichts/);
-  assert.match(same, /class="btn p" data-act="apply" disabled/);
-  assert.doesNotMatch(same, /werden entfernt|Wird samt Entitäten|note bad|danger/);
+  // nothing changes: no bar at all, even if the preview lists removals
+  assert.equal(filter.renderPreview({ ...page, draft: page.current }, t), "");
   assert.match(filter.renderPreview({ ...page, preview: null }, t), /Lädt/);
 });
 
@@ -1570,10 +1568,10 @@ test("the gear of Manage is the current page on all of its pages, and each page 
 
   // tabs carry aria-selected only, never aria-pressed
   const switchBar = panel.renderSubTabs("cleanup", t);
-  assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter">Einbinden/);
-  assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup">Aufräumen/);
+  assert.match(switchBar, /data-tab="filter" aria-selected="false" data-k="sub-filter"><span class="sname">Einbinden/);
+  assert.match(switchBar, /data-tab="cleanup" aria-selected="true" data-k="sub-cleanup"><span class="sname">Aufräumen/);
   assert.doesNotMatch(switchBar, /aria-pressed/);
-  assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look"]);
+  assert.deepEqual(panel.TAB_GROUPS.devices, ["filter", "cleanup", "migrate", "look", "about"]);
 });
 
 const radioPage = await import(`${base}panel-radio.js`);
@@ -2058,7 +2056,7 @@ test("a long hint is folded behind a note, a short one stays; an opened note sta
 
 test("a row is a button that opens the device; its pencil and trash are buttons beside it, not inside", () => {
   const html = network.renderGroups(state, t, NOW);
-  const rows = html.split('<div class="devrow">').slice(1);
+  const rows = html.split(/<div class="devrow" data-key="[^"]*">/).slice(1);
   assert.equal(rows.length, 2);
   for (const row of rows) {
     const open = row.slice(0, row.indexOf("</button>"));
@@ -2699,10 +2697,10 @@ test("sorting and grouping are remembered in this browser", () => {
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   try {
-    const usual = { sort: "name", sortDesc: false, group: "flat" };
+    const usual = { sort: "name", sortDesc: false, group: "flat", showNodes: false };
     assert.deepEqual(panel.rememberedList(), usual);
-    panel.rememberList({ sort: "ip", sortDesc: true, group: "band", query: "x" });
-    assert.deepEqual(panel.rememberedList(), { sort: "ip", sortDesc: true, group: "band" });
+    panel.rememberList({ sort: "ip", sortDesc: true, group: "band", showNodes: true, query: "x" });
+    assert.deepEqual(panel.rememberedList(), { sort: "ip", sortDesc: true, group: "band", showNodes: true });
     for (const group of Object.keys(texts.panelTexts("en").groups)) {
       panel.rememberList({ sort: "name", sortDesc: false, group });
       assert.equal(panel.rememberedList().group, group);
@@ -2716,11 +2714,148 @@ test("sorting and grouping are remembered in this browser", () => {
   }
 });
 
-test("the link to the integration stands in the row of pages of Manage, outside the tab list", () => {
+test("Manage has a sidebar with two groups; the link to the integration is its last entry, outside the tab list", () => {
   for (const page of panel.TAB_GROUPS.devices) {
     const row = panel.renderSubTabs(page, t);
-    assert.match(row, /<\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
+    assert.match(row, /^<div class="side"><div class="sidetabs" role="tablist"/);
+    assert.match(row, /<\/div><\/div><a class="intout" href="\/config\/integrations\/integration\/fritzbox_network" data-act="integration"/);
     assert.match(row, /<span class="t">Integration<\/span><svg/);
   }
-  assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout/);
+  assert.doesNotMatch(panel.renderSubTabs("internet", t), /intout|class="side/);
+  const groups = [...panel.renderSubTabs("look", t, {}).matchAll(/<span aria-hidden="true">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ["Geräte", "App"]);
+});
+
+// ---------- new until acknowledged ----------
+
+const newData = {
+  ...data,
+  clients: [{ ...data.clients[0], new: true }, { ...data.clients[1], new: false, created_at: day(1) }],
+};
+
+test("the filter new goes by the flag, not by the age", () => {
+  assert.equal(shared.panelMatches(newData.clients[0], "new", NOW), true);
+  assert.equal(shared.panelMatches(newData.clients[1], "new", NOW), false);
+  assert.equal(shared.panelCounts(newData, NOW).new, 1);
+  assert.equal(shared.NEW_DAYS, undefined);
+  assert.equal(t.filters.new, "Neu");
+  assert.equal(texts.panelTexts("en").filters.new, "New");
+});
+
+test("a row and a table row have the button only in the filter new", () => {
+  const filtered = { ...state, language: "de", filter: "new", data: newData };
+  for (const html of [network.renderGroups(filtered, t, NOW), table.renderTable(filtered, t, NOW, newData.clients.slice(0, 1))]) {
+    assert.match(html, /data-act="known" data-rid="000000000001"[^>]*aria-label="Bekannt: tv &lt;b&gt;"/);
+  }
+  const all = { ...filtered, filter: "all" };
+  for (const html of [network.renderGroups(all, t, NOW), table.renderTable(all, t, NOW, newData.clients)]) assert.doesNotMatch(html, /data-act="known"/);
+});
+
+test("mark all as known stands by the chips only in the filter new with something in it", () => {
+  assert.match(network.renderChips({ ...state, filter: "new", data: newData }, t, NOW), /data-act="known-all"[^>]*>.*Alle als bekannt/);
+  assert.doesNotMatch(network.renderChips({ ...state, data: newData }, t, NOW), /known-all/);
+  assert.doesNotMatch(network.renderChips({ ...state, filter: "new" }, t, NOW), /known-all/);
+});
+
+test("the device page offers to acknowledge a new device", () => {
+  const ctx = { t, now: NOW, data: newData, hass, language: "de" };
+  const html = device.renderDevice(newData.clients[0], ctx);
+  assert.match(html, /<span class="chip info">Neu<\/span>/);
+  assert.match(html, /data-act="known" data-rid="000000000001"/);
+  assert.doesNotMatch(device.renderDevice(newData.clients[1], ctx), /data-act="known"|>Neu</);
+});
+
+test("an address the box keeps for another device is free, but not offered as the first one", () => {
+  const older = [
+    { mac: "M1", name: "NAS", ip: "192.168.79.100", last_used: 5 },
+    // the present address of another device: that device counts
+    { mac: "M1", name: "NAS", ip: "192.168.79.150", last_used: 5 },
+  ];
+  const m = addresses.addressModel({ ...lan, older });
+  assert.equal(m.cells[100].state, "free");
+  assert.equal(m.cells[100].old[0].name, "NAS");
+  assert.equal(m.cells[150].old, null);
+  assert.equal(m.firstFree, 101);
+  assert.equal(m.used, addresses.addressModel(lan).used);
+});
+
+test("a search finds a device by an older address and says so", () => {
+  const [client] = shared.withOldAddresses([{ mac: "01", name: "tv", ip: "192.0.2.119" }], [{ mac: "01", ip: "192.0.2.50", last_used: 5 }, { mac: "02", ip: "192.0.2.60" }]);
+  assert.deepEqual(client.old.map((o) => o.ip), ["192.0.2.50"]);
+  assert.ok(shared.matches(client, "all", "2.50"));
+  assert.equal(shared.formerIp(client, "2.50"), "192.0.2.50");
+  assert.equal(shared.formerIp(client, "119"), null);
+  assert.ok(shared.looksLikeAddress(".50"));
+  assert.ok(!shared.looksLikeAddress("switch 2"));
+});
+
+const meshData = {
+  ...data,
+  nodes: [
+    { mac: "aa", name: "Box", role: "master", ip: "192.0.2.254", online: true, model: "FRITZ!Box 6690", uplink: null, ap_mac: null },
+    {
+      mac: "bb", name: "Repeater", role: "slave", ip: "192.0.2.0", online: true, model: "FRITZ!Repeater 1700",
+      uplink: { type: "wlan", band: "5ghz", signal_dbm: -80 }, ap_mac: "aa", rate_download: 866, rate_upload: 650, last_online: null,
+    },
+  ],
+};
+const listState = { ...state, group: "flat", view: "list", sort: "ip", sortDesc: false, showNodes: true, data: meshData, language: "de", page: 0, pageSize: 50, history: null };
+
+test("with the switch on, box and repeaters are rows of the flat list, sorted with the rest", () => {
+  const rows = network.visibleClients(listState, NOW);
+  assert.deepEqual(rows.map((c) => c.name), ["Repeater", "tv <b>", "Box", "old"]);
+  const [repeater] = rows;
+  assert.deepEqual(
+    [repeater.node, repeater.link_type, repeater.band, repeater.signal_dbm, repeater.rate_download, repeater.ap_mac],
+    ["repeater", "wlan", "5ghz", -80, 866, "aa"]
+  );
+  assert.equal(rows[2].node, "box");
+});
+
+test("box and repeaters stay out with the switch off, in groups and on the map", () => {
+  for (const other of [{ showNodes: false }, { group: "ap" }, { view: "map" }]) {
+    assert.deepEqual(network.visibleClients({ ...listState, ...other }, NOW).map((c) => c.name), ["tv <b>", "old"]);
+  }
+});
+
+test("filters, their numbers and the search take box and repeaters in; the box is not unassigned", () => {
+  const names = (filter, query = "") => network.visibleClients({ ...listState, filter, query }, NOW).map((c) => c.name);
+  assert.deepEqual(names("weak"), ["Repeater"]);
+  assert.deepEqual(names("unassigned"), ["old"]);
+  assert.deepEqual(names("all", "1700"), ["Repeater"]);
+  assert.match(network.renderChips(listState, t, NOW), />Alle<b>4<\/b>/);
+  assert.match(network.renderChips({ ...listState, showNodes: false }, t, NOW), />Alle<b>2<\/b>/);
+});
+
+test("the row of the box or a repeater says which it is and opens no device page", () => {
+  const html = table.renderTable(listState, t, NOW, network.visibleClients(listState, NOW));
+  const row = html.slice(html.indexOf("<tbody>")).split("</tr>")[0];
+  assert.match(row, /Repeater/);
+  // under the name, where it does not widen the columns of the numbers; the box has its own icon
+  assert.match(row.slice(0, row.indexOf('<td class="wide"')), /<small><span class="chip info">Repeater<\/span><\/small>/);
+  assert.equal(row.match(/class="chip info"/g).length, 1);
+  const [boxRow] = table.renderTable(listState, t, NOW, network.visibleClients({ ...listState, query: "Box" }, NOW).filter((c) => c.node === "box")).split("<tbody>")[1].split("</tr>");
+  assert.ok(boxRow.includes(ic("router")));
+  assert.match(row, /Box · WLAN 5 GHz/);
+  assert.match(row, /866 \/ 650 Mbit\/s/);
+  assert.doesNotMatch(row, /data-dev/);
+  assert.equal(network.listOrder(listState, NOW).some((c) => c.node), false);
+});
+
+test("the list of Manage on a narrow screen says what each page is set to and leaves out what is unknown", () => {
+  const sums = panel.sideSummaries(t, { filterMode: "exclude", stale: 3, look: { theme: "ocean", mode: "ha", size: "m" }, version: "1.30.0" });
+  const side = panel.renderSubTabs("filter", t, {}, sums);
+  for (const text of ["Alle außer ausgewählten", "3 lange offline", "Ozean, Wie Home Assistant, Normal", "Version 1.30.0"]) {
+    assert.ok(side.includes(`<span class="ssum">${text}</span>`), text);
+  }
+  const none = panel.sideSummaries(t);
+  assert.deepEqual([none.filter, none.cleanup, none.look, none.about], ["", "", "", ""]);
+});
+
+test("a changed selection can be discarded, an unchanged one has nothing to discard", async () => {
+  const filter = await import(`${base}panel-filter.js`);
+  const current = { filter_mode: "all", filter_devices: [], ignore_guests: false, ignore_private_macs: false };
+  const page = { current, draft: { ...current }, preview: { keep: [], add: [], remove: [], devices: [] } };
+  assert.doesNotMatch(filter.renderPreview(page, t), /fdiscard/);
+  assert.match(filter.renderPreview({ ...page, draft: { ...current, ignore_guests: true } }, t), /data-act="fdiscard">Verwerfen/);
 });

@@ -83,15 +83,50 @@ export const PANEL_CSS = `
   #nav .ni em { top: -8px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
   nav em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
   .header-end { display: flex; align-items: center; gap: 6px; flex: none; }
+  /* in one row the paddings of the last tab and of the search are spacing enough, without the gap of the header */
+  @container app (min-width: 1181px) { .header-end { margin-left: -24px; } }
   .intlink { text-decoration: none; }
   .intlink[hidden] { display: none; }
-  /* Manage: the link to the integration at the end of the row of pages, on the same line */
-  .subrow { display: flex; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: var(--gap); }
-  .subrow > .seg.subtabs { flex: 1 1 auto; min-width: 0; margin-bottom: 0; border-bottom: 0; }
-  .subrow > .intout { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 36px; min-width: 44px; padding: 0 8px; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .subrow > .intout:hover { color: var(--text); }
-  @container app (max-width: 600px) { .subrow > .intout { min-height: 44px; } }
-  @container app (max-width: 480px) { .subrow > .intout .t { display: none; } }
+  /* Manage, as in Device Proxy: a sidebar with groups beside the page; on a narrow screen a list of the
+     pages with what each is set to, then one page with the way back */
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .sidetabs { display: contents; }
+  .sidegroup { display: flex; flex-direction: column; gap: 2px; }
+  .sidegroup > span { padding: 4px 12px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .side button, .side .intout { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--neutral-text); text-align: left; text-decoration: none; }
+  .side button:hover, .side .intout:hover { color: var(--text); background: var(--line); }
+  .side button[aria-selected="true"] { color: var(--on-accent); background: var(--accent); font-weight: 500; }
+  .side .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .side .ssum, .side .go, .backlist { display: none; }
+  .side .intout { margin-top: -12px; }
+  .side .intout .t { flex: 1; }
+  @container app (min-width: 700px) {
+    .layout.manage { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+    /* stays in view beside a long page; below 1180 px the header has two rows */
+    .side { position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow-y: auto; }
+    .sidegroup + .sidegroup { border-top: 1px solid var(--line); padding-top: 12px; }
+  }
+  @container app (min-width: 1181px) { .side { top: 72px; max-height: calc(100vh - 88px); } }
+  @container app (max-width: 699.98px) {
+    .layout.manage:not(.index) .side { display: none; }
+    .layout.manage.index .content { display: none; }
+    .backlist { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: -8px; color: var(--accent); }
+    .sidegroup { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .sidegroup > span { padding: 10px 14px 4px; }
+    .side button, .side .intout { min-height: 56px; padding: 6px 14px; border-radius: 0; color: var(--text); border-top: 1px solid var(--line-2); }
+    .side button[aria-selected="true"] { color: var(--text); background: none; font-weight: 400; }
+    .side .intout { margin-top: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .side .ssum { display: block; font-size: 13px; color: var(--muted); }
+    .side .go { display: flex; color: var(--muted); }
+  }
+  .ptitle h1 { margin: 0; font-size: 20px; font-weight: 500; }
+  .ptitle h1:focus:not(:focus-visible) { outline: none; }
+  .ptitle p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .col > .ptitle, #migrate-view > .ptitle { margin-bottom: var(--gap); }
+  .shead { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .shead .sign { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .shead h2 { margin: 0; font-size: 16px; font-weight: 500; }
+  .shead + .action { border-top: 0; padding-top: 0; }
   .brand small.subline { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
   .subline #sub:empty { display: none; }
   .fresh { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -103,11 +138,33 @@ export const PANEL_CSS = `
   @container app (max-width: 1180px) { nav { order: 3; flex: 1 1 100%; } nav button { min-height: 44px; } }
   @container app (max-width: 760px) { .menu { display: grid; } }
   @container app (max-width: 600px) { .header-end .managebtn { display: none; } }
-  .lookgroup [role="radiogroup"] { display: flex; flex-direction: column; gap: 2px; margin: 4px -10px 0; }
-  .lookgroup [role="radio"] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 8px; text-align: left; width: 100%; }
-  .lookgroup .swatch { width: 16px; height: 16px; cursor: default; flex: none; }
-  .lookgroup [role="radio"]:hover { background: var(--soft); }
-  .lookgroup [role="radio"][aria-checked="true"] { color: var(--accent-hover); background: var(--accent-soft); font-weight: 500; }
+  .aboutcols { display: grid; gap: 12px; }
+  .aboutcols > section.card { margin: 0; }
+  @container app (min-width: 860px) { .aboutcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .abouthead { display: flex; align-items: center; gap: 16px; }
+  .abouthead img { flex: none; border-radius: 12px; }
+  .abouthead h2 { margin: 0; }
+  .abouthead p { margin: 4px 0 0; color: var(--muted); }
+  .abouthead .source { display: inline-block; margin-top: 4px; color: var(--accent); }
+  .aboutlinks a, .aboutlinks button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; text-align: left; color: var(--text); text-decoration: none; }
+  .aboutlinks > a + a, .aboutlinks > a + button { border-top: 1px solid var(--line); }
+  section.aboutlinks > a:not(.btn), section.aboutlinks > a:visited { color: var(--text); }
+  .aboutlinks a:hover, section.aboutlinks > a:hover, .aboutlinks button:hover { color: var(--accent-hover); }
+  .aboutlinks svg { flex: none; width: 18px; height: 18px; }
+  .aboutlinks > p, .aboutgive > p { margin: 0 0 12px; color: var(--muted); }
+  .aboutlinks > p { margin: 4px 0 0; font-size: 13px; }
+  .gives { display: grid; grid-template-columns: minmax(0, 260px); gap: 8px; }
+  .gives .btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; text-decoration: none; }
+  .gives svg { width: 18px; height: 18px; }
+  @container app (max-width: 600px) { .gives { grid-template-columns: minmax(0, 1fr); } }
+  .col > p.aboutfine { font-size: 12px; color: var(--muted); }
+  .lookrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+  .shead + .lookrow { border-top: 0; padding-top: 0; }
+  .looks .seg { display: flex; flex-direction: row; flex-wrap: wrap; width: min(100%, 480px); }
+  .looks .seg button { flex: 1 1 auto; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .looks .seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .looks .seg button[aria-checked="true"] .swatch { border: 1px solid var(--on-accent); }
+  .looks .swatch { width: 12px; height: 12px; cursor: inherit; flex: none; }
   @container app (max-width: 520px) { .header-end { gap: 0; } .header { gap: 0 8px; flex-wrap: nowrap; } .brand { flex: 1 1 0; } .brand small.subline { white-space: nowrap; overflow: hidden; } .subline #sub { display: none; } .header-end .iconbtn { width: 40px; height: 44px; } }
 
   .callbar { padding: 12px 24px 0; }
@@ -171,9 +228,10 @@ export const PANEL_CSS = `
   .toolbar { padding: 16px; display: grid; gap: 12px; }
   /* search, sort, group and view on one row; narrower, the search keeps a row and the rest wraps below it */
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .tools .search { flex: 1 1 260px; min-width: 0; }
+  .tools .search { flex: 1 1 200px; min-width: 0; }
   .tools > label:not(.search) { flex: 0 1 170px; min-width: 120px; }
   .tools .viewsw { flex: 0 0 auto; }
+  .tools > label.nodesw { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
   @container app (max-width: 700px) {
     .tools .search { flex-basis: 100%; }
     .tools > label:not(.search) { flex: 1 1 110px; }
@@ -230,12 +288,40 @@ export const PANEL_CSS = `
   .fmenu [role="menuitemradio"] b { font-size: 12px; color: var(--muted); font-weight: 600; }
   .fmenu [aria-checked="true"] { color: var(--accent-hover); background: var(--accent-soft); }
   .fmenu .ck { width: 18px; display: inline-grid; flex: none; }
+  /* the columns of the device table: hangs from its button, whose width must not cap it */
+  .colwrap { position: relative; flex: none; }
+  #colbtn { min-height: 42px; padding: 0 14px; }
+  #colbtn[aria-expanded="true"] { border-color: var(--accent); }
+  #colmenu { width: 320px; max-width: none; max-height: min(500px, 75vh); }
+  #colmenu ul { list-style: none; margin: 0; padding: 0; }
+  #colmenu li { display: flex; align-items: center; border-radius: 8px; }
+  #colmenu li:hover { background: var(--soft); }
+  #colmenu label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+  #colmenu label.colname { padding-left: 32px; }
+  #colmenu label.colfixed { cursor: default; }
+  #colmenu small { color: var(--muted); font-size: 12px; }
+  #colmenu .grip { flex: none; width: 32px; min-height: 40px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #colmenu li.dragging { background: var(--accent-soft); }
+  #colmenu li.dragging .grip { cursor: grabbing; color: var(--accent-hover); }
+  /* where the dragged column goes: a line between the rows, which stay where they are */
+  #colmenu li.dropbefore { border-radius: 0; box-shadow: 0 -2px 0 var(--accent); }
+  #colmenu li.dropafter { border-radius: 0; box-shadow: 0 2px 0 var(--accent); }
+  #colmenu .iconbtn { flex: none; }
+  #colmenu .iconbtn svg.i { width: 20px; height: 20px; }
+  #colmenu .iconbtn[disabled] { opacity: .35; background: none; color: var(--muted); cursor: default; }
+  #colmenu > .btn { width: 100%; margin-top: 8px; }
   .sheet-scrim { position: fixed; inset: 0; z-index: 11; background: transparent; }
   @container app (max-width: 600px) {
     .sheet-scrim { background: rgb(0 0 0 / 35%); }
     .fmenu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 75vh; border-radius: 20px 20px 0 0; padding: 8px 12px 20px; }
     .fmenu::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--input-line); margin: 4px auto 8px; }
     .fmenu [role="menuitemradio"] { min-height: 48px; }
+    #colbtn { min-height: 44px; }
+    #colmenu { width: auto; max-height: 75vh; }
+    #colmenu label, #colmenu .grip, #colmenu > .btn { min-height: 44px; }
+    #colmenu .grip, #colmenu .iconbtn { width: 44px; }
+    #colmenu .iconbtn { height: 44px; }
+    #colmenu label.colname { padding-left: 44px; }
     .app .mitem, .app .moremenu > summary, .app .back { min-height: 44px; }
   }
   /* the dialog stands beside the page, not in its container: the width of the window decides */
@@ -264,6 +350,24 @@ export const PANEL_CSS = `
   .dev .end { display: flex; align-items: center; gap: 10px; flex: none; color: var(--muted); font-size: 12px; }
   .dev .link { color: var(--muted); display: inline-grid; }
   .devrow .acts { display: flex; align-items: center; gap: 2px; padding-right: 12px; }
+  /* the tick for a new device: in the list, above it for all, and on the device page */
+  .btn.known { min-height: 32px; padding: 0 12px; gap: 6px; font-size: 13px; flex: none; }
+  .devrow .acts .btn.known { margin-right: 6px; }
+  /* in the table it stands below the name, which keeps the width of the column */
+  .devtable .who .btn.known { display: flex; margin-top: 6px; }
+  .chips-row { align-items: center; }
+  @container app (max-width: 600px) { .btn.known { min-height: 44px; padding: 0 10px; } }
+  @media (pointer: coarse) { .app .btn.known { min-height: 44px; } }
+  /* narrow, the button in a row is the check alone, so the name keeps its room; its label names the device */
+  @container app (max-width: 600px) {
+    .devrow .btn.known, .devtable .btn.known { width: 44px; padding: 0; }
+    .devrow .btn.known .kt, .devtable .btn.known .kt { display: none; }
+    .devtable .who:has(.btn.known) .tlink { white-space: normal; overflow-wrap: anywhere; }
+    /* chips, rate and signal of a new device take a line of their own, below the name */
+    .devrow.isnew .dev { flex-wrap: wrap; row-gap: 6px; }
+    .devrow.isnew .who { flex: 1 1 calc(100% - 60px); }
+    .devrow.isnew .end { flex-wrap: wrap; margin-left: 20px; }
+  }
   .devrow .rn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); opacity: 0; cursor: pointer; }
   .devrow:hover .rn, .devrow:focus-within .rn, .devrow .rn:focus-visible { opacity: 1; }
   .devrow .rn:hover { background: var(--soft); color: inherit; }
@@ -573,6 +677,7 @@ export const PANEL_CSS = `
   .applybar .sum { display: flex; flex-wrap: wrap; gap: 8px 10px; }
   .applybar .note, .applybar .muted { margin: 10px 0 0; font-size: 13px; }
   .applybar .btn-row { margin-top: 12px; }
+  :host([compact]) .dialog > .btn-row:has(#dlg-alt) { display: grid; }
   .pill2 { border-radius: 14px; padding: 4px 12px; background: var(--neutral-soft); color: var(--muted); font-size: 13px; }
   .pill2 b { color: var(--text); font-size: 15px; font-weight: 600; margin-right: 2px; }
   .pill2.ok { background: var(--ok-soft); color: var(--ok); }
@@ -1235,6 +1340,8 @@ export const PANEL_CSS = `
   .chips2:empty { display: none; }
   /* narrow, the marks leave the column of the rate and go under the name */
   .chips1 { display: none; }
+  /* a chosen table without the column of the rate keeps them there at every width */
+  .devtable .chips1.keep:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); }
   .devtable .bars { margin-left: 8px; vertical-align: middle; }
   .hist { width: 112px; }
@@ -1247,11 +1354,37 @@ export const PANEL_CSS = `
   .tpager select { margin-left: 8px; min-height: 32px; border: 1px solid var(--input-line); border-radius: 8px; background: var(--surface); padding: 0 8px; }
   .tpager .btn { min-height: 32px; padding: 0 10px; }
   /* the columns go from the right as the room shrinks: volume and last seen first, then address and link, then the sparkline */
-  @container app (max-width: 1000px) { .devtable .wide.num { display: none; } }
-  @container app (max-width: 760px) { .devtable .wide { display: none; } }
-  @container app (max-width: 520px) { .devtable .hist, .chips2 { display: none; }
-    .devtable .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-    .devtable { table-layout: fixed; } .devtable th:nth-child(4), .devtable td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
+  @container app (max-width: 1000px) { .devtable:not(.custom) .wide.num { display: none; } }
+  @container app (max-width: 760px) { .devtable:not(.custom) .wide { display: none; } }
+  @container app (max-width: 520px) { .devtable:not(.custom) .hist, .devtable:not(.custom) .chips2 { display: none; }
+    .devtable:not(.custom) .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .devtable:not(.custom) { table-layout: fixed; } .devtable:not(.custom) th:nth-child(4), .devtable:not(.custom) td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable:not(.custom) td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
+
+  /* chosen columns all stay: nothing wraps, the table scrolls sideways when it must; only the line under the name may wrap */
+  .devtable.custom td { white-space: nowrap; }
+  .devtable.custom td:first-child, .devtable.custom th:first-child { min-width: 160px; }
+  .devtable.custom th:not(:has(> button)) { padding: 10px 12px; }
+  .devtable.custom .who { max-width: 280px; }
+  /* on a phone the name leaves room for the next column */
+  @container app (max-width: 520px) { .devtable.custom .who { max-width: 150px; } }
+  .devtable.custom .who small { white-space: normal; overflow-wrap: anywhere; }
+  .devtable.custom td:has(> .spark) { width: 120px; }
+
+  /* compact: one line per device, so what stands under each other stands side by side */
+  .devtable.dense td { padding-top: 4px; padding-bottom: 4px; white-space: nowrap; }
+  .devtable.dense .who { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  .devtable.dense .who .tlink, .devtable.dense .who > b { min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .devtable.dense .who small { flex: none; white-space: nowrap; }
+  .devtable.dense .who .chips1:not(:empty) { flex: none; flex-wrap: nowrap; margin-top: 0; }
+  .devtable.dense .who .btn.known { flex: none; margin-top: 0; }
+  .devtable.dense td.vol .vl { display: inline; }
+  .devtable.dense td.vol .vl + .vl { margin-left: 8px; }
+  .devtable.dense svg.spark { height: 18px; margin-top: 0; }
+  .devtable.dense .chip { min-height: 0; line-height: 18px; padding: 0 8px; }
+  /* on a phone a mark that finds no room goes to a second line: better than cut off */
+  @container app (max-width: 520px) { .devtable.dense .who { flex-wrap: wrap; row-gap: 2px; } .devtable.dense .who .chips1:not(:empty) { flex: 0 1 auto; flex-wrap: wrap; } }
+  /* the line is cut off at its edges, so the ring of a focused name is drawn inside */
+  .devtable.dense .tlink:focus-visible { outline-offset: -3px; }
 
   /* the head of every card: the label left, what belongs to the whole card (range, chip, button) right */
   .chead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 34px; margin-bottom: 10px; }
@@ -1376,6 +1509,7 @@ export const PANEL_CSS = `
   .cell[data-s="ext"] { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 2px var(--muted); }
   .cell[data-s="plan"] { background: transparent; color: var(--ok); border: 2px dashed var(--ok); }
   .cell.pool[data-s="free"] { background: var(--accent-soft); }
+  .cell[data-old] { border: 2px dotted var(--warn); }
   .cell.warn::after { content: "!"; position: absolute; top: -5px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; font-family: system-ui; }
   .cell.note::before { content: ""; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   .cell.blk { border-bottom: 4px solid var(--bc); }
@@ -1648,7 +1782,8 @@ export const PANEL_CSS = `
   }
   #phone-view[hidden] { display: none; }
   #phone-view .card + .card, #phone-view .two > .card, #phone-view .ph-col > .card { margin-top: 0; }
-  .toast.act { pointer-events: auto; display: flex; gap: 14px; align-items: center; }
+  /* "act" is also the class of a row of actions: take back its padding and line */
+  .toast.act { padding: 10px 18px; border: 0; width: max-content; pointer-events: auto; display: flex; gap: 14px; align-items: center; }
   .toast-act { color: var(--accent-soft); font-weight: 600; text-decoration: underline; }
   .ph-hint .ihead .ico { background: var(--accent-soft); color: var(--accent-hover); }
   .ph-hintro { margin: 8px 0 0; color: var(--muted); max-width: 66ch; }
@@ -1953,7 +2088,8 @@ export const PANEL_CSS = `
     /* prefixed with .app so that they beat the rules of the single pages, which come with two classes */
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
     .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
-    .app .fmenu [role="menuitemradio"], .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .elsebtn, .app .sec > .label { min-height: 44px; }
+    .app .devtable.dense td { height: 44px; }
     .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }
   }
   /* the overview: a tile per area that leads to its page, what stands out on all pages, quick actions */

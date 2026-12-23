@@ -4,15 +4,64 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Panel: Filter anwenden und verlassen**
+  - Die Leiste mit „Änderungen anwenden“ erscheint nur noch, wenn es etwas anzuwenden gibt.
+  - Wer die Seite mit offenen Änderungen verlässt, wird gefragt: Anwenden, Verwerfen oder Weiter bearbeiten.
+  - Beim Wechsel über die Seitenleiste von Home Assistant bleibt der Entwurf erhalten.
+- **Panel: Spalten der Geräteliste wählen** ([#18](https://github.com/bertel2020/HA-fritzbox_network/issues/18))
+  - Der Knopf „Spalten“ blendet Spalten der ungruppierten Liste ein und aus und ordnet sie durch Ziehen am Griff oder mit den Pfeilen ↑/↓. Der Gerätename steht immer vorn.
+  - Neu wählbar sind MAC-Adresse und Hersteller; beide sind anfangs aus.
+  - Mit eigener Auswahl zeigt auch ein schmaler Bildschirm alle gewählten Spalten, die Liste scrollt dann seitlich.
+  - Die Auswahl wird in diesem Browser gemerkt; „Standard wiederherstellen“ setzt sie zurück.
+  - „Kompakt“ im selben Menü zeigt eine Zeile je Gerät, sodass deutlich mehr Geräte auf den Bildschirm passen.
+  - Eine seitlich verschobene Tabelle, auch die der Adressen, springt beim Aktualisieren nicht mehr nach links.
+- **Panel: Box und Repeater in der Geräteliste** ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13))
+  - Der neue Schalter „Box und Repeater anzeigen“ nimmt sie mit Adresse, Verbindung, Rate, Signal und „Zuletzt online“ in die ungruppierte Liste auf; Suche, Filter, Zähler und Sortierung beziehen sie dann ein.
+  - Er ist anfangs aus und wird wie die Sortierung in diesem Browser gemerkt.
+- **Panel: ältere IPv4-Adressen eines Geräts** ([#16](https://github.com/bertel2020/HA-fritzbox_network/issues/16))
+  - Die Geräteseite zeigt Adressen, die die Box neben der aktuellen führt, mit letzter Nutzung; die Suche (Ctrl/⌘ K und Geräteliste) findet das Gerät auch darüber.
+  - Die Adressen-Seite markiert solche Adressen, nennt das Gerät und schlägt sie nicht als erste freie Adresse vor.
+  - Lehnt die Box eine feste Adresse ab, weil sie sie noch bei einem anderen Gerät führt, nennt das Panel dieses Gerät und den Weg zum Löschen.
+
 ### Geändert
 
-- Panel: Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
+- **Panel: „Verwalten“ im Look von Device Proxy**
+  - Der gewählte Eintrag der Seitenleiste ist in der Akzentfarbe gefüllt, die Gruppen trennt eine Linie, und die Leiste bleibt beim Scrollen stehen.
+  - Auf schmalen Bildschirmen öffnet „Verwalten“ eine Liste der Seiten mit ihrem Stand; eine Seite hat oben den Weg zurück.
+  - Die Seiten tragen Titel, Erklärung und Karten mit Symbol; „Darstellung“ wählt je Zeile über Umschalter.
+  - „Einbinden“ kann eine geänderte Auswahl verwerfen.
+
+### Behoben
+
+- **Panel: Geräteliste bleibt beim Aktualisieren stehen** ([#19](https://github.com/bertel2020/HA-fritzbox_network/issues/19))
+  - Statt die Liste neu aufzubauen, übernimmt das Panel nur die geänderten Werte; Zeilen werden bei neuer Sortierung verschoben.
+  - Tastaturfokus, das Menü der weiteren Filter und die Auswahl „Zeilen pro Seite“ bleiben dabei erhalten.
+
+## 1.30.0 – 2026-12-22
+
+### Neu
+
+- **Panel: Seite „Hilfe und Info“** unter „Verwalten“
+  - Version der Integration, Box-Modell und FRITZ!OS, Links zu Quellcode, Anleitung, Änderungen, Fehlermeldung und Unterstützung. Beim Öffnen wird nichts von außen geladen.
+  - Das Diagnose-Paket der Integration lässt sich dort herunterladen.
+- **Panel: Seitenleiste unter „Verwalten“**
+  - Die Seiten stehen links in den Gruppen „Geräte“ und „App“, am Ende „Integration“; auf schmalen Bildschirmen ist es eine Zeile über dem Inhalt.
+
+### Geändert
+
 - Optionen: Der Dialog ist in fünf aufklappbare Abschnitte gegliedert (Abfrage und Anwesenheit, Geräte in Home Assistant, Gerätefilter, Hinweise, Schalter und Repeater); Sekunden und Tage stehen als Einheit am Feld. Die Einstellungen selbst bleiben unverändert.
-- Panel: Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
-- **Panel: Kopfleiste**
-  - Sie ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
-  - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ am Ende der Seitenzeile. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
-- Panel: Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
+- **Panel: Kopfleiste, Navigation und Abstände**
+  - Die Kopfleiste ist jetzt so hoch wie die Kopfzeile von Home Assistant, bei einzeiliger Kopfleiste schließen die Trennlinien bündig ab.
+  - Der Link zu den Einstellungen der Integration steht nicht mehr oben rechts, sondern unter „Verwalten“ als letzter Eintrag der Seitenleiste. Nur wenn das Panel keine Daten laden kann, bleibt er oben.
+  - Der Abstand zwischen Kopfleiste und Inhalt ist kleiner und auf allen Seiten gleich.
+  - Die beiden Karten der Übersicht schließen mit den Kacheln darüber bündig ab (3 und 2 von 5 Kacheln, ohne Telefon 2 und 2).
+  - Die untere Navigation der schmalen Ansicht zeigt die offene Seite mit dem Symbol in einer Pille und einer Linie unter dem ganzen Reiter; Beschriftungen und Tippflächen sind etwas größer.
+- **Panel: neue Geräte abhaken**
+  - Ein Gerät ist neu, bis du es abhakst; die Frist von 7 Tagen entfällt, der Filter heißt „Neu“. Beim Update und bei einer Neueinrichtung gelten alle Geräte, die die Box dann listet, als bekannt; was danach dazukommt, ist neu, auch wenn Home Assistant dabei aus war. Ein Gerät, das du im Panel auch in der FRITZ!Box löschst, ist beim nächsten Verbinden wieder neu; löschst du es in der Oberfläche der Box, bleibt es bekannt.
+  - Abhaken mit „Bekannt“ (im Filter „Neu“ je Zeile, auf schmalen Bildschirmen als Haken, und auf der Geräteseite) oder „Alle als bekannt“, mit „Rückgängig“. Nur für Administratoren; an der Box ändert sich nichts.
+  - Handys mit privater MAC-Adresse können nach einem Adresswechsel wieder als neu erscheinen. „Letzte 24 Stunden“ und das Ereignis `fritzbox_network_new_device` bleiben unverändert.
 - **Panel: Geräteliste**
   - Sortierung, Sortierrichtung und Gruppierung werden in diesem Browser gespeichert ([#14](https://github.com/bertel2020/HA-fritzbox_network/issues/14)).
   - Nach Adresse sortiert stehen Online- und Offline-Geräte gemeinsam in numerischer Reihenfolge, Geräte ohne Adresse immer am Ende. „Adresse“ steht auch im Auswahlfeld „Sortieren“, und in den gruppierten Ansichten nennen dann auch Offline-Geräte ihre Adresse ([#13](https://github.com/bertel2020/HA-fritzbox_network/issues/13)).

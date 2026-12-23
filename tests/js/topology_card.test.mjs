@@ -251,8 +251,8 @@ const panelData = {
   ],
   clients: [
     { mac: "01", id: "01", name: "tv", online: true, ap_mac: "aa", link_type: "lan", rate_download: 1000, created_at: day(100) },
-    { mac: "02", id: "02", name: "phone", online: true, ap_mac: "bb", link_type: "wlan", band: "5ghz", signal_dbm: -50, rate_download: 30, rate_max_download: 150, created_at: day(2), wan_access: false },
-    { mac: "03", id: "03", name: "guest", online: true, ap_mac: "bb", link_type: "wlan", band: "2_4ghz", signal_dbm: -80, guest: true, created_at: day(1) },
+    { mac: "02", id: "02", name: "phone", online: true, ap_mac: "bb", link_type: "wlan", band: "5ghz", signal_dbm: -50, rate_download: 30, rate_max_download: 150, created_at: day(2), wan_access: false, new: true },
+    { mac: "03", id: "03", name: "guest", online: true, ap_mac: "bb", link_type: "wlan", band: "2_4ghz", signal_dbm: -80, guest: true, created_at: day(1), new: true },
     { mac: "04", id: "04", name: "old", online: false, ap_mac: null, link_type: null, last_online: day(60), created_at: day(300) },
     { mac: "05", id: "05", name: "recent", online: false, ap_mac: "aa", link_type: "lan", last_online: day(3), created_at: day(300) },
     { mac: "06", id: "06", name: "unknown", online: false, ap_mac: "aa", link_type: "lan", created_at: day(300) },

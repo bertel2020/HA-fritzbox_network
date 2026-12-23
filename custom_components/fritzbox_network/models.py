@@ -1068,6 +1068,46 @@ def parse_reservation_list(data: Any) -> dict[str, bool]:
     return {mac: told == {"1"} for mac, told in values.items() if told in ({"0"}, {"1"})}
 
 
+_LANDEVICE_NODE_RE = re.compile(r"landevice[0-9]{1,6}")
+
+
+def parse_landevice_nodes(data: Any) -> dict[str, tuple[str, str, str]]:
+    """The devices query.lua lists, as {node: (UID, MAC, present address)}.
+
+    A node is only a place in that list: the box may hand it to another device later.
+    """
+    rows = data.get("hosts") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return {}
+    return {
+        str(row["_node"]): (str(row.get("UID")), format_mac(str(row["mac"])), str(row.get("ip")))
+        for row in rows
+        if isinstance(row, dict)
+        and row.get("mac")
+        and _LANDEVICE_NODE_RE.fullmatch(str(row.get("_node")))
+    }
+
+
+def parse_old_addresses(rows: Any, present: str) -> list[tuple[str, int | None]]:
+    """The IPv4 addresses the box keeps for a device beside the present one, with their last use.
+
+    Link-local addresses are left out: the box cannot give them to another device anyway.
+    """
+    found: list[tuple[str, int | None]] = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("addrtype") != "IPv4":
+            continue
+        try:
+            address = ipaddress.IPv4Address(str(row.get("ip")))
+        except ValueError:
+            continue
+        if str(address) == present or address.is_unspecified or address.is_link_local:
+            continue
+        used = str(row.get("lastused"))
+        found.append((str(address), int(used) if used.isdecimal() and int(used) else None))
+    return found
+
+
 # The built-in profiles come without a name; the box derives it from the type.
 _FILTER_PROFILE_TYPES = {"standard": "Standard", "guest": "Guest", "unrestricted": "Unrestricted"}
 

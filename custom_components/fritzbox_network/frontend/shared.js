@@ -95,9 +95,29 @@ export function escapeHtml(value) {
   );
 }
 
+/** The older address a search found a device by, or null where its present data match on their own. */
+export function formerIp(client, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q || `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""}`.toLowerCase().includes(q)) return null;
+  return (client.old ?? []).find((o) => o.ip.includes(q))?.ip ?? null;
+}
+
+/** The clients with the older addresses the box keeps for them, the latest used first. */
+export function withOldAddresses(clients, rows) {
+  return (clients ?? []).map((c) => {
+    const old = (rows ?? []).filter((r) => r.mac === c.mac).sort((a, b) => (b.last_used ?? 0) - (a.last_used ?? 0));
+    return { ...c, old };
+  });
+}
+
+/** Whether a text looks like a piece of an IPv4 address: only then a search needs the older ones. */
+export function looksLikeAddress(query) {
+  return /\d\.|\.\d/.test(String(query ?? ""));
+}
+
 export function matches(client, filter, query, threshold = WEAK_SIGNAL_DBM) {
   if (query) {
-    const haystack = `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""}`.toLowerCase();
+    const haystack = `${client.name} ${client.ip ?? ""} ${client.mac} ${client.vendor ?? ""} ${(client.old ?? []).map((o) => o.ip).join(" ")}`.toLowerCase();
     if (!haystack.includes(query.toLowerCase())) return false;
   }
   if (filter === "wifi") return client.link_type === "wlan";
@@ -234,7 +254,6 @@ export function linkIcon(client) {
 
 /* What the panel needs on top of the cards: filters with a number, sorting, grouping. */
 
-export const NEW_DAYS = 7;
 export const STALE_DAYS = 30;
 export const PANEL_FILTERS = [
   "all",
@@ -284,11 +303,11 @@ export function panelMatches(client, filter, now = Date.now(), threshold = WEAK_
     case "weak":
       return isWeak(client, threshold);
     case "new":
-      return (daysSince(client.created_at, now) ?? Infinity) < NEW_DAYS;
+      return client.new === true;
     case "stale":
       return !client.online && (daysSince(client.last_online, now) ?? -1) >= STALE_DAYS;
     case "unassigned":
-      return !client.ap_mac;
+      return !client.ap_mac && client.node !== "box";
     default:
       return true;
   }
@@ -341,6 +360,26 @@ export function sortClients(clients, sort = "name", desc = false, volumes = null
           Number(!a.ip) - Number(!b.ip) || (a.ip && b.ip ? sign * key(a, b) : 0) || a.name.localeCompare(b.name)
       : (a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || sign * key(a, b, volumes);
   return [...clients].sort(compare);
+}
+
+/** The box and the repeaters as rows of the device list: `node` says which of the two. */
+export function nodeRows(nodes) {
+  return (nodes ?? []).map((n) => ({
+    id: `node:${n.mac}`,
+    node: n.role === "master" ? "box" : "repeater",
+    mac: n.mac,
+    name: n.name,
+    ip: n.ip ?? null,
+    online: n.online !== false,
+    vendor: n.model ?? null,
+    ap_mac: n.ap_mac ?? null,
+    link_type: n.uplink?.type ?? null,
+    band: n.uplink?.band ?? null,
+    signal_dbm: n.uplink?.signal_dbm ?? null,
+    rate_download: n.rate_download ?? null,
+    rate_upload: n.rate_upload ?? null,
+    last_online: n.last_online ?? null,
+  }));
 }
 
 /** The clients the panel shows: the filter, the search, the sorting. */
@@ -429,7 +468,7 @@ export function hashParams(hash) {
 export const SUB_LABELS = { net: "netDevices", internet: "connection", box: "boxStatus" };
 
 /** The pages of the panel reached by "#/<page>"; the start page (the overview) is "#/". */
-const PAGES = ["overview", "net", "wlan", "addresses", "routes", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "filter", "cleanup", "migrate", "look"];
+const PAGES = ["overview", "net", "wlan", "addresses", "routes", "internet", "volume", "ports", "vpn", "box", "check", "log", "capture", "phone", "filter", "cleanup", "migrate", "look", "about"];
 /** Older addresses of pages that have moved: the phone used to live under the box, the diagnosis is the box's connection test now. */
 const MOVED = { "box/phone": "phone", diagnose: "check" };
 
@@ -916,3 +955,11 @@ export async function copyText(text, root = globalThis.document) {
     field.remove();
   }
 }
+
+/** The head of a page under Manage: its name and one sentence on what it is for. */
+export const settingsTitle = (title, lead = "", id = "") =>
+  `<div class="ptitle"><h1${id ? ` id="${id}"` : ""} tabindex="-1">${escapeHtml(title)}</h1>${lead ? `<p>${escapeHtml(lead)}</p>` : ""}</div>`;
+
+/** The head of a card under Manage: its sign (an icon as HTML), its heading and what stands at the end. */
+export const cardHead = (sign, title, end = "") =>
+  `<div class="shead"><span class="sign">${sign}</span><h2>${escapeHtml(title)}</h2>${end}</div>`;

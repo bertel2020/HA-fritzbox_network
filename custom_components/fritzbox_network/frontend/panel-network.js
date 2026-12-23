@@ -12,7 +12,7 @@ import {
   filterMenu,
   isBlocked,
   isWeak,
-  panelClients,
+  panelClients, nodeRows,
   panelGroups,
   rateText,
   signalBars,
@@ -60,12 +60,18 @@ export function filterName(filter, data, t) {
   return (data?.labels ?? []).find((l) => l.id === id)?.name ?? id;
 }
 
+/** The button that acknowledges one new device. */
+export function knownButton(client, t) {
+  return `<button type="button" class="btn known" data-act="known" data-rid="${escapeHtml(client.id)}" data-k="kn-${escapeHtml(client.id)}" aria-label="${escapeHtml(t.known)}: ${escapeHtml(client.name)}">${ic("check")}<span class="kt">${escapeHtml(t.known)}</span></button>`;
+}
+
 /**
  * The filter row: three fixed chips, the chosen other filter as a chip with ×, and the button
  * for the menu with the rest. It wraps when it must and never scrolls sideways.
  */
 export function renderChips(state, t, now, shown = null) {
-  const menu = filterMenu(state.data, state.filter, now, state.threshold);
+  const data = listData(state);
+  const menu = filterMenu(data, state.filter, now, state.threshold);
   const fixed = menu.primary.map(
     (f) =>
       `<button class="fchip" data-filter="${f.id}" data-k="f-${f.id}" aria-pressed="${f.id === state.filter}">${escapeHtml(t.filters[f.id])}<b>${f.count}</b></button>`
@@ -81,14 +87,18 @@ export function renderChips(state, t, now, shown = null) {
   const more = `<button class="fchip more" id="morebtn" data-act="menu" data-k="more" aria-haspopup="menu" aria-expanded="${Boolean(state.menu)}" aria-controls="fmenu" aria-label="${escapeHtml(fill(t.moreLabel, { n: menu.available }))}">${ic("filter")}${escapeHtml(t.more)}<b>${menu.available}</b>${ic("chev")}</button>`;
   // the chips count by status; a search narrows that, and only then the number shown is worth a word
   const chosen = menu.active ? null : menu.primary.find((f) => f.id === state.filter);
-  const narrowed = state.query && shown !== null ? `<span class="shown" aria-hidden="true">${escapeHtml(fill(t.shownOf, { shown, total: chosen?.count ?? (state.data?.clients ?? []).length }))}</span>` : "";
-  return [...fixed, active, more, narrowed].join("");
+  const narrowed = state.query && shown !== null ? `<span class="shown" aria-hidden="true">${escapeHtml(fill(t.shownOf, { shown, total: chosen?.count ?? (data?.clients ?? []).length }))}</span>` : "";
+  // in the filter "new" one button acknowledges all new devices of the box, the searched ones or not
+  const all = state.filter === "new" && (state.data?.clients ?? []).some((c) => c.new)
+    ? `<button type="button" class="btn known" data-act="known-all" data-k="known-all">${ic("check")}${escapeHtml(t.knownAll)}</button>`
+    : "";
+  return [...fixed, active, more, all, narrowed].join("");
 }
 
 /** The menu behind "More": the other filters and the groups, each with its count. */
 export function renderFilterMenu(state, t, now) {
   if (!state.menu) return "";
-  const menu = filterMenu(state.data, state.filter, now, state.threshold);
+  const menu = filterMenu(listData(state), state.filter, now, state.threshold);
   const item = (filter, name, count, icon = "") =>
     `<button role="menuitemradio" aria-checked="${state.filter === filter}" data-filter="${escapeHtml(filter)}" tabindex="-1"><span class="ck">${state.filter === filter ? ic("check") : ""}</span>${icon}<span class="t">${escapeHtml(name)}</span><b>${count}</b></button>`;
   const others = menu.others
@@ -130,8 +140,14 @@ export function renderGroupBar(state, t, hass) {
     <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(fill(t.groupCount, { n: count }))}</small></span>${button}</div>`;
 }
 
+/** What the list and its numbers count: with the switch on, the flat list takes box and repeaters in. */
+export function listData(state) {
+  const on = state.showNodes && state.group === "flat" && state.view !== "map";
+  return on && state.data ? { ...state.data, clients: [...(state.data.clients ?? []), ...nodeRows(state.data.nodes)] } : state.data;
+}
+
 export function visibleClients(state, now) {
-  return panelClients(state.data, {
+  return panelClients(listData(state), {
     filter: state.filter,
     query: state.query,
     sort: state.sort,
@@ -143,7 +159,7 @@ export function visibleClients(state, now) {
 }
 
 export function renderMeta(state, t, shown) {
-  const clients = state.data?.clients ?? [];
+  const clients = listData(state)?.clients ?? [];
   return escapeHtml(
     fill(t.meta, {
       total: clients.length,
@@ -221,12 +237,13 @@ export function deviceRow(client, state, t, now) {
   const act = (name, label, icon) =>
     `<button type="button" class="rn" data-act="${name}" data-rid="${escapeHtml(client.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}: ${escapeHtml(client.name)}">${ic(icon)}</button>`;
   const acts = `${client.entity_id ? act("rename-row", t.rename, "pencil") : ""}${client.online ? "" : act("remove-row", t.removeDevice, "trash")}`;
+  const known = state.filter === "new" && client.new ? knownButton(client, t) : "";
   // the row opens the device; the actions are buttons of their own beside it, not inside it
-  return `<div class="devrow"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
+  return `<div class="devrow${known ? " isnew" : ""}" data-key="${escapeHtml(client.id)}"><button class="dev ${client.online ? "" : "off"}" data-dev="${escapeHtml(client.id)}"${state.sel === client.id ? ' aria-current="true"' : ""}>
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
-    <span class="end">${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${acts ? `<span class="acts">${acts}</span>` : ""}</div>`;
+    <span class="end">${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
 }
 
 
@@ -261,7 +278,7 @@ export function listGroups(state, now) {
 
 /** The devices in the order of the list: the order for paging when the device was opened there. */
 export function listOrder(state, now) {
-  return browseOrder(listGroups(state, now));
+  return browseOrder(listGroups(state, now)).filter((c) => !c.node);
 }
 
 export function renderGroups(state, t, now) {
@@ -280,7 +297,7 @@ export function renderGroups(state, t, now) {
       const rows = group.clients.length
         ? group.clients.map((c) => deviceRow(c, state, t, now)).join("")
         : `<div class="empty"><span>${escapeHtml(t.noDevicesAtAp)}</span></div>`;
-      return `<section class="card ap ${open ? "" : "closed"}">
+      return `<section class="card ap ${open ? "" : "closed"}" data-key="${escapeHtml(group.key)}">
         <button class="ap-head" data-ap="${escapeHtml(group.key)}" aria-expanded="${open}">
           <span class="ico">${ic(head.icon)}</span>
           <span class="who"><b>${escapeHtml(head.title)}</b><small>${escapeHtml(head.sub)}</small></span>

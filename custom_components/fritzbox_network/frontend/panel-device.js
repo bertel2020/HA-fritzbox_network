@@ -3,7 +3,7 @@
 import { BANDS, escapeHtml, plotAttrs, formatBytes, isBlocked, noteHtml, noteOpen, isWeak, pointColumn, seriesStats, sparkLine, trafficSum, uplinkStyle } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
-import { whenAt } from "./panel-network.js";
+import { knownButton, whenAt } from "./panel-network.js";
 import { entitiesCard } from "./panel-entities.js";
 
 /** The state of an entity of the integration, or null where it does not exist or is gone. */
@@ -248,6 +248,7 @@ export function renderDevice(client, ctx) {
       client.online ? t.onlineChip : client.last_online ? fill(t.offlineChip, { when }) : t.filters.offline
     )}</span>`,
     client.link_type ? `<span class="chip">${client.link_type === "wlan" ? "WLAN" : "LAN"}</span>` : "",
+    client.new ? `<span class="chip info">${escapeHtml(t.filters.new)}</span>` : "",
     client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : "",
     isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : "",
     weak ? `<span class="chip warn">${escapeHtml(fill(t.weakChip, { dbm: client.signal_dbm }))}</span>` : "",
@@ -258,6 +259,9 @@ export function renderDevice(client, ctx) {
   const master = [
     [t.mac, `<span class="mono">${escapeHtml(client.mac)}</span>`],
     [t.ip, `<span class="mono">${escapeHtml(client.ip ?? t.unknown)}</span>${ipBadge(ctx.ip, client, t)}`],
+    client.old?.length
+      ? [t.olderIps, client.old.map((o) => `<span class="mono">${escapeHtml(o.ip)}</span>${o.last_used ? ` <span class="muted">${escapeHtml(fill(t.olderUsed, { when: whenAt(new Date(o.last_used * 1000).toISOString(), now, t, ctx.language) }))}</span>` : ""}`).join("<br>")]
+      : null,
     client.hostname && client.hostname.toLowerCase() !== client.name.toLowerCase()
       ? [t.hostname, `<span class="mono">${escapeHtml(client.hostname)}</span>`]
       : null,
@@ -274,7 +278,7 @@ export function renderDevice(client, ctx) {
   // one note for the card: what a group is, and what Home Assistant records (its logbook and history are behind "⋯")
   const notes = [client.actions?.internet_access ? t.groupsHint : "", client.entity_id ? t.historyHint : ""].filter(Boolean);
   return `${headHtml(client, ctx)}
-    <div class="chips-row">${chips}</div>
+    <div class="chips-row">${chips}${client.new ? knownButton(client, t) : ""}</div>
     <div class="dsecs">
       <section class="card sec wide facts t-net"><div class="chead"><span class="label">${escapeHtml(t.connection)}</span></div>${pathHtml(client, data, t, ctx.threshold)}${tilesHtml(client, data, t)}</section>
       ${trendSection(client, ctx)}

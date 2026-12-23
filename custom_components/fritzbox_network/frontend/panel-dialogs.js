@@ -4,6 +4,9 @@ import { escapeHtml } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
+/** The open question of a root, to be answered with no before the next one takes its place. */
+const openOnes = new WeakMap();
+
 /**
  * Asks before something that cannot be taken back, or for a short text. Resolves true or
  * false, with a text field it resolves the text or null. Escape cancels, Tab stays inside.
@@ -11,8 +14,11 @@ import { fill } from "./texts.js";
  * option is a checkbox below the list, off and locked until option.check has answered
  * { enabled, hint }. While it is ticked the dialog shows option.checked (body, ok), and a yes
  * resolves "option" instead of true.
+ *
+ * alt is a second way on, between no and yes; it resolves "alt". cancel names the no.
  */
-export function openDialog(root, t, { title, body = "", list = null, field = null, option = null, ok, danger = false }) {
+export function openDialog(root, t, { title, body = "", list = null, field = null, option = null, ok, alt = null, cancel = null, danger = false }) {
+  openOnes.get(root)?.();
   return new Promise((resolve) => {
     const backdrop = root.querySelector("#backdrop");
     const dialog = root.querySelector("#dialog");
@@ -24,7 +30,8 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
       ${field ? `<label class="field"><span class="label">${escapeHtml(field.label)}</span><input type="text" id="dlg-field" value="${escapeHtml(field.value ?? "")}" /></label>` : ""}
       ${option ? `<label class="opt"><input type="checkbox" id="dlg-opt" disabled /><span>${escapeHtml(option.label)}<small id="dlg-opt-hint" aria-live="polite">${escapeHtml(option.hint)}</small></span></label>` : ""}
       <div class="btn-row">
-        <button class="btn" id="dlg-no">${escapeHtml(t.cancel)}</button>
+        <button class="btn" id="dlg-no">${escapeHtml(cancel ?? t.cancel)}</button>
+        ${alt ? `<button class="btn" id="dlg-alt">${escapeHtml(alt)}</button>` : ""}
         <button class="btn ${danger ? "dp" : "p"}" id="dlg-yes">${escapeHtml(ok)}</button>
       </div>`;
     backdrop.classList.add("open");
@@ -32,6 +39,8 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     const no = dialog.querySelector("#dlg-no");
     const yes = dialog.querySelector("#dlg-yes");
     const box = option ? dialog.querySelector("#dlg-opt") : null;
+    const other = alt ? dialog.querySelector("#dlg-alt") : null;
+    if (other) other.onclick = () => done("alt");
     // a long dialog opens at its beginning, with the question; the focus does not scroll it to the buttons
     (input ?? no).focus({ preventScroll: true });
     dialog.scrollTop = 0;
@@ -56,11 +65,13 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
 
     const done = (value) => {
       open = false;
+      openOnes.delete(root);
       backdrop.classList.remove("open");
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
       resolve(value);
     };
+    openOnes.set(root, () => done(field ? null : false));
     const answer = () => {
       if (!field) return box?.checked ? "option" : true;
       const text = input.value.trim();
@@ -74,7 +85,7 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
         return value === null ? undefined : done(value);
       }
       if (event.key === "Tab") {
-        const stops = [input, box?.disabled ? null : box, no, yes].filter(Boolean);
+        const stops = [input, box?.disabled ? null : box, no, other, yes].filter(Boolean);
         const at = stops.indexOf(root.activeElement);
         event.preventDefault();
         stops[(at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
