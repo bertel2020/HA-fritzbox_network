@@ -325,7 +325,7 @@ export const PANEL_CSS = `
     .app .mitem, .app .moremenu > summary, .app .back { min-height: 44px; }
   }
   /* the dialog stands beside the page, not in its container: the width of the window decides */
-  @media (max-width: 600px) { #dlg-field, #dlg-pw1, #dlg-pw2 { min-height: 44px; } }
+  @media (max-width: 600px) { #dlg-time, #dlg-field, #dlg-pw1, #dlg-pw2 { min-height: 44px; } }
 
   .ap { margin-top: var(--gap); overflow: hidden; }
   .ap-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; min-width: 0; }
@@ -480,6 +480,10 @@ export const PANEL_CSS = `
   .moremenu[open] > summary { background: var(--accent-soft); color: var(--accent-hover); }
   /* the menu hangs from the right end of the row; .fmenu caps its width at 100% of its anchor, which here is the 40 px button, so the cap is lifted */
   .moremenu .fmenu { left: auto; right: 0; width: 240px; max-width: min(240px, calc(100vw - 32px)); }
+  .blockmenu > summary { display: inline-flex; align-items: center; gap: 6px; }
+  .blockmenu > summary svg.i { width: 16px; height: 16px; }
+  /* the durations are a sheet over the whole width on a phone */
+  @container app (max-width: 600px) { .blockmenu .fmenu { left: 0; width: auto; max-width: none; } }
   .mitem { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; text-align: left; }
   .mitem:hover:not([disabled]), .mitem:focus-visible { background: var(--soft); }
   .mitem[disabled] { opacity: .45; cursor: default; }

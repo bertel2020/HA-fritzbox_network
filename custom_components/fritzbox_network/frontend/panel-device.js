@@ -3,6 +3,7 @@
 import { BANDS, escapeHtml, plotAttrs, formatBytes, isBlocked, noteHtml, noteOpen, isWeak, pointColumn, seriesStats, sparkLine, trafficSum, uplinkStyle } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
+import { blockMark, blockRow, isPending, untilLabel } from "./panel-block.js";
 import { knownButton, whenAt } from "./panel-network.js";
 import { entitiesCard } from "./panel-entities.js";
 
@@ -86,12 +87,13 @@ function reservationRow(client, canWrite, ip, t) {
   return controlRow(r.title, hint, fixed ? `${button("res-set", r.change)}${button("res-lift", r.lift)}` : button("res-set", r.set));
 }
 
-function controlsCard(client, data, canWrite, ip, t) {
+function controlsCard(client, data, canWrite, ip, t, now, timeZone) {
   const reason = blockedReason(client, canWrite, t);
-  const blocked = isBlocked(client);
-  const status = `<div class="inet-status ${blocked ? "bad" : "ok"}"><span class="dot" aria-hidden="true"></span><span>${escapeHtml(
-    blocked ? t.internetOff : t.internetOn
-  )}</span>${switchButton("internet_access", t.internet, !blocked, reason)}</div>${reason ? `<p class="hint">${escapeHtml(reason)}</p>` : ""}`;
+  const blocked = isBlocked(client) || Boolean(client.blocked_until);
+  const said = client.blocked_until && !isPending(client, now)
+    ? fill(t.timed.statusUntil, { when: untilLabel(client.blocked_until, now, t, timeZone) })
+    : blocked ? t.internetOff : t.internetOn;
+  const status = `<div class="inet-status ${blocked ? "bad" : "ok"}"><span class="dot" aria-hidden="true"></span><span>${escapeHtml(said)}</span>${switchButton("internet_access", t.internet, !blocked, reason)}</div>${reason ? `<p class="hint">${escapeHtml(reason)}</p>` : ""}`;
   const profiles = data.profiles ?? [];
   const profile = profiles.length
     ? controlRow(
@@ -109,7 +111,7 @@ function controlsCard(client, data, canWrite, ip, t) {
     t.wolHint,
     `<button class="btn sm" data-act="wol" data-k="wol" ${wolReason || client.online ? "disabled" : ""}>${escapeHtml(t.wake)}</button>`
   );
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${profile}${priority}${reservationRow(client, canWrite, ip, t)}${wol}</section>`;
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${blockRow(client, t, now, reason)}${profile}${priority}${reservationRow(client, canWrite, ip, t)}${wol}</section>`;
 }
 
 function bandName(band, t) {
@@ -250,7 +252,7 @@ export function renderDevice(client, ctx) {
     client.link_type ? `<span class="chip">${client.link_type === "wlan" ? "WLAN" : "LAN"}</span>` : "",
     client.new ? `<span class="chip info">${escapeHtml(t.filters.new)}</span>` : "",
     client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : "",
-    isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : "",
+    blockMark(client, t, now, ctx.timeZone, { long: true }),
     weak ? `<span class="chip warn">${escapeHtml(fill(t.weakChip, { dbm: client.signal_dbm }))}</span>` : "",
     client.private_mac ? `<span class="chip">${escapeHtml(t.privateMac)}</span>` : "",
     client.vpn ? `<span class="chip">${escapeHtml(t.vpn)}</span>` : "",
@@ -282,7 +284,7 @@ export function renderDevice(client, ctx) {
     <div class="dsecs">
       <section class="card sec wide facts t-net"><div class="chead"><span class="label">${escapeHtml(t.connection)}</span></div>${pathHtml(client, data, t, ctx.threshold)}${tilesHtml(client, data, t)}</section>
       ${trendSection(client, ctx)}
-      ${controlsCard(client, data, canWrite, ctx.ip, t)}
+      ${controlsCard(client, data, canWrite, ctx.ip, t, now, ctx.timeZone)}
       <section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.master)}</span></div><dl>${master}</dl>
         ${groupsSection(client, data, t)}
         ${notes.length ? noteHtml(t.hintLabel, ...notes) : ""}</section>

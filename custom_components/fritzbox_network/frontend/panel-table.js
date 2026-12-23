@@ -6,7 +6,6 @@ import { formerIp,
   PAGE_SIZES,
   escapeHtml,
   historySeries,
-  isBlocked,
   isWeak,
   pageSlice,
   rateText,
@@ -19,6 +18,7 @@ import { formerIp,
 import { ic } from "./icons.js";
 import { defaultColumns } from "./panel-columns.js";
 import { fill } from "./texts.js";
+import { blockMark } from "./panel-block.js";
 import { emptyList, knownButton, whenAt } from "./panel-network.js";
 
 export { DEFAULT_PAGE_SIZE, PAGE_SIZES };
@@ -86,7 +86,7 @@ function row(client, state, t, now, volumes, columns) {
   const line = state.dense ? (former ? sub : "") : sub;
   // box and repeaters say which they are where others have their vendor
   const kind = client.node ? `<span class="chip info">${escapeHtml(t.nodeKinds[client.node])}</span>` : "";
-  const chips = `${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
+  const chips = `${blockMark(client, t, now, state.timeZone)}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}${weak ? `<span class="chip warn" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${escapeHtml(t.weakShort)}</span>` : ""}`;
   // without the rate column the marks have no other place than under the name
   const keep = custom && !columns.some((c) => c.id === "rate") ? " keep" : "";
   // box and repeaters have no device page: their row does not open anything

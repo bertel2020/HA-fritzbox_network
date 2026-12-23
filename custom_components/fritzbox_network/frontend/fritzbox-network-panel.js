@@ -26,12 +26,14 @@ import {
   copyText,
 } from "./shared.js";
 import { fill, panelTexts } from "./texts.js";
+import { blockEnd, untilLabel } from "./panel-block.js";
 import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
 import { applyLook, rememberLook, rememberedLook, renderLookPage, scaleFonts } from "./theme.js";
 import {
   whenAt,
+  groupMembers,
   groupPlan,
   listOrder,
   renderChips,
@@ -713,7 +715,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._path ??= globalThis.location?.pathname;
     // the same panel came back: it still has its draft itself
     if (this._filterDirty()) keptFilter = null;
-    this._clock = setInterval(() => this._tick(), 5000);
+    this._clock = setInterval(() => {
+      this._tick();
+      this._tickBlock();
+    }, 5000);
     this._callClock = setInterval(() => this._tickCall(), 1000);
     this._recClock = setInterval(() => this._tickRecording(), 1000);
     this._resize?.observe(this);
@@ -1635,9 +1640,9 @@ class FritzboxNetworkPanel extends HTMLElement {
         .picker { max-height: 360px; overflow: auto; margin-top: 4px; }
         label.row { cursor: pointer; }
         .pickhead { margin-top: 16px; }
-        .groupbar { margin-top: 16px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+        .groupbar { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; }
         .groupbar .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-hover); flex: none; }
-        .groupbar .who { flex: 1; min-width: 0; }
+        .groupbar .who { flex: 1 1 140px; min-width: 0; }
         .groupbar .who b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .groupbar .who small { color: var(--muted); font-size: 12px; }
         .fchip svg.i { width: 14px; height: 14px; }
@@ -1912,6 +1917,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     dot.classList.toggle("warn", stale);
   }
 
+  /** The time left of a timed block on the open device page moves on without new data. */
+  _tickBlock() {
+    const state = this._state;
+    if (state.tab === "net" && state.sel && !this._error && this._selected()?.blocked_until) this._renderDetail();
+  }
+
   _update() {
     const root = this.shadowRoot;
     const t = this._t;
@@ -1979,6 +1990,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
     }
     state.language = this._hass?.language;
+    state.timeZone = this._hass?.config?.time_zone;
     for (const [id, value] of [["sort", state.sort], ["group", state.group]]) {
       const select = root.querySelector(`#${id}`);
       if (select && select.value !== value) select.value = value;
@@ -2191,6 +2203,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         trend: state.trend,
         ip: state.ip,
         language: this._hass?.language,
+        timeZone: this._hass?.config?.time_zone,
       })
     );
     this._maybeLoadTrend();
@@ -3133,6 +3146,15 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._newGroup();
     } else if (ds.act === "diag") {
       return this._downloadDiagnostics();
+    } else if (ds.act === "block-for") {
+      // the menu has closed: the focus goes back to its button, and a dialog returns it there
+      target.closest("details")?.querySelector("summary")?.focus();
+      return this._blockFor(ds.choice, ds.scope);
+    } else if (ds.act === "block-more") {
+      return this._blockMore();
+    } else if (ds.act === "block-lift" || ds.act === "block-forever") {
+      const lift = ds.act === "block-lift";
+      return this._deviceAction("internet_access", lift, fill(lift ? t.toastAllowed : t.toastBlocked, { name: this._selected()?.name }));
     } else if (ds.act === "group-bulk") {
       return this._groupBulk();
     } else if (ds.act === "logbook" || ds.act === "history") {
@@ -4147,7 +4169,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const t = this._t;
     const client = this._selected();
     if (!client) return;
-    const turnOff = kind === "internet_access" ? !isBlocked(client) : Boolean(client.priority);
+    const turnOff = kind === "internet_access" ? !(isBlocked(client) || client.blocked_until) : Boolean(client.priority);
     const done =
       kind === "internet_access"
         ? fill(turnOff ? t.toastBlocked : t.toastAllowed, { name: client.name })
@@ -4260,6 +4282,112 @@ class FritzboxNetworkPanel extends HTMLElement {
       showToast(this.shadowRoot, fill(plan.block ? t.toastBulkBlocked : t.toastBulkAllowed, { n }));
     } catch (err) {
       showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  _now() {
+    return Date.now();
+  }
+
+  _toast(message) {
+    showToast(this.shadowRoot, message);
+  }
+
+  _ask(question) {
+    return openDialog(this.shadowRoot, this._t, question);
+  }
+
+  /** Asks for the time a block ends, an hour from now filled in; null when cancelled. */
+  _askClock(ok) {
+    const t = this._t;
+    const timeZone = this._hass?.config?.time_zone;
+    const later = untilLabel(this._now() + 3600000, this._now() + 3600000, t, timeZone);
+    return openFormDialog(this.shadowRoot, t, {
+      title: t.timed.clockTitle,
+      html: `<label class="field"><span class="label">${escapeHtml(t.timed.clockField)}</span><input type="time" id="dlg-time" value="${escapeHtml(later)}"></label>`,
+      ok,
+      focus: "#dlg-time",
+      validate: (dialog) => (dialog.querySelector("#dlg-time").value ? "" : t.timed.clockMissing),
+      read: (dialog) => dialog.querySelector("#dlg-time").value,
+    });
+  }
+
+  /** The action that blocks one device until a time; it throws what Home Assistant says. */
+  _blockUntil(client, until) {
+    return this._hass.callService(DOMAIN, "block_internet", { device_id: client.device_id, until: until.toISOString() });
+  }
+
+  /** Blocks the open device, or every device of the group, for the chosen while. */
+  async _blockFor(choice, scope) {
+    const t = this._t;
+    const state = this._state;
+    const group = scope === "group";
+    const client = group ? null : this._selected();
+    const label = group && state.filter.startsWith("label:") ? state.filter.slice(6) : null;
+    if (group ? !label : !client) return;
+    let targets = [client];
+    let skipped = [];
+    if (group) {
+      const members = groupMembers(state.data, label);
+      // blocked for good already: a timed block must never lift that
+      skipped = members.filter((c) => isBlocked(c) && !c.blocked_until);
+      targets = members.filter((c) => !skipped.includes(c));
+    }
+    const skippedText = skipped.length ? fill(t.timed.toastSkipped, { names: skipped.map((c) => c.name).join(", ") }) : "";
+    if (!targets.length) {
+      if (skippedText) this._toast(skippedText);
+      return;
+    }
+    const clock = choice === "clock" ? await this._askClock(group ? t.timed.clockNext : t.timed.clockOk) : undefined;
+    if (clock === null) return;
+    const timeZone = this._hass?.config?.time_zone;
+    const until = blockEnd(choice, this._now(), clock, timeZone);
+    const when = untilLabel(until, this._now(), t, timeZone);
+    if (!group) {
+      try {
+        await this._blockUntil(client, until);
+        this._toast(fill(t.timed.toastOne, { name: client.name, when }));
+      } catch (err) {
+        this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
+      }
+      return;
+    }
+    const ok = await this._ask({
+      title: fill(t.timed.bulkTitle, { n: targets.length, when }),
+      body: t.timed.bulkBody,
+      list: targets.map((c) => c.name),
+      ok: t.timed.bulkOk,
+      danger: true,
+    });
+    if (!ok) return;
+    // one by one: the action stops at the first device that fails
+    const failed = [];
+    for (const target of targets) {
+      try {
+        await this._blockUntil(target, until);
+      } catch (err) {
+        failed.push(`${target.name} (${err?.message ?? err})`);
+      }
+    }
+    const done = targets.length - failed.length;
+    this._toast(
+      [done ? fill(t.timed.toastMany, { n: done, when }) : "", skippedText, failed.length ? fill(t.timed.toastNot, { names: failed.join(", ") }) : ""]
+        .filter(Boolean)
+        .join(". ")
+    );
+  }
+
+  /** Half an hour on top of the end the open device has. */
+  async _blockMore() {
+    const t = this._t;
+    const client = this._selected();
+    if (!client?.blocked_until) return;
+    const until = new Date(Date.parse(client.blocked_until) + 30 * 60000);
+    try {
+      await this._blockUntil(client, until);
+      this._toast(fill(t.timed.toastOne, { name: client.name, when: untilLabel(until, this._now(), t, this._hass?.config?.time_zone) }));
+    } catch (err) {
+      this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
     }
   }
 

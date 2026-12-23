@@ -19,6 +19,7 @@ import {
 } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
+import { blockMark, renderBlockMenu } from "./panel-block.js";
 
 /** Calendar days between a time and now in local time (yesterday 22:00 is one day at 08:00); null without a time. */
 export function calendarDaysSince(iso, now) {
@@ -120,7 +121,15 @@ export function groupMembers(data, labelId) {
 /** What the button of a group does now: block all of them if every one may go online, else allow. */
 export function groupPlan(data, labelId, hass) {
   const members = groupMembers(data, labelId);
-  const plan = bulkPlan(members.map((c) => c.actions.internet_access), hass?.states ?? {});
+  const switches = members.map((c) => c.actions.internet_access);
+  const states = hass?.states ?? {};
+  let plan = bulkPlan(switches, states);
+  // a timed block ends on its own: beside devices that are free it does not count as blocked
+  const timed = members.filter((c) => c.blocked_until).map((c) => c.actions.internet_access);
+  if (timed.length && switches.some((id) => states[id]?.state === "on")) {
+    const free = Object.fromEntries(timed.filter((id) => states[id]?.state === "off").map((id) => [id, { state: "on" }]));
+    plan = bulkPlan(switches, { ...states, ...free });
+  }
   const names = new Map(members.map((c) => [c.actions.internet_access, c.name]));
   return { ...plan, names: plan.entities.map((entity) => names.get(entity)) };
 }
@@ -136,8 +145,9 @@ export function renderGroupBar(state, t, hass) {
   const button = plan.entities.length
     ? `<button class="btn ${plan.block ? "d" : "p"}" data-act="group-bulk">${escapeHtml(plan.block ? t.groupBlockAll : t.groupAllowAll)}</button>`
     : "";
+  const timed = state.data?.can_write && groupMembers(state.data, id).length ? renderBlockMenu(t, "group") : "";
   return `<div class="card groupbar"><span class="ico">${ic("tag")}</span>
-    <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(fill(t.groupCount, { n: count }))}</small></span>${button}</div>`;
+    <span class="who"><b>${escapeHtml(label.name)}</b><small>${escapeHtml(fill(t.groupCount, { n: count }))}</small></span>${timed}${button}</div>`;
 }
 
 /** What the list and its numbers count: with the switch on, the flat list takes box and repeaters in. */
@@ -243,7 +253,7 @@ export function deviceRow(client, state, t, now) {
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
-    <span class="end">${isBlocked(client) ? `<span class="chip bad">${escapeHtml(t.blockedChip)}</span>` : ""}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
+    <span class="end">${blockMark(client, t, now, state.timeZone)}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
 }
 
 
