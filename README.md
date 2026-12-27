@@ -4,6 +4,8 @@
 
 <h1 align="center">FRITZ!Box Cockpit</h1>
 
+<p align="center"><a href="https://bertel2020.github.io/projects/fritzbox-network.html">Projektseite</a> · <a href="https://bertel2020.github.io/">Alle Home-Assistant-Projekte</a></p>
+
 <p align="center">
   Deine FRITZ!Box in Home Assistant auf einen Blick: Geräte geführt über die MAC-Adresse (stabile Entity-IDs), dazu Internet, WLAN, VPN, Diagnose und, mit „FRITZ!Box Telefon“, das Telefon, in einem Seitenpanel und in Dashboard-Karten.
 </p>
