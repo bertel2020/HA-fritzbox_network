@@ -1,6 +1,13 @@
 # Änderungsverlauf
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
+## 1.31.2 - 2026-12-29
+
+### Neu
+
+- **WAN Bytes**
+  - WAN traffic je Gerät als Sensor einstellbar über das UI
+
 
 ## 1.31.1 – 2026-12-29
 

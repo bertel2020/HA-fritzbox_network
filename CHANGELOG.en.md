@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## 1.31.2 - 2026-12-29
+
+### Added
+
+- **WAN Bytes**
+  - WAN traffic per device sensor with toggle on the UI
+
 ## 1.31.1 – 2026-12-29
 
 ### Fixed

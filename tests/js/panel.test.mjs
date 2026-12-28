@@ -2682,6 +2682,20 @@ test("the card shows the entities with state and switch, the area, the labels an
   assert.doesNotMatch(under, /data-enable="all"/);
 });
 
+test("the device page offers separate switches for the WAN byte sensors", () => {
+  const client = data.clients[0];
+  const received = "sensor.fritz_tv_wan_bytes_received";
+  const sent = "sensor.fritz_tv_wan_bytes_sent";
+  const rows = entities.deviceEntities([
+    { entity_id: received, platform: "fritzbox_network", device_id: client.device_id, original_name: "WAN bytes received", disabled_by: "integration" },
+    { entity_id: sent, platform: "fritzbox_network", device_id: client.device_id, original_name: "WAN bytes sent", disabled_by: null },
+  ], client);
+  const html = device.renderDevice(client, { t, now: NOW, data, hass: entHass, ents: { mac: client.mac, rows } });
+  assert.match(html, /role="switch" aria-checked="false"[^>]*data-ent-toggle="sensor\.fritz_tv_wan_bytes_received"/);
+  assert.match(html, /role="switch" aria-checked="true"[^>]*data-ent-toggle="sensor\.fritz_tv_wan_bytes_sent"/);
+  assert.deepEqual(entities.offRows(rows).map((row) => row.entity_id), [received]);
+});
+
 test("the card is short when everything is on, and says when it could not read", () => {
   const rows = entities.deviceEntities(registry, data.clients[0]).filter((r) => !r.disabled_by);
   const ents = { mac: data.clients[0].mac, at: NOW, rows, related: {}, labels: [] };

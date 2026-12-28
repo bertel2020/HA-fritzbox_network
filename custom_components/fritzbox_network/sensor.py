@@ -88,6 +88,8 @@ from .const import (
     KEY_VPN_SINCE,
     KEY_VPN_STATUS,
     KEY_VPN_UID,
+    KEY_WAN_BYTES_RECEIVED,
+    KEY_WAN_BYTES_SENT,
     KEY_WLAN_BAND,
 )
 from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
@@ -103,7 +105,7 @@ from .entity import (
     is_mesh_node,
     vpn_device_info,
 )
-from .models import ClientLink, Host, InternetInfo, MeshNode, Radio, VpnConnection
+from .models import ClientLink, Host, InternetInfo, MeshNode, Radio, VpnConnection, client_uid
 from .repeater import RepeaterCoordinator
 from .vendor import vendor_of
 
@@ -178,6 +180,11 @@ async def async_setup_entry(
             if coordinator.data.mesh and host.mac in coordinator.data.mesh.links
             else None
         ),
+    )
+    async_setup_client_entities(
+        entry,
+        async_add_entities,
+        _wan_byte_sensors,
     )
 
     async_setup_node_entities(
@@ -444,6 +451,56 @@ class FritzNetworkLinkSensor(FritzNetworkClientEntity, SensorEntity):
         mesh = self.coordinator.data.mesh
         link = mesh.links.get(self._mac) if mesh else None
         return self.entity_description.value_fn(link) if link else None
+
+
+def _wan_byte_sensors(
+    coordinator: FritzNetworkCoordinator, host: Host
+) -> list[SensorEntity] | None:
+    """Create the counters once supported, even if temporarily missing after a reload."""
+    if is_mesh_node(coordinator, host):
+        return []
+    mesh = coordinator.data.mesh
+    keys = (KEY_WAN_BYTES_RECEIVED, KEY_WAN_BYTES_SENT)
+    if mesh is None or host.mac not in mesh.traffic:
+        registry = er.async_get(coordinator.hass)
+        if not any(
+            registry.async_get_entity_id(
+                "sensor", DOMAIN, client_uid(coordinator.serial, host.mac, key)
+            )
+            for key in keys
+        ):
+            return None
+    return [
+        FritzNetworkWanBytes(coordinator, host, key, index) for index, key in enumerate(keys)
+    ]
+
+
+class FritzNetworkWanBytes(FritzNetworkClientEntity, SensorEntity):
+    """The internet byte counter of a client, which resets when the box restarts."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfInformation.BYTES
+    _attr_suggested_unit_of_measurement = UnitOfInformation.GIGABYTES
+
+    def __init__(
+        self, coordinator: FritzNetworkCoordinator, host: Host, key: str, index: int
+    ) -> None:
+        super().__init__(coordinator, host, "sensor", key)
+        self._attr_translation_key = key
+        self._index = index
+
+    @property
+    def native_value(self) -> int | None:
+        mesh = self.coordinator.data.mesh
+        counters = mesh.traffic.get(self._mac) if mesh else None
+        return counters[self._index] if counters is not None else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
 
 
 @dataclass(frozen=True, kw_only=True)
