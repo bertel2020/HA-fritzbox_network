@@ -493,6 +493,53 @@ def _enable(hass, entity_id):
     er.async_get(hass).async_update_entity(entity_id, disabled_by=None)
 
 
+async def test_wan_byte_sensors_are_optional_and_follow_device_counters(hass, fake_client, entry):
+    fake_client.mesh.traffic = {}
+    coordinator = await _setup(hass, entry)
+    registry = er.async_get(hass)
+    received = "sensor.fritz_020000000003_wan_bytes_received"
+    sent = "sensor.fritz_020000000003_wan_bytes_sent"
+    assert registry.async_get(received) is None
+    assert registry.async_get(sent) is None
+
+    fake_client.mesh.traffic[WLAN] = (2_000_000_000, 1_000_000_000)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    for entity_id in (received, sent):
+        reg = registry.async_get(entity_id)
+        assert reg.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+        assert reg.device_id == _device(hass, entry, WLAN).id
+        assert hass.states.get(entity_id) is None
+        _enable(hass, entity_id)
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    for entity_id, expected in ((received, 2), (sent, 1)):
+        state = hass.states.get(entity_id)
+        assert state.attributes["device_class"] == "data_size"
+        assert state.attributes["state_class"] == "total_increasing"
+        assert state.attributes["unit_of_measurement"] == "GB"
+        assert float(state.state) == expected
+
+    fake_client.mesh.traffic[WLAN] = (0, 0)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert float(hass.states.get(received).state) == 0
+    assert float(hass.states.get(sent).state) == 0
+
+    fake_client.mesh.traffic.clear()
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(received).state == "unavailable"
+    assert hass.states.get(sent).state == "unavailable"
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(received).state == "unavailable"
+    assert hass.states.get(sent).state == "unavailable"
+
+
 async def test_access_profile_select_lists_the_profiles_and_sets_one(hass, fake_client, entry):
     await _setup(hass, entry)
     entity_id = "select.fritz_020000000003_access_profile"

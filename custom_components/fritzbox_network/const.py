@@ -265,6 +265,8 @@ KEY_GUEST = "guest"
 KEY_SIGNAL_STRENGTH = "signal_strength"
 KEY_LINK_RATE_DOWNLOAD = "link_rate_download"
 KEY_LINK_RATE_UPLOAD = "link_rate_upload"
+KEY_WAN_BYTES_RECEIVED = "wan_bytes_received"
+KEY_WAN_BYTES_SENT = "wan_bytes_sent"
 KEY_WLAN_BAND = "wlan_band"
 KEY_SSID = "ssid"
 

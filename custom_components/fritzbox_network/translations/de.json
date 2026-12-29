@@ -260,6 +260,12 @@
       "link_rate_upload": {
         "name": "Link-Rate Upload"
       },
+      "wan_bytes_received": {
+        "name": "WAN-Bytes empfangen"
+      },
+      "wan_bytes_sent": {
+        "name": "WAN-Bytes gesendet"
+      },
       "ssid": {
         "name": "Netzwerkname (SSID)"
       },

@@ -128,6 +128,7 @@ The box itself and its **repeaters** are never filtered.
 | Binary sensor | Guest network | on for guest devices only | Diagnostic |
 | Sensor | Signal strength | off | in dBm, Wi-Fi devices only; how the access point sees the device |
 | Sensor | Link rate download / upload | off | in Mbit/s, from the device's point of view |
+| Sensor | WAN bytes received / sent | off | internet traffic the box counts for the device, in GB. A fallen counter (for example after a restart of the box) starts anew. Diagnostic; created once the box counts for the device |
 | Sensor | Wi-Fi band | off | 2.4 / 5 / 6 GHz |
 | Sensor | Network name (SSID) | off | |
 
