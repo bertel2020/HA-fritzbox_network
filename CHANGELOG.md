@@ -21,6 +21,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - **Panel: UI-Kosmetik**
   - Kopfleiste: Die Zahl neuer Nachrichten am Reiter „Telefon“ überdeckt den Anfang des Namens nicht mehr.
 
+## 1.31.1 - 2026-12-28
+
+### Neu
+
+- **WAN Bytes**
+  - WAN traffic je Gerät als Sensor einstellbar über das UI
+
 ## 1.31.0 – 2026-12-23
 
 ### Neu
