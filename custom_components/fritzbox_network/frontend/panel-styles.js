@@ -1643,9 +1643,9 @@ export const PANEL_CSS = `
   .nb svg.i { width: 11px; height: 11px; stroke-width: 2.4; }
   .nb[data-s="box"] svg.i { width: 17px; height: 17px; stroke-width: 2; }
   .nb[data-s="free"] b { font-weight: 400; }
-  .nb[data-s="fix"], .nb[data-s="box"] { background: var(--fixed); color: var(--on-fixed); }
+  .nb[data-s="fix"], .nb[data-s="box"], .nb[data-s="vpn"] { background: var(--fixed); color: var(--on-fixed); }
   .nb[data-s="dyn"] { background: var(--accent); color: var(--on-accent); }
-  .nb[data-s="offfix"] { background: var(--surface); border-color: var(--fixed); color: var(--fixed); }
+  .nb[data-s="offfix"], .nb[data-s="offvpn"] { background: var(--surface); border-color: var(--fixed); color: var(--fixed); }
   .nb[data-s="off"] { background: var(--surface); border-color: var(--accent); color: var(--accent-hover); }
   .nb[data-s="plan"], .nb[data-s="hold"], .nb[data-s="ext"] { background: var(--surface); border: 1.5px dashed var(--muted); color: var(--neutral-text); }
   .nb[data-s="res"] { background: var(--surface); border: 1.5px dashed var(--fixed); color: var(--fixed); }

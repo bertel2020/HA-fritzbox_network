@@ -7,6 +7,7 @@ import { ic } from "./icons.js";
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { fill } from "./texts.js";
 import { whenText } from "./panel-network.js";
+import { vpnState } from "./panel-vpn.js";
 
 export const BLOCK_COLORS = ["--b1", "--b2", "--b3", "--b4", "--b5"];
 export const FILTERS = ["all", "fix", "dyn", "plan", "free", "online", "offline"];
@@ -107,10 +108,11 @@ export function fixedTodo(clients, nodes, known) {
  * with their state, the numbers for the tiles, the zones and the hints. `block` ("192.168.7.0")
  * picks the block of a larger network; without it, or outside the network, it is the one of the box.
  * The DHCP range counts for the whole network, whichever block is shown.
- * `fixed` is {mac: {fixed} | null}, filled while the page reads the reservations.
+ * `fixed` is {mac: {fixed} | null}, filled while the page reads the reservations. `vpn` are the
+ * WireGuard connections: the box gives each device that dials in an address of the network for good.
  * Returns null where the box does not tell its network.
  */
-export function addressModel({ network, clients, nodes, fixed, own, block, older }) {
+export function addressModel({ network, clients, nodes, fixed, own, block, older, vpn }) {
   const mask = ipToInt(network?.mask);
   const prefix = prefixOf(network?.mask);
   const gateway = ipToInt(network?.gateway);
@@ -182,6 +184,19 @@ export function addressModel({ network, clients, nodes, fixed, own, block, older
     if (everyone.has(at)) twins.set(at, [everyone.get(at), device]);
     else everyone.set(at, device);
   }
+  // the box does not list the devices of WireGuard, but their addresses are taken, connected or not
+  for (const connection of vpn ?? []) {
+    if (connection.kind !== "device") continue;
+    for (const net of String(connection.remote_net ?? "").split(",")) {
+      const [ip, bits] = net.trim().split("/");
+      const at = ipToInt(ip);
+      if (bits !== "32" || !inNetwork(at) || at === gateway || everyone.has(at)) continue;
+      everyone.set(at, {
+        n: at & 255, at, ip, mac: null, id: null, name: connection.name, vendor: null, online: Boolean(connection.connected),
+        lastOnline: null, linkType: "vpn", band: null, port: null, kind: "vpn", fixedKnown: true, vpn: connection,
+      });
+    }
+  }
   if (inNetwork(gateway) && !everyone.has(gateway)) {
     everyone.set(gateway, {
       n: gateway & 255, at: gateway, ip: network.gateway, mac: master?.mac ?? null, id: null, name: master?.name ?? "FRITZ!Box",
@@ -218,6 +233,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block, older
     const d = devices.get(n);
     let state = "free";
     if (!inNet) state = "na";
+    else if (d?.vpn) state = d.online ? "vpn" : "offvpn";
     else if (d) state = d.kind === "box" ? "box" : d.kind === "fix" ? (d.online ? "fix" : "offfix") : d.online ? "dyn" : "off";
     const entry = inNet ? (entryAt.get(n) ?? null) : null;
     if (inNet && !d) {
@@ -278,7 +294,7 @@ export function addressModel({ network, clients, nodes, fixed, own, block, older
     usable: usable.length,
     used: used.length,
     online: used.filter((c) => c.device.online).length,
-    fixed: used.filter((c) => c.device.kind === "fix" || c.device.kind === "box").length,
+    fixed: used.filter((c) => c.device.kind !== "dyn").length,
     reservedFree: cells.filter((c) => c.state === "res" || c.state === "hold" || c.state === "ext").length,
     poolSize,
     poolUsed,
@@ -345,7 +361,7 @@ export function addressHints(m, { fixedKnown }) {
     if (!m.devices.has(n)) hints.push({ id: `res:${n}${inBlock}`, level: "warn", key: "reserved", values: { ip: at(n) }, n });
   }
   for (const cell of m.cells) {
-    if (cell.entry?.kind === "hold" && cell.device) {
+    if (cell.entry?.kind === "hold" && cell.device && !cell.device.vpn) {
       hints.push({ id: `entry:${cell.n}${inBlock}`, level: "warn", key: "entryConflict", values: { ip: at(cell.n), entry: cell.entry.name || at(cell.n), name: cell.device.name }, n: cell.n });
     }
   }
@@ -418,7 +434,7 @@ export function poolChange(m, first, last) {
     size,
     used: devices.filter(inside).length,
     outside: dynamic.filter((d) => !inside(d)),
-    fixedInside: devices.filter((d) => d.kind === "fix" && inside(d)),
+    fixedInside: devices.filter((d) => d.kind !== "dyn" && inside(d)),
     dynamic: dynamic.length,
     tooSmall: size < dynamic.length,
     same: Boolean(m.pool && a === m.pool.start && b === m.pool.end),
@@ -553,7 +569,7 @@ export function matches(m, cell, ctx) {
   const ok = {
     all: true,
     dyn: cell.state === "dyn" || cell.state === "off",
-    fix: ["fix", "offfix", "box"].includes(cell.state),
+    fix: ["fix", "offfix", "box", "vpn", "offvpn"].includes(cell.state),
     plan: Boolean(cell.entry),
     online: Boolean(d?.online),
     offline: Boolean(d && !d.online),
@@ -562,7 +578,7 @@ export function matches(m, cell, ctx) {
   if (!ok) return false;
   const wanted = query.trim().toLowerCase();
   if (!wanted) return true;
-  const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""} ${oldNames(cell.old, own)}`;
+  const hay = `${m.baseText}${cell.n} ${d ? (own.names[d.mac] ?? d.name) : ""} ${d?.name ?? ""} ${d?.vendor ?? ""} ${d?.vpn ? "WireGuard" : ""} ${own.notes[`${m.baseText}${cell.n}`] ?? ""} ${cell.entry?.name ?? ""} ${cell.entry?.note ?? ""} ${oldNames(cell.old, own)}`;
   return hay.toLowerCase().includes(wanted);
 }
 
@@ -593,7 +609,7 @@ export function elsewhere(m, own, query) {
   for (const d of m.everyone.values()) {
     if (blockStart(d.at) === m.base) continue;
     const name = own.names?.[d.mac] || d.name;
-    if (`${d.ip} ${name} ${d.name} ${d.vendor ?? ""} ${own.notes?.[d.ip] ?? ""}`.toLowerCase().includes(q)) found.push({ ip: d.ip, net: intToIp(blockStart(d.at)), n: d.at & 255, name });
+    if (`${d.ip} ${name} ${d.name} ${d.vendor ?? ""} ${d.vpn ? "WireGuard" : ""} ${own.notes?.[d.ip] ?? ""}`.toLowerCase().includes(q)) found.push({ ip: d.ip, net: intToIp(blockStart(d.at)), n: d.at & 255, name });
   }
   for (const [at, old] of m.formerly) {
     if (blockStart(at) === m.base) continue;
@@ -663,6 +679,7 @@ function detailDialog(m, ctx) {
 }
 
 export function linkText(d, t) {
+  if (d.vpn) return "WireGuard";
   if (d.linkType === "lan") return d.port ? `LAN ${d.port}` : "LAN";
   if (d.linkType === "wlan") return `WLAN${d.band ? ` ${t.addr.bands[d.band] ?? d.band}` : ""}`;
   return "";
@@ -683,7 +700,7 @@ function ownFields(m, n, d, own, t) {
 function entryInfo(m, cell, a) {
   const e = cell.entry;
   const range = e.from === e.to ? `.${e.from}` : `.${e.from} – .${e.to}`;
-  const conflict = e.kind === "hold" && cell.device ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${escapeHtml(fill(a.entries.conflict, { entry: e.name || range, name: cell.device.name }))}</span></span></div>` : "";
+  const conflict = e.kind === "hold" && cell.device && !cell.device.vpn ? `<div class="ahint warn flat"><span class="hbody"><span aria-hidden="true">⚠</span><span>${escapeHtml(fill(a.entries.conflict, { entry: e.name || range, name: cell.device.name }))}</span></span></div>` : "";
   const id = escapeHtml(String(e.id));
   return `<div class="entryinfo"><span class="label">${escapeHtml(a.entries.title)}</span>
     <div><b>${escapeHtml(e.name || a.nobody)}</b> <span class="badge ${{ plan: "ok", hold: "warn", ext: "" }[e.kind]}">${escapeHtml(a.states[e.kind])}</span> <span class="mono muted">${escapeHtml(range)}</span></div>
@@ -691,12 +708,28 @@ function entryInfo(m, cell, a) {
     <div class="actions"><button class="btn" data-aentry="edit" data-aid="${id}" data-k="entry-edit">${escapeHtml(a.entries.edit)}</button><button class="btn" data-aentry="del" data-aid="${id}" data-k="entry-del">${escapeHtml(a.entries.delete)}</button></div></div>`;
 }
 
+/** The address of a WireGuard connection: whose it is, whether the tunnel stands, and the way to the VPN page. */
+function vpnDetail(m, ctx, entryBlock) {
+  const { t, own, sel, now } = ctx;
+  const a = t.addr;
+  const d = m.cells[sel].device;
+  const { since } = d.vpn;
+  const state = vpnState(d.vpn);
+  return `<h2><span class="mono">${escapeHtml(d.ip)}</span> <span class="badge ${state === "up" ? "ok" : ""}">${escapeHtml(t.vpnPage.state[state])}</span></h2>
+    <div class="big">${escapeHtml(d.name)}</div><div class="muted">${escapeHtml(a.vpn.link)}</div>
+    <dl><dt>${escapeHtml(a.kind)}</dt><dd><span class="badge fix">${escapeHtml(a.vpn.kind)}</span></dd><dt>${escapeHtml(a.area)}</dt><dd>${escapeHtml(areaOf(m, sel, a))}</dd>
+      ${since ? `<dt>${escapeHtml(a.vpn.since)}</dt><dd>${escapeHtml(whenText(new Date(since * 1000).toISOString(), now, t))}</dd>` : ""}</dl>
+    <p class="muted">${escapeHtml(a.vpn.note)}</p>${entryBlock}${ownFields(m, sel, null, own, t)}
+    <div class="actions"><button class="btn p" data-avpn="1" data-k="open-vpn">${escapeHtml(a.vpn.open)}</button></div>
+    <p class="soon">${escapeHtml(a.vpn.ownHint)}</p>`;
+}
+
 function detail(m, ctx) {
   const { t, own, sel, now } = ctx;
   const a = t.addr;
   const badge = (cls, text) => `<span class="badge ${cls}">${escapeHtml(text)}</span>`;
   if (sel === null || !m.cells[sel]) {
-    const rows = ["dyn", "fix", "off", "offfix", "plan", "hold", "ext", "free"]
+    const rows = ["dyn", "fix", "off", "offfix", "vpn", "offvpn", "plan", "hold", "ext", "free"]
       .map((s) => `<dt>${escapeHtml(a.states[s])}</dt><dd>${m.cells.filter((c) => c.state === s).length}</dd>`)
       .join("");
     return `<h2>${escapeHtml(a.pick)}</h2><p class="muted">${escapeHtml(a.pickHint)}</p><span class="label spaced">${escapeHtml(a.sameState)}</span><dl>${rows}</dl>`;
@@ -720,6 +753,7 @@ function detail(m, ctx) {
     return `<h2><span class="mono">${ip}</span> ${head}</h2>${twins}${plain}${older}${entryBlock}
       ${cell.state === "na" ? "" : ownFields(m, sel, null, own, t)}${actions}`;
   }
+  if (d.vpn) return vpnDetail(m, ctx, entryBlock);
   const fixed = d.kind !== "dyn";
   const where = areaOf(m, sel, a);
   const seen = d.online ? t.nowText : whenText(d.lastOnline, now, t);
@@ -839,14 +873,14 @@ export function layoutOf(width = 1280, view) {
 }
 
 /**
- * The page. ctx: { t, language, now, width, addr, clients, nodes, canWrite } with width that of the panel and addr the state of the page: { status, network,
+ * The page. ctx: { t, language, now, width, addr, clients, nodes, vpn, canWrite } with width that of the panel and addr the state of the page: { status, network,
  * own, fixed, filter, query, view, sel, block, blockMessage, progress }.
  */
 export function renderAddresses(ctx) {
   const { t, addr, clients, nodes } = ctx;
   const a = t.addr;
   const all = addr.own ?? emptyOwn();
-  const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block, older: ctx.older }) : null;
+  const model = addr.status === "ready" ? addressModel({ network: addr.network, clients, nodes, fixed: addr.fixed, own: all, block: addr.block, older: ctx.older, vpn: ctx.vpn }) : null;
   // the entries and groups of the block shown; without a network there are none to sort into blocks
   const own = model ? ownOfBlock(all, model.base, model.home) : all;
   const back = `<div class="phead"><div class="pheadrow">${ctx.subTabs ?? ""}<h1 id="dtitle" tabindex="-1" class="sr">${escapeHtml(a.title)}</h1>

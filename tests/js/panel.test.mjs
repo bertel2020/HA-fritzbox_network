@@ -3764,3 +3764,127 @@ test("a count of one is told in the singular on the address page", () => {
     assert.match(sheet, language === "de" ? />1 Adresse</ : />1 address</);
   }
 });
+
+// the WireGuard connections as the panel gets them; the box gives each device an address behind the DHCP range
+const tunnel = (n, name, more = {}) => ({ key: name, uid: name, name, kind: "device", enabled: true, connected: false, since: null, remote_net: `192.168.79.${n}/32`, ...more });
+const tunnels = [
+  tunnel(201, "Phone <away>", { connected: true, since: NOW / 1000 - 7200, remote_net: "192.168.79.201/32,fd00::1/128" }),
+  tunnel(202, "Laptop"),
+  tunnel(203, "Tablet", { enabled: false }),
+  tunnel(0, "Parents", { kind: "site", connected: true, remote_net: "192.168.20.0/24" }),
+  tunnel(0, "Nothing", { remote_net: null }),
+];
+const wgPage = (more = {}, width = 1200, words = t, language = "de") => {
+  const addr = { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null, blockMessage: "", progress: null, ...more };
+  return addresses.renderAddresses({ t: words, language, now: NOW, width, addr, clients: lan.clients, nodes: lan.nodes, vpn: tunnels });
+};
+
+test("the address of a WireGuard connection is taken, also while the tunnel is down or switched off", () => {
+  const before = addresses.addressModel(lan);
+  const m = addresses.addressModel({ ...lan, vpn: tunnels });
+  assert.deepEqual([201, 202, 203, 204].map((n) => m.cells[n].state), ["vpn", "offvpn", "offvpn", "free"]);
+  assert.equal(m.cells[201].device.name, "Phone <away>");
+  assert.equal(m.used, before.used + 3);
+  assert.equal(m.free, before.free - 3);
+  assert.equal(m.fixed, before.fixed + 3);
+  assert.equal(m.online, before.online + 1);
+  assert.equal(addresses.addressModel({ ...lan, vpn: null }).used, before.used);
+});
+
+test("a WireGuard address is never offered as the next free one", async () => {
+  const { zoneStats } = await import(`${base}panel-address-head.js`);
+  const m = addresses.addressModel({ ...lan, vpn: [...tunnels, tunnel(100, "Inside")] });
+  assert.equal(zoneStats(m, m.zones.find((z) => z.id === "high")).next, 204);
+  assert.equal(m.firstFree, 101);
+});
+
+test("a link between two sites and an address outside the network take nothing", () => {
+  const before = addresses.addressModel(lan);
+  const vpn = [tunnel(0, "Site", { kind: "site", remote_net: "192.168.79.210/32" }), tunnel(0, "Net", { remote_net: "192.168.79.0/24" }), tunnel(0, "Far", { remote_net: "10.0.0.5/32" }), tunnel(0, "Junk", { remote_net: "x/32,," })];
+  assert.equal(addresses.addressModel({ ...lan, vpn }).used, before.used);
+});
+
+test("a device the box lists keeps its address against a WireGuard connection", () => {
+  const m = addresses.addressModel({ ...lan, vpn: [tunnel(150, "Tunnel"), tunnel(1, "Box?")] });
+  assert.equal(m.cells[150].device.name, "Wallbox");
+  assert.equal(m.cells[1].state, "box");
+  assert.equal(m.duplicates.size, 0);
+});
+
+test("an own entry on a WireGuard address stays and raises no warning", () => {
+  const own = { ...lan.own, entries: [{ id: 7, name: "By hand", from: 201, to: 201, kind: "hold", note: "mine" }] };
+  const m = addresses.addressModel({ ...lan, own, vpn: tunnels });
+  assert.equal(m.cells[201].state, "vpn");
+  const keys = addresses.addressHints(m, { fixedKnown: true }).map((h) => h.key);
+  assert.ok(!keys.includes("entryConflict"));
+  const html = wgPage({ own, sel: 201 });
+  assert.match(html, /By hand/);
+  assert.doesNotMatch(html, /reserviert diese Adresse/);
+});
+
+test("the filters and the search find the WireGuard addresses", () => {
+  const m = addresses.addressModel({ ...lan, vpn: tunnels });
+  const pick = (filter, query = "") => m.cells.filter((c) => c.n > 200 && c.n < 250 && addresses.matches(m, c, { filter, query, own: lan.own })).map((c) => c.n);
+  assert.deepEqual(pick("fix"), [201, 202, 203]);
+  assert.deepEqual(pick("online"), [201]);
+  assert.deepEqual(pick("offline"), [202, 203]);
+  assert.deepEqual(pick("all", "laptop"), [202]);
+  assert.deepEqual(pick("all", "wireguard"), [201, 202, 203]);
+});
+
+test("map, legend and tooltip show a WireGuard address with its shield", () => {
+  const html = wgPage();
+  assert.match(html, /<span class="nb" data-s="vpn"><b>201<\/b><svg/);
+  assert.match(html, /<span class="nb" data-s="offvpn"><b>202<\/b><svg/);
+  assert.match(html, /<i class="nb mini" data-s="vpn"><svg[^]*?<\/i>WireGuard<\/span>/);
+  assert.match(html, /aria-label="192\.168\.79\.202, Laptop, WireGuard, nicht verbunden"/);
+  const none = addresses.renderAddresses({ t, language: "de", now: NOW, width: 1200, addr: { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed, filter: "all", query: "", view: "map", sel: null }, clients: lan.clients, nodes: lan.nodes });
+  assert.doesNotMatch(none.slice(none.indexOf("nlegend"), none.indexOf("</section>", none.indexOf("nlegend"))), /WireGuard/);
+  const m = addresses.addressModel({ ...lan, vpn: tunnels });
+  const tip = (n) => addressMap.tooltipHtml(m, lan.own, n, t, NOW);
+  assert.match(tip(201), /<b>Phone &lt;away&gt;<\/b><small>WireGuard · Verbunden<\/small>/);
+  assert.match(tip(202), /WireGuard · Ein, nicht verbunden/);
+  assert.match(tip(203), /WireGuard · Aus/);
+});
+
+test("the list names the WireGuard connection and its state", () => {
+  const html = wgPage({ view: "list" });
+  const row = (n) => new RegExp(`<tr class="nrow[^"]*" data-aip="${n}"[^]*?</tr>`).exec(html)[0];
+  assert.match(row(201), /Phone &lt;away&gt;[^]*WireGuard[^]*Verbunden/);
+  assert.match(row(202), /Ein, nicht verbunden/);
+  assert.match(row(203), /Aus</);
+  assert.doesNotMatch(row(202), /zuletzt/);
+});
+
+test("the chosen WireGuard address tells its connection and leads to the VPN page", () => {
+  const html = wgPage({ sel: 201 });
+  assert.match(html, /Phone &lt;away&gt;/);
+  assert.match(html, /<dt>Verbunden seit<\/dt><dd>/);
+  assert.match(html, /data-avpn="1"/);
+  // it has no MAC, so no display name of its own can be kept for it
+  assert.doesNotMatch(html, /id="a-alias"|<dt>MAC<\/dt>/);
+  assert.doesNotMatch(wgPage({ sel: 202 }), /Verbunden seit/);
+  assert.match(wgPage({ sel: 201 }, 1200, texts.panelTexts("en"), "en"), /<dt>Connected since<\/dt>/);
+});
+
+test("a new DHCP range over a WireGuard address says so", () => {
+  const m = addresses.addressModel({ ...lan, vpn: tunnels });
+  const change = addresses.poolChange(m, "100", "202");
+  assert.ok(change.fixedInside.map((d) => d.name).includes("Laptop"));
+  assert.ok(!change.outside.some((d) => d.vpn));
+});
+
+test("the export has the WireGuard addresses as fixed ones", () => {
+  const m = addresses.addressModel({ ...lan, vpn: tunnels });
+  const row = exporter.addressRows(m, lan.own, t, {}).find((r) => r.n === 202);
+  assert.deepEqual([row.kind, row.name, row.link, row.online, row.mac], ["fixed", "Laptop", "WireGuard", false, ""]);
+  const sheet = exporter.printSheet({ m, own: lan.own, t, language: "de", opts: { map: true, mac: true, poolNames: false }, now: new Date() });
+  assert.match(sheet, /<span class="cell fix" >202<\/span>/);
+  assert.match(sheet, /<td class="nm">Laptop<\/td><td><span class="tag fix">/);
+});
+
+test("the address page of the panel gets the WireGuard connections of the box", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { data: { clients: lan.clients, nodes: lan.nodes, vpn: tunnels }, addr: { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed } };
+  assert.equal(p._addressModel().cells[201].state, "vpn");
+});

@@ -6,6 +6,11 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Panel: WireGuard on the Addresses page** ([#20](https://github.com/bertel2020/HA-fritzbox_network/issues/20))
+  - Addresses the box has given to WireGuard connections count as taken, even while the connection is down or switched off. They are no longer offered as the next free address.
+  - Map, names and list show them as a fixed address with a shield icon and the name of the connection; search, filters and export include them.
+  - The chosen address tells the state of the connection and leads to the VPN page with "Open VPN".
+  - An entry of your own on such an address stays and is shown below.
 - **Panel: UI polish**
   - Header: The number of new messages on the "Phone" tab no longer covers the beginning of its name.
 

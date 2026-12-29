@@ -5,7 +5,7 @@ import { blockPicker, displayName, elsewhere, matches, oldNames, poolText } from
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
 
-const FIXED_STATES = ["fix", "offfix", "box"];
+const FIXED_STATES = ["fix", "offfix", "box", "vpn", "offvpn"];
 const HELD_STATES = ["res", "plan", "hold", "ext"];
 const MAX_BLOCK_BUTTONS = 8;
 

@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **Panel: WireGuard auf der Adressen-Seite** ([#20](https://github.com/bertel2020/HA-fritzbox_network/issues/20))
+  - Adressen, die die Box WireGuard-Verbindungen zugeteilt hat, gelten als belegt, auch wenn die Verbindung getrennt oder abgeschaltet ist. Sie werden nicht mehr als nächste freie Adresse vorgeschlagen.
+  - Karte, Namen und Liste zeigen sie als feste Adresse mit Schild-Symbol und dem Namen der Verbindung; Suche, Filter und Export beziehen sie ein.
+  - Die gewählte Adresse nennt den Zustand der Verbindung und führt mit „VPN öffnen“ zur VPN-Seite.
+  - Ein eigener Eintrag auf einer solchen Adresse bleibt erhalten und steht darunter.
 - **Panel: UI-Kosmetik**
   - Kopfleiste: Die Zahl neuer Nachrichten am Reiter „Telefon“ überdeckt den Anfang des Namens nicht mehr.
 

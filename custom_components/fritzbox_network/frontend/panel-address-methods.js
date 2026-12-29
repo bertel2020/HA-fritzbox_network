@@ -8,6 +8,7 @@ import { BLOCK_COLORS, ENTRY_KINDS, addressClients, addressModel, checkBlock, fi
 import { openDialog, showToast } from "./panel-dialogs.js";
 import { addressRows, fileName, printSheet, toCsv, toJson } from "./panel-export.js";
 import { tooltipHtml } from "./panel-address-map.js";
+import { pageHash } from "./shared.js";
 import { fill } from "./texts.js";
 
 export class AddressMethods {
@@ -31,6 +32,7 @@ export class AddressMethods {
         nodes: this._state.data?.nodes ?? [],
         canWrite: Boolean(this._state.data?.can_write),
         older: this._state.oldAddr?.rows,
+        vpn: this._state.data?.vpn,
         subTabs: this._subTabs("addresses"),
       })
     );
@@ -395,6 +397,9 @@ export class AddressMethods {
       this._renderAddresses();
       this.shadowRoot.querySelector("#a-en")?.focus();
       return true;
+    } else if (ds.avpn) {
+      globalThis.location.hash = pageHash("vpn");
+      return true;
     } else if (ds.aentry === "close") {
       this._closeEntry();
       return true;
@@ -544,7 +549,7 @@ export class AddressMethods {
   /** The model of the page as the clients and the box say it now. */
   _addressModel() {
     const addr = this._state.addr;
-    return addressModel({ network: addr.network, clients: this._addressClients(), nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block, older: this._state.oldAddr?.rows });
+    return addressModel({ network: addr.network, clients: this._addressClients(), nodes: this._state.data?.nodes ?? [], fixed: addr.fixed, own: addr.own ?? emptyOwn(), block: addr.block, older: this._state.oldAddr?.rows, vpn: this._state.data?.vpn });
   }
 
   /** The entries and groups of the block shown. */

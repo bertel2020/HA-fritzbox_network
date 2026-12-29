@@ -4,11 +4,13 @@ import { tileHtml } from "./panel-address-map.js";
 import { SORT_KEYS, blockOf, displayName, freeRuns, linkText, matches, oldNames, sortCells } from "./panel-addresses.js";
 import { ic } from "./icons.js";
 import { whenText } from "./panel-network.js";
+import { vpnState } from "./panel-vpn.js";
 import { escapeHtml } from "./shared.js";
 import { fill } from "./texts.js";
 
 function statusCell(d, a, t, now) {
   if (!d) return "–";
+  if (d.vpn) return `<span class="st${d.online ? " on" : ""}"><i class="dot${d.online ? " on" : ""}"></i>${escapeHtml(t.vpnPage.state[vpnState(d.vpn)])}</span>`;
   if (d.online) return `<span class="st on"><i class="dot on"></i>${escapeHtml(a.online)}</span>`;
   return `<span class="st"><i class="dot"></i>${escapeHtml(a.offline)}<small>${escapeHtml(fill(a.lastSeen, { when: whenText(d.lastOnline, now, t) }))}</small></span>`;
 }

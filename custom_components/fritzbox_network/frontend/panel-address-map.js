@@ -4,9 +4,10 @@ import { ic } from "./icons.js";
 import { blockOf, displayName, matches, oldNames } from "./panel-addresses.js";
 import { escapeHtml } from "./shared.js";
 import { whenText } from "./panel-network.js";
+import { vpnState } from "./panel-vpn.js";
 import { fill } from "./texts.js";
 
-const ENTRY_ICON = { plan: "clock", hold: "lock", ext: "eyeOff" };
+const ENTRY_ICON = { plan: "clock", hold: "lock", ext: "eyeOff", vpn: "shield", offvpn: "shield" };
 
 /**
  * The tile of an address: its number, the icon of an entry, and what is put in. The box has an icon in
@@ -42,13 +43,14 @@ function gapHtml(n, cols, inRange, own) {
   return `<span class="gap${cls}">${line}</span>`;
 }
 
-function legendHtml(a, preview) {
+function legendHtml(m, a, preview) {
   const lg = a.legend;
   const mini = (state) => `<i class="nb mini" data-s="${state}">${ENTRY_ICON[state] ? ic(ENTRY_ICON[state]) : ""}</i>`;
   return [
     [mini("fix"), lg.online],
     [mini("offfix"), lg.offline],
     ['<i class="lp"></i>', preview ? lg.poolPreview : lg.pool],
+    ...(m.cells.some((c) => c.device?.vpn) ? [[mini("vpn"), "WireGuard"]] : []),
     [mini("plan"), a.badges.plan],
     [mini("hold"), a.badges.hold],
     [mini("ext"), a.badges.ext],
@@ -71,8 +73,8 @@ export function tooltipHtml(m, own, n, t, now) {
   const old = cell.old ? fill(a.oldAt, { name: oldNames(cell.old, own) }) : "";
   const what = d ? displayName(d, own) : cell.entry ? cell.entry.name || a.states[cell.state] : old && cell.state !== "na" ? old : a.states[cell.state];
   const sub = [
-    d ? (d.kind === "box" ? "" : d.kind === "dyn" ? a.kindDynamicShort : a.kindFixedShort) : cell.entry?.name ? a.states[cell.state] : "",
-    d ? (d.online ? a.online : `${a.offline}, ${fill(a.lastSeen, { when: whenText(d.lastOnline, now, t) })}`) : "",
+    d?.vpn ? "WireGuard" : d ? (d.kind === "box" ? "" : d.kind === "dyn" ? a.kindDynamicShort : a.kindFixedShort) : cell.entry?.name ? a.states[cell.state] : "",
+    d?.vpn ? t.vpnPage.state[vpnState(d.vpn)] : d ? (d.online ? a.online : `${a.offline}, ${fill(a.lastSeen, { when: whenText(d.lastOnline, now, t) })}`) : "",
     d ? old : "",
     cell.pool ? a.tipPool : "",
     group ? fill(a.inBlock, { name: group.name }) : "",
@@ -141,5 +143,5 @@ export function mapHtml(m, ctx, { cols, names }) {
     .join("");
   const label = fill(a.gridLabel, { from: `${m.baseText}0`, to: `${m.baseText}255` });
   return `<div class="nmap${names ? " names" : ""}${preview ? " draft" : ""}" style="--c:${cols}" role="group" aria-label="${escapeHtml(label)}">${rows}</div>
-    <div class="nlegend">${legendHtml(a, preview)}</div>`;
+    <div class="nlegend">${legendHtml(m, a, preview)}</div>`;
 }

@@ -220,7 +220,7 @@ function stat(label, value, sub) {
 function roleOf(cell) {
   const d = cell.device;
   if (cell.state === "na") return "na";
-  if (d) return d.kind === "box" ? "box" : d.kind === "fix" ? "fix" : "dyn";
+  if (d) return d.kind === "box" ? "box" : d.kind === "dyn" ? "dyn" : "fix";
   if (["res", "plan", "hold", "ext"].includes(cell.state)) return cell.state;
   return cell.pool ? "poolfree" : "free";
 }
