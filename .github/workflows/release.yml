@@ -82,6 +82,10 @@ jobs:
           # have the file) gets it too.
           git show origin/main:.github/release-footer.md >> notes.md
 
+      - name: Verify bilingual release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 .github/check_release.py "$VERSION" --notes notes.md
       - name: Determine release title
         id: title
         env:
