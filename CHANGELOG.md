@@ -1,13 +1,14 @@
 # Änderungsverlauf
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
-## 1.31.2 - 2026-12-29
+
+## 1.32.0 – 2026-12-29
 
 ### Neu
 
-- **WAN Bytes**
-  - WAN traffic je Gerät als Sensor einstellbar über das UI
-
+- **WAN-Datenmenge je Gerät** ([#21](https://github.com/bertel2020/HA-fritzbox_network/pull/21), Dank an Marvin Klose)
+  - Neue Sensoren „WAN-Bytes empfangen“ und „WAN-Bytes gesendet“ mit der Internet-Datenmenge, die die Box für das Gerät zählt.
+  - Standardmäßig deaktiviert; einschalten lassen sie sich auf der Geräteseite im Panel oder in Home Assistant.
 
 ## 1.31.1 – 2026-12-29
 
@@ -20,13 +21,6 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Ein eigener Eintrag auf einer solchen Adresse bleibt erhalten und steht darunter.
 - **Panel: UI-Kosmetik**
   - Kopfleiste: Die Zahl neuer Nachrichten am Reiter „Telefon“ überdeckt den Anfang des Namens nicht mehr.
-
-## 1.31.1 - 2026-12-28
-
-### Neu
-
-- **WAN Bytes**
-  - WAN traffic je Gerät als Sensor einstellbar über das UI
 
 ## 1.31.0 – 2026-12-23
 

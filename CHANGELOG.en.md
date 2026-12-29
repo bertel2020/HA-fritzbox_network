@@ -2,12 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
-## 1.31.2 - 2026-12-29
+## 1.32.0 – 2026-12-29
 
-### Added
+### New
 
-- **WAN Bytes**
-  - WAN traffic per device sensor with toggle on the UI
+- **WAN traffic per device** ([#21](https://github.com/bertel2020/HA-fritzbox_network/pull/21), thanks to Marvin Klose)
+  - New sensors "WAN bytes received" and "WAN bytes sent" with the internet traffic the box counts for the device.
+  - Disabled by default; they can be enabled on the device page of the panel or in Home Assistant.
 
 ## 1.31.1 – 2026-12-29
 

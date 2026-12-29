@@ -70,6 +70,12 @@
       "link_rate_upload": {
         "default": "mdi:upload-network"
       },
+      "wan_bytes_received": {
+        "default": "mdi:download"
+      },
+      "wan_bytes_sent": {
+        "default": "mdi:upload"
+      },
       "wlan_band": {
         "default": "mdi:wifi"
       },

@@ -128,6 +128,7 @@ Die Box selbst und ihre **Repeater** sind nie gefiltert.
 | Binärsensor | Gastnetz | nur für Gastgeräte an | Diagnose |
 | Sensor | Signalstärke | aus | in dBm, nur für WLAN-Geräte; die Sicht des Access Points auf das Gerät |
 | Sensor | Link-Rate Download / Upload | aus | in Mbit/s, aus der Sicht des Geräts |
+| Sensor | WAN-Bytes empfangen / gesendet | aus | Internet-Datenmenge, die die Box für das Gerät zählt, in GB. Fällt der Zähler (etwa nach einem Neustart der Box), beginnt er neu. Diagnose; entsteht, sobald die Box für das Gerät zählt |
 | Sensor | WLAN-Band | aus | 2,4 / 5 / 6 GHz |
 | Sensor | Netzwerkname (SSID) | aus | |
 

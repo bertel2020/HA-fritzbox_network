@@ -470,9 +470,7 @@ def _wan_byte_sensors(
             for key in keys
         ):
             return None
-    return [
-        FritzNetworkWanBytes(coordinator, host, key, index) for index, key in enumerate(keys)
-    ]
+    return [FritzNetworkWanBytes(coordinator, host, key, index) for index, key in enumerate(keys)]
 
 
 class FritzNetworkWanBytes(FritzNetworkClientEntity, SensorEntity):
