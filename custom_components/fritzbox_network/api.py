@@ -11,6 +11,7 @@ Per poll the client reads two documents, never one request per host:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import contextlib
 import hashlib
 import http.client
@@ -71,6 +72,7 @@ from .models import (
     parse_rights,
     port_rule_key,
 )
+from .wifi_channel import BOX_BANDS, FIELD, channel_form, with_channel
 from .wifi_environment import parse_environment
 from .wifi_qr import security_of, wifi_qr_png
 
@@ -96,6 +98,19 @@ def _login_xml(text: str) -> ET.Element:
 
 class _PageRefusedError(requests.HTTPError):
     """The web interface refuses a page to a session it has just opened: the user lacks a right."""
+
+
+class ChannelError(Exception):
+    """A radio channel was not set or a search not started.
+
+    ``code`` is "not_changeable" (then ``reason`` says why, as ``channel_form`` does),
+    "confirmation" (the box asks for a second factor), "not_confirmed" or "busy".
+    """
+
+    def __init__(self, code: str, reason: str | None = None) -> None:
+        super().__init__(f"{code}: {reason}" if reason else code)
+        self.code = code
+        self.reason = reason
 
 
 class _RedactSecrets(logging.Filter):
@@ -169,6 +184,11 @@ REQUEST_TIMEOUT = 10
 LIST_READ_TIMEOUT = 60
 # the Wi-Fi environment: 6 s were measured on a FRITZ!Box 7590 AX, a slower box takes longer
 ENVIRONMENT_READ_TIMEOUT = 25
+# seconds the box may take to answer the settings of the radio channels: 13 to 18 were measured
+CHANNEL_WRITE_TIMEOUT = 40
+# seconds within which a new channel has to show up, and the pause between two looks
+CHANNEL_CONFIRM_SECONDS = 90
+CHANNEL_CONFIRM_PAUSE = 5
 # seconds without a byte from a capture before it counts as ended: a quiet line sends nothing
 CAPTURE_READ_TIMEOUT = 20
 # with a packet filter silence is normal: the box sends nothing until a packet matches. A capture
@@ -358,6 +378,8 @@ class FritzNetworkClient:
         self._port_service_name: str | None = None
         # the session of the web interface, which the fixed addresses are read from
         self._web_sid: str | None = None
+        # held while the radio channels are written and read back: a second write is refused
+        self._channel_lock = threading.Lock()
         # a refused login of the web interface: no new one is tried before this time (monotonic),
         # and how many were refused in a row; the box blocks logins the longer, the more fail
         self._login_blocked_until = 0.0
@@ -443,13 +465,20 @@ class FritzNetworkClient:
     def _web_base(self) -> str:
         return f"{'https' if self._use_tls else 'http'}://{self._host}"
 
-    def _web_post(self, path: str, data: dict[str, str], read_timeout: int | None = None) -> str:
+    def _web_post(
+        self,
+        path: str,
+        data: dict[str, str],
+        read_timeout: int | None = None,
+        allow_redirects: bool = True,
+    ) -> str:
         session = self._connection.session
         response = session.post(
             f"{self._web_base()}{path}",
             data=data,
             timeout=(REQUEST_TIMEOUT, read_timeout) if read_timeout else REQUEST_TIMEOUT,
             verify=self._verify_tls,
+            allow_redirects=allow_redirects,
         )
         response.raise_for_status()
         return response.text
@@ -1557,12 +1586,16 @@ class FritzNetworkClient:
                 )
         return networks
 
-    def get_wifi_environment(self, language: str) -> dict[str, Any]:
+    def get_wifi_environment(self, language: str, settings: bool = False) -> dict[str, Any]:
         """The channels and the foreign networks as the box sees them; only read, on demand.
 
         ``supported`` is False where the box has no such page or refuses it to the user: then only
         the channel of each network is told. The names of the foreign networks go to the caller
         and nowhere else.
+
+        With ``settings`` the answer also tells what can be set: ``change`` is None or why no
+        channel can be set, and ``set`` of a band is the channel set in the box (0: the box
+        chooses). Neither is told while the box searches.
         """
         with self._lock:
             try:
@@ -1585,11 +1618,127 @@ class FritzNetworkClient:
                 bands = environment["bands"]
             for band in bands:
                 band["channel"], band["auto"] = self._channel_of(services.get(band["key"]))
-        return {
-            "supported": environment is not None,
-            "ready": environment is None or environment["ready"],
-            "bands": bands,
-        }
+            result = {
+                "supported": environment is not None,
+                "ready": environment is None or environment["ready"],
+                "bands": bands,
+            }
+            if settings and result["ready"]:
+                self._add_channel_settings(result)
+        return result
+
+    def _add_channel_settings(self, result: dict[str, Any]) -> None:
+        """Add what can be set to the environment; a failed read offers nothing."""
+        try:
+            _answer, fields = self._read_channel_form()
+            reason = None
+        except ChannelError as err:
+            fields, reason = None, err.reason
+        except (requests.RequestException, ValueError, PermissionError):
+            fields, reason = None, "unsupported"
+        result["change"] = reason
+        for band in result["bands"]:
+            value = (fields or {}).get(FIELD.get(band["key"], ""), "")
+            band["set"] = int(value) if value.isdecimal() else None
+
+    def _read_channel_form(self) -> tuple[Any, dict[str, str]]:
+        """The settings of the radio channels and the form made of them; the caller holds _lock."""
+        try:
+            answer = self._web_data(read_timeout=ENVIRONMENT_READ_TIMEOUT, page="chan", xhrId="all")
+        except (json.JSONDecodeError, _PageRefusedError):
+            answer = None
+        fields, reason = channel_form(answer)
+        if fields is None:
+            raise ChannelError("not_changeable", reason)
+        return answer, fields
+
+    def set_wifi_channel(self, band: str, channel: int) -> None:
+        """Set a fixed channel for "2_4ghz" or "5ghz", 0 to let the box choose; read back.
+
+        Raises ChannelError. The box needs up to half a minute, and longer where it has to be read
+        back several times; other requests may go in between.
+        """
+        with self._one_channel_write():
+            with self._lock:
+                answer, fields = self._read_channel_form()
+                node = answer["data"].get(BOX_BANDS.get(band))
+                listed = node.get("channels") if node else None
+                offered = {
+                    str(entry.get("value"))
+                    for entry in (listed if isinstance(listed, list) else [])
+                    if isinstance(entry, dict)
+                }
+                if node is None or (channel != 0 and str(channel) not in offered):
+                    raise ChannelError("not_changeable", "unsupported")
+                self._post_channel_form(with_channel(fields, answer, band, channel), "apply")
+            # an answer that got lost says nothing: only what the box then holds counts
+            self._confirm_channel(band, channel)
+
+    def start_wifi_scan(self) -> None:
+        """Have the box search the Wi-Fi environment anew; raises ChannelError.
+
+        The search runs on in the box after this returns.
+        """
+        with self._one_channel_write(), self._lock:
+            _answer, fields = self._read_channel_form()
+            if not self._post_channel_form(fields, "refresh"):
+                raise ChannelError("not_confirmed")
+
+    @contextlib.contextmanager
+    def _one_channel_write(self) -> Iterator[None]:
+        """Refuse a second write while one runs, rather than queue it."""
+        if not self._channel_lock.acquire(blocking=False):
+            raise ChannelError("busy")
+        try:
+            yield
+        finally:
+            self._channel_lock.release()
+
+    def _post_channel_form(self, fields: dict[str, str], button: str) -> bool:
+        """Send the form once, never again; False where the box gave no readable answer.
+
+        The caller holds _lock. The box hands out a new session with its answer.
+        """
+        sid = self._web_sid or self._web_login()
+        try:
+            answer = json.loads(
+                self._web_post(
+                    "/data.lua",
+                    {"xhr": "1", "sid": sid, "lang": "de", "page": "chan", **fields, button: ""},
+                    read_timeout=CHANNEL_WRITE_TIMEOUT,
+                    # a redirect could send the form a second time
+                    allow_redirects=False,
+                )
+            )
+        except (requests.RequestException, ValueError):
+            answer = None
+        if not isinstance(answer, dict):
+            self._web_sid = None
+            return False
+        new = answer.get("sid")
+        self._web_sid = new if isinstance(new, str) and new.strip("0") else None
+        data = answer.get("data")
+        if isinstance(data, dict) and "twofactor" in data:
+            raise ChannelError("confirmation")
+        return True
+
+    def _confirm_channel(self, band: str, channel: int) -> None:
+        """Read until the box holds the channel; raises ChannelError when it does not in time."""
+        deadline = time.monotonic() + CHANNEL_CONFIRM_SECONDS
+        while True:
+            # the box may be busy changing its radio: a read that fails means "not yet"
+            with contextlib.suppress(
+                requests.RequestException, ValueError, PermissionError, KeyError, TypeError
+            ):
+                with self._lock:
+                    page = self._web_data(
+                        read_timeout=ENVIRONMENT_READ_TIMEOUT, page="chan", xhrId="all"
+                    )
+                if str(page["data"][BOX_BANDS[band]]["currentChannel"]) == str(channel):
+                    return
+            if time.monotonic() >= deadline:
+                raise ChannelError("not_confirmed")
+            time.sleep(CHANNEL_CONFIRM_PAUSE)
 
     def _channel_of(self, service: str | None) -> tuple[int | None, bool | None]:
         """The channel of a network and whether the box picks it itself; None where not told."""
