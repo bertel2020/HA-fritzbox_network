@@ -72,6 +72,13 @@ def _band(name: str, band: Any) -> dict[str, Any]:
         "own": sorted(value for value, _ in own),
         "channels": sorted(value for value, _ in channels),
         "noise": sorted(value for value, channel in channels if channel.get("noise") is True),
+        "radar": sorted(value for value, channel in channels if channel.get("dfs") is True),
+        "weather": sorted(value for value, channel in channels if channel.get("weather") is True),
+        "counts": {
+            str(value): count
+            for value, channel in channels
+            if (count := _int(channel.get("envApCount"))) is not None
+        },
         "last_scan": last_scan if isinstance(last_scan, str) and last_scan else None,
         "load": _load(band.get("airtimedata")),
         "networks": [],
