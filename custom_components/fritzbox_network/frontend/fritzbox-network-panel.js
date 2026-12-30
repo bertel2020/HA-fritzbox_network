@@ -27,6 +27,7 @@ import {
 } from "./shared.js";
 import { fill, fillCount, panelTexts } from "./texts.js";
 import { blockEnd, untilLabel } from "./panel-block.js";
+import { profileClockHtml, profileDialogHtml, profileResultHtml } from "./panel-profile-time.js";
 import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
@@ -1985,10 +1986,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     dot.classList.toggle("warn", stale);
   }
 
-  /** The time left of a timed block on the open device page moves on without new data. */
+  /** The time left of a timed block or profile on the open device page moves on without new data. */
   _tickBlock() {
     const state = this._state;
-    if (state.tab === "net" && state.sel && !this._error && !this._inUse() && this._selected()?.blocked_until) this._renderDetail();
+    if (state.tab === "net" && state.sel && !this._error && !this._inUse() && (this._selected()?.blocked_until || this._selected()?.profile_time)) this._renderDetail();
   }
 
   _update() {
@@ -2083,7 +2084,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._listKey = listKey;
     if (looksLikeAddress(state.query)) this._loadOldAddresses();
     const shown = visibleClients(state, now);
-    this._set("hints", renderHints(state.data, t));
+    this._set("hints", renderHints(state.data, t, now, state.timeZone));
     this._set("chips", renderChips(state, t, now, shown.length));
     this._set("menuhost", renderFilterMenu(state, t, now));
     this._placeFilterMenu();
@@ -3266,6 +3267,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.act === "block-lift" || ds.act === "block-forever") {
       const lift = ds.act === "block-lift";
       return this._deviceAction("internet_access", lift, fill(lift ? t.toastAllowed : t.toastBlocked, { name: this._selected()?.name }));
+    } else if (ds.act === "profile-time") {
+      return this._profileFor();
+    } else if (ds.act === "profile-more") {
+      return this._profileMore();
+    } else if (ds.act === "profile-back" || ds.act === "profile-keep") {
+      return this._profileEnd(ds.act.replace("-", "_"), ds.mac);
     } else if (ds.act === "group-bulk") {
       return this._groupBulk();
     } else if (ds.act === "logbook" || ds.act === "history") {
@@ -4666,6 +4673,88 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       await this._blockUntil(client, until);
       this._toast(fill(t.timed.toastOne, { name: client.name, when: untilLabel(until, this._now(), t, this._hass?.config?.time_zone) }));
+    } catch (err) {
+      this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  /** Asks for the profile and how long the open device gets it; null when cancelled. */
+  _askProfile(client) {
+    const t = this._t;
+    const timeZone = this._hass?.config?.time_zone;
+    const now = this._now();
+    let choice = "1h";
+    let clock = untilLabel(now + 3600000, now + 3600000, t, timeZone);
+    return openFormDialog(this.shadowRoot, t, {
+      title: t.profileTime.title,
+      html: profileDialogHtml(client, this._state.data, t, now, timeZone, choice, clock),
+      ok: t.profileTime.ok,
+      focus: "#pt-profile",
+      onOpen: (dialog) => {
+        const box = dialog.querySelector(".ptbox");
+        const slot = (name) => box.querySelector(`[data-slot="${name}"]`);
+        const result = () => (slot("result").innerHTML = profileResultHtml(client, t, this._now(), timeZone, choice, clock));
+        box.onclick = (event) => {
+          const picked = event.target.closest("[data-choice]");
+          if (!picked) return;
+          choice = picked.dataset.choice;
+          for (const b of box.querySelectorAll("[data-choice]")) b.setAttribute("aria-checked", String(b === picked));
+          slot("clock").innerHTML = profileClockHtml(t, choice, clock);
+          result();
+        };
+        box.oninput = (event) => {
+          if (event.target.id !== "pt-clock") return;
+          clock = event.target.value;
+          result();
+        };
+      },
+      validate: () => (choice === "clock" && !clock ? t.timed.clockMissing : ""),
+      read: (dialog) => ({ profile: dialog.querySelector("#pt-profile").value, choice, clock }),
+    });
+  }
+
+  /** The action that gives a device a profile until a time. */
+  async _setProfile(client, profile, until) {
+    const t = this._t;
+    try {
+      await this._hass.callService(DOMAIN, "set_temporary_access_profile", { device_id: client.device_id, profile, until: until.toISOString() });
+      const when = untilLabel(until, this._now(), t, this._hass?.config?.time_zone);
+      this._toast(fill(t.profileTime.toastSet, { name: client.name, profile, when }));
+    } catch (err) {
+      this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  /** Gives the open device another access profile for the chosen while. */
+  async _profileFor() {
+    const client = this._selected();
+    if (!client) return;
+    const answer = await this._askProfile(client);
+    if (!answer) return;
+    const until = blockEnd(answer.choice, this._now(), answer.clock, this._hass?.config?.time_zone);
+    await this._setProfile(client, answer.profile, until);
+  }
+
+  /** Half an hour on top of the end of the running profile. */
+  async _profileMore() {
+    const client = this._selected();
+    const time = client?.profile_time;
+    if (!time) return;
+    await this._setProfile(client, time.profile, new Date(Date.parse(time.until) + 30 * 60000));
+  }
+
+  /** Goes back now, or keeps the profile: of the open device, or by the MAC of one that is not shown. */
+  async _profileEnd(action, mac) {
+    const t = this._t;
+    const device = mac
+      ? this._state.data?.profile_times_elsewhere?.find((d) => d.mac === mac)
+      : this._selected();
+    if (!device) return;
+    const previous = (mac ? device : device.profile_time)?.previous;
+    try {
+      const answer = await this._ws("device/action", { mac: device.mac, action });
+      const back = { pending: "toastBackPending", dropped: "toastBackDropped" }[answer?.result] ?? "toastBack";
+      this._toast(fill(t.profileTime[action === "profile_back" ? back : "toastKeep"], { name: device.name, previous }));
     } catch (err) {
       this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
     }

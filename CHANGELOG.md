@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - **Datenvolumen zurücksetzen** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
   - Auf der Geräteseite im Panel lassen sich unter „⋯“ die gespeicherten Tageswerte eines Geräts löschen, ganz oder erst ab einem Datum.
+- **Zugangsprofil auf Zeit**
+  - Auf der Geräteseite „Für eine Weile …“: Ein anderes Zugangsprofil für 30 Minuten, 1 oder 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit; danach kommt von allein das vorherige zurück.
+  - „+30 Min.“, „Jetzt zurück“ und „So lassen“ ändern die laufende Zeit; die Geräteliste zeigt zum Beispiel „TEST bis 18:30“.
+  - Neue Aktion `fritzbox_network.set_temporary_access_profile` mit `profile` und `duration` oder `until`, höchstens 7 Tage.
+  - Ein selbst oder in der Box gewähltes Profil wird nicht überschrieben. Antwortet die Box nicht oder ist das Gerät im Gastnetz, wartet das Zurückstellen; bleibt es aus, erscheint ein Hinweis unter Reparaturen.
+  - Das Ende übersteht Neustarts; beim Deaktivieren oder Entfernen der Integration wird zurückgestellt, soweit die Box antwortet.
+  - Nicht für Gäste, Box und Repeater.
 - **Geräteseite im Panel**
   - MAC- und IP-Adresse lassen sich mit einem Klick kopieren.
   - „Weboberfläche öffnen“ führt bei einem Gerät, das online ist, zu dessen Seite.

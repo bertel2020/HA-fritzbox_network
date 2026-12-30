@@ -387,6 +387,8 @@ export const PANEL_CSS = `
   @media (hover: none) { .devrow .rn { opacity: 1; } }
   .dev.off .who b { color: var(--muted); }
   @container app (max-width: 480px) { .dev .rate, .dev .link { display: none; } }
+  /* marks as long as that of a profile for a while get a line of their own rather than hide the name */
+  @container app (max-width: 480px) { .dev { flex-wrap: wrap; row-gap: 6px; } .dev .who { flex: 1 1 130px; } .dev .end { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; } }
   .empty { display: grid; justify-items: center; gap: 6px; padding: 48px 16px; text-align: center; color: var(--muted); }
   .empty b { color: var(--text); font-weight: 500; }
   /* the one card of every page while its data is read */
@@ -1398,6 +1400,7 @@ export const PANEL_CSS = `
   @container app (max-width: 760px) { .devtable:not(.custom) .wide { display: none; } }
   @container app (max-width: 520px) { .devtable:not(.custom) .hist, .devtable:not(.custom) .chips2 { display: none; }
     .devtable:not(.custom) .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .devtable:not(.custom) .chips1 .chip { white-space: normal; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
     .devtable:not(.custom) { table-layout: fixed; } .devtable:not(.custom) th:nth-child(4), .devtable:not(.custom) td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable:not(.custom) td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
 
   /* chosen columns all stay: nothing wraps, the table scrolls sideways when it must; only the line under the name may wrap */
@@ -2247,6 +2250,27 @@ export const PANEL_CSS = `
   .ph-player input[type=range] { width: 100%; accent-color: var(--accent); }
   .ph-player .t { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .ph-cbody { min-width: 0; padding: 4px 0; }
+  /* an access profile for a while: the fields of its dialog, the lengths in one field and the end it gives */
+  .dialog .pfield { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+  .dialog .pl2 { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .dialog .ptwho { margin: 0 0 16px; }
+  .dialog .seg.dur { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .dialog .seg.dur button { min-width: 0; padding: 0 4px; text-align: center; white-space: normal; line-height: 1.2; }
+  /* five lengths side by side need a little more room than other dialogs, more so with large type */
+  .dialog:has(.ptbox) { width: min(480px, 100%); }
+  .dialog .pfield select { height: 44px; }
+  /* the dialog is not in the container of the panel: the width of the window decides; three lengths, then two */
+  @media (max-width: 600px) {
+    .dialog .seg.dur { grid-auto-flow: row; grid-template-columns: repeat(6, 1fr); }
+    .dialog .seg.dur button { grid-column: span 2; min-height: 44px; }
+    .dialog .seg.dur button:nth-child(n+4) { grid-column: span 3; }
+  }
+  .dialog input[type="time"].until-in { width: 140px; min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--input-line); border-radius: var(--control-radius); background: var(--surface); color: var(--text); font: inherit; }
+  .dialog input[type="time"].until-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
+  .ptresult { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+  .ptresult svg.i { width: 22px; height: 22px; color: var(--accent); flex: none; }
+  .ptresult b { display: block; font-size: 15px; }
+  .ptresult small { display: block; color: var(--muted); }
   .dialog input[type="text"], .dialog input[type="tel"], .dialog input[type="email"], .dialog input[type="date"], .dialog select { width: 100%; height: 42px; box-sizing: border-box; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: var(--text); padding: 0 12px; min-width: 0; font: inherit; }
   .dialog input[type="text"]:focus-visible, .dialog input[type="tel"]:focus-visible, .dialog input[type="email"]:focus-visible, .dialog input[type="date"]:focus-visible, .dialog select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
   .ph-ct-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) 36px; gap: 8px; align-items: center; margin-bottom: 8px; }

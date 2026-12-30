@@ -5,6 +5,7 @@ import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { blockMark, blockRow, isPending, untilLabel } from "./panel-block.js";
 import { knownButton, whenAt } from "./panel-network.js";
+import { profileTimeRow } from "./panel-profile-time.js";
 import { entitiesCard } from "./panel-entities.js";
 
 /** The state of an entity of the integration, or null where it does not exist or is gone. */
@@ -111,7 +112,7 @@ function controlsCard(client, data, canWrite, ip, t, now, timeZone) {
     t.wolHint,
     `<button class="btn sm" data-act="wol" data-k="wol" ${wolReason || client.online ? "disabled" : ""}>${escapeHtml(t.wake)}</button>`
   );
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${blockRow(client, t, now, reason)}${profile}${priority}${reservationRow(client, canWrite, ip, t)}${wol}</section>`;
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.controls)}</span></div>${status}${blockRow(client, t, now, reason)}${profile}${profileTimeRow(client, data, t, now, timeZone, reason)}${priority}${reservationRow(client, canWrite, ip, t)}${wol}</section>`;
 }
 
 function bandName(band, t) {

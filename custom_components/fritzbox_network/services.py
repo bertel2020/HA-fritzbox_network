@@ -1,8 +1,8 @@
-"""Actions: rename, wake or block a device, switch a route, record traffic, tidy up VPN entities."""
+"""Actions: rename, wake, block or profile a device, switch a route, record traffic, tidy up VPN."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntryState
@@ -47,7 +47,7 @@ from .const import (
     vpn_identifier,
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
-from .models import Host, client_uid, split_client_uid
+from .models import Host, client_uid, profile_names, split_client_uid
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,7 +56,9 @@ NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
 SERVICE_SET_NAME = "set_name"
 SERVICE_WAKE_ON_LAN = "wake_on_lan"
 SERVICE_BLOCK_INTERNET = "block_internet"
-# a timed block ends; for longer ones there is the switch
+SERVICE_SET_TEMPORARY_PROFILE = "set_temporary_access_profile"
+ATTR_PROFILE = "profile"
+# a timed block or access profile ends; for longer ones there is the switch or the selection
 MAX_BLOCK = timedelta(days=7)
 SERVICE_CAPTURE = "capture"
 SERVICE_RING_SAVE = "ring_save"
@@ -92,14 +94,17 @@ SET_NAME_SCHEMA = vol.Schema(
     }
 )
 WAKE_ON_LAN_SCHEMA = vol.Schema({**cv.TARGET_FIELDS})
+# when something timed ends: after a duration or at a time, exactly one of the two
+END_FIELDS = {
+    vol.Exclusive("duration", "end"): cv.positive_time_period,
+    vol.Exclusive("until", "end"): cv.datetime,
+}
 BLOCK_INTERNET_SCHEMA = vol.All(
-    vol.Schema(
-        {
-            vol.Exclusive("duration", "end"): cv.positive_time_period,
-            vol.Exclusive("until", "end"): cv.datetime,
-            **cv.TARGET_FIELDS,
-        }
-    ),
+    vol.Schema({**END_FIELDS, **cv.TARGET_FIELDS}),
+    cv.has_at_least_one_key("duration", "until"),
+)
+SET_TEMPORARY_PROFILE_SCHEMA = vol.All(
+    vol.Schema({vol.Required(ATTR_PROFILE): cv.string, **END_FIELDS, **cv.TARGET_FIELDS}),
     cv.has_at_least_one_key("duration", "until"),
 )
 SET_ROUTE_SCHEMA = vol.Schema(
@@ -272,9 +277,8 @@ async def _async_wake_on_lan(call: ServiceCall) -> None:
         await _async_failing(coordinator.async_wake_on_lan(host))
 
 
-async def _async_block_internet(call: ServiceCall) -> None:
-    """Block the internet access of devices for a while; it comes back on its own."""
-    await _require_admin(call)
+def _end_of(call: ServiceCall) -> datetime:
+    """When what a call starts ends: in the future, and no further than ``MAX_BLOCK`` ahead."""
     now = dt_util.utcnow()
     if (duration := call.data.get("duration")) is not None:
         length = duration
@@ -285,7 +289,13 @@ async def _async_block_internet(call: ServiceCall) -> None:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="block_in_past")
     if length > MAX_BLOCK:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="block_too_long")
-    until = now + length
+    return now + length
+
+
+async def _async_block_internet(call: ServiceCall) -> None:
+    """Block the internet access of devices for a while; it comes back on its own."""
+    await _require_admin(call)
+    until = _end_of(call)
     blocked = False
     failed: list[str] = []
     # by the device too: the panel blocks devices whose switch is disabled
@@ -309,6 +319,58 @@ async def _async_block_internet(call: ServiceCall) -> None:
         )
     if not blocked:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="already_blocked")
+
+
+def _profile_id(coordinator: FritzNetworkCoordinator, name: str) -> str | None:
+    """The profile of a box by the name its access profile entity shows."""
+    names = profile_names(coordinator.filter_profiles)
+    return next((profile_id for profile_id, shown in names.items() if shown == name), None)
+
+
+async def _async_set_temporary_profile(call: ServiceCall) -> dict[str, list[str]]:
+    """Give devices an access profile for a while; the previous one comes back on its own.
+
+    Naming the profile a running time goes back to ends that time. If the box cannot be written
+    then, that is no error: the way back stays due and is tried again after every poll. The answer
+    names such devices as ``pending``.
+    """
+    await _require_admin(call)
+    until = _end_of(call)
+    name = call.data[ATTR_PROFILE]
+    targets = await _async_targets(call.hass, call, by_device=True)
+    if all(_profile_id(coordinator, name) is None for coordinator, _ in targets):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_profile")
+    pending: list[str] = []
+    failed: list[str] = []
+    for coordinator, host in targets:
+        try:
+            _require_rights(coordinator)
+            if (profile_id := _profile_id(coordinator, name)) is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="unknown_profile"
+                )
+            await _async_failing(coordinator.async_set_profile_until(host, profile_id, until))
+        except Exception as err:  # noqa: BLE001 - one device must not leave the others out
+            if len(targets) == 1:
+                raise  # its own message says why
+            _LOGGER.warning("Setting the access profile of %s failed: %s", host.mac, err)
+            failed.append(host.name)
+            continue
+        # a time that goes back to this very profile: it was asked for, but is not set yet
+        if (item := coordinator.profile_time(host.mac)) and item.previous == profile_id:
+            _LOGGER.warning(
+                "The previous access profile of %s is not set yet; it is tried again after"
+                " every poll",
+                host.mac,
+            )
+            pending.append(host.name)
+    if failed:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="profile_time_failed",
+            translation_placeholders={"names": ", ".join(failed)},
+        )
+    return {"pending": pending}
 
 
 async def _async_set_route(call: ServiceCall) -> None:
@@ -550,6 +612,13 @@ def async_register(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_BLOCK_INTERNET, _async_block_internet, BLOCK_INTERNET_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_TEMPORARY_PROFILE,
+        _async_set_temporary_profile,
+        SET_TEMPORARY_PROFILE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_CAPTURE, _async_capture, CAPTURE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_RING_SAVE, _async_ring_save, RING_SAVE_SCHEMA)

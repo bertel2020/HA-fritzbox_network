@@ -91,6 +91,14 @@ from .timed_block import (
     async_update_unconnected_issue,
     block_name,
 )
+from .timed_profile import (
+    ProfileTimes,
+    async_note_stuck_profiles,
+    async_remove_profile_issues,
+    async_restore_all,
+    async_update_profile_overdue_issue,
+    async_update_unconnected_profile_issue,
+)
 from .utilization import UtilizationMonitor
 from .vendor import async_load as async_load_vendors
 from .websocket_api import async_register as async_register_websocket
@@ -165,15 +173,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry)
     try:
         await _async_set_up(hass, entry)
     except Exception:
-        # nothing lifts an open block while the entry is not set up
-        await _async_warn_blocked(hass, entry)
+        # nothing ends an open block or timed profile while the entry is not set up
+        await _async_warn_open(hass, entry)
         raise
     async_update_unconnected_issue(hass, entry.entry_id, [])
+    async_update_unconnected_profile_issue(hass, entry.entry_id, [])
     return True
 
 
-async def _async_warn_blocked(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """A repair naming the devices with a timed block, as the integration could not be set up.
+async def _async_warn_open(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
+    """Repairs naming the devices with a timed block or access profile, as the integration could
+    not be set up.
 
     Kept over restarts and left when the entry is disabled while the setup is retried.
     """
@@ -181,9 +191,16 @@ async def _async_warn_blocked(hass: HomeAssistant, entry: FritzNetworkConfigEntr
         blocks = await TimedBlocks.async_load(hass, entry.entry_id)
     except Exception as err:  # noqa: BLE001 - the setup has to report its own error
         _LOGGER.warning("The timed internet blocks could not be read: %s", err)
-        return
-    names = [block_name(hass, entry.entry_id, block.mac) for block in blocks.all()]
-    async_update_unconnected_issue(hass, entry.entry_id, names)
+    else:
+        names = [block_name(hass, entry.entry_id, block.mac) for block in blocks.all()]
+        async_update_unconnected_issue(hass, entry.entry_id, names)
+    try:
+        times = await ProfileTimes.async_load(hass, entry.entry_id)
+    except Exception as err:  # noqa: BLE001 - as above
+        _LOGGER.warning("The timed access profiles could not be read: %s", err)
+    else:
+        names = [block_name(hass, entry.entry_id, item.mac) for item in times.all()]
+        async_update_unconnected_profile_issue(hass, entry.entry_id, names)
 
 
 async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
@@ -236,7 +253,10 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     )
     await coordinator.async_load_blocks()
     entry.async_on_unload(coordinator.blocks.async_stop)
+    await coordinator.async_load_profile_times()
+    entry.async_on_unload(coordinator.profile_times.async_stop)
     entry.async_on_unload(lambda: async_update_overdue_issue(hass, entry.entry_id, []))
+    entry.async_on_unload(lambda: async_update_profile_overdue_issue(hass, entry.entry_id, []))
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures
@@ -451,8 +471,9 @@ async def _async_update_listener(hass: HomeAssistant, entry: FritzNetworkConfigE
 async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and entry.disabled_by:
-        # a disabled integration would never lift a timed block; a reload keeps them
+        # a disabled integration would never end a timed block or profile; a reload keeps them
         await entry.runtime_data.async_lift_blocks()
+        await entry.runtime_data.async_restore_profiles()
     if unloaded:
         # the panel is told: its subscription belongs to the coordinator that goes,
         # whatever the reason (options, reload by hand, reauth, reconfigure)
@@ -465,11 +486,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    """Lift the timed blocks, then delete what the integration kept for the box: histories,
-    address notes, known devices and captures."""
+    """Lift the timed blocks and set the previous access profiles, then delete what the
+    integration kept for the box: histories, address notes, known devices and captures."""
     async_remove_repeater_issues(hass, entry.entry_id)
     async_remove_block_issues(hass, entry.entry_id)
+    async_remove_profile_issues(hass, entry.entry_id)
     await _async_lift_blocks_of_removed(hass, entry)
+    await _async_restore_profiles_of_removed(hass, entry)
     for name in (
         "history",
         "latency",
@@ -480,6 +503,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         "core_migration",
         "mesh",
         "blocks",
+        "profile_times",
     ):
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
@@ -509,6 +533,31 @@ async def _async_lift_blocks_of_removed(
         _LOGGER.warning("The timed internet blocks could not be lifted: %s", err)
     for block in (*foreign, *blocks.all()):
         async_create_stuck_issue(hass, entry.entry_id, block)
+
+
+async def _async_restore_profiles_of_removed(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry
+) -> None:
+    """As for the blocks: connects on its own, errors are only logged.
+
+    What could not be restored is named in a repair, as the store goes with the entry.
+    """
+    try:
+        times = await ProfileTimes.async_load(hass, entry.entry_id)
+    except Exception as err:  # noqa: BLE001 - the removal goes on whatever happens
+        _LOGGER.warning("The timed access profiles could not be read: %s", err)
+        return
+    if not (stored := times.all()):
+        return
+    known: dict[str, str] = {}
+    failed = stored
+    try:
+        client = _client_of(entry)
+        await hass.async_add_executor_job(client.connect)
+        failed = await async_restore_all(hass, client, times, known)
+    except Exception as err:  # noqa: BLE001 - the removal goes on whatever the box does
+        _LOGGER.warning("The previous access profiles could not be set: %s", err)
+    async_note_stuck_profiles(hass, entry.entry_id, stored, failed, known)
 
 
 async def async_remove_config_entry_device(

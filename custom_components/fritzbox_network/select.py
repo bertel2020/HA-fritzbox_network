@@ -23,7 +23,7 @@ from .entity import (
     ring_refusal,
 )
 from .interface_names import interface_name
-from .models import Host
+from .models import Host, profile_names
 from .repeater import RepeaterCoordinator
 
 PARALLEL_UPDATES = 0
@@ -66,13 +66,7 @@ class FritzNetworkAccessProfile(FritzNetworkClientEntity, SelectEntity):
         super().__init__(coordinator, host, "select", KEY_ACCESS_PROFILE)
 
     def _names(self) -> dict[str, str]:
-        """Profile id -> name shown; a name two profiles share gets the id added."""
-        profiles = self.coordinator.filter_profiles
-        counts = list(profiles.values())
-        return {
-            pid: f"{name} ({pid})" if counts.count(name) > 1 else name
-            for pid, name in profiles.items()
-        }
+        return profile_names(self.coordinator.filter_profiles)
 
     @property
     def available(self) -> bool:

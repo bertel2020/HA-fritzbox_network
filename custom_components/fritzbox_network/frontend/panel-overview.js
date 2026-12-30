@@ -70,7 +70,7 @@ export function collectIssues(state, t, now = Date.now()) {
     add("info", "radio-weak", counted(o, "weak", weak.length), `${names.join(", ")}${more}`, "net", t.tabs.netDevices, { filter: "weak" });
   }
   // the other notes of the network page (the new firmware); those about radios came with the check
-  for (const h of networkHints(data, t).filter((h) => !ON_WLAN.has(h.key))) {
+  for (const h of networkHints(data, t).filter((h) => !ON_WLAN.has(h.key) && !h.key.startsWith("profile"))) {
     add(h.level, `net-${h.key}`, o[h.key], fill(t.netHints[h.key], h.values), "box", t.tabs.box);
   }
   // routes whose gateway is offline, once the routes page (or this one) has read them
