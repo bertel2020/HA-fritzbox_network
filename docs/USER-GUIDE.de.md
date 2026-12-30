@@ -122,7 +122,7 @@ Die Box selbst und ihre **Repeater** sind nie gefiltert.
 | Schalter | Internetzugang | an | An = darf ins Internet. Nur mit dem Recht „FRITZ!Box Einstellungen“ und nur für Geräte mit IPv4-Adresse. Die Box meldet die Änderung manchmal erst nach etwa einer Minute; der Schalter zeigt sie bis dahin sofort an. Während einer [Zeitsperre](#seitenpanel) nennt das Attribut `blocked_until` ihr Ende. |
 | Schalter | Automatisches Wake on LAN | aus | An = die Box weckt das Gerät selbst, wenn aus dem Netz etwas darauf zugreifen will. Nicht für Geräte, die als WLAN bekannt sind (außer mit der Option **Wake on LAN auch für WLAN-Geräte**). Die Einstellung steht nicht in der Geräteliste: Jeder aktivierte Schalter fragt die Box alle 10 Minuten selbst ab, einer nach dem anderen. Die Aktion ist noch nicht gegen jede Firmware geprüft |
 | Schalter | Priorisierung | aus | An = der Router bevorzugt das Gerät, wenn die Leitung ausgelastet ist. Nur mit dem Recht. Gesetzt wird sie über die IPv4-Adresse wie der Internetzugang. Die Namen der Argumente liest die Integration aus der Beschreibung der Box; die Aktion selbst ist noch nicht gegen jede Firmware geprüft |
-| Auswahl | Zugangsprofil | aus | Das Zugangsprofil der Box, in dem das Gerät ist, zum Beispiel „Kinder“. Nur mit dem Recht und wenn die Box Profile liefert. Gesetzt wird es über die IPv4-Adresse wie der Internetzugang; die Profilnamen werden bei jeder 20. Abfrage aus der Box gelesen. Das Listenformat der Box ist noch nicht gegen jede Firmware geprüft |
+| Auswahl | Zugangsprofil | aus | Das Zugangsprofil der Box, in dem das Gerät ist, zum Beispiel „Kinder“. Nur mit dem Recht und wenn die Box Profile liefert. Gesetzt wird es über die IPv4-Adresse wie der Internetzugang; die Profilnamen werden bei jeder 20. Abfrage aus der Box gelesen. Das Listenformat der Box ist noch nicht gegen jede Firmware geprüft. Wer hier selbst wählt, beendet ein [Profil auf Zeit](#seitenpanel) |
 | Button | Aktualisieren | an | Am Gerät der Box: fragt die Box sofort ab statt erst im nächsten Intervall |
 | Button | Wake on LAN | aus | Nur mit dem Recht; nicht für Geräte, die als WLAN bekannt sind (außer mit der Option) |
 | Binärsensor | Gastnetz | nur für Gastgeräte an | Diagnose |
@@ -208,6 +208,7 @@ Bei mehreren Boxen nennt `config_entry_id` (im Editor das Feld „Box“) bei `c
 | `fritzbox_network.set_name` | Benennt das Gerät in der FRITZ!Box selbst um (`name`). Der Name in Home Assistant folgt, wenn Namen übernommen werden; Entity-IDs ändern sich nie. Abgelehnt bei Geräten, deren Namen die Box nicht ändern lässt. |
 | `fritzbox_network.wake_on_lan` | Sendet das Wake-on-LAN-Signal der Box an das Gerät, ohne den (standardmäßig deaktivierten) Button. |
 | `fritzbox_network.block_internet` | [Sperrt Geräte auf Zeit](#seitenpanel) vom Internet; die Freigabe kommt von allein. Ziel sind Geräte, Entitäten, Bereiche oder Labels dieser Integration, dazu genau eines von `duration` (Dauer) oder `until` (Ende, ohne Zeitzone gilt die von Home Assistant), höchstens 7 Tage. Braucht das Recht „FRITZ!Box Einstellungen“; nur für Administratoren und Automationen. Bereits gesperrte Geräte bleiben, wie sie sind; ist jedes Ziel bereits gesperrt, meldet die Aktion einen Fehler. |
+| `fritzbox_network.set_temporary_access_profile` | Gibt Geräten für eine Weile ein anderes [Zugangsprofil](#seitenpanel); danach kommt von allein das vorherige zurück. Ziel wie bei `block_internet`, dazu `profile` (der Name, wie ihn die Auswahl „Zugangsprofil“ zeigt) und genau eines von `duration` oder `until` (ohne Zeitzone gilt die von Home Assistant), höchstens 7 Tage. Braucht das Recht „FRITZ!Box Einstellungen“; nur für Administratoren und Automationen. Antwortet auf Wunsch (`return_response`) mit `pending`, siehe unten. |
 | `fritzbox_network.set_route` | Schaltet eine statische IPv4-Route der Box ein oder aus (`network`, zum Beispiel `10.8.0.0/24`, und `enabled`). Braucht das Recht „FRITZ!Box Einstellungen“ und keinen Zielbereich; die Box wird danach gefragt, ob die Route den Zustand hat, und die Aktion meldet einen Fehler, wenn nicht. Die Routen zeigt das Panel unter Netzwerk › Routen; angelegt und gelöscht werden sie im Panel (mit Prüfung der Eingaben und Rückfrage beim Löschen). |
 | `fritzbox_network.set_guest_wifi_password` | Setzt das Passwort des Gast-WLANs: `password` (8 bis 63 Zeichen) oder, ohne Passwort, ein zufälliges der Länge `length` (8 bis 63, vorbelegt 12). Antwortet mit dem Passwort (`return_response`). Braucht das Recht „FRITZ!Box Einstellungen“. Die Integration schreibt das Passwort nicht ins Log; bei eingeschaltetem Debug-Logging für `fritzconnection` steht aber die Anfrage an die Box dort, und ein von dir angegebenes Passwort steht in Traces und im Ereignisprotokoll. |
 | `fritzbox_network.capture` | Startet einen Paketmitschnitt im Hintergrund: `interface` (Name der Schnittstelle in der Box, vorbelegt `1-lan`; die Liste zeigt das Panel unter Box › Mitschnitt), `duration` in Sekunden (5 bis 600) und `size` in MB, dazu wahlweise ein Paketfilter in `filter`. Mit einem Gerät als Ziel bleibt nur dessen Verkehr. Meldet einen Fehler, wenn schon ein Mitschnitt läuft. Die Datei erscheint im Panel unter Box › Mitschnitt. |
@@ -226,6 +227,20 @@ data:
 ```
 
 Statt `duration` geht auch ein Ende, zum Beispiel `until: "2027-01-15 07:00:00"`. Freigeben geht über den Schalter „Internetzugang“; eine eigene Aktion dafür gibt es nicht. Ein neuer Aufruf ersetzt das bisherige Ende.
+
+Beispiel: das Tablet für zwei Stunden in das Profil „Kinder“ setzen.
+
+```yaml
+action: fritzbox_network.set_temporary_access_profile
+target:
+  entity_id: select.tablet_zugangsprofil
+data:
+  profile: Kinder
+  duration:
+    hours: 2
+```
+
+Läuft schon eine Zeit, ersetzt ein neuer Aufruf Profil und Ende; gemerkt bleibt das Profil von vor der ersten Zeit. Nennst du genau dieses vorherige Profil, wird sofort zurückgestellt. Lässt sich die Box dann nicht beschreiben, ist das kein Fehler: Die Integration versucht es nach jeder Abfrage erneut, und die Antwort nennt diese Geräte unter `pending` (zum Beispiel `{"pending": ["Tablet"]}`, sonst `{"pending": []}`). Sind mehrere Geräte Ziel und scheitert eines, werden die übrigen trotzdem gesetzt; die Fehlermeldung nennt die gescheiterten. Ein Gerät, das das Profil ohne laufende Zeit schon hat, zählt als gescheitert.
 
 ### Ereignisse
 
@@ -422,6 +437,7 @@ Welche Werte die Box liefert, hängt von Modell und Anschluss ab; was sie nicht 
 | Internetzugang | Schalter, ohne Rückfrage: Sperren und Freigeben lässt sich jederzeit umkehren |
 | Priorisierung | Schalter |
 | Zugangsprofil | Auswahl der Profile der Box, wenn die Box Profile liefert |
+| Profil auf Zeit | Ein anderes Zugangsprofil für eine Weile, danach das vorherige, siehe unten |
 | Wake on LAN | Knopf **Aufwecken**; nur für Geräte, die offline sind |
 | Feste IPv4-Adresse | **Festlegen …**, **Ändern …** und **Aufheben**; fragt vorher. Die Adresse muss im Heimnetz liegen und darf bei keinem anderen Gerät eingetragen sein; danach wird aus der Box zurückgelesen. Nach einem Adresswechsel behält das Gerät die alte, bis es neu anfragt, zum Beispiel nach erneutem Verbinden. Nicht für Box, Repeater und Gäste. Läuft über die Weboberfläche der Box; mitgeschnitten an einer 7590 AX mit FRITZ!OS 8.25, andere Versionen können abweichen Lehnt die Box eine Adresse ab, weil sie sie bei einem anderen Gerät führt, nennt das Panel dieses Gerät. Ältere Adressen, die die Box neben der aktuellen führt, stehen in den Stammdaten unter **Weitere Adressen**; löschen kann das Panel sie nicht, das geht in der FRITZ!Box unter **Heimnetz → Netzwerk → Netzwerkverbindungen**. |
 | Umbenennen | Dialog; ruft die Aktion `set_name` auf und braucht dafür den Gerätetracker |
@@ -457,6 +473,35 @@ Unter **Einstellungen → System → Reparaturen** können diese Hinweise ersche
 | Eine Internetsperre wurde nicht selbsttätig aufgehoben | Die Box listet das Gerät nicht mehr, und seine Adresse gehört jetzt einem anderen. Sie wird nicht angefasst; falls nötig, in der Box freigeben. |
 | Ein Gerät ist vielleicht noch vom Internet gesperrt | Beim Deaktivieren oder Entfernen ließ sich die Sperre nicht aufheben. Das Gerät in der Box freigeben; danach kannst du den Hinweis ignorieren. |
 | Eine Zeitsperre kann gerade nicht aufgehoben werden | Die Integration konnte nicht gestartet werden (Box nicht erreichbar, Anmeldung abgelehnt), während Geräte eine Zeitsperre haben. Sie wird aufgehoben, sobald die Integration wieder läuft; deaktivierst du sie vorher, gib die Geräte in der Box frei. |
+
+**Zugangsprofil auf Zeit.** Ein Gerät bekommt für eine Weile ein anderes Zugangsprofil und danach von allein wieder das vorherige, zum Beispiel „eine Stunde auf TEST, dann wieder Standard“.
+
+- **Starten:** Auf der Geräteseite in der Zeile **Profil auf Zeit** auf **Für eine Weile …** tippen, das Profil wählen (angeboten werden alle außer dem jetzigen) und die Dauer: 30 Minuten, 1 Stunde, 2 Stunden, bis 07:00 (die nächste) oder bis zu einer Uhrzeit, in der Zeitzone von Home Assistant. Unter der Auswahl steht, wann die Zeit endet und was danach gilt. Höchstens 7 Tage sind möglich (länger als bis morgen nur über die [Aktion](#aktionen)).
+- **Während die Zeit läuft:** Die Zeile nennt Profil, Ende, das Profil danach und die restliche Zeit. **+30 Min.** verlängert, **Jetzt zurück** stellt sofort das vorherige Profil her, **So lassen** behält das Profil auf Zeit und vergisst das Ende. In der Geräteliste steht am Gerät zum Beispiel „TEST bis 18:30“.
+- **Wo es fehlt:** bei Gästen, bei Box und Repeatern, ohne Zugangsprofile der Box, ohne das Recht „FRITZ!Box Einstellungen“ (eine bereits laufende Zeit bleibt sichtbar, ihre Knöpfe sind dann aus). Ohne IPv4-Adresse ist der Knopf zum Starten aus.
+
+Regeln:
+
+- Als vorheriges Profil merkt sich die Integration das, das die Box beim Start für das Gerät führt. Kann sie es nicht lesen oder hat das Gerät das gewünschte Profil schon, ändert sich nichts und du bekommst eine Meldung.
+- Verlängerst du oder wählst du während der Zeit ein anderes Profil auf Zeit, bleibt das ursprüngliche Profil gemerkt.
+- Wählst du das Zugangsprofil selbst (Auswahlfeld im Panel oder Entität in Home Assistant), ist die Zeit beendet. Änderst du es in der FRITZ!Box, erkennt die Integration das kurz darauf und lässt dein Profil stehen.
+- Zum Ende wird nur zurückgestellt, wenn das Gerät noch das Profil auf Zeit hat, und zwar über die Adresse, die es dann hat.
+- Ist die Box oder das Gerät nicht erreichbar, führt die Box das Gerät nicht mehr oder gehört seine Adresse gerade auch einem anderen Gerät, wird nichts geschrieben. Die Seite zeigt **Zurückstellen steht aus**, und nach jeder Abfrage wird es erneut versucht.
+- Ist das Gerät zum Ende im Gastnetz, wird ebenfalls nichts geschrieben; die Integration wartet, bis es wieder im Heimnetz ist.
+- Zeigt das Panel ein Gerät mit offener Zeit nicht mehr an (zum Beispiel weil die Box es nicht mehr listet), steht es oben in den **Hinweisen zum Netz**, mit **So lassen**, um die Zeit zu vergessen.
+- Wurde das vorherige Profil inzwischen in der Box gelöscht, fasst die Integration das Gerät nicht an, vergisst die Zeit und meldet das unter Reparaturen.
+- War Home Assistant zum Ende aus, wird das Zurückstellen beim Start nachgeholt. **Bis dahin bleibt das Profil auf Zeit.** Neuladen und Neustarts ändern nichts am Ende.
+- Wird die Integration deaktiviert oder entfernt, stellt sie vorher alle zurück, soweit die Box antwortet; sonst nennt ein Hinweis unter Reparaturen die Geräte.
+- Eine Internetsperre ist davon unabhängig und bleibt, wie sie ist. Sperrt das Profil auf Zeit selbst das Internet, gibt es währenddessen keine neue Zeitsperre.
+
+Unter **Einstellungen → System → Reparaturen** können dazu diese Hinweise erscheinen:
+
+| Hinweis | Bedeutung |
+|---------|-----------|
+| Ein vorheriges Zugangsprofil konnte nicht gesetzt werden | Das Ende liegt mehr als 10 Minuten zurück und das Zurückstellen ist noch nicht gelungen. Box und Gerät prüfen oder das Profil in der Box wählen; verschwindet, sobald die Zeit erledigt ist. |
+| Ein vorheriges Zugangsprofil gibt es nicht mehr | Das Profil von vorher wurde in der Box gelöscht. Wähle das Profil, das das Gerät haben soll. |
+| Ein Gerät hat womöglich noch ein Zugangsprofil auf Zeit | Beim Deaktivieren oder Entfernen ließ sich das vorherige Profil nicht setzen. Wähle das Profil in der Box; danach kannst du den Hinweis ignorieren. |
+| Ein vorheriges Zugangsprofil kann gerade nicht gesetzt werden | Die Integration konnte nicht gestartet werden (Box nicht erreichbar, Anmeldung abgelehnt), während Geräte ein Profil auf Zeit haben. Es wird zurückgestellt, sobald die Integration wieder läuft. |
 
 **Gruppen.** Eine Gruppe ist ein **Label** von Home Assistant, gesetzt auf dem Schalter „Internetzugang“ des Geräts (nicht auf dem Gerät: Ein Label am Gerät träfe auch den Prioritäts-Schalter). Auf der Geräteseite setzt du Gruppen mit einem Tipp oder legst eine neue an; das Label ist danach auch in Home Assistant selbst sichtbar und nutzbar. Im Netzwerk erscheint jede Gruppe mit Geräten im Menü „Mehr“ als Filter mit Zähler und als Gruppierung „Gruppe“. Ist eine Gruppe der Filter, steht oben ein Knopf **Alle sperren** (wenn alle online dürfen) oder **Alle freigeben** (sonst die gesperrten): Er nennt vorher die Geräte, und der Server schaltet genau diese Schalter, nicht „alles mit dem Label“. Dieselbe Gruppe geht in der Geräte-Karte (Option `label`) und im Zeitplan-Blueprint (Eingabe „Gruppe“). Ein Gerät ohne die Entität „Internetzugang“ kann in keiner Gruppe sein.
 
@@ -597,6 +642,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 - Die Daten kommen per Abfrage (Standard alle 30 Sekunden); eine Änderung erscheint daher verzögert. Die Box meldet manche Änderungen selbst erst nach etwa einer Minute.
 - Der Internetzugang lässt sich nur für Geräte mit IPv4-Adresse sperren; die Box nimmt den Befehl über die Adresse an, die Sperre folgt dann dem Gerät.
 - Eine [Zeitsperre](#seitenpanel) hebt Home Assistant auf, nicht die Box: Ist Home Assistant zum Ende aus, bleibt das Gerät gesperrt, bis es wieder läuft.
+- Auch ein [Profil auf Zeit](#seitenpanel) stellt Home Assistant zurück, nicht die Box: Ist Home Assistant zum Ende aus, bleibt das Profil, bis es wieder läuft. Für Gastgeräte gibt es das nicht.
 - Was über TR-064 hinausgeht (VPN, Adressvergabe, Mitschnitt), wird aus der Weboberfläche der Box gelesen. AVM kann sie mit einem FRITZ!OS-Update ändern; die Entitäten sind dann nicht verfügbar oder bleiben leer, bis die Integration angepasst ist.
 - Die feste IPv4-Adresse eines Geräts wird über die Weboberfläche der Box geschrieben. Erfasst ist der Aufruf an einer FRITZ!Box 7590 AX mit FRITZ!OS 8.25; andere Modelle und Versionen können abweichen.
 - Private (zufällige) MAC-Adressen gelten nach einem Wechsel als neue Geräte.
