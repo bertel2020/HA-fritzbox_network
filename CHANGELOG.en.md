@@ -24,7 +24,10 @@ All notable changes to this integration are recorded here.
 - **Wi-Fi: radio channel and environment**
   - New card on the Wi-Fi page, one row per band with channel, automatic or fixed, width, interference and the number of overlapping networks ("at least", because the box does not tell the width of foreign networks).
   - Opened: a channel chart with the time of the box's last search, the networks nearby, the load of the last 10 minutes and the way to the web interface of the FRITZ!Box.
-  - The card only shows: it changes nothing and starts no new search.
+  - Set the radio channel: in an opened band, choose a fixed channel or leave the choice to the box again; every change is confirmed first, and devices on that band lose the connection for a moment.
+  - On radar channels 5 GHz stays silent for about 1 minute, in the weather radar range for up to 10 minutes; the confirmation says so.
+  - "New search" has the box search the environment anew; all Wi-Fi connections are interrupted for about a minute.
+  - Setting and searching need a box user of the integration that may change settings. Neither is offered when the box chooses the channel settings fully automatically (choose "Adjust radio channel settings" there), a radio band is switched off, the box works as a repeater, or it has only one band or 6 GHz.
   - When the Wi-Fi check reports a busy radio of the box, "View channel" leads to its band. The panel search finds the card too.
 
 ### Fixed

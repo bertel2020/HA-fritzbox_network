@@ -24,7 +24,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - **WLAN: Funkkanal und Umgebung**
   - Neue Karte auf der WLAN-Seite, je Band eine Zeile mit Kanal, automatisch oder fest, Breite, Störung und der Zahl der überlappenden Netze („mindestens“, weil die Box die Breite fremder Netze nicht nennt).
   - Aufgeklappt: Kanaldiagramm mit dem Zeitpunkt der letzten Suche der Box, die Netze in der Umgebung, die Auslastung der letzten 10 Minuten und der Weg zur Oberfläche der FRITZ!Box.
-  - Die Karte zeigt nur an: Sie ändert nichts und startet keine neue Suche.
+  - Funkkanal setzen: im aufgeklappten Band einen festen Kanal wählen oder die Wahl wieder der Box überlassen; jede Änderung wird vorher bestätigt, Geräte in diesem Band verlieren kurz die Verbindung.
+  - Auf Radarkanälen bleibt 5 GHz etwa 1 Minute stumm, im Wetterradarbereich bis zu 10 Minuten; die Rückfrage nennt das.
+  - „Neue Suche“ lässt die Box die Umgebung neu suchen; dabei sind alle WLAN-Verbindungen etwa eine Minute lang unterbrochen.
+  - Setzen und suchen geht nur, wenn der Box-Benutzer der Integration Einstellungen ändern darf. Nichts davon wird angeboten, wenn die Box die Kanal-Einstellungen ganz automatisch wählt (dort „Funkkanal-Einstellungen anpassen“ wählen), ein Funkband ausgeschaltet ist, die Box als Repeater arbeitet oder nur ein Band oder 6 GHz hat.
   - Meldet der Funk-Check ein ausgelastetes Funkmodul der Box, führt „Kanal ansehen“ zum Band. Auch die Suche des Panels findet die Karte.
 
 ### Behoben
