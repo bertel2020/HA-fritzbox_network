@@ -894,6 +894,123 @@ test("two quick steps of the zoom glide from what is on show to both together", 
   }
 });
 
+/** A panel with an orbit of 1000 x 800 whose listeners the test calls itself. */
+const orbitPanel = (view = null) => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { ...mapState, tab: "net", sel: null, mapKind: "orbit", orbit: { width: 1000, view, layout: { bounds: [-500, -400, 500, 400], height: 800, pos: [], net: { x: 0, y: 0 } } } };
+  const classes = new Set();
+  const on = {};
+  const held = new Set();
+  const world = { setAttribute: (_, v) => (world.transform = v) };
+  const svg = {
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, yes) => (yes ? classes.add(c) : classes.delete(c)) },
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    addEventListener: (type, f) => (on[type] = f),
+    querySelector: () => world,
+    hasPointerCapture: (id) => held.has(id),
+    setPointerCapture: (id) => held.add(id),
+  };
+  const root = { querySelector: (sel) => (sel === "#orbit" ? svg : null), querySelectorAll: () => [] };
+  Object.defineProperty(p, "shadowRoot", { value: root });
+  globalThis.cancelAnimationFrame ??= () => {};
+  p._bindOrbit(root);
+  const fire = (type, x, y, more = {}) => on[type]({ type, pointerId: 1, pointerType: "touch", button: 0, buttons: 1, target: svg, clientX: x, clientY: y, ...more });
+  /** Whether a click is kept from the panel. */
+  const swallowed = () => {
+    let stopped = false;
+    on.click({ stopPropagation: () => (stopped = true) });
+    return stopped;
+  };
+  return { p, fire, classes, world, swallowed, view: () => p._state.orbit.view };
+};
+
+test("a mouse moves the orbit from more than 4 px on, and the click at its end opens nothing", () => {
+  const { fire, view, swallowed } = orbitPanel();
+  const mouse = { pointerType: "mouse" };
+  fire("pointerdown", 100, 100, mouse);
+  fire("pointermove", 103, 102, mouse);
+  assert.equal(view(), null);
+  fire("pointerup", 103, 102, mouse);
+  assert.equal(swallowed(), false);
+  fire("pointerdown", 100, 100, mouse);
+  fire("pointermove", 100, 110, mouse);
+  assert.deepEqual(view(), { k: 1, x: 500, y: 410 });
+  fire("pointerup", 100, 110, mouse);
+  assert.equal(swallowed(), true);
+  assert.equal(swallowed(), false);
+});
+
+test("a move that ends without a click does not swallow a later one", async () => {
+  const { fire, swallowed } = orbitPanel();
+  fire("pointerdown", 100, 100);
+  fire("pointermove", 140, 100);
+  fire("pointerup", 140, 100);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(swallowed(), false);
+});
+
+test("a finger that scrolls the page leaves the orbit alone", () => {
+  const { fire, view, classes } = orbitPanel();
+  fire("pointerdown", 100, 100);
+  fire("pointermove", 103, 108);
+  fire("pointermove", 106, 125);
+  assert.equal(view(), null);
+  // sideways at first, then the browser takes the finger for the page
+  fire("pointermove", 160, 125);
+  assert.ok(view());
+  fire("pointercancel", 160, 125);
+  assert.equal(view(), null);
+  assert.equal(classes.has("zoomed"), false);
+  assert.equal(classes.has("drag"), false);
+});
+
+test("a swipe sideways moves the whole map but the page can still be scrolled from it", () => {
+  const { fire, view, classes } = orbitPanel();
+  fire("pointerdown", 100, 100);
+  fire("pointermove", 108, 100);
+  assert.equal(view(), null);
+  fire("pointermove", 130, 102);
+  fire("pointerup", 130, 102);
+  assert.equal(view().x, 530);
+  // "zoomed" is what takes the finger away from the page
+  assert.equal(classes.has("zoomed"), false);
+  assert.doesNotMatch(drawOrbit({ orbit: { width: 1000, view: { ...orbitView.fitView(orbitPanel().p._state.orbit.layout, 1000), k: 0.5 } } }), /class="[^"]*zoomed/);
+});
+
+test("a cancelled finger gives a zoomed map its place back, and there it moves in every direction", () => {
+  const before = { k: 2, x: 500, y: 400 };
+  const { fire, view, classes } = orbitPanel(before);
+  fire("pointerdown", 100, 100);
+  fire("pointermove", 101, 110);
+  assert.equal(view().y, 410);
+  assert.equal(classes.has("zoomed"), true);
+  fire("pointercancel", 101, 110);
+  assert.deepEqual(view(), before);
+});
+
+test("a panel that is taken away leaves no timer of the orbit behind and no half zoom", () => {
+  const { p, world } = orbitPanel();
+  let frame = null;
+  const had = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (f) => ((frame = f), 7);
+  const cancel = globalThis.cancelAnimationFrame;
+  const cancelled = [];
+  globalThis.cancelAnimationFrame = (id) => cancelled.push(id);
+  try {
+    p._zoomMap(1.5, undefined, undefined, 220);
+    frame(0);
+    p._orbitTimer = setTimeout(() => assert.fail("still running"), 5);
+    p._stopOrbit();
+    assert.ok(cancelled.includes(7));
+    assert.match(world.transform, /scale\(1\.5\)/);
+    assert.equal(p._orbitDrawn, null);
+    assert.match(panel.FritzboxNetworkPanel.prototype.disconnectedCallback.toString(), /_stopOrbit\(\)/);
+  } finally {
+    globalThis.requestAnimationFrame = had;
+    globalThis.cancelAnimationFrame = cancel;
+  }
+});
+
 test("a device that is gone with the last reading takes its short info with it", () => {
   const { p, tip, tiles } = mapPanel(["000000000013"]);
   p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 1, clientY: 1, target: tiles()[0] });

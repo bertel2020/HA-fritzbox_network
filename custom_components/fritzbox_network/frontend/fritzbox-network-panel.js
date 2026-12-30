@@ -804,6 +804,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._hideTip();
     this._mapOver = this._mapFocus = null;
     this._syncMapHover();
+    this._stopOrbit();
     if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);

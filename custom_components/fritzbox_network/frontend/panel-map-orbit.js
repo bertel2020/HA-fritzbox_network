@@ -57,6 +57,9 @@ export function fitView({ bounds: [x0, y0, x1, y1], height }, width) {
   return { k, x: (width - (x0 + x1) * k) / 2, y: (height - (y0 + y1) * k) / 2 };
 }
 
+/** Whether the reader came closer than the view that shows everything: only then does a finger belong to the map alone. */
+export const isZoomed = ({ view, layout, width }) => Boolean(view) && view.k > fitView(layout, width || DEFAULT_WIDTH).k * 1.01;
+
 /** Keeps a view where some of the map is in sight. */
 export function clampView({ k, x, y }, { bounds: [x0, y0, x1, y1], height }, width) {
   return {
@@ -257,7 +260,7 @@ export function renderOrbit(model, matching, state, t, now) {
     .sort((a, b) => Number(isRoot(b)) - Number(isRoot(a)) || Number(a.id === UNASSIGNED) - Number(b.id === UNASSIGNED));
   const layout = (orbit.layout = arrange(hubs, { width, height: STAGE_HEIGHT, measure, scale }));
   const { pos, net, vertical } = layout;
-  const look = viewLook(orbit.view ?? fitView(layout, width), Boolean(orbit.view));
+  const look = viewLook(orbit.view ?? fitView(layout, width), isZoomed(orbit));
 
   const system = (p, inner, more = "") => `<g data-key="${escapeHtml(p.hub.id)}"${more} ${at(p.x, p.y)}>${inner}</g>`;
   const spoke = (p, n, client) =>

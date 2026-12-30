@@ -7,11 +7,15 @@
  */
 import { tipHtml } from "./panel-map-node.js";
 import { traceWay } from "./panel-map-layers.js";
-import { clampView, fitView, nextPlace, placesOf, traceOrbit, viewLook, zoomView } from "./panel-map-orbit.js";
+import { clampView, fitView, isZoomed, nextPlace, placesOf, traceOrbit, viewLook, zoomView } from "./panel-map-orbit.js";
 import { SIZES } from "./theme.js";
 
 // a pointer that went further than this moves the map and opens nothing
 const DRAG_FROM = 4;
+// on a map that shows everything a finger mostly wants to scroll the page: it has to go further, and sideways
+const SWIPE_FROM = 12;
+// the click that ends a move comes at once, a later one is another
+const CLICK_WITHIN = 50;
 const ZOOM_STEP = 1.35;
 // a scrollbar that comes or goes is no new width
 const SCROLLBAR = 20;
@@ -281,7 +285,7 @@ export class MapMethods {
     const svg = this.shadowRoot.querySelector("#orbit");
     if (!svg) return;
     this._orbitDrawn = gliding ? view : null;
-    const { transform, far, zoomed } = viewLook(view, Boolean(this._state.orbit.view));
+    const { transform, far, zoomed } = viewLook(view, isZoomed(this._state.orbit));
     svg.querySelector("#world").setAttribute("transform", transform);
     svg.classList.toggle("far", far);
     svg.classList.toggle("zoomed", zoomed);
@@ -318,14 +322,26 @@ export class MapMethods {
       const box = svg.getBoundingClientRect();
       return [event.clientX - box.left, event.clientY - box.top];
     };
+    let before = null; // the view and the width when the first pointer came down
     const release = (event) => {
-      pointers.delete(event.pointerId);
-      if (!pointers.size) svg.classList.remove("drag");
+      if (!pointers.delete(event.pointerId) || pointers.size) return;
+      svg.classList.remove("drag");
+      clearTimeout(this._orbitClickTimer);
+      this._orbitClickTimer = setTimeout(() => (this._orbitMoved = false), CLICK_WITHIN);
+    };
+    const starts = (event, p, x, y) => {
+      const [dx, dy] = [Math.abs(x - p.fromX), Math.abs(y - p.fromY)];
+      if (event.pointerType === "touch" && pointers.size === 1 && !isZoomed(this._state.orbit)) return dx > SWIPE_FROM && dx > dy * 1.5;
+      return Math.hypot(dx, dy) > DRAG_FROM;
     };
     this._orbitMoved = false;
     svg.addEventListener("pointerdown", (event) => {
       if (event.button) return;
-      if (!pointers.size) this._orbitMoved = false;
+      if (!pointers.size) {
+        clearTimeout(this._orbitClickTimer);
+        this._orbitMoved = false;
+        before = { view: this._state.orbit.view, width: this._state.orbit.width };
+      }
       const [x, y] = place(event);
       pointers.set(event.pointerId, { x, y, fromX: x, fromY: y });
     });
@@ -335,7 +351,7 @@ export class MapMethods {
       // the button was let go outside of the window
       if (event.pointerType === "mouse" && !event.buttons) return release(event);
       const [x, y] = place(event);
-      if (!this._orbitMoved && Math.hypot(x - p.fromX, y - p.fromY) > DRAG_FROM) {
+      if (!this._orbitMoved && starts(event, p, x, y)) {
         this._orbitMoved = true;
         svg.classList.add("drag");
         this._mapOver = null;
@@ -358,7 +374,15 @@ export class MapMethods {
       this._moveOrbit(clampView({ k: view.k, x: view.x + x - p.x, y: view.y + y - p.y }, orbit.layout, orbit.width));
       Object.assign(p, { x, y });
     });
-    for (const type of ["pointerup", "pointercancel"]) svg.addEventListener(type, release);
+    svg.addEventListener("pointerup", release);
+    // the browser took the finger to scroll the page: what it moved until then does not count
+    svg.addEventListener("pointercancel", () => {
+      if (!pointers.size) return;
+      pointers.clear();
+      svg.classList.remove("drag");
+      if (this._orbitMoved && before.width === this._state.orbit.width) this._moveOrbit(before.view);
+      this._orbitMoved = false;
+    });
     // a finger belongs to the device it came down on until the svg takes it over: that loss is none
     svg.addEventListener("lostpointercapture", (event) => {
       if (event.target === svg) release(event);
@@ -381,6 +405,16 @@ export class MapMethods {
       const by = Math.max(-40, Math.min(40, event.deltaY * (event.deltaMode ? 16 : 1)));
       this._zoomMap(Math.exp(-by * 0.007), ...place(event));
     }, { passive: false });
+  }
+
+  /** Ends what is under way in the orbit when the panel is taken away; a zoom goes to its end at once. */
+  _stopOrbit() {
+    for (const timer of [this._orbitTimer, this._orbitHintTimer, this._orbitClickTimer]) clearTimeout(timer);
+    this.shadowRoot.querySelector("#orbithint")?.classList.remove("show");
+    this._orbitMoved = false;
+    if (!this._orbitDrawn) return;
+    cancelAnimationFrame(this._orbitFrame);
+    this._drawOrbitView(this._orbitView());
   }
 
   /** Says for a moment how to zoom: the wheel alone scrolls the page. */
