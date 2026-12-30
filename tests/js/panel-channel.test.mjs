@@ -43,7 +43,7 @@ globalThis.CSS = { escape: (s) => String(s) };
 globalThis.document = { addEventListener() {}, removeEventListener() {} };
 
 const base = "../../custom_components/fritzbox_network/frontend/";
-const { overlapping, renderChannel } = await import(`${base}panel-channel.js`);
+const { overlapping, radarCheck, renderChannel } = await import(`${base}panel-channel.js`);
 const { renderRadio } = await import(`${base}panel-radio.js`);
 const palette = await import(`${base}panel-palette.js`);
 const { panelTexts } = await import(`${base}texts.js`);
@@ -531,7 +531,9 @@ test("a band that can be set draws switch and channels in place of the note", ()
 });
 
 test("radar channels are marked, and only they", () => {
-  const html = renderChannel(settable(), { ...sctx, open: "5ghz" });
+  const env = settable();
+  env.bands[1].width = 80;
+  const html = renderChannel(env, { ...sctx, open: "5ghz" });
   const marked = picks(html).filter((b) => /class="[^"]*\bdfs\b/.test(b)).map((b) => Number(b.match(/data-ch="(\d+)"/)[1]));
   assert.deepEqual(marked, [...range(52, 64, 4), ...range(100, 140, 4)]);
   assert.match(picks(html)[0], /aria-pressed="true"/);
@@ -588,6 +590,26 @@ test("busy locks all five controls and says what runs", () => {
     assert.match(html, said);
   }
   assert.doesNotMatch(renderChannel(settable(), { ...sctx, pick: 6 }), /<button[^>]*data-act="chan-[^>]*\sdisabled/);
+});
+
+test("the radar check goes by the whole block the box would send on", () => {
+  const band = settable().bands[1];
+  const at = (width, channel) => radarCheck({ ...band, width }, channel);
+  assert.equal(at(160, 36), "radar");
+  assert.equal(at(80, 36), null);
+  assert.equal(at(160, 100), "weather");
+  assert.equal(at(80, 100), "radar");
+  assert.equal(at(80, 116), "weather");
+  assert.equal(at(20, 52), "radar");
+  // a width the box does not tell: the widest block there could be
+  assert.equal(at(null, 36), "radar");
+  // no block whose end the box does not offer
+  assert.equal(at(160, 140), "radar");
+  assert.equal(radarCheck({ ...band, width: 160, channels: range(36, 48, 4) }, 36), null);
+  assert.equal(at(160, 0), null);
+  assert.equal(radarCheck(settable().bands[0], 6), null);
+  const html = renderChannel(settable(), { ...sctx, open: "5ghz" });
+  assert.match(picks(html)[0], /class="[^"]*\bdfs\b[^>]*aria-label="[^"]*mit Radarprüfung/);
 });
 
 // ---------- the panel writes ----------
@@ -662,6 +684,17 @@ test("apply sends the channel once, then reads anew and says where the box sends
   assert.equal(made.p._state.channelPick, null);
   assert.match(made.html(), /data-k="chan-5ghz"[\s\S]*?Kanal 52/);
   assert.ok(!locked(made));
+});
+
+test("the question before applying names the time of the radar check of the whole block", async () => {
+  const made = makeWriter(settable);
+  made.yes = false;
+  await openBand(made);
+  for (const [channel, said] of [[100, /10 Minuten/], [44, /1 Minute/]]) {
+    click(made, "chan-pick", channel);
+    await click(made, "chan-apply");
+    assert.match(made.asked.at(-1).list.join(" "), said, String(channel));
+  }
 });
 
 test("an error code has its text and the environment is read anew", async () => {

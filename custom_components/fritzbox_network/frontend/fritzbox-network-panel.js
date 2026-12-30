@@ -54,7 +54,7 @@ import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, add
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
-import { renderChannel } from "./panel-channel.js";
+import { radarCheck, renderChannel } from "./panel-channel.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { patch } from "./patch.js";
 import { renderHints } from "./panel-hints.js";
@@ -3612,7 +3612,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const name = this._t.bandGroups[band.key] ?? band.key;
     const list = [
       channel && band.set === 0 ? c.askAutoOff : "",
-      band.weather?.includes(channel) ? c.askWeather : band.radar?.includes(channel) ? c.askRadar : "",
+      { weather: c.askWeather, radar: c.askRadar }[radarCheck(band, channel)] ?? "",
       c.askReload,
     ].filter(Boolean);
     const ok = await this._ask({ title: fill(channel ? c.askSetTitle : c.askAutoTitle, { band: name, n: channel }), body: c.askSetBody, list, ok: c.askSetOk });

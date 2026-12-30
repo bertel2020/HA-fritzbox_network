@@ -34,6 +34,31 @@ export function overlapping(band) {
   return (band.networks ?? []).filter((n) => Math.abs(freq(band.key, n.channel) - own.mid) < (LEAST_WIDTH + own.width) / 2).length;
 }
 
+/** The first channels of the 5 GHz blocks of a width. */
+const BLOCKS = { 160: [36, 100], 80: [36, 52, 100, 116, 132], 40: [36, 44, 52, 60, 100, 108, 116, 124, 132] };
+
+/** The channels the box would send on from a channel with the width of the band: the widest block the box
+ * offers up to its end, else the channel alone. An unknown width counts as the widest: better one warning too many. */
+function blockOf(band, channel) {
+  if (band.key !== "5ghz") return [channel];
+  for (const width of [160, 80, 40]) {
+    if (width > (band.width ?? 160)) continue;
+    const size = width / 5;
+    const start = BLOCKS[width].find((s) => channel >= s && channel < s + size && band.channels?.includes(s + size - 4));
+    if (start !== undefined) return Array.from({ length: size / 4 }, (_, i) => start + 4 * i);
+  }
+  return [channel];
+}
+
+/** What a channel has to be checked for before the box sends there: null, "radar" or "weather" (radar, but longer). */
+export function radarCheck(band, channel) {
+  // 0 is the choice of the box
+  if (!channel) return null;
+  const block = blockOf(band, channel);
+  if (block.some((c) => band.weather?.includes(c))) return "weather";
+  return block.some((c) => band.radar?.includes(c)) ? "radar" : null;
+}
+
 // some access points send a hidden name as NULs, which trim() leaves in place
 const networkName = (network, c) => String(network.name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim() || c.hidden;
 
@@ -168,7 +193,7 @@ function networkList(band, ctx) {
   return `<div><h3>${escapeHtml(c.networks)}<span>${list.length}</span></h3><ul class="cn-list">${rows.join("")}</ul>${more}</div>`;
 }
 
-/** Where the channel is changed for now: the web interface of the box, as a link where its address is known. */
+/** Where the channel is changed otherwise: the web interface of the box, as a link where its address is known. */
 function boxNote(ctx, why = "") {
   const c = ctx.t.wlan.channel;
   const label = escapeHtml(c.changeLink);
@@ -203,7 +228,7 @@ function channelPicker(band, ctx) {
   const counted = Object.keys(counts).length > 0;
   const buttons = (band.channels ?? []).map((ch) => {
     const n = counts[ch] ?? 0;
-    const dfs = radar.includes(ch);
+    const dfs = radarCheck(band, ch) !== null;
     const bad = noise.includes(ch);
     const now = ch === band.channel;
     const label = [fill(c.channel, { n: ch }), now ? c.current : "", counted ? fillCount(c, "onChannel", n) : "", bad ? c.disturbed : "", dfs ? c.withRadar : ""].filter(Boolean).join(", ");
