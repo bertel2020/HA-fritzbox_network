@@ -1,11 +1,14 @@
 /* Brings drawn DOM up to a new drawing without replacing what stayed the same, so a poll is not seen.
    A row that carries data-key is found again by it and moved where it now belongs. What the panel
-   puts on a drawing itself stays: the attribute data-lit and the content of an element with data-drawn. */
+   puts on a drawing itself stays: the attributes in KEPT and the content of an element with data-drawn. */
+
+// set by the map while it is used: the way pointed at, the devices coming in, a move, the hint for the zoom
+const KEPT = new Set(["data-lit", "data-intro", "data-drag", "data-show"]);
 
 const keyOf = (node) => (node.nodeType === 1 ? node.getAttribute("data-key") : null);
 
 function patchAttributes(live, next) {
-  for (const { name } of [...live.attributes]) if (name !== "data-lit" && !next.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name } of [...live.attributes]) if (!KEPT.has(name) && !next.hasAttribute(name)) live.removeAttribute(name);
   for (const { name, value } of [...next.attributes]) if (live.getAttribute(name) !== value) live.setAttribute(name, value);
 }
 

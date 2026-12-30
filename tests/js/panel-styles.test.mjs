@@ -110,3 +110,11 @@ test("the number on a tab of the header does not cover the name of the tab", () 
   const room = Number(PANEL_CSS.match(/^\s*#nav \.ni:has\(em\) \{[^}]*\bmargin-right: (\d+)px/m)?.[1] ?? 0);
   assert.ok(gap + room > over, `${over}px beyond the icon, ${gap + room}px up to the name`);
 });
+
+test("the icon box of the layers does not size the squares of the orbit", () => {
+  // the svg shapes of the orbit are called .disc too, and a size in CSS wins over their attributes
+  for (const [, selector] of PANEL_CSS.matchAll(/^\s*([^{}\n]*\.disc\b[^{}\n]*)\{[^}]*(?<![-\w])(?:width|height):/gm)) {
+    for (const one of selector.split(",")) assert.match(one, /span\.disc|\.dhead \.disc|svg\.i/, one);
+  }
+  assert.match(PANEL_CSS, /\.mapcard span\.disc \{[^}]*width: 44px/);
+});

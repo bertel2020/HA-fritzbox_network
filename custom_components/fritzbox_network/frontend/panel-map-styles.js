@@ -23,8 +23,8 @@ export const MAP_CSS = `
   .mapcard .lk[data-lit] path.flow { display: block; stroke-width: 7; stroke-dasharray: .1 34; animation: mapflow 1.5s linear infinite; }
   @keyframes mapflow { to { stroke-dashoffset: -34; } }
   .mapcard .lk circle { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
-  .mapcard .disc { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--accent-soft); color: var(--accent); }
-  .mapcard .disc svg.i { width: 24px; height: 24px; }
+  .mapcard span.disc { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .mapcard span.disc svg.i { width: 24px; height: 24px; }
 
   /* first layer: the internet, a strip with the course of its rates */
   .mapcard .inet { position: relative; display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 24px; width: 100%; min-height: 72px; padding: 12px 22px 12px 18px; border-radius: 16px; text-align: left; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--lift); }
@@ -254,7 +254,7 @@ export const MAP_CSS = `
   }
   .mapcard #orbit { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
   .mapcard #orbit.zoomed { touch-action: none; }
-  .mapcard #orbit.drag { cursor: grabbing; }
+  .mapcard #orbit[data-drag] { cursor: grabbing; }
   .mapcard :is(#orbit, #pmap) text { fill: var(--text); font-family: inherit; }
   .mapcard :is(#orbit, #pmap) :focus-visible { outline: none; }
   .mapcard .fr { fill: none; stroke: var(--focus); stroke-width: 3; opacity: 0; }
@@ -272,7 +272,7 @@ export const MAP_CSS = `
   .mapcard .tk.wlan .line { stroke-width: 3; stroke-dasharray: 1 7; }
   .mapcard .tk.unknown .line { stroke-width: 3; stroke-dasharray: .1 12; }
   .mapcard .tk .pulse { stroke-width: 5.5; stroke-dasharray: .1 119.9; animation: orbitpulse 3.4s linear infinite; }
-  .mapcard .tk.unknown .pulse { display: none; }
+  .mapcard .tk:is(.unknown, .cut) .pulse, .mapcard .lk.cut[data-lit] path.flow { display: none; }
   .mapcard .live path { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; }
   .mapcard .live path.flow { stroke: var(--node); stroke-width: 2; stroke-dasharray: 4 26; animation: orbitflow .9s linear infinite; }
   @keyframes orbitpulse { to { stroke-dashoffset: -120; } }
@@ -342,6 +342,14 @@ export const MAP_CSS = `
   .mapcard .olist .nd { min-height: 48px; padding: 4px 8px; border-color: transparent; background: none; }
   .mapcard .olist .nd.weak { background: var(--warn-soft); }
   .mapcard .olist .nd.blk:not(.weak) { background: var(--bad-soft); }
+  .mapcard .olist .nd.weak { --c: var(--warn); }
+  .mapcard .olist .nd.blk { --c: var(--bad); }
+  /* the kind of a device in the shape it has in the circle: square on the cable, dashed when it is offline */
+  .mapcard .ophone .nd .ki, .mapcard .ophone ~ .drawer .nd .ki { display: grid; place-items: center; width: 34px; height: 34px; border: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--c) 12%, transparent); }
+  .mapcard .ophone .nd.lan .ki, .mapcard .ophone ~ .drawer .nd.lan .ki { border-radius: 10px; }
+  .mapcard .ophone ~ .drawer .nd .ki { border-style: dashed; background: none; }
+  .mapcard .ophone .nd .ki svg.i, .mapcard .ophone ~ .drawer .nd .ki svg.i { width: 18px; height: 18px; }
+  .mapcard .olist:empty { display: none; }
   .mapcard .olist .nd.hl { border-color: var(--focus); }
   .mapcard .olist .nd .nm { display: block; }
   .mapcard .olist .nd .sb { white-space: normal; }
@@ -361,7 +369,7 @@ export const MAP_CSS = `
   .mapcard .canvas[data-lit] .stage .fade:not([data-lit]) { opacity: .13; }
   .mapcard .canvas[data-lit] .stage .disks { opacity: .8; }
   .mapcard .canvas[data-lit] .stage .nd[data-lit] .lb { stroke-width: 8px; }
-  .mapcard .intro .nd { animation: orbitout .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
+  .mapcard [data-intro] .nd { animation: orbitout .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
   @keyframes orbitout { from { translate: var(--dx) var(--dy); opacity: 0; } }
 
   .mapcard .zoom { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--input-line); border-radius: 11px; background: var(--surface); box-shadow: var(--lift); }
@@ -371,12 +379,12 @@ export const MAP_CSS = `
   .mapcard .zoom button:focus-visible { outline-offset: -4px; }
   @media (pointer: coarse) { .mapcard .zoom button { width: 44px; height: 44px; } }
   .mapcard .zhint { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; padding: 8px 14px; border-radius: 18px; background: var(--text); color: var(--surface); font-size: 13px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  .mapcard .zhint.show { opacity: .94; }
+  .mapcard .zhint[data-show] { opacity: .94; }
   .mapcard .legend svg { flex: none; width: 18px; height: 18px; fill: none; stroke-width: 2; stroke-linecap: round; }
   @container map (max-width: 640px) { .mapcard .canvas.orbit > .drawer, .mapcard .canvas.orbit > .legend { margin-left: 10px; margin-right: 10px; } .mapcard .canvas.orbit > .drawer { margin-top: 12px; } }
   @media (prefers-reduced-motion: reduce) {
     .mapcard .tk .pulse, .mapcard .live path.flow { display: none; }
-    .mapcard .intro .nd { animation: none; }
+    .mapcard [data-intro] .nd { animation: none; }
     .mapcard .fade, .mapcard .nd .body, .mapcard .zhint { transition: none; }
   }
 

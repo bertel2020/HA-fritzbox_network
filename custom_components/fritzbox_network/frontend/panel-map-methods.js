@@ -332,7 +332,7 @@ export class MapMethods {
     const view = this._orbitView();
     const k = viewLook(view).far ? NEAR : view.k;
     // no devices flying out of the middle while one is being shown
-    this.shadowRoot.querySelector("#orbit")?.classList.remove("intro");
+    this.shadowRoot.querySelector("#orbit")?.removeAttribute("data-intro");
     this._moveOrbit(clampView({ k, x: orbit.width / 2 - place[0] * k, y: orbit.layout.height / 2 - place[1] * k }, orbit.layout, orbit.width));
   }
 
@@ -345,8 +345,8 @@ export class MapMethods {
     cancelAnimationFrame(this._orbitFrame);
     if (!svg) return;
     // the devices come out of the middle once, when the orbit is opened
-    svg.classList.add("intro");
-    setTimeout(() => svg.classList.remove("intro"), 1400);
+    svg.setAttribute("data-intro", "");
+    setTimeout(() => svg.removeAttribute("data-intro"), 1400);
 
     const pointers = new Map();
     const place = (event) => {
@@ -356,7 +356,7 @@ export class MapMethods {
     let before = null; // the view and the width when the first pointer came down
     const release = (event) => {
       if (!pointers.delete(event.pointerId) || pointers.size) return;
-      svg.classList.remove("drag");
+      svg.removeAttribute("data-drag");
       clearTimeout(this._orbitClickTimer);
       this._orbitClickTimer = setTimeout(() => (this._orbitMoved = false), CLICK_WITHIN);
     };
@@ -384,7 +384,7 @@ export class MapMethods {
       const [x, y] = place(event);
       if (!this._orbitMoved && starts(event, p, x, y)) {
         this._orbitMoved = true;
-        svg.classList.add("drag");
+        svg.setAttribute("data-drag", "");
         this._mapOver = null;
         this._syncMapHover();
       }
@@ -410,7 +410,7 @@ export class MapMethods {
     svg.addEventListener("pointercancel", () => {
       if (!pointers.size) return;
       pointers.clear();
-      svg.classList.remove("drag");
+      svg.removeAttribute("data-drag");
       if (this._orbitMoved && before.width === this._state.orbit.width) this._moveOrbit(before.view);
       this._orbitMoved = false;
     });
@@ -441,7 +441,7 @@ export class MapMethods {
   /** Ends what is under way in the orbit when the panel is taken away; a zoom goes to its end at once. */
   _stopOrbit() {
     for (const timer of [this._orbitTimer, this._orbitHintTimer, this._orbitClickTimer]) clearTimeout(timer);
-    this.shadowRoot.querySelector("#orbithint")?.classList.remove("show");
+    this.shadowRoot.querySelector("#orbithint")?.removeAttribute("data-show");
     this._orbitMoved = false;
     if (!this._orbitDrawn) return;
     cancelAnimationFrame(this._orbitFrame);
@@ -454,8 +454,8 @@ export class MapMethods {
     if (!hint) return;
     const m = this._t.map.orbit;
     hint.textContent = /Mac|iP/.test(globalThis.navigator?.platform ?? "") ? m.hintMac : m.hint;
-    hint.classList.add("show");
+    hint.setAttribute("data-show", "");
     clearTimeout(this._orbitHintTimer);
-    this._orbitHintTimer = setTimeout(() => hint.classList.remove("show"), 1600);
+    this._orbitHintTimer = setTimeout(() => hint.removeAttribute("data-show"), 1600);
   }
 }

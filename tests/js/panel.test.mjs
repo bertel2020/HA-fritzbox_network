@@ -449,11 +449,7 @@ test("the line to a repeater is drawn by its uplink, and neutral without one", (
   assert.equal(shared.uplinkStyle({}), "unknown");
 });
 
-test("a node has initials and says everything for a screen reader", () => {
-  assert.equal(shared.initials("iPad Ben"), "IB");
-  assert.equal(shared.initials("Ökö-Gerät 2"), "ÖG");
-  assert.equal(shared.initials("NAS"), "N");
-  assert.equal(shared.initials(""), "");
+test("a node says everything for a screen reader", () => {
   assert.equal(map.nodeLabel(mapData.clients[2], t, NOW, -75), "Beta phone, online, WLAN 5 GHz, -78 dBm, schwache Verbindung");
   assert.equal(map.nodeLabel(mapData.clients[1], t, NOW, -75), "alpha phone, offline, zuletzt online vor 2 Tagen, WLAN 5 GHz");
   assert.equal(map.nodeLabel(mapData.clients[3], t, NOW, -75), "Plug, online, WLAN 2,4 GHz, -60 dBm, Internet gesperrt");
@@ -904,6 +900,8 @@ const orbitPanel = (view = null) => {
   const world = { setAttribute: (_, v) => (world.transform = v) };
   const svg = {
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, yes) => (yes ? classes.add(c) : classes.delete(c)) },
+    setAttribute: (name) => classes.add(name),
+    removeAttribute: (name) => classes.delete(name),
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
     addEventListener: (type, f) => (on[type] = f),
     querySelector: () => world,
@@ -961,7 +959,7 @@ test("a finger that scrolls the page leaves the orbit alone", () => {
   fire("pointercancel", 160, 125);
   assert.equal(view(), null);
   assert.equal(classes.has("zoomed"), false);
-  assert.equal(classes.has("drag"), false);
+  assert.equal(classes.has("data-drag"), false);
 });
 
 test("a swipe sideways moves the whole map but the page can still be scrolled from it", () => {
@@ -984,6 +982,7 @@ test("a cancelled finger gives a zoomed map its place back, and there it moves i
   fire("pointermove", 101, 110);
   assert.equal(view().y, 410);
   assert.equal(classes.has("zoomed"), true);
+  assert.equal(classes.has("data-drag"), true);
   fire("pointercancel", 101, 110);
   assert.deepEqual(view(), before);
 });
@@ -4628,8 +4627,8 @@ test("in the network map centres the device in the orbit, near enough to read it
     const calls = [];
     const stage = { scrollIntoView: () => calls.push("stage") };
     const node = { closest: (sel) => (inStage && sel === ".stage" ? stage : null), scrollIntoView: () => calls.push("node"), focus: () => calls.push("focus") };
-    const classes = new Set(["intro"]);
-    const svg = { querySelector: () => ({ setAttribute() {} }), classList: { remove: (c) => classes.delete(c), toggle() {} } };
+    const classes = new Set(["data-intro"]);
+    const svg = { querySelector: () => ({ setAttribute() {} }), removeAttribute: (name) => classes.delete(name), classList: { toggle() {} } };
     Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => (sel === "#orbit" ? svg : node) } });
     p._reveal = "d";
     globalThis.CSS = { escape: (s) => s };
@@ -4638,7 +4637,7 @@ test("in the network map centres the device in the orbit, near enough to read it
     } finally {
       delete globalThis.CSS;
     }
-    return { view: p._state.orbit.view, calls, intro: classes.has("intro") };
+    return { view: p._state.orbit.view, calls, intro: classes.has("data-intro") };
   };
   // near already: the zoom stays, the device goes to the middle
   const near = run({ k: 2, x: 0, y: 0 });
@@ -4687,6 +4686,37 @@ test("on a phone a filter lists its devices of every access point and dims the c
   assert.doesNotMatch(orbitList(html), /Zeta TV/);
   assert.match(orbitCircle(html), /class="nd[^"]*\bdim\b[^"]*" data-dev="000000000011"/);
   assert.match(orbitList(phoneOrbit({}, new Set())), /Kein Gerät passt/);
+});
+
+test("on a phone nothing says that no device matches while the drawer has the hits", () => {
+  const off = phoneOrbit({ filter: "offline" }, new Set(["000000000012"]));
+  assert.doesNotMatch(orbitList(off), /Kein Gerät passt/);
+});
+
+test("on a phone the list has the colour of its line, and the tabs belong to the list", () => {
+  const html = phoneOrbit();
+  assert.match(orbitList(html), /<div class="offs" data-key="lan" style="--c:var\(--lan\)">/);
+  const id = html.match(/role="tab" id="([^"]+)" aria-controls="maplist"[^>]*aria-selected="true"/)[1];
+  assert.match(html, new RegExp(`id="maplist"[^>]*role="tabpanel" aria-labelledby="${id}"`));
+  // with a filter the list has devices of every access point
+  const all = phoneOrbit({}, new Set(["000000000014"]));
+  assert.match(all, /role="tabpanel" aria-label="Geräte"/);
+});
+
+test("without internet its line is red and nothing runs along it", () => {
+  const data = { ...mapData, internet: { connected: false } };
+  const down = drawOrbit({}, everyone, data);
+  assert.match(down, /class="tk fade lan cut" data-key="internet"[^>]*--c:var\(--bad\)/);
+  assert.equal(down.match(/class="tk fade [^"]*cut/g).length, 1);
+  assert.doesNotMatch(drawOrbit({}, everyone, { ...mapData, internet: { connected: true } }), /\bcut\b/);
+  const state = { ...mapState, data, orbit: { width: 1000, view: null } };
+  orbitView.renderOrbit(model.mapModel(data, data.clients), everyone, state, t, NOW);
+  assert.equal(orbitView.orbitWay(state, "000000000014").live.match(/class="flow"/g).length, 2);
+  // the phone: the line to the tab and on to the circle of the box
+  const phone = phoneOrbit({}, everyone, data);
+  assert.match(phone, /data-maphub="aa"[^>]*data-line="lan cut" style="--c:var\(--bad\)"/);
+  assert.match(orbitCircle(phone), /class="tk fade lan cut"/);
+  assert.match(phone, /data-maphub="bb"[^>]*data-line="wlan"/);
 });
 
 test("the orbit on a phone needs no legend and no wide layout", () => {

@@ -170,7 +170,8 @@ export function drawLinks(root) {
     `<g class="lk ${style}" data-to="${escapeHtml(to)}" style="--c:${color}"><path d="${d}"></path><path class="flow" d="${d}"></path><circle cx="${x1}" cy="${y1}" r="4"></circle><circle cx="${x2}" cy="${y2}" r="4"></circle></g>`;
   const i = at(inet);
   const b = at(box);
-  const lines = [line(box.dataset.node, "lan", LINK_COLORS.lan, `M${i.x} ${i.bottom}V${b.top}`, [i.x, i.bottom], [i.x, b.top])];
+  const down = inet.classList.contains("down");
+  const lines = [line(box.dataset.node, down ? "lan cut" : "lan", down ? "var(--bad)" : LINK_COLORS.lan, `M${i.x} ${i.bottom}V${b.top}`, [i.x, i.bottom], [i.x, b.top])];
   let first = null;
   for (const el of canvas.querySelectorAll(".reps > .hub:not(.lost)")) {
     const e = at(el);

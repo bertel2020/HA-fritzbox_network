@@ -1659,6 +1659,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     clearTimeout(this._latencyTimer);
     this._state.data = null;
     this._state.sel = null;
+    // the map starts whole again: its places, access points and folds are those of the old box
+    this._stopOrbit();
+    this._state.orbit = { ...this._state.orbit, view: null, layout: null };
+    Object.assign(this._state, { mapHub: "", mapOffline: null, mapClosed: new Set(), mapMore: new Set() });
     // everything read from the old box, and the marks of reads still on their way
     Object.assign(this._state, {
       history: null, traffic: null, trafficYear: null, trend: null, ip: null, oldAddr: null,

@@ -141,3 +141,12 @@ test("what the panel put on the drawing itself stays: the lit way and the measur
   assert.equal(button.getAttribute("class"), "nd weak");
   assert.equal(button.childNodes[0].nodeValue, "2");
 });
+
+test("a mark set while the reader does something stays through a poll, a class does not", () => {
+  const live = h("div", {}, h("svg", { class: "far old", "data-intro": "", "data-drag": "" }), h("div", { "data-drawn": "", "data-show": "" }, "hint"));
+  const [svg, hint] = live.childNodes;
+  patch(live, h("div", {}, h("svg", { class: "far" }), h("div", { "data-drawn": "" })));
+  assert.deepEqual([svg.hasAttribute("data-intro"), svg.hasAttribute("data-drag"), svg.getAttribute("class")], [true, true, "far"]);
+  assert.equal(hint.hasAttribute("data-show"), true);
+  assert.equal(hint.childNodes[0].nodeValue, "hint");
+});

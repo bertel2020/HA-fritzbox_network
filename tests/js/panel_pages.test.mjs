@@ -716,6 +716,17 @@ test("another box starts without the capture device and the busy marks of the ol
   assert.equal("mac" in calls.find((c) => c.type.endsWith("capture/start")), false);
 });
 
+test("another box starts with its whole map: no zoom, tab or fold of the old one", async () => {
+  const { p } = makePanel({}, "net");
+  p._subscribe = async () => false;
+  p._update = () => {};
+  Object.assign(p._state, { orbit: { width: 900, scale: 1, view: { k: 2, x: 1, y: 1 }, layout: {} }, mapHub: "rep", mapOffline: true, mapClosed: new Set(["a:lan"]), mapMore: new Set(["a:5ghz"]) });
+  await p._switchBox("e2");
+  const { orbit, mapHub, mapOffline, mapClosed, mapMore } = p._state;
+  assert.deepEqual(orbit, { width: 900, scale: 1, view: null, layout: null });
+  assert.deepEqual([mapHub, mapOffline, mapClosed.size, mapMore.size], ["", null, 0, 0]);
+});
+
 test("a subscription of the old box that arrives late is ended and shows nothing", async () => {
   const { p } = makePanel({}, "net");
   p._update = () => {};

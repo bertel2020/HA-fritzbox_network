@@ -6,6 +6,7 @@ import { deviceKind } from "./map-model.js";
 import { fill } from "./texts.js";
 import { isPending, untilLabel } from "./panel-block.js";
 import { whenText } from "./panel-network.js";
+import { profileTimeText } from "./panel-profile-time.js";
 
 /** The mark of a node in words, with the end of a timed block. */
 function blockedLabel(client, t, now, timeZone) {
@@ -28,12 +29,14 @@ export function nodeLabel(client, t, now, threshold, timeZone) {
             .filter(Boolean)
             .join(", ")
         : "";
+  const profile = profileTimeText(client, t, now, timeZone);
   return [
     client.name,
     client.online ? m.online : fill(m.offline, { when: whenText(client.last_online, now, t) }),
     link,
     isWeak(client, threshold) ? m.weak : "",
     blockedLabel(client, t, now, timeZone),
+    profile ? `${t.profileTime.profile}: ${profile.text}` : "",
     client.guest ? m.guest : "",
   ]
     .filter(Boolean)
@@ -49,12 +52,13 @@ function portSpeed(mbit, language) {
 function statusText(client, state, t, now) {
   const m = t.map;
   const blocked = blockedLabel(client, t, now, state.timeZone);
+  const profile = profileTimeText(client, t, now, state.timeZone);
+  const pending = profile?.pending ? profile.text : "";
   // the block first: the line may be cut, and the drawer already says roughly when
-  if (!client.online) return [blocked, whenText(client.last_online, now, t)].filter(Boolean).join(", ");
+  if (!client.online) return [blocked, pending, whenText(client.last_online, now, t)].filter(Boolean).join(", ");
   const weak = isWeak(client, state.threshold);
-  if (blocked && weak) return blocked === m.blocked ? m.blockedWeak : `${blocked}, ${m.weakShort}`;
-  if (blocked) return blocked;
-  if (weak) return fill(m.weakAt, { dbm: client.signal_dbm });
+  const wrong = blocked && weak ? (blocked === m.blocked ? m.blockedWeak : `${blocked}, ${m.weakShort}`) : blocked || (weak ? fill(m.weakAt, { dbm: client.signal_dbm }) : "");
+  if (wrong || pending) return [wrong, pending].filter(Boolean).join(", ");
   if (typeof client.signal_dbm === "number") return `${client.signal_dbm} dBm`;
   if (client.link_type === "lan") return client.speed ? portSpeed(client.speed, state.language) : "LAN";
   return m.online;
@@ -92,6 +96,8 @@ function tipRows(client, node, t, now, threshold, timeZone, language) {
   if (client.ip) rows.push([t.ip, client.ip]);
   const blocked = blockedLabel(client, t, now, timeZone);
   if (blocked) rows.push(["", blocked.charAt(0).toUpperCase() + blocked.slice(1), "bad"]);
+  const profile = profileTimeText(client, t, now, timeZone);
+  if (profile) rows.push([t.profileTime.profile, profile.text, profile.pending ? "warn" : ""]);
   if (client.guest) rows.push(["", m.guest]);
   return rows;
 }

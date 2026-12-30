@@ -250,3 +250,19 @@ test("back now says what happened", async () => {
   assert.equal(fill(en.toastBackPending, { name: "Tablet", previous: "Standard" }), "Tablet: Standard is set as soon as possible");
   assert.equal(fill(en.toastBackDropped, { name: "Tablet" }), "Tablet: nothing to go back to, the time has ended");
 });
+
+test("the map tells of a profile for a while, and of one still to be put back", async () => {
+  const map = await import(`${base}panel-map-node.js`);
+  const label = (client) => map.nodeLabel(client, t, NOW, -75, ZONE);
+  const tip = (client) => map.tipText(client, null, t, NOW, -75, ZONE);
+  const tile = (client) => map.deviceButton(client, { threshold: -75, timeZone: ZONE }, t, NOW).match(/class="stx">([^<]*)/)[1];
+  assert.match(label(running), /, Profil: TEST bis 18:30$/);
+  assert.ok(tip(running).includes("Profil: TEST bis 18:30"));
+  assert.doesNotMatch(tile(running), /TEST/);
+  assert.match(label(pending), /, Profil: Zurückstellen steht aus$/);
+  assert.ok(tip(pending).includes("Profil: Zurückstellen steht aus"));
+  assert.equal(tile(pending), "Zurückstellen steht aus");
+  assert.equal(tile({ ...pending, wan_access: false }), "Internet gesperrt, Zurückstellen steht aus");
+  assert.match(tile({ ...pending, online: false, last_online: null }), /^Zurückstellen steht aus, /);
+  assert.doesNotMatch(label(free), /Profil/);
+});

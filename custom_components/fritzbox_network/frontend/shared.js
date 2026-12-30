@@ -644,18 +644,6 @@ export function pagerFor(list, id) {
   };
 }
 
-/** Up to two letters for the node of a device in the map: the first of the first two words. */
-export function initials(name) {
-  return String(name ?? "")
-    .replace(/[^\p{L}\p{N} ]/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => [...word][0])
-    .join("")
-    .toUpperCase();
-}
-
 /** A rate in kbit/s as "56.3 Mbit/s" (decimal comma by language); a dash for an unknown one. */
 export function formatRate(kbit, language) {
   if (typeof kbit !== "number" || !Number.isFinite(kbit)) return "–";

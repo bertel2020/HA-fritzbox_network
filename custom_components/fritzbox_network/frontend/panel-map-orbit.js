@@ -246,6 +246,9 @@ function uplinkOf(node) {
   return [style, style === "lan" ? LINK_COLORS.lan : style === "wlan" ? (LINK_COLORS[node.uplink.band] ?? LINK_COLORS.wlan) : LINK_COLORS.none];
 }
 
+/** The line between the internet and the box, as [style, colour]: red and without movement while it is down. */
+const internetLine = (state) => (state.data?.internet?.connected === false ? ["lan cut", "var(--bad)"] : ["lan", LINK_COLORS.lan]);
+
 /** The line of a spoke from the middle of a system to a device. */
 const spokeSvg = (layout, n, client, dim) =>
   `<line class="spoke fade${dim ? " dim" : ""}" data-key="${escapeHtml(n.id)}" data-sp="${escapeHtml(n.id)}" style="--c:${colorOf(client)}" x1="${n1(Math.cos(n.a) * (layout.core + 14))}" y1="${n1(Math.sin(n.a) * (layout.core + 14))}" x2="${n1(n.x)}" y2="${n1(n.y)}"/>`;
@@ -260,26 +263,30 @@ function circleSvg(hub, matching, scale, measure, state, t, now) {
   const R = n1(layout.R + 4);
   const clients = new Map(hub.devices.map((c) => [c.id, c]));
   const p = { hub, layout };
-  const trunk = hub.node ? trunkSvg(hub.id, `M0 ${n1(-layout.R)} V-34`, hub.node.role === "master" ? ["lan", LINK_COLORS.lan] : uplinkOf(hub.node)) : "";
+  const trunk = hub.node ? trunkSvg(hub.id, `M0 ${n1(-layout.R)} V-34`, hub.node.role === "master" ? internetLine(state) : uplinkOf(hub.node)) : "";
   const spokes = layout.nodes.map((n) => spokeSvg(layout, n, clients.get(n.id), !matching.has(n.id))).join("");
   const dots = layout.nodes.map((n) => deviceSvg(n, clients.get(n.id), layout.nr, !matching.has(n.id), scale, state, t, now, true)).join("");
   return `<svg id="pmap" data-key="pmap-${escapeHtml(hub.id)}" viewBox="${-R} ${-R} ${n1(R * 2)} ${n1(R * 2)}" style="max-width:${Math.round(Math.min(430, R * 2.3))}px">${defsSvg([p])}<g aria-hidden="true">${diskSvg(p, null, t)}${spokes}${trunk}</g><g data-node="${escapeHtml(hub.id)}">${coreSvg(p, true, measure, scale, t, true)}</g><g aria-hidden="true">${dots}</g></svg>`;
 }
 
-/** The devices below the circle by kind of link. With a filter: what it leaves, of every access point. */
-function listHtml(hubs, chosen, matching, filtered, state, t, now) {
+/**
+ * The devices below the circle by kind of link. With a filter: what it leaves, of every access point;
+ * nothing where all of that is offline, for the drawer below has those.
+ */
+function listHtml(hubs, chosen, matching, filtered, offline, state, t, now) {
   const found = hubs.flatMap((hub) => hub.devices.map((client) => [client, hub])).filter(([client, hub]) => (filtered ? matching.has(client.id) : hub === chosen));
+  if (!found.length && filtered && offline.some((client) => matching.has(client.id))) return "";
   if (!found.length) return `<p class="none">${escapeHtml(filtered ? t.map.orbit.noMatch : t.map.orbit.none)}</p>`;
   return MAP_BUSES.map((key) => {
     const list = found.filter(([client]) => busOf(client) === key).sort(([a], [b]) => String(a.name).localeCompare(String(b.name)));
     if (!list.length) return "";
     const tiles = list.map(([client, hub]) => deviceButton(client, state, t, now, "", filtered ? (hub.node?.name ?? t.unassigned) : ""));
-    return `<h3 data-key="${key}-head" style="--c:${LINK_COLORS[key]}">${escapeHtml(t.map.buses[key])} <span>${list.length}</span></h3><div class="offs" data-key="${key}">${tiles.join("")}</div>`;
+    return `<h3 data-key="${key}-head" style="--c:${LINK_COLORS[key]}">${escapeHtml(t.map.buses[key])} <span>${list.length}</span></h3><div class="offs" data-key="${key}" style="--c:${LINK_COLORS[key]}">${tiles.join("")}</div>`;
   }).join("");
 }
 
 /** The orbit of a narrow map: the internet, the access points as tabs, the circle of the chosen one and the list. */
-function renderPhone(hubs, matching, scale, measure, state, t, now) {
+function renderPhone(hubs, offline, matching, scale, measure, state, t, now) {
   const m = t.map.orbit;
   const chosen = hubs.find((hub) => hub.id === state.mapHub) ?? hubs[0];
   const filtered = hubs.some((hub) => hub.devices.some((c) => !matching.has(c.id)));
@@ -295,15 +302,18 @@ function renderPhone(hubs, matching, scale, measure, state, t, now) {
   const act = internet ? ` type="button" data-act="internet" data-k="internet" aria-label="${escapeHtml(internetLabel(internet, t, state.language))}"` : "";
   const top = `<${tag} class="pnet" data-key="internet"${act}>${ic("globe")}<b>${escapeHtml(t.internetNode)}</b>${words}</${tag}>`;
   const box = hubs.some((hub) => hub.node?.role === "master");
+  const tabId = (hub) => `maptab-${slug(hub.id)}`;
+  // with a filter the list is not the one of the chosen access point
+  const named = chosen && !filtered ? `aria-labelledby="${tabId(chosen)}"` : `aria-label="${escapeHtml(t.tabs.netDevices)}"`;
   const tab = (hub) => {
     const { node } = hub;
     // how the line to this tab looks: from the internet to the box, from the box to a repeater
-    const [line, color] = !box || !node ? ["", ""] : node.role === "master" ? ["lan", LINK_COLORS.lan] : uplinkOf(node);
+    const [line, color] = !box || !node ? ["", ""] : node.role === "master" ? internetLine(state) : uplinkOf(node);
     const on = hub === chosen;
     const id = escapeHtml(hub.id);
-    return `<button type="button" role="tab" data-maphub="${id}" data-key="${id}" data-k="maphub-${id}" tabindex="${on ? 0 : -1}" aria-selected="${on}"${line ? ` data-line="${line}" style="--c:${color}"` : ""}><i>${ic(node?.role === "master" ? "router" : node ? "ap" : "help")}</i><span>${escapeHtml(node?.name ?? t.unassigned)}</span></button>`;
+    return `<button type="button" role="tab" id="${tabId(hub)}" aria-controls="maplist" data-maphub="${id}" data-key="${id}" data-k="maphub-${id}" tabindex="${on ? 0 : -1}" aria-selected="${on}"${line ? ` data-line="${line}" style="--c:${color}"` : ""}><i>${ic(node?.role === "master" ? "router" : node ? "ap" : "help")}</i><span>${escapeHtml(node?.name ?? t.unassigned)}</span></button>`;
   };
-  return `<div class="ophone" data-key="ophone"><div class="sky" data-key="sky"><svg class="plines" data-key="lines" data-drawn aria-hidden="true"></svg>${top}<div class="otabs" data-key="tabs" role="tablist" aria-label="${escapeHtml(m.tabs)}">${hubs.map(tab).join("")}</div>${chosen ? circleSvg(chosen, matching, scale, measure, state, t, now) : ""}<p class="cap" data-key="cap">${escapeHtml(m.cap)}</p></div><div class="olist" data-key="list" role="tabpanel" aria-label="${escapeHtml(chosen?.node?.name ?? t.unassigned)}">${listHtml(hubs, chosen, matching, filtered, state, t, now)}</div></div>`;
+  return `<div class="ophone" data-key="ophone"><div class="sky" data-key="sky"><svg class="plines" data-key="lines" data-drawn aria-hidden="true"></svg>${top}<div class="otabs" data-key="tabs" role="tablist" aria-label="${escapeHtml(m.tabs)}">${hubs.map(tab).join("")}</div>${chosen ? circleSvg(chosen, matching, scale, measure, state, t, now) : ""}<p class="cap" data-key="cap">${escapeHtml(m.cap)}</p></div><div class="olist" id="maplist" data-key="list" role="tabpanel" ${named}>${listHtml(hubs, chosen, matching, filtered, offline, state, t, now)}</div></div>`;
 }
 
 const scrolledFor = new WeakMap();
@@ -321,7 +331,7 @@ export function drawPhoneLines(root) {
   // a newly chosen tab comes into the row; the page does not move
   if (scrolledFor.get(bar) !== chosen.dataset.maphub) {
     scrolledFor.set(bar, chosen.dataset.maphub);
-    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = chosen.offsetLeft - bar.offsetLeft - (bar.clientWidth - chosen.offsetWidth) / 2;
+    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = chosen.offsetLeft - (bar.clientWidth - chosen.offsetWidth) / 2;
   }
   const origin = lines.getBoundingClientRect();
   if (!origin.width) return;
@@ -372,7 +382,7 @@ export function renderOrbit(model, matching, state, t, now) {
     .sort((a, b) => Number(isRoot(b)) - Number(isRoot(a)) || Number(a.id === UNASSIGNED) - Number(b.id === UNASSIGNED));
   if (isPhoneOrbit(orbit)) {
     orbit.layout = null;
-    return renderPhone(hubs, matching, scale, measure, state, t, now);
+    return renderPhone(hubs, model.offline, matching, scale, measure, state, t, now);
   }
   const layout = (orbit.layout = arrange(hubs, { width, height: STAGE_HEIGHT, measure, scale }));
   const { pos, net, vertical } = layout;
@@ -384,13 +394,13 @@ export function renderOrbit(model, matching, state, t, now) {
     return [p, p.layout.nodes.map((n) => [n, clients.get(n.id)])];
   });
   const trunks = hasBox(layout)
-    ? [trunkSvg("internet", net.trunk, ["lan", LINK_COLORS.lan]), ...pos.filter((p) => p.trunk).map((p) => trunkSvg(p.hub.id, p.trunk, uplinkOf(p.hub.node)))].join("")
+    ? [trunkSvg("internet", net.trunk, internetLine(state)), ...pos.filter((p) => p.trunk).map((p) => trunkSvg(p.hub.id, p.trunk, uplinkOf(p.hub.node)))].join("")
     : "";
   const world = `<g class="disks" aria-hidden="true">${pos.map((p) => system(p, diskSvg(p, measure, t))).join("")}</g><g aria-hidden="true">${withClients.map(([p, list]) => system(p, list.map(([n, c]) => spokeSvg(p.layout, n, c, !matching.has(n.id))).join(""))).join("")}</g><g aria-hidden="true">${trunks}</g><g class="live" id="orbitlive" data-drawn aria-hidden="true"></g><g>${internetSvg(net, scale, state, t)}</g><g>${pos.map((p) => system(p, coreSvg(p, vertical, measure, scale, t), ` data-node="${escapeHtml(p.hub.id)}"`)).join("")}</g><g>${withClients
     .map(([p, list]) => system(p, list.map(([n, c]) => deviceSvg(n, c, p.layout.nr, !matching.has(n.id), scale, state, t, now)).join(""), ` data-hub="${escapeHtml(p.hub.id)}" role="group" aria-label="${escapeHtml(p.hub.node?.name ?? t.unassigned)}"`))
     .join("")}</g>`;
   const button = (key, icon) => `<button type="button" data-zoom="${key}" data-k="zoom-${key}" aria-label="${escapeHtml(m[key])}" title="${escapeHtml(m[key])}">${ic(icon)}</button>`;
-  return `<div class="stage" data-key="orbit" style="height:${Math.round(layout.height)}px"><svg id="orbit" class="${[look.far ? "far" : "", look.zoomed ? "zoomed" : ""].filter(Boolean).join(" ")}" role="group" aria-label="${escapeHtml(m.label)}">${defsSvg(pos)}<g id="world" transform="${look.transform}">${world}</g></svg><div class="zoom" role="group" aria-label="${escapeHtml(m.zoom)}">${button("in", "plus")}${button("out", "minus")}${button("fit", "fit")}</div><div class="zhint" id="orbithint" aria-hidden="true"></div></div>`;
+  return `<div class="stage" data-key="orbit" style="height:${Math.round(layout.height)}px"><svg id="orbit" class="${[look.far ? "far" : "", look.zoomed ? "zoomed" : ""].filter(Boolean).join(" ")}" role="group" aria-label="${escapeHtml(m.label)}">${defsSvg(pos)}<g id="world" transform="${look.transform}">${world}</g></svg><div class="zoom" role="group" aria-label="${escapeHtml(m.zoom)}">${button("in", "plus")}${button("out", "minus")}${button("fit", "fit")}</div><div class="zhint" id="orbithint" data-drawn aria-hidden="true"></div></div>`;
 }
 
 /** What shapes, colours and arcs of the orbit mean; 6 GHz only where a device uses it. */
@@ -434,8 +444,9 @@ export function orbitWay(state, id) {
   const color = isBlocked(client) ? "var(--bad)" : isWeak(client, state.threshold) ? "var(--warn)" : colorOf(client);
   const on = (r) => `${n1(p.x + Math.cos(n.a) * r)} ${n1(p.y + Math.sin(n.a) * r)}`;
   const spoke = `M${on(p.layout.core + 2)} L${on(Math.hypot(n.x, n.y) - p.layout.nr - 2)}`;
-  const lines = [...(linked ? [[layout.net.trunk, LINK_COLORS.lan]] : []), ...(linked && p.trunk ? [[p.trunk, uplinkOf(p.hub.node)[1]]] : []), [spoke, color]];
-  way.live = lines.map(([d, c]) => `<path style="--c:${c}" d="${d}"/><path class="flow" d="${d}"/>`).join("");
+  const [cut, inet] = internetLine(state);
+  const lines = [...(linked ? [[layout.net.trunk, inet, cut !== "lan"]] : []), ...(linked && p.trunk ? [[p.trunk, uplinkOf(p.hub.node)[1]]] : []), [spoke, color]];
+  way.live = lines.map(([d, c, still]) => `<path style="--c:${c}" d="${d}"/>${still ? "" : `<path class="flow" d="${d}"/>`}`).join("");
   return way;
 }
 

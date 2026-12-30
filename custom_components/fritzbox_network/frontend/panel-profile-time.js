@@ -46,13 +46,18 @@ export function profileTimeRow(client, data, t, now, timeZone, reason) {
   return row(p.title, hint, `${button("profile-more", p.more, dead)}${ends}`);
 }
 
+/** What there is to say of a profile for a while, as {text, pending}; null without one. */
+export function profileTimeText(client, t, now, timeZone) {
+  const time = client.profile_time;
+  if (!time) return null;
+  if (isPendingTime(time, now)) return { text: t.profileTime.pending, pending: true };
+  return { text: fill(t.profileTime.chip, { profile: time.profile, when: untilLabel(time.until, now, t, timeZone) }), pending: false };
+}
+
 /** The mark of a device in the list. */
 export function profileMark(client, t, now, timeZone) {
-  const time = client.profile_time;
-  if (!time) return "";
-  if (isPendingTime(time, now)) return `<span class="chip warn">${escapeHtml(t.profileTime.pending)}</span>`;
-  const text = fill(t.profileTime.chip, { profile: time.profile, when: untilLabel(time.until, now, t, timeZone) });
-  return `<span class="chip info">${escapeHtml(text)}</span>`;
+  const time = profileTimeText(client, t, now, timeZone);
+  return time ? `<span class="chip ${time.pending ? "warn" : "info"}">${escapeHtml(time.text)}</span>` : "";
 }
 
 /** The field for the end, only with the choice of a clock time. */
