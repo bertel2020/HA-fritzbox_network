@@ -713,6 +713,14 @@
       "title": "An internet block was not lifted automatically",
       "description": "The device {mac} had a timed internet block and is no longer listed by the box. Its address {ip} belongs to another device now, so it was left as it is. If the device is still blocked, allow its access in the FRITZ!Box."
     },
+    "timed_profile_overdue": {
+      "title": "A previous access profile could not be set",
+      "description": "The time of a temporary access profile is over, but the previous profile is not set yet: {names}. The integration keeps trying after every poll. Check that the box is reachable and the device is listed, or set the profile in the FRITZ!Box."
+    },
+    "timed_profile_gone": {
+      "title": "A previous access profile no longer exists",
+      "description": "{name} had a temporary access profile, but the profile it had before ({profile}) was deleted in the FRITZ!Box. The device was left as it is. Choose the access profile it should have."
+    },
     "missing_rights": {
       "title": "Missing rights for the FRITZ!Box user",
       "description": "The user \"{user}\" may not change settings. The devices are shown, but the internet access switches and the Wake on LAN buttons are not created. Give the user the right \"FRITZ!Box settings\" under System > FRITZ!Box Users."

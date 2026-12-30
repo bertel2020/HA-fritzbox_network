@@ -91,6 +91,7 @@ from .timed_block import (
     async_update_unconnected_issue,
     block_name,
 )
+from .timed_profile import async_update_profile_overdue_issue
 from .utilization import UtilizationMonitor
 from .vendor import async_load as async_load_vendors
 from .websocket_api import async_register as async_register_websocket
@@ -239,6 +240,7 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     await coordinator.async_load_profile_times()
     entry.async_on_unload(coordinator.profile_times.async_stop)
     entry.async_on_unload(lambda: async_update_overdue_issue(hass, entry.entry_id, []))
+    entry.async_on_unload(lambda: async_update_profile_overdue_issue(hass, entry.entry_id, []))
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)
     hass.data.setdefault(KEY_CAPTURES, {})[entry.entry_id] = captures

@@ -9,15 +9,20 @@ import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .timed_block import OVERDUE_AFTER
 
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
+
+ISSUE_OVERDUE = "timed_profile_overdue"
+ISSUE_GONE = "timed_profile_gone"
 
 
 @dataclass(frozen=True)
@@ -71,9 +76,10 @@ class ProfileTimes:
         self._hass = hass
         self._store = store
         self._items = {item.mac: item for item in items}
-        # set while watching: who is told that a time ends, and the timers by MAC
+        # set while watching: who is told that a time ends or is overdue, and the timers by MAC
         self._on_end: Callable[[str], Awaitable[None]] | None = None
-        self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._on_overdue: Callable[[], None] | None = None
+        self._timers: dict[str, list[CALLBACK_TYPE]] = {}
 
     @classmethod
     async def async_load(cls, hass: HomeAssistant, entry_id: str) -> ProfileTimes:
@@ -98,36 +104,54 @@ class ProfileTimes:
         return list(self._items.values())
 
     @callback
-    def async_watch(self, end: Callable[[str], Awaitable[None]]) -> None:
-        """Call ``end`` with the MAC when a time ends, until ``async_stop``.
+    def async_watch(
+        self,
+        on_end: Callable[[str], Awaitable[None]],
+        on_overdue: Callable[[], None] | None = None,
+    ) -> None:
+        """Call ``on_end`` with the MAC when a time ends and ``on_overdue`` when the entry is still
+        there ``OVERDUE_AFTER`` later, until ``async_stop``.
 
-        A time that has ended already gets no timer: the polls take care of it.
+        A time that has ended already gets no end timer: the polls take care of it. The overdue
+        one does not depend on them: after a refused login there are no more polls.
         """
-        self._on_end = end
+        self._on_end, self._on_overdue = on_end, on_overdue
         for item in self.all():
             self._arm(item)
 
     @callback
     def async_stop(self) -> None:
         """Cancel all timers; the entries stay stored."""
-        self._on_end = None
+        self._on_end = self._on_overdue = None
         for mac in list(self._timers):
             self._disarm(mac)
 
     @callback
     def _arm(self, item: TimedProfile) -> None:
         self._disarm(item.mac)
-        if (on_end := self._on_end) is None or item.until <= dt_util.utcnow():
+        if (on_end := self._on_end) is None:
             return
+        on_overdue = self._on_overdue
+        now = dt_util.utcnow()
+        timers = self._timers[item.mac] = []
 
         async def _end(_: datetime) -> None:
             await on_end(item.mac)
 
-        self._timers[item.mac] = async_track_point_in_utc_time(self._hass, _end, item.until)
+        @callback
+        def _overdue(_: datetime) -> None:
+            on_overdue()
+
+        if item.until > now:
+            timers.append(async_track_point_in_utc_time(self._hass, _end, item.until))
+        if on_overdue is not None and item.until + OVERDUE_AFTER > now:
+            timers.append(
+                async_track_point_in_utc_time(self._hass, _overdue, item.until + OVERDUE_AFTER)
+            )
 
     @callback
     def _disarm(self, mac: str) -> None:
-        if cancel := self._timers.pop(mac, None):
+        for cancel in self._timers.pop(mac, ()):
             cancel()
 
     async def async_put(self, item: TimedProfile) -> None:
@@ -143,3 +167,49 @@ class ProfileTimes:
 
     async def _async_save(self) -> None:
         await self._store.async_save({"times": [_as_dict(item) for item in self.all()]})
+
+
+@callback
+def async_update_profile_overdue_issue(
+    hass: HomeAssistant, entry_id: str, names: list[str]
+) -> None:
+    """A repair while previous access profiles could not be set some time after the end."""
+    issue_id = f"{ISSUE_OVERDUE}_{entry_id}"
+    if not names:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_OVERDUE,
+        translation_placeholders={"names": ", ".join(sorted(names, key=str.lower))},
+    )
+
+
+@callback
+def async_create_gone_issue(
+    hass: HomeAssistant, entry_id: str, mac: str, name: str, profile: str
+) -> None:
+    """A repair for a time given up because the previous profile was deleted in the box.
+
+    Kept over restarts: nothing is stored that would raise it again.
+    """
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_GONE}_{entry_id}_{mac}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_GONE,
+        translation_placeholders={"name": name, "profile": profile},
+    )
+
+
+@callback
+def async_delete_gone_issue(hass: HomeAssistant, entry_id: str, mac: str) -> None:
+    """Once a profile is chosen for the device again."""
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_GONE}_{entry_id}_{mac}")

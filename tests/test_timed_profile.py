@@ -6,11 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 from fritzconnection.core.exceptions import FritzActionError
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 import requests
 
+from custom_components.fritzbox_network.const import DOMAIN
 from custom_components.fritzbox_network.models import profile_names
 from custom_components.fritzbox_network.timed_profile import ProfileTimes, TimedProfile
 
@@ -618,3 +620,338 @@ async def test_replaced_of_old_or_damaged_entries(hass, hass_storage, stored, lo
     times = await ProfileTimes.async_load(hass, "e1")
 
     assert times.get(WLAN).replaced == loaded
+
+
+async def _poll(hass, coordinator, freezer, delta=timedelta(seconds=150)):
+    """A poll, by default after the grace time of a change."""
+    freezer.tick(delta)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+def _box_lists(fake_client, mac=WLAN, **changes):
+    """What the host list of the box says from now on."""
+    fake_client.hosts = [replace(h, **changes) if h.mac == mac else h for h in fake_client.hosts]
+
+
+async def _started(hass, fake_client, entry, hours=1):
+    """A running time, which the box lists."""
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator, until=_later(hours))
+    _box_lists(fake_client, filter_profile=TEST)
+    await coordinator.async_refresh()
+    return coordinator
+
+
+def _issue(hass, entry, key):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"{key}_{entry.entry_id}")
+
+
+def _gone_issue(hass, entry, mac=WLAN):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"timed_profile_gone_{entry.entry_id}_{mac}")
+
+
+def _ip(coordinator, mac=WLAN):
+    return coordinator.all_hosts[mac].ip
+
+
+async def test_the_end_sets_the_previous_profile(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+
+    assert _sent(fake_client)[-1] == ("profile", _ip(coordinator), "filtprof1")
+    assert len(_sent(fake_client)) == 2
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_the_end_uses_the_present_address(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    _box_lists(fake_client, ip="192.168.178.222")
+    await _poll(hass, coordinator, freezer)
+
+    await _pass_time(hass, freezer, timedelta(hours=1))
+
+    assert _sent(fake_client)[-1] == ("profile", "192.168.178.222", "filtprof1")
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_a_change_in_the_box_drops_the_entry(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    _box_lists(fake_client, filter_profile="filtprof3")
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN) is None
+    await _pass_time(hass, freezer, timedelta(hours=1))
+    assert len(_sent(fake_client)) == 1
+
+
+async def test_back_now_after_a_change_in_the_box_writes_nothing(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    # a list that no reconciliation has seen yet
+    coordinator.all_hosts[WLAN] = replace(coordinator.all_hosts[WLAN], filter_profile="filtprof3")
+
+    assert await coordinator.async_end_profile_time(WLAN) is False
+
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_a_start_after_a_change_in_the_box_is_a_new_time(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    coordinator.all_hosts[WLAN] = replace(coordinator.all_hosts[WLAN], filter_profile="filtprof3")
+    coordinator.data.hosts[WLAN] = replace(coordinator.data.hosts[WLAN], filter_profile="filtprof3")
+
+    await _start(coordinator, "filtprof2")
+
+    assert coordinator.profile_time(WLAN).previous == "filtprof3"
+
+
+async def test_the_grace_keeps_our_own_unlisted_change(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+
+    await _poll(hass, coordinator, freezer, timedelta(seconds=10))
+    assert coordinator.profile_time(WLAN) is not None
+
+    # still the old one after the grace time: somebody set it back in the box
+    await _poll(hass, coordinator, freezer)
+    assert coordinator.profile_time(WLAN) is None
+    assert len(_sent(fake_client)) == 1
+
+
+async def test_a_third_profile_in_the_grace_waits(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    # as after a restart: changed in the box meanwhile, and the grace time has just begun
+    coordinator._note_profile_sent(WLAN)
+    _box_lists(fake_client, filter_profile="filtprof3")
+    await _poll(hass, coordinator, freezer, timedelta(seconds=10))
+
+    assert await coordinator.async_end_profile_time(WLAN) is False
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time(WLAN) is not None
+
+    await _poll(hass, coordinator, freezer)
+    assert coordinator.profile_time(WLAN) is None
+    assert len(_sent(fake_client)) == 1
+
+
+async def test_a_replaced_profile_is_still_ours(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN).replaced == TEST
+    _box_lists(fake_client, filter_profile="filtprof3")
+    await _poll(hass, coordinator, freezer)
+    assert coordinator.profile_time(WLAN).replaced is None
+    stored = await ProfileTimes.async_load(hass, entry.entry_id)
+    assert stored.get(WLAN).replaced is None
+
+
+async def test_a_contested_address_writes_nothing(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    _box_lists(fake_client, LAN, ip=_ip(coordinator), active=True)
+    await _poll(hass, coordinator, freezer)
+
+    await _pass_time(hass, freezer, timedelta(hours=1))
+    await _poll(hass, coordinator, freezer)
+
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time_pending(WLAN) is True
+
+
+async def test_an_unlisted_device_is_pending_then_restored(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    device = next(h for h in fake_client.hosts if h.mac == WLAN)
+    fake_client.hosts = [h for h in fake_client.hosts if h.mac != WLAN]
+    assert coordinator.profile_time_pending(WLAN) is False
+
+    await _poll(hass, coordinator, freezer)
+    assert len(_sent(fake_client)) == 1
+    await _pass_time(hass, freezer, timedelta(hours=1))
+
+    assert coordinator.profile_time_pending(WLAN) is True
+    assert _issue(hass, entry, "timed_profile_overdue") is None
+    await _pass_time(hass, freezer, timedelta(minutes=10))
+    issue = _issue(hass, entry, "timed_profile_overdue")
+    assert issue.translation_placeholders["names"].endswith("(Standard)")
+    assert len(_sent(fake_client)) == 1
+
+    fake_client.hosts = [*fake_client.hosts, device]
+    await _poll(hass, coordinator, freezer)
+
+    assert _sent(fake_client)[-1] == ("profile", device.ip, "filtprof1")
+    assert coordinator.profile_time(WLAN) is None
+    assert _issue(hass, entry, "timed_profile_overdue") is None
+
+
+async def test_overdue_without_polls(hass, fake_client, entry, freezer):
+    await _started(hass, fake_client, entry)
+    coordinator = entry.runtime_data
+    fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+    # as after a refused login: no more polls
+    coordinator.update_interval = None
+    coordinator._async_unsub_refresh()
+
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    await _pass_time(hass, freezer, timedelta(minutes=10))
+
+    assert _issue(hass, entry, "timed_profile_overdue") is not None
+
+
+async def test_a_failed_poll_updates_the_overdue_repair(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    # no timer: only the poll can raise it
+    coordinator.profile_times.async_stop()
+    fake_client.get_hosts = _raising(OSError("box is away"))
+
+    await _poll(hass, coordinator, freezer, timedelta(hours=1, minutes=11))
+
+    assert _issue(hass, entry, "timed_profile_overdue") is not None
+    assert len(_sent(fake_client)) == 1
+
+
+async def test_keep_removes_the_overdue_repair(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    fake_client.hosts = [h for h in fake_client.hosts if h.mac != WLAN]
+    await _poll(hass, coordinator, freezer)
+    await _pass_time(hass, freezer, timedelta(hours=1, minutes=11))
+    assert _issue(hass, entry, "timed_profile_overdue") is not None
+
+    await coordinator.async_keep_profile(WLAN)
+
+    assert _issue(hass, entry, "timed_profile_overdue") is None
+
+
+@pytest.mark.parametrize("empty", ["hosts", "profiles"])
+async def test_empty_lists_change_nothing(hass, fake_client, entry, freezer, empty):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    if empty == "hosts":
+        fake_client.hosts = []
+    else:
+        fake_client.profiles = {}
+        coordinator.filter_profiles = {}
+
+    await _poll(hass, coordinator, freezer)
+    await _pass_time(hass, freezer, timedelta(hours=1))
+    await _poll(hass, coordinator, freezer)
+
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time(WLAN) is not None
+    assert _gone_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("by", ["poll", "timer", "back"])
+async def test_a_deleted_previous_profile_is_reported(hass, fake_client, entry, freezer, by):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    del fake_client.profiles["filtprof1"]
+    coordinator.filter_profiles = dict(fake_client.profiles)
+
+    if by == "poll":
+        await _poll(hass, coordinator, freezer)
+    elif by == "timer":
+        await _pass_time(hass, freezer, timedelta(hours=1))
+    else:
+        assert await coordinator.async_end_profile_time(WLAN) is False
+
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time(WLAN) is None
+    issue = _gone_issue(hass, entry)
+    assert issue.translation_placeholders["profile"] == "Standard"
+    assert issue.translation_placeholders["name"] == coordinator.all_hosts[WLAN].name
+    assert issue.is_persistent
+
+    await coordinator.async_set_filter_profile(coordinator.data.hosts[WLAN], "filtprof3")
+    assert _gone_issue(hass, entry) is None
+
+
+async def test_a_new_profile_missing_in_the_cached_list_is_not_gone(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _started(hass, fake_client, entry)
+    # created in the box after the list of the profiles was read
+    del coordinator.filter_profiles["filtprof1"]
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN) is not None
+    assert _gone_issue(hass, entry) is None
+
+
+async def test_an_internet_block_stays(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    _box_lists(fake_client, wan_access=False)
+    await _poll(hass, coordinator, freezer)
+
+    await _pass_time(hass, freezer, timedelta(hours=1))
+
+    assert coordinator.profile_time(WLAN) is None
+    assert [call for call in fake_client.calls if call[0] == "internet"] == []
+
+
+async def test_one_failing_device_does_not_stop_the_others(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _start(coordinator, mac=LAN)
+    _box_lists(fake_client, LAN, filter_profile=TEST)
+    await _poll(hass, coordinator, freezer)
+    working = fake_client.get_host_ip
+
+    def _get(mac):
+        if mac == WLAN:
+            raise RuntimeError("odd answer")
+        return working(mac)
+
+    fake_client.get_host_ip = _get
+
+    await _poll(hass, coordinator, freezer, timedelta(hours=2))
+
+    assert coordinator.profile_time(LAN) is None
+    assert coordinator.profile_time(WLAN) is not None
+
+
+async def test_an_end_missed_while_off_is_caught_up(
+    hass, fake_client, entry, freezer, hass_storage
+):
+    coordinator = await _started(hass, fake_client, entry)
+    await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(timedelta(hours=2))
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    await _poll(hass, coordinator, freezer)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_unload_clears_the_overdue_repair(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    fake_client.hosts = [h for h in fake_client.hosts if h.mac != WLAN]
+    await _poll(hass, coordinator, freezer)
+    await _pass_time(hass, freezer, timedelta(hours=1, minutes=11))
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    assert _issue(hass, entry, "timed_profile_overdue") is None
+
+
+async def test_a_list_read_within_the_grace_does_not_drop_later(hass, fake_client, entry, freezer):
+    coordinator = await _setup(hass, entry, fake_client)
+    # the poll of the start reads the list before the box shows the change, and no other follows
+    await _start(coordinator)
+    coordinator.update_interval = None
+    coordinator._async_unsub_refresh()
+
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert coordinator.profile_time(WLAN) is None
