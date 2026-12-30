@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### UI polish
+
+- **Radio channel and environment**
+  - Channel use and load tell at once on hover, by finger and with the arrow keys what sends there and how busy it was when.
+
 ## 1.33.0 – 2026-12-30
 
 ### New

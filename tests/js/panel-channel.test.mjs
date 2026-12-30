@@ -250,8 +250,8 @@ test("the texts of the card are there in both languages", () => {
 
 test("the card does not use the classes the other pages have rules or handlers for", () => {
   const html = renderChannel(env, ctx);
-  // .plot is read by the pointer handler of the other charts and needs data the card has not
-  for (const name of ["plot", "load", "bars", "badge", "meter", "net", "list"]) assert.doesNotMatch(html, new RegExp(`class="(?:[^"]* )?${name}[ "]`), name);
+  // .plot is the one shared name: its pointer handler reads the charts of the card too (see below)
+  for (const name of ["load", "bars", "badge", "meter", "net", "list"]) assert.doesNotMatch(html, new RegExp(`class="(?:[^"]* )?${name}[ "]`), name);
   assert.match(PANEL_CSS, /\.chan \{[^}]*container: chan \/ inline-size/);
 });
 
@@ -848,4 +848,31 @@ test("a question answered after the page was left sends nothing", async () => {
   made.p._ask = async () => (made.p._dropChannel(), true);
   await click(made, "chan-apply");
   assert.equal(made.sent.length, 0);
+});
+
+const shared = await import(`${base}shared.js`);
+/** The points of the two charts of the open band, as the panel reads them: [share of the width, text]. */
+const chartPoints = (html) => [...html.matchAll(/class="plot" [^>]*data-mode="slots" data-fmt="text" data-pts="([^"]*)"/g)]
+  .map((m) => JSON.parse(m[1].replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")));
+
+test("the channel chart tells per channel who sends there, the load chart per step when and how much", () => {
+  const html = renderChannel(env, ctx);
+  const [channels, load] = chartPoints(html);
+  assert.equal(channels.length, 13);
+  assert.ok(channels.every(([at], i) => at > 0 && at < 1 && (!i || at > channels[i - 1][0])));
+  // 20 MHz around channel 1 reach to channel 3; the hidden one and the two others sit on 6
+  assert.equal(channels[0][1], "Kanal 1\nGarten · Kanal 1 · Signal 1 von 5");
+  assert.equal(channels[2][1], "Kanal 3\nGarten · Kanal 1 · Signal 1 von 5");
+  assert.equal(channels[10][1], "Kanal 11\nDein WLAN · 40 MHz");
+  assert.ok(channels[5][1].startsWith("Kanal 6\nDein WLAN · 40 MHz\n(verborgen) · Kanal 6"));
+  assert.ok(channels[5][1].includes("<img onerror=x> · Kanal 6"));
+  assert.equal(chartPoints(renderChannel({ ...env, bands: [{ ...band24, noise: [1], networks: [] }] }, ctx))[0][0][1], "Kanal 1\nnichts erkannt\nStörung");
+  assert.equal(load.length, 20);
+  assert.equal(load[19][1], "jetzt\ngesendet 1,5 %, empfangen und Fremdfunk 3 %");
+  assert.equal(load[0][1], "vor 9,5 min\ngesendet 1,5 %, empfangen und Fremdfunk 3 %");
+  // the tip of the panel takes the place of the slow one of the browser
+  assert.doesNotMatch(html, /<title>/);
+  assert.equal(count(html, /<i class="cursor" hidden><\/i><b class="tip" hidden><\/b>/g), 2);
+  assert.equal(shared.plotText(channels[0], { fmt: "text" }, "de"), channels[0][1]);
+  assert.match(PANEL_CSS, /\.cn-plot \.tip \{[^}]*white-space: pre;/);
 });

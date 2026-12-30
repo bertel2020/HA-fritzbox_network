@@ -28,6 +28,9 @@ export class ChartMethods {
       i = pts.reduce((best, p, k) => (Math.abs(p[0] - wanted) < Math.abs(pts[best][0] - wanted) ? k : best), 0);
     } else if (plot.dataset.mode === "bars") {
       i = Math.min(pts.length - 1, Math.floor(ratio * pts.length));
+    } else if (plot.dataset.mode === "slots") {
+      // the points say where they are: the nearest one
+      i = pts.reduce((best, p, k) => (Math.abs(p[0] - ratio) < Math.abs(pts[best][0] - ratio) ? k : best), 0);
     }
     this._showPlotPoint(plot, pts, i, box.width);
   }
@@ -40,6 +43,8 @@ export class ChartMethods {
       x = ((pts[i][0] - first) / Math.max(pts[pts.length - 1][0] - first, 1)) * width;
     } else if (plot.dataset.mode === "bars") {
       x = ((i + 0.5) / pts.length) * width;
+    } else if (plot.dataset.mode === "slots") {
+      x = pts[i][0] * width;
     }
     const text = plotText(pts[i], plot.dataset, this._hass?.language);
     const cursor = plot.querySelector(".cursor");

@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### UI-Kosmetik
+
+- **Funkkanal und Umgebung**
+  - Kanalbelegung und Auslastung zeigen beim Darüberfahren, per Finger und mit den Pfeiltasten sofort, was dort funkt und wann wie viel los war.
+
 ## 1.33.0 – 2026-12-30
 
 ### Neu

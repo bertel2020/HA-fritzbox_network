@@ -2465,7 +2465,7 @@ export const PANEL_CSS = `
   .facts .checktile.bad .ico { background: var(--bad-soft); }
   .facts .checktile.bad b { color: var(--bad); }
   /* the card "radio channel and environment": a row per band, one of them open. Its own names (cn-):
-     .plot, .bars, .badge and .list mean something else on other pages. The width of the card decides,
+     .bars, .badge and .list mean something else on other pages (.plot is shared on purpose, for the tips). The width of the card decides,
      not that of the page: the charts are drawn for it (NARROW in panel-channel.js) */
   .chan { container: chan / inline-size; overflow: hidden; }
   #chan, .cn-band > button { scroll-margin-top: 120px; }
@@ -2499,6 +2499,8 @@ export const PANEL_CSS = `
   .cn-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 22px; align-items: start; }
   .cn-plot { padding: 8px 8px 6px; border-radius: 14px; background: var(--soft); }
   .chan .chart { display: block; width: 100%; height: auto; }
+  .cn-plot .plot { cursor: crosshair; }
+  .cn-plot .tip { white-space: pre; text-align: left; line-height: 1.45; }
   .chan .chart text { fill: var(--muted); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
   .chan .chart .axis { stroke: var(--input-line); }
   .chan .chart .grid { stroke: var(--line); stroke-dasharray: 2 4; }

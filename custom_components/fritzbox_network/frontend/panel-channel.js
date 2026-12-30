@@ -1,6 +1,6 @@
 /* The card "radio channel and environment" of the Wi-Fi page: per band the channel of the box, the foreign networks around it and how busy the channel is. Where the box allows it, the channel is chosen here and a new search started; this draws the controls, the panel writes. */
 
-import { errorCard, escapeHtml } from "./shared.js";
+import { errorCard, escapeHtml, plotAttrs } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill, fillCount } from "./texts.js";
 
@@ -88,6 +88,24 @@ function noiseRuns(axis, noise) {
   return runs;
 }
 
+/** A chart the pointer, a finger and the keys read like the other charts of the panel: points as [share of the width, text]. */
+const readable = (svg, label, points) =>
+  `<div class="plot" ${plotAttrs(label)} data-mode="slots" data-fmt="text" data-pts="${escapeHtml(JSON.stringify(points))}">${svg}<i class="cursor" hidden></i><b class="tip" hidden></b></div>`;
+
+/** What is there on a channel: the own block, the foreign networks reaching it, noise. */
+function onChannel(band, channel, c) {
+  const f = freq(band.key, channel);
+  const own = ownBlock(band);
+  const lines = [fill(c.channel, { n: channel })];
+  if (own && Math.abs(f - own.mid) <= own.width / 2) lines.push(fill(c.own, { w: own.width }));
+  for (const net of band.networks ?? []) {
+    if (Math.abs(f - freq(band.key, net.channel)) <= LEAST_WIDTH / 2) lines.push(fill(c.netTitle, { name: networkName(net, c), channel: net.channel, n: net.signal }));
+  }
+  if (lines.length === 1) lines.push(c.free);
+  if (band.noise?.includes(channel)) lines.push(c.noiseMark);
+  return lines.join("\n");
+}
+
 /** Who sends where: the own block, the foreign networks as high as their signal, the noise. Nothing where the box tells no channel at all. */
 function channelChart(band, ctx, W) {
   const c = ctx.t.wlan.channel;
@@ -116,12 +134,12 @@ function channelChart(band, ctx, W) {
     return round(Math.min(W - 1, Math.max(1, left + step * (i + 0.5))));
   };
   const at = (channel) => x(freq(band.key, channel));
-  const shape = (mid, width, height, cls, title) => {
+  const shape = (mid, width, height, cls) => {
     const a = x(mid - width / 2);
     const z = x(mid + width / 2);
     const s = Math.min(10, (z - a) * 0.14);
     const y = round(base - (base - top) * height);
-    return `<path class="${cls}" d="M${a} ${base}C${round(a + s * 0.6)} ${base} ${round(a + s * 0.4)} ${y} ${round(a + s * 1.4)} ${y}H${round(z - s * 1.4)}C${round(z - s * 0.4)} ${y} ${round(z - s * 0.6)} ${base} ${z} ${base}"><title>${escapeHtml(title)}</title></path>`;
+    return `<path class="${cls}" d="M${a} ${base}C${round(a + s * 0.6)} ${base} ${round(a + s * 0.4)} ${y} ${round(a + s * 1.4)} ${y}H${round(z - s * 1.4)}C${round(z - s * 0.4)} ${y} ${round(z - s * 0.6)} ${base} ${z} ${base}"/>`;
   };
   const own = ownBlock(band);
   const mine = own ? fill(c.own, { w: own.width }) : "";
@@ -140,16 +158,17 @@ function channelChart(band, ctx, W) {
   const zones = runs.flatMap(([from, to]) => axis.slice(from, to + 1).map((_, i) => `<rect class="ifz" x="${round(left + step * (from + i))}" y="${top - 6}" width="${round(step)}" height="${base - top + 6}"/>`));
   const ticks = labelled(axis, band, step).map((channel) => `<text class="${channel === band.channel ? "pillt" : "tick"}" x="${at(channel)}" y="${base + 18.5}" text-anchor="middle">${channel}</text>`);
   const pill = band.channel > 99 ? 32 : 24;
-  return `<svg class="chart" viewBox="0 0 ${W} ${runs.length ? 222 : 196}" role="img" aria-label="${escapeHtml(label)}">
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${runs.length ? 222 : 196}" role="img" aria-label="${escapeHtml(label)}">
     <defs><linearGradient id="chan-own" x1="0" y1="0" x2="0" y2="1"><stop class="og1" offset="0"/><stop class="og2" offset="1"/></linearGradient></defs>
     ${zones.join("")}
-    ${own ? shape(own.mid, own.width, 1, "own", mine) : ""}
-    ${networks.map((net) => shape(freq(band.key, net.channel), LEAST_WIDTH, Math.max(net.signal, 0.4) / 5, "nb", fill(c.netTitle, { name: networkName(net, c), channel: net.channel, n: net.signal }))).join("")}
+    ${own ? shape(own.mid, own.width, 1, "own") : ""}
+    ${networks.map((net) => shape(freq(band.key, net.channel), LEAST_WIDTH, Math.max(net.signal, 0.4) / 5, "nb")).join("")}
     ${own ? `<text class="ownt" x="${round(Math.min(W - 70, Math.max(70, middle)))}" y="${top - 8}" text-anchor="middle">${escapeHtml(mine)}</text>` : ""}
     <line class="axis" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
     ${axis.includes(band.channel) ? `<rect class="pill" x="${round(at(band.channel) - pill / 2)}" y="${base + 6}" width="${pill}" height="17" rx="8.5"/>` : ""}
     ${ticks.join("")}${marks.join("")}
   </svg>`;
+  return readable(svg, label, axis.map((channel) => [round(at(channel) / W * 1000) / 1000, onChannel(band, channel, c)]));
 }
 
 /** The load of the last ten minutes, stacked: what the box sent, on it what it received. The scale follows the highest value. */
@@ -166,12 +185,18 @@ function loadChart(load, ctx, W) {
     const sent = height(tx);
     const received = round(Math.min(height(rx), 56 - sent));
     const width = round(w - 2);
-    return `<g><title>${escapeHtml(fill(c.loadTitle, { tx: decimal(tx), rx: decimal(rx) }))}</title><rect class="tx" x="${x}" y="${round(72 - sent)}" width="${width}" height="${sent}"/><rect class="rx" x="${x}" y="${round(72 - sent - received)}" width="${width}" height="${received}"/></g>`;
+    return `<g><rect class="tx" x="${x}" y="${round(72 - sent)}" width="${width}" height="${sent}"/><rect class="rx" x="${x}" y="${round(72 - sent - received)}" width="${width}" height="${received}"/></g>`;
   });
-  return `<svg class="chart cn-air" viewBox="0 0 ${W} 88" role="img" aria-label="${escapeHtml(fill(c.loadLabel, { n: decimal(peak) }))}">
+  const points = steps.map(([rx, tx], i) => {
+    const age = (steps.length - 1 - i) / 2;
+    const when = age ? fill(c.loadAgo, { n: decimal(age) }) : c.loadTo;
+    return [Math.round(((LOAD_STEPS - steps.length + i + 0.5) / LOAD_STEPS) * 1000) / 1000, `${when}\n${fill(c.loadTitle, { tx: decimal(tx), rx: decimal(rx) })}`];
+  });
+  const svg = `<svg class="chart cn-air" viewBox="0 0 ${W} 88" role="img" aria-label="${escapeHtml(fill(c.loadLabel, { n: decimal(peak) }))}">
     <text x="${W}" y="10" text-anchor="end">${top} %</text><line class="grid" x1="0" x2="${W}" y1="16" y2="16"/>
     ${bars.join("")}
     <line class="axis" x1="0" x2="${W}" y1="72" y2="72"/><text x="0" y="85">${escapeHtml(c.loadFrom)}</text><text x="${W}" y="85" text-anchor="end">${escapeHtml(c.loadTo)}</text></svg>`;
+  return readable(svg, fill(c.loadLabel, { n: decimal(peak) }), points);
 }
 
 function signalBars(signal, c) {

@@ -762,6 +762,8 @@ export function trafficMonth(traffic, now = new Date()) {
  * values as the chart's unit ("bytes", "rate" or a plain unit); two values are down and up.
  */
 export function plotText(point, { unit = "", fmt = "", range = "day", unused = "" } = {}, language) {
+  // a chart that words its points itself
+  if (fmt === "text") return point[1];
   if (fmt === "spec") {
     // [MHz or null, dB or null, band]: a tone group the line does not use has no value
     const [mhz, dB, band] = point;
