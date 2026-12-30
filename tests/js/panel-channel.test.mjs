@@ -43,7 +43,7 @@ globalThis.CSS = { escape: (s) => String(s) };
 globalThis.document = { addEventListener() {}, removeEventListener() {} };
 
 const base = "../../custom_components/fritzbox_network/frontend/";
-const { overlapping, renderChannel } = await import(`${base}panel-channel.js`);
+const { overlapping, radarCheck, renderChannel } = await import(`${base}panel-channel.js`);
 const { renderRadio } = await import(`${base}panel-radio.js`);
 const palette = await import(`${base}panel-palette.js`);
 const { panelTexts } = await import(`${base}texts.js`);
@@ -239,7 +239,7 @@ test("the way to the box is a link only where its address is known and one of th
   for (const boxUrl of [null, "javascript:alert(1)"]) {
     const html = renderChannel(env, { ...ctx, boxUrl });
     assert.doesNotMatch(html, /<a |javascript:/);
-    assert.match(html, /Den Funkkanal änderst du vorerst in der Oberfläche der FRITZ!Box\./);
+    assert.match(html, /Den Funkkanal änderst du in der Oberfläche der FRITZ!Box\./);
   }
 });
 
@@ -499,4 +499,353 @@ test("the link to the box comes from its own device in Home Assistant", () => {
   assert.equal(p._boxUrl(), "http://192.0.2.1");
   p._hass.devices = undefined;
   assert.equal(p._boxUrl(), null);
+});
+
+// ---------- setting the channel and searching anew ----------
+
+const settable = () => ({
+  supported: true,
+  ready: true,
+  change: null,
+  bands: [
+    { ...band24, set: 0, radar: [], weather: [], counts: { 1: 2, 6: 4, 11: 0 } },
+    { ...band5, set: 36, radar: range(52, 64, 4).concat(range(100, 140, 4)), weather: [120, 124, 128], counts: {} },
+  ],
+});
+const sctx = { ...ctx, canWrite: true, pick: null, busy: null };
+const tags = (html, act) => [...html.matchAll(new RegExp(`<button[^>]*data-act="${act}"[^>]*>`, "g"))].map((m) => m[0]);
+const picks = (html) => tags(html, "chan-pick");
+
+test("a band that can be set draws switch and channels in place of the note", () => {
+  const html = renderChannel(settable(), sctx);
+  assert.match(html, /<h3[^>]*>Funkkanal<\/h3>/);
+  assert.match(tags(html, "chan-auto")[0], /role="switch" aria-checked="true"/);
+  assert.equal(picks(html).length, 13);
+  assert.equal(picks(html).filter((b) => b.includes('aria-pressed="true"')).length, 0);
+  assert.match(html, /data-ch="6"[^>]*>6<small class="hi">4<\/small>/);
+  assert.match(html, /data-ch="1"[^>]*>1<small class="">2<\/small>/);
+  assert.match(html, /data-ch="2"[^>]*>2<small class="">0<\/small>/);
+  assert.doesNotMatch(html, /chan-apply|chan-reset|chan-box|undefined|NaN/);
+  assert.equal(tags(html, "chan-scan").length, 1);
+  assert.match(html, /Neue Suche/);
+});
+
+test("radar channels are marked, and only they", () => {
+  const env = settable();
+  env.bands[1].width = 80;
+  const html = renderChannel(env, { ...sctx, open: "5ghz" });
+  const marked = picks(html).filter((b) => /class="[^"]*\bdfs\b/.test(b)).map((b) => Number(b.match(/data-ch="(\d+)"/)[1]));
+  assert.deepEqual(marked, [...range(52, 64, 4), ...range(100, 140, 4)]);
+  assert.match(picks(html)[0], /aria-pressed="true"/);
+});
+
+test("the bar to apply shows only for another pick", () => {
+  for (const pick of [null, 0]) assert.doesNotMatch(renderChannel(settable(), { ...sctx, pick }), /chan-apply/);
+  const html = renderChannel(settable(), { ...sctx, pick: 6 });
+  assert.match(html, /Automatisch → <b>Kanal 6<\/b>/);
+  assert.equal(tags(html, "chan-apply").length, 1);
+  assert.equal(tags(html, "chan-reset").length, 1);
+  assert.match(tags(html, "chan-auto")[0], /aria-checked="false"/);
+  assert.match(renderChannel(settable(), { ...sctx, open: "5ghz", pick: 0 }), /Kanal 36 → <b>Automatisch<\/b>/);
+  assert.doesNotMatch(renderChannel(settable(), { ...sctx, open: "5ghz", pick: 36 }), /chan-apply/);
+});
+
+test("each reason shows its note and no controls, no search either", () => {
+  const notes = {
+    auto_mode: /In der FRITZ!Box ist die Kanalwahl ganz automatisch\. Wähle dort „Funkkanal-Einstellungen anpassen“, um hier zu setzen\./,
+    repeater: /Repeater/,
+    band_off: /ausgeschaltet/,
+    unsupported: /Bei dieser Box lässt sich der Funkkanal hier nicht setzen/,
+  };
+  for (const [change, note] of Object.entries(notes)) {
+    const env = settable();
+    env.change = change;
+    for (const band of env.bands) band.set = null;
+    const html = renderChannel(env, sctx);
+    assert.match(html, note, change);
+    assert.match(html, /data-k="chan-box"/);
+    assert.doesNotMatch(html, /chan-auto|chan-pick|chan-apply|chan-scan/, change);
+  }
+  const ro = settable();
+  delete ro.change;
+  for (const band of ro.bands) delete band.set;
+  const html = renderChannel(ro, { ...sctx, canWrite: false });
+  assert.match(html, /fehlt das Recht/);
+  assert.doesNotMatch(html, /chan-auto|chan-pick|chan-scan/);
+  // no change told is not by itself a missing right
+  assert.doesNotMatch(renderChannel(ro, sctx), /fehlt das Recht|chan-pick|chan-scan/);
+  const off = renderChannel(settable(), { ...sctx, networks: [{ key: "5ghz", enabled: false }] });
+  assert.match(off, /ausgeschaltet/);
+  assert.doesNotMatch(off, /chan-pick|chan-scan/);
+});
+
+test("busy locks all five controls and says what runs", () => {
+  for (const [busy, said] of [["set", /role="status">Wird übernommen/], ["scan", /role="status">Umgebung wird gesucht/]]) {
+    const html = renderChannel(settable(), { ...sctx, pick: 6, busy });
+    for (const act of ["chan-auto", "chan-pick", "chan-reset", "chan-apply", "chan-scan"]) {
+      const found = tags(html, act);
+      assert.ok(found.length, act);
+      assert.ok(found.every((b) => /\sdisabled[\s>]/.test(b)), `${busy} ${act}`);
+    }
+    assert.match(html, said);
+  }
+  assert.doesNotMatch(renderChannel(settable(), { ...sctx, pick: 6 }), /<button[^>]*data-act="chan-[^>]*\sdisabled/);
+});
+
+test("the radar check goes by the whole block the box would send on", () => {
+  const band = settable().bands[1];
+  const at = (width, channel) => radarCheck({ ...band, width }, channel);
+  assert.equal(at(160, 36), "radar");
+  assert.equal(at(80, 36), null);
+  assert.equal(at(160, 100), "weather");
+  assert.equal(at(80, 100), "radar");
+  assert.equal(at(80, 116), "weather");
+  assert.equal(at(20, 52), "radar");
+  // a width the box does not tell: the widest block there could be
+  assert.equal(at(null, 36), "radar");
+  // no block whose end the box does not offer
+  assert.equal(at(160, 140), "radar");
+  assert.equal(radarCheck({ ...band, width: 160, channels: range(36, 48, 4) }, 36), null);
+  assert.equal(at(160, 0), null);
+  assert.equal(radarCheck(settable().bands[0], 6), null);
+  const html = renderChannel(settable(), { ...sctx, open: "5ghz" });
+  assert.match(picks(html)[0], /class="[^"]*\bdfs\b[^>]*aria-label="[^"]*mit Radarprüfung/);
+});
+
+// ---------- the panel writes ----------
+
+function makeWriter(environment, write = () => ({})) {
+  const made = makePanel(environment);
+  const read = made.p._hass.callWS;
+  made.sent = [];
+  made.p._hass.callWS = async (msg) => {
+    if (!/wlan\/(channel\/set|scan)$/.test(msg.type)) return read(msg);
+    made.sent.push(msg);
+    return write(msg);
+  };
+  made.asked = [];
+  made.yes = true;
+  made.p._ask = async (question) => (made.asked.push(question), made.yes);
+  made.toasts = [];
+  made.p._toast = (text) => made.toasts.push(text);
+  return made;
+}
+const openBand = async (made, key = "5ghz") => {
+  await made.p._loadWlan();
+  made.p._onChannelClick({ act: "chan-band", key });
+};
+const click = (made, act, ch) => made.p._onChannelClick(ch === undefined ? { act } : { act, ch: String(ch) });
+const locked = (made) => /<button[^>]*data-act="chan-pick"[^>]*\sdisabled/.test(made.html());
+
+test("the switch and the channels only pick; discard takes it back", async () => {
+  const made = makeWriter(settable);
+  await openBand(made, "2_4ghz");
+  click(made, "chan-auto");
+  assert.equal(made.p._state.channelPick, 11);
+  click(made, "chan-auto");
+  assert.doesNotMatch(made.html(), /chan-apply/);
+  click(made, "chan-pick", 6);
+  assert.match(made.html(), /chan-apply/);
+  click(made, "chan-reset");
+  assert.doesNotMatch(made.html(), /chan-apply/);
+  click(made, "chan-pick", 6);
+  made.p._onChannelClick({ act: "chan-band", key: "5ghz" });
+  assert.equal(made.p._state.channelPick, null);
+  assert.equal(made.sent.length, 0);
+  assert.equal(made.asked.length, 0);
+});
+
+test("apply asks first; cancel sends nothing", async () => {
+  const made = makeWriter(settable);
+  made.yes = false;
+  await openBand(made);
+  click(made, "chan-pick", 120);
+  await click(made, "chan-apply");
+  assert.equal(made.asked.length, 1);
+  assert.match(made.asked[0].title, /5 GHz auf Kanal 120/);
+  assert.ok(made.asked[0].list.some((l) => /10 Minuten/.test(l)));
+  assert.equal(made.sent.length, 0);
+  assert.equal(made.p._state.channelPick, 120);
+});
+
+test("apply sends the channel once, then reads anew and says where the box sends", async () => {
+  const after = settable();
+  after.bands[1] = { ...after.bands[1], set: 52, channel: 52 };
+  const made = makeWriter((n) => (n === 1 ? settable() : after));
+  await openBand(made);
+  click(made, "chan-pick", 52);
+  await click(made, "chan-apply");
+  await tick();
+  assert.match(made.asked[0].list.join(" "), /1 Minute/);
+  assert.deepEqual(made.sent, [{ type: "fritzbox_network/wlan/channel/set", entry_id: "e1", band: "5ghz", channel: 52 }]);
+  assert.deepEqual(made.toasts, ["Die FRITZ!Box funkt jetzt auf Kanal 52"]);
+  assert.equal(made.calls.length, 2);
+  assert.equal(made.p._state.channelOpen, "5ghz");
+  assert.equal(made.p._state.channelPick, null);
+  assert.match(made.html(), /data-k="chan-5ghz"[\s\S]*?Kanal 52/);
+  assert.ok(!locked(made));
+});
+
+test("the question before applying names the time of the radar check of the whole block", async () => {
+  const made = makeWriter(settable);
+  made.yes = false;
+  await openBand(made);
+  for (const [channel, said] of [[100, /10 Minuten/], [44, /1 Minute/]]) {
+    click(made, "chan-pick", channel);
+    await click(made, "chan-apply");
+    assert.match(made.asked.at(-1).list.join(" "), said, String(channel));
+  }
+});
+
+test("an error code has its text and the environment is read anew", async () => {
+  for (const [code, said] of [
+    ["channel_not_changeable", /nicht zu/],
+    ["channel_confirmation", /Oberfläche der FRITZ!Box/],
+    ["channel_not_confirmed", /nicht bestätigt/],
+    ["channel_busy", /läuft schon/],
+    ["unknown_error", /Das hat nicht geklappt: boom/],
+  ]) {
+    const made = makeWriter(settable, () => Promise.reject({ code, message: "boom" }));
+    await openBand(made);
+    click(made, "chan-pick", 40);
+    await click(made, "chan-apply");
+    await tick();
+    assert.equal(made.sent.length, 1);
+    assert.match(made.toasts[0], said, code);
+    assert.equal(made.calls.length, 2, code);
+    assert.ok(!locked(made), code);
+  }
+});
+
+test("a search asks first, then reads every 3 s until ready, through a failed read", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const away = () => Promise.reject(new Error("away"));
+  const reads = [settable, away, () => searching, () => ({ supported: false, ready: true, bands: [] }), settable];
+  const made = makeWriter((n) => reads[n - 1]());
+  await openBand(made);
+  await click(made, "chan-scan");
+  await tick();
+  assert.match(made.asked[0].body, /alle WLAN-Verbindungen/);
+  assert.deepEqual(made.sent, [{ type: "fritzbox_network/wlan/scan", entry_id: "e1" }]);
+  assert.equal(made.calls.length, 1);
+  for (let n = 2; n <= 5; n += 1) {
+    assert.ok(locked(made));
+    assert.match(made.html(), /Umgebung wird gesucht/);
+    assert.match(made.html(), /Kanal 36/);
+    context.mock.timers.tick(3000);
+    await tick();
+    assert.equal(made.calls.length, n);
+  }
+  assert.ok(!locked(made));
+  assert.deepEqual(made.toasts, ["Umgebung neu gesucht"]);
+});
+
+test("a search that never gets ready is given up after 60 reads", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const made = makeWriter((n) => (n === 1 ? settable() : searching));
+  await openBand(made);
+  await click(made, "chan-scan");
+  await tick();
+  for (let i = 0; i < 70; i += 1) {
+    context.mock.timers.tick(3000);
+    await tick();
+  }
+  assert.equal(made.calls.length, 61);
+  assert.equal(made.p._state.channel, "failed");
+  assert.equal(made.p._state.channelFollow, null);
+});
+
+test("a search not confirmed is unclear, not failed: said so, and read again", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const made = makeWriter(settable, () => Promise.reject({ code: "channel_not_confirmed", message: "x" }));
+  await openBand(made);
+  await click(made, "chan-scan");
+  await tick();
+  assert.match(made.toasts[0], /Unklar, ob die Suche gestartet ist/);
+  context.mock.timers.tick(3000);
+  await tick();
+  assert.equal(made.calls.length, 2);
+  assert.ok(!locked(made));
+});
+
+test("a lost connection unlocks and reads anew", async () => {
+  // the socket of Home Assistant rejects with no code of its own
+  const made = makeWriter(settable, () => Promise.reject({ type: "result", success: false, error: { code: 3 } }));
+  await openBand(made);
+  click(made, "chan-pick", 40);
+  await click(made, "chan-apply");
+  await tick();
+  assert.ok(!locked(made));
+  assert.match(made.toasts[0], /Verbindung/);
+  assert.equal(made.calls.length, 2);
+});
+
+test("while a write runs nothing else is sent, also after leaving and coming back", async () => {
+  let answer;
+  const made = makeWriter(settable, () => new Promise((resolve) => (answer = resolve)));
+  await openBand(made);
+  click(made, "chan-pick", 40);
+  click(made, "chan-apply");
+  await tick();
+  assert.ok(locked(made));
+  await click(made, "chan-apply");
+  await click(made, "chan-scan");
+  assert.equal(made.sent.length, 1);
+  made.p._dropChannel();
+  await openBand(made);
+  assert.ok(locked(made));
+  await click(made, "chan-scan");
+  assert.equal(made.sent.length, 1);
+  const reads = made.calls.length;
+  answer({});
+  await tick();
+  assert.ok(!locked(made));
+  assert.deepEqual(made.toasts, []);
+  assert.equal(made.calls.length, reads);
+});
+
+test("an answer for another box changes nothing in its view; the box it was for is free again", async () => {
+  let answer;
+  const made = makeWriter(settable, () => new Promise((resolve) => (answer = resolve)));
+  await openBand(made);
+  click(made, "chan-pick", 40);
+  click(made, "chan-apply");
+  await tick();
+  made.p._entryId = "e2";
+  made.p._dropChannel();
+  await openBand(made);
+  assert.ok(!locked(made));
+  click(made, "chan-pick", 44);
+  const reads = made.calls.length;
+  answer({});
+  await tick();
+  assert.equal(made.p._state.channelPick, 44);
+  assert.deepEqual(made.toasts, []);
+  assert.equal(made.calls.length, reads);
+  made.p._entryId = "e1";
+  made.p._dropChannel();
+  await openBand(made);
+  assert.ok(!locked(made));
+});
+
+test("a search being followed stops when the page is left", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const made = makeWriter(settable);
+  await openBand(made);
+  await click(made, "chan-scan");
+  await tick();
+  made.p._dropChannel();
+  context.mock.timers.tick(60000);
+  await tick();
+  assert.equal(made.calls.length, 1);
+  assert.equal(made.p._state.channelFollow, null);
+});
+
+test("a question answered after the page was left sends nothing", async () => {
+  const made = makeWriter(settable);
+  await openBand(made);
+  click(made, "chan-pick", 40);
+  made.p._ask = async () => (made.p._dropChannel(), true);
+  await click(made, "chan-apply");
+  assert.equal(made.sent.length, 0);
 });

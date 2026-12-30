@@ -1,6 +1,7 @@
 """The client against a mocked fritzconnection."""
 
 import contextlib
+import http.server
 import json
 from pathlib import Path
 import threading
@@ -17,11 +18,15 @@ from fritzconnection.core.exceptions import (
 import pytest
 import requests
 
+from custom_components.fritzbox_network import api
 from custom_components.fritzbox_network.api import (
     LIST_READ_TIMEOUT,
     REQUEST_TIMEOUT,
+    ChannelError,
     FritzNetworkClient,
 )
+
+from .test_wifi_channel import FORM as CHAN_FORM, answer as chan_answer
 
 
 def _client() -> FritzNetworkClient:
@@ -1538,3 +1543,379 @@ def test_a_broken_login_is_no_box_without_an_environment(error):
 
     with pytest.raises(type(error)):
         client.get_wifi_environment("en")
+
+
+def _chan_page(chan24=0, chan5=0, **data) -> dict:
+    """The answer of page=chan, xhrId=all: the settings of the radio channels."""
+    page = chan_answer()
+    page["data"]["24ghz"] |= {"currentChannel": chan24, "channels": [{"value": 1}, {"value": "6"}]}
+    page["data"]["5ghz"] |= {"currentChannel": chan5, "channels": [{"value": 36}, {"value": 100}]}
+    page["data"] |= data
+    return page
+
+
+def _chan_box(client, *answers, sid="old"):
+    """Let data.lua give these answers (dict, text, status or error) and keep what was posted."""
+    posts = []
+    left = list(answers)
+
+    def post(url, data=None, timeout=None, **kwargs):
+        posts.append({"data": data, "timeout": timeout, **kwargs})
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        response = requests.Response()
+        response.status_code = answer if isinstance(answer, int) else 200
+        if isinstance(answer, dict):
+            answer = json.dumps(answer)
+        response._content = b"" if isinstance(answer, int) else answer.encode()
+        return response
+
+    client._fc.session.post = post
+    client._web_login = MagicMock(side_effect=AssertionError("no login expected"))
+    client._web_sid = sid
+    return posts
+
+
+def _writes(posts) -> list[dict]:
+    return [p["data"] for p in posts if "apply" in p["data"] or "refresh" in p["data"]]
+
+
+@pytest.fixture
+def quick_confirm(monkeypatch):
+    monkeypatch.setattr(api, "CHANNEL_CONFIRM_PAUSE", 0)
+
+
+def test_a_channel_is_written_once_and_read_back(quick_confirm):
+    client = _environment_client()
+    posts = _chan_box(
+        client,
+        _chan_page(),
+        {"sid": "fresh", "data": {}},
+        _chan_page(),
+        _chan_page(chan24=6),
+    )
+
+    client.set_wifi_channel("2_4ghz", 6)
+
+    expected = {k: v for k, v in CHAN_FORM.items() if k != "use1213"} | {"chan24ghz": "6"}
+    assert _writes(posts) == [
+        {"xhr": "1", "sid": "old", "lang": "de", "page": "chan", "apply": "", **expected}
+    ]
+    assert posts[1]["timeout"] == (REQUEST_TIMEOUT, 40)
+    assert posts[1]["allow_redirects"] is False
+    assert [p["data"].get("xhrId") for p in posts] == ["all", None, "all", "all"]
+
+
+def test_the_new_session_id_of_the_answer_is_used(quick_confirm):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {}}, _chan_page(chan5=36))
+
+    client.set_wifi_channel("5ghz", 36)
+
+    assert posts[2]["data"]["sid"] == "fresh"
+    assert client._web_sid == "fresh"
+
+
+def test_a_second_factor_is_not_repeated(quick_confirm):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {"twofactor": "button"}})
+
+    with pytest.raises(ChannelError) as raised:
+        client.set_wifi_channel("2_4ghz", 6)
+
+    assert raised.value.code == "confirmation"
+    assert len(posts) == 2
+
+
+@pytest.mark.parametrize(
+    "answer", [requests.ReadTimeout("late"), "<html>", 403, {"data": {}}, "[]"]
+)
+def test_an_unreadable_or_late_write_answer_is_not_sent_again(monkeypatch, answer):
+    monkeypatch.setattr(api, "CHANNEL_CONFIRM_PAUSE", 0)
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), answer, _chan_page(chan24=6))
+    client._web_login = MagicMock(return_value="new")
+
+    client.set_wifi_channel("2_4ghz", 6)
+
+    assert len(_writes(posts)) == 1
+    # without a session id of the answer the old one is not used again
+    assert posts[2]["data"]["sid"] == "new"
+
+    monkeypatch.setattr(api, "CHANNEL_CONFIRM_SECONDS", 0)
+    posts = _chan_box(client, _chan_page(), answer, _chan_page())
+    client._web_login = MagicMock(return_value="new")
+    with pytest.raises(ChannelError) as raised:
+        client.set_wifi_channel("2_4ghz", 6)
+    assert raised.value.code == "not_confirmed"
+    assert len(_writes(posts)) == 1
+
+
+def test_a_read_back_that_fails_counts_as_not_yet(quick_confirm):
+    client = _environment_client()
+    late = requests.ReadTimeout("restarting")
+    posts = _chan_box(
+        client,
+        _chan_page(),
+        {"sid": "fresh"},
+        late,
+        {"data": {}},
+        _chan_page(chan24=6),
+    )
+
+    client.set_wifi_channel("2_4ghz", 6)
+
+    assert len(posts) == 5
+
+
+@pytest.mark.parametrize(
+    ("page", "channel", "reason"),
+    [
+        (_chan_page(channelSelectMode="auto"), 6, "auto_mode"),
+        (_chan_page(isAdopted=True), 6, "repeater"),
+        (_chan_page(), 11, "unsupported"),
+        ("<html>", 6, "unsupported"),
+    ],
+)
+def test_nothing_is_written_where_the_box_offers_nothing(page, channel, reason):
+    client = _environment_client()
+    posts = _chan_box(client, page, page)
+    client._web_login = MagicMock(return_value="new")
+
+    with pytest.raises(ChannelError) as raised:
+        client.set_wifi_channel("2_4ghz", channel)
+
+    assert (raised.value.code, raised.value.reason) == ("not_changeable", reason)
+    assert _writes(posts) == []
+
+
+def test_a_second_write_is_refused(quick_confirm):
+    client = _environment_client()
+    codes = []
+
+    def during(*args, **kwargs):
+        for second in (lambda: client.set_wifi_channel("5ghz", 36), client.start_wifi_scan):
+            with pytest.raises(ChannelError) as raised:
+                second()
+            codes.append(raised.value.code)
+        # the other requests of the box are not kept waiting between the read-backs
+        assert not client._lock.locked()
+
+    posts = _chan_box(client, _chan_page(), {"sid": "fresh"}, _chan_page(), _chan_page(chan24=6))
+    with patch.object(api.time, "sleep", during):
+        client.set_wifi_channel("2_4ghz", 6)
+
+    assert codes == ["busy", "busy"]
+    assert len(_writes(posts)) == 1
+    # free again afterwards
+    _chan_box(client, _chan_page(), {"data": {"refresh": ""}})
+    client.start_wifi_scan()
+
+
+SEARCH_ACTIONS = [
+    lambda client: client.set_wifi_channel("2_4ghz", 6),
+    lambda client: client.start_wifi_scan(),
+]
+
+
+@pytest.mark.parametrize("action", SEARCH_ACTIONS, ids=["channel", "scan"])
+@pytest.mark.parametrize("state", ["1", "2", 0, None])
+def test_nothing_is_written_while_the_box_searches(action, state):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(scanstate=state))
+
+    with pytest.raises(ChannelError) as raised:
+        action(client)
+
+    assert raised.value.code == "busy"
+    assert _writes(posts) == []
+
+
+@pytest.mark.parametrize("state", ["0", "3"])
+def test_a_finished_search_does_not_block_a_write(quick_confirm, state):
+    client = _environment_client()
+    posts = _chan_box(
+        client, _chan_page(scanstate=state), {"sid": "s", "data": {}}, _chan_page(chan24=6)
+    )
+    client.set_wifi_channel("2_4ghz", 6)
+    assert len(_writes(posts)) == 1
+
+    posts = _chan_box(client, _chan_page(scanstate=state), {"data": {"refresh": ""}})
+    client.start_wifi_scan()
+    assert len(_writes(posts)) == 1
+
+
+def test_the_settings_of_a_searching_box_are_still_read():
+    client = _environment_client()
+    pages = {"environment": _environment_page(), "all": _chan_page(chan5=36, scanstate="1")}
+    client._web_data = MagicMock(side_effect=lambda **kw: pages[kw["xhrId"]])
+
+    assert client.get_wifi_environment("de", settings=True)["change"] is None
+
+
+def test_a_scan_sends_the_form_with_refresh():
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {"refresh": ""}})
+
+    client.start_wifi_scan()
+
+    assert _writes(posts) == [
+        {"xhr": "1", "sid": "old", "lang": "de", "page": "chan", "refresh": "", **CHAN_FORM}
+    ]
+    assert len(posts) == 2
+    assert client._web_sid == "fresh"
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        ({"sid": "s", "data": {"twofactor": "button"}}, "confirmation"),
+        (requests.ReadTimeout("late"), "not_confirmed"),
+    ],
+)
+def test_a_scan_that_was_not_taken_is_told(answer, code):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), answer)
+
+    with pytest.raises(ChannelError) as raised:
+        client.start_wifi_scan()
+
+    assert raised.value.code == code
+    assert len(posts) == 2
+
+
+def test_the_environment_tells_what_can_be_changed():
+    client = _environment_client()
+    pages = {"environment": _environment_page(), "all": _chan_page(chan5=36)}
+    client._web_data = MagicMock(side_effect=lambda **kw: pages[kw["xhrId"]])
+
+    result = client.get_wifi_environment("de", settings=True)
+    assert result["change"] is None
+    assert {b["key"]: b["set"] for b in result["bands"]} == {"2_4ghz": 0, "5ghz": 36}
+
+    pages["all"] = _chan_page(channelSelectMode="auto")
+    result = client.get_wifi_environment("de", settings=True)
+    assert result["change"] == "auto_mode"
+    assert [b["set"] for b in result["bands"]] == [None, None]
+
+    client._web_data.reset_mock()
+    result = client.get_wifi_environment("de")
+    assert "change" not in result
+    assert all("set" not in band for band in result["bands"])
+    assert client._web_data.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "error", [requests.ReadTimeout("late"), json.JSONDecodeError("no", "", 0), PermissionError()]
+)
+def test_settings_that_cannot_be_read_leave_the_environment(error):
+    client = _environment_client()
+    client._web_data = MagicMock(side_effect=[_environment_page(), error])
+
+    result = client.get_wifi_environment("de", settings=True)
+
+    assert result["supported"] is True and result["bands"]
+    assert result["change"] == "unsupported"
+    assert [b["set"] for b in result["bands"]] == [None, None]
+
+
+def test_the_settings_are_not_read_while_the_box_searches():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value={"data": {"scanstate": "1"}})
+
+    result = client.get_wifi_environment("de", settings=True)
+
+    assert result == {"supported": True, "ready": False, "bands": []}
+    assert client._web_data.call_count == 1
+
+
+@pytest.mark.usefixtures("socket_enabled")
+@pytest.mark.parametrize("status", [401, 307])
+def test_the_form_arrives_once_even_where_requests_would_send_it_again(monkeypatch, status):
+    """A digest challenge or a redirect makes requests repeat a POST on its own."""
+    received = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            received.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(status)
+            if status == 401:
+                self.send_header("WWW-Authenticate", 'Digest realm="box", nonce="n", qop="auth"')
+            else:
+                self.send_header("Location", "/data.lua")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(api, "CHANNEL_CONFIRM_SECONDS", 0)
+    client = _environment_client()
+    client._host = f"127.0.0.1:{server.server_port}"
+    # as fritzconnection sets it up: the session signs a request anew after a 401
+    with requests.Session() as session:
+        session.trust_env = False
+        session.auth = requests.auth.HTTPDigestAuth("user", "secret")
+        client._fc.session = session
+        client._web_sid = "old"
+        client._web_data = MagicMock(return_value=_chan_page())
+        try:
+            with pytest.raises(ChannelError):
+                client.set_wifi_channel("2_4ghz", 6)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    assert len(received) == 1
+
+
+def test_a_scan_is_taken_by_what_the_box_answers_not_by_a_new_session():
+    client = _environment_client()
+    _chan_box(client, _chan_page(), {"data": {"refresh": "", "scanstate": "1"}})
+
+    client.start_wifi_scan()
+
+    assert client._web_sid is None
+
+
+@pytest.mark.parametrize(
+    "answer", [{"data": {}}, {"sid": "fresh", "data": {"scanstate": "0"}}, {"sid": "fresh"}]
+)
+def test_a_scan_answered_without_a_refresh_is_not_a_success(answer):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), answer)
+
+    with pytest.raises(ChannelError) as raised:
+        client.start_wifi_scan()
+
+    assert raised.value.code == "not_confirmed"
+    assert len(posts) == 2
+
+
+def test_without_an_environment_the_settings_are_not_read():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value={"data": {}})
+
+    result = client.get_wifi_environment("de", settings=True)
+
+    assert result["change"] == "unsupported"
+    assert [b["set"] for b in result["bands"]] == [None, None]
+    assert client._web_data.call_count == 1
+
+
+def test_no_read_back_is_started_that_would_end_past_the_time(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(api.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(api.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    client = _environment_client()
+    client._web_data = MagicMock(return_value=_chan_page())
+
+    with pytest.raises(ChannelError):
+        client._confirm_channel("2_4ghz", 6)
+
+    # one at once and one after each pause that ends before the 90 s are over
+    assert client._web_data.call_count == 18
+    assert now[0] == 85

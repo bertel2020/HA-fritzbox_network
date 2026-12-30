@@ -174,3 +174,25 @@ def test_a_strange_value_anywhere_never_raises(strange):
         result = parse_environment(answer)
         assert result is None or set(result) == {"ready", "bands"}
         json.dumps(result)
+
+
+def test_radar_weather_and_counts_of_each_channel():
+    bands = parse_environment(fixture())["bands"]
+    assert bands[0]["radar"] == [] and bands[0]["weather"] == []
+    assert bands[1]["radar"] == list(range(52, 65, 4)) + list(range(100, 141, 4))
+    assert bands[1]["weather"] == [120, 124, 128]
+    assert bands[0]["counts"] == {str(n): {1: 1, 6: 2}.get(n, 0) for n in range(1, 14)}
+    assert bands[1]["counts"]["104"] == 1
+
+
+@pytest.mark.parametrize("strange", [None, True, -1, 10**400, 1.5, "", "x", [], {}])
+def test_a_strange_count_or_mark_is_left_out(strange):
+    answer = fixture()
+    channel = answer["data"]["5ghz"]["channels"][13]
+    assert channel["value"] == 120
+    channel.update({"envApCount": strange, "dfs": strange, "weather": strange})
+    if strange is True:
+        channel.update({"dfs": "true", "weather": 1})
+    band = parse_environment(answer)["bands"][1]
+    assert 120 not in band["radar"] and 120 not in band["weather"]
+    assert "120" not in band["counts"] and "124" in band["counts"]
