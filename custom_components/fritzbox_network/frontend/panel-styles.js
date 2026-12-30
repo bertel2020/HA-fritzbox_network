@@ -1362,6 +1362,8 @@ export const PANEL_CSS = `
   .devtable.dense td.vol .vl + .vl { margin-left: 8px; }
   .devtable.dense svg.spark { height: 18px; margin-top: 0; }
   .devtable.dense .chip { min-height: 0; line-height: 18px; padding: 0 8px; }
+  /* one line per device, also on a smaller screen: tighter columns; a long connection and the name of a temporary profile are cut */
+  @container app (min-width: 521px) { .devtable.dense td { padding-left: 7px; padding-right: 7px; } .devtable.dense th > button { padding-left: 7px; padding-right: 7px; } .devtable.dense:not(.custom) .conn { display: block; max-width: 11em; overflow: hidden; text-overflow: ellipsis; } .devtable.dense .chip.pmark { display: inline-flex; vertical-align: top; } .devtable.dense .pmn { max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .devtable.dense .pmr { white-space: pre; } }
   /* on a phone a mark that finds no room goes to a second line: better than cut off */
   @container app (max-width: 520px) { .devtable.dense .who { flex-wrap: wrap; row-gap: 2px; } .devtable.dense .who .chips1:not(:empty) { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; } .devtable.dense .who .chips1 .chip { white-space: normal; overflow-wrap: anywhere; } }
   /* the line is cut off at its edges, so the ring of a focused name is drawn inside */

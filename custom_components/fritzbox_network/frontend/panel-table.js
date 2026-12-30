@@ -51,7 +51,10 @@ function volumeText(client, volumes, language) {
 // every column apart from the name; wide ones give way on narrow screens as long as there is no own choice
 const COLUMNS = {
   ip: { sort: "ip", wide: true, cell: ({ client }) => escapeHtml(client.ip ?? "–") },
-  link: { sort: "link", wide: true, cell: ({ client, state, t }) => escapeHtml(connectionText(client, state.data?.nodes ?? [], t)) },
+  link: { sort: "link", wide: true, cell: ({ client, state, t }) => {
+    const text = escapeHtml(connectionText(client, state.data?.nodes ?? [], t));
+    return `<span class="conn" title="${text}">${text}</span>`;
+  } },
   rate: { sort: "rate", num: true, cell: ({ client, chips }) => `${escapeHtml(client.online ? rateText(client) : "–")}${signalHtml(client)}<span class="chips2">${chips}</span>` },
   history: { only: "hist", cell: ({ client, state, t }) => sparkHtml(client, state.history, t) },
   traffic: { sort: "traffic", wide: true, num: true, extra: "vol", cell: ({ client, state, volumes }) => volumeText(client, volumes, state.language) },

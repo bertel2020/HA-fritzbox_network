@@ -55,6 +55,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - **Anmeldung**
   - „Neu anmelden“ erscheint erst, wenn die Box die Anmeldung dreimal hintereinander abgelehnt hat, nicht mehr nach einem einzelnen Fehler.
 
+### UI-Kosmetik
+
+- **Kompakte Liste**
+  - Passt bei 1280 px ohne seitliches Scrollen: engere Spalten, eine lange „Verbindung“ und ein langer Profilname werden gekürzt und stehen beim Darüberfahren ganz da.
+
 ## 1.32.0 – 2026-12-29
 
 ### Neu

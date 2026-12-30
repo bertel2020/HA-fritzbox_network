@@ -108,7 +108,8 @@ test("a clock time shows the field, and the time left", () => {
 
 test("the list says the running time", () => {
   assert.equal(pt.profileMark(free, t, NOW, ZONE), "");
-  assert.match(pt.profileMark(running, t, NOW, ZONE), /<span class="chip info">TEST bis 18:30<\/span>/);
+  // the name and the time apart, so the compact table can shorten the name and keep the time
+  assert.equal(pt.profileMark(running, t, NOW, ZONE), '<span class="chip info pmark" title="TEST bis 18:30"><span class="pmn">TEST</span><span class="pmr"> bis 18:30</span></span>');
   assert.match(pt.profileMark(pending, t, NOW, ZONE), /<span class="chip warn">Zurückstellen steht aus<\/span>/);
   const state = { data: { clients: [running] }, filter: "all", query: "", sort: "name", group: "flat", pageSize: 25, page: 0, columns: null, timeZone: ZONE, picked: new Set() };
   assert.match(table.renderTable(state, t, NOW, [running]), /TEST bis 18:30/);
@@ -363,4 +364,14 @@ test("the result moves on while the dialog is open, and no longer after it", (co
 
 test("narrow and compact, a mark longer than the room wraps instead of being cut", () => {
   assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{ \.devtable\.dense \.who \{[^}]*\} \.devtable\.dense \.who \.chips1:not\(:empty\) \{[^}]*min-width: 0;[^}]*\} \.devtable\.dense \.who \.chips1 \.chip \{ white-space: normal; overflow-wrap: anywhere; \} \}/);
+});
+
+test("in the compact table a long profile name is cut, never the time", () => {
+  assert.match(PANEL_CSS, /@container app \(min-width: 521px\) \{[^\n]*\.devtable\.dense \.chip\.pmark \{ display: inline-flex;[^}]*\}[^\n]*\.devtable\.dense \.pmn \{[^}]*max-width: [\d.]+em;[^}]*text-overflow: ellipsis;[^}]*\}[^\n]*\.devtable\.dense \.pmr \{ white-space: pre; \}/);
+});
+
+test("the compact table shortens a long connection and keeps its full text", () => {
+  const state = { data: { clients: [running] }, filter: "all", query: "", sort: "name", group: "flat", pageSize: 25, page: 0, columns: null, timeZone: ZONE, picked: new Set() };
+  assert.match(table.renderTable(state, t, NOW, [running]), /<td class="wide"><span class="conn" title="([^"]+)">\1<\/span><\/td>/);
+  assert.match(PANEL_CSS, /\.devtable\.dense:not\(\.custom\) \.conn \{[^}]*max-width: [\d.]+em;[^}]*text-overflow: ellipsis;[^}]*\}/);
 });

@@ -57,7 +57,13 @@ export function profileTimeText(client, t, now, timeZone) {
 /** The mark of a device in the list. */
 export function profileMark(client, t, now, timeZone) {
   const time = profileTimeText(client, t, now, timeZone);
-  return time ? `<span class="chip ${time.pending ? "warn" : "info"}">${escapeHtml(time.text)}</span>` : "";
+  if (!time) return "";
+  if (time.pending) return `<span class="chip warn">${escapeHtml(time.text)}</span>`;
+  // the name apart from the rest of the text: the compact table shortens the name, never the time
+  const [before, after] = t.profileTime.chip.split("{profile}");
+  const when = untilLabel(client.profile_time.until, now, t, timeZone);
+  const rest = (part) => (part ? `<span class="pmr">${escapeHtml(fill(part, { when }))}</span>` : "");
+  return `<span class="chip info pmark" title="${escapeHtml(time.text)}">${rest(before)}<span class="pmn">${escapeHtml(client.profile_time.profile)}</span>${rest(after)}</span>`;
 }
 
 /** The field for the end, only with the choice of a clock time. */

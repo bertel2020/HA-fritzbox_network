@@ -55,6 +55,11 @@ All notable changes to this integration are recorded here.
 - **Login**
   - "Re-authenticate" appears only once the box has refused the login three times in a row, no longer after a single error.
 
+### UI polish
+
+- **Compact list**
+  - Fits at 1280 px without scrolling sideways: tighter columns, a long connection and a long profile name are shortened and shown in full on hover.
+
 ## 1.32.0 – 2026-12-29
 
 ### New
