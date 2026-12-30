@@ -344,3 +344,7 @@ test("the result moves on while the dialog is open, and no longer after it", (co
   context.mock.timers.tick(60000);
   assert.match(fake.slots.result.innerHTML, /Bis heute 18:49/);
 });
+
+test("narrow and compact, a mark longer than the room wraps instead of being cut", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{ \.devtable\.dense \.who \{[^}]*\} \.devtable\.dense \.who \.chips1:not\(:empty\) \{[^}]*min-width: 0;[^}]*\} \.devtable\.dense \.who \.chips1 \.chip \{ white-space: normal; overflow-wrap: anywhere; \} \}/);
+});

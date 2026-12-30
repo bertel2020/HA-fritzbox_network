@@ -1425,7 +1425,7 @@ export const PANEL_CSS = `
   .devtable.dense svg.spark { height: 18px; margin-top: 0; }
   .devtable.dense .chip { min-height: 0; line-height: 18px; padding: 0 8px; }
   /* on a phone a mark that finds no room goes to a second line: better than cut off */
-  @container app (max-width: 520px) { .devtable.dense .who { flex-wrap: wrap; row-gap: 2px; } .devtable.dense .who .chips1:not(:empty) { flex: 0 1 auto; flex-wrap: wrap; } }
+  @container app (max-width: 520px) { .devtable.dense .who { flex-wrap: wrap; row-gap: 2px; } .devtable.dense .who .chips1:not(:empty) { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; } .devtable.dense .who .chips1 .chip { white-space: normal; overflow-wrap: anywhere; } }
   /* the line is cut off at its edges, so the ring of a focused name is drawn inside */
   .devtable.dense .tlink:focus-visible { outline-offset: -3px; }
 
