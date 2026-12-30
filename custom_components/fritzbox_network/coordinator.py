@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 import logging
 import time
-from typing import Any
+from typing import Any, Literal
 from xml.etree import ElementTree as ET
 
 from fritzconnection.core.exceptions import (
@@ -160,6 +160,10 @@ def login_refused_for_good(hass: HomeAssistant, entry_id: str) -> bool:
 
 def login_accepted(hass: HomeAssistant, entry_id: str) -> None:
     hass.data.get(_REFUSALS, {}).pop(entry_id, None)
+
+
+# what became of going back to the previous access profile
+EndResult = Literal["set", "pending", "dropped"]
 
 
 def _unconfirmed_profiles(running: TimedProfile, new: str) -> tuple[str, ...]:
@@ -1628,9 +1632,9 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         await self._async_shielded(_switch(), "filter_profile")
         await self.async_request_refresh()
 
-    def _check_address_is_own(self, host: Host) -> None:
+    def _check_address_is_own(self, host: Host, hosts: dict[str, Host] | None = None) -> None:
         """Refuse an address another device carries: its profile would be changed instead."""
-        if listed_address(host.mac, self.all_hosts) != host.ip:
+        if listed_address(host.mac, self.all_hosts if hosts is None else hosts) != host.ip:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ip_changed")
 
     async def async_load_profile_times(self) -> None:
@@ -1699,8 +1703,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     async def _async_set_profile_until(self, host: Host, profile_id: str, until: datetime) -> None:
         async with self._access_lock:
             self._check_in_use()
-            # what it is now: the caller may have waited for another request
-            host = self.data.hosts.get(host.mac, host)
+            # what it is now: the caller may have waited for another request, and the profile
+            # may have been changed in the box since the last poll
+            hosts, read = await self._async_read_hosts()
+            shown = dict(hosts)
+            self._apply_overrides(shown)
+            host = shown.get(host.mac) or self.data.hosts.get(host.mac, host)
             if not self.profile_time_allowed(host):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="profile_time_not_possible"
@@ -1712,7 +1720,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             running = self.profile_times.get(host.mac)
             # changed in the box meanwhile: that time is over, this is a new one
             if running is not None:
-                await self._async_drop_if_over(running)
+                await self._async_drop_if_over(running, hosts, read)
                 running = self.profile_times.get(host.mac)
             if running is not None and profile_id == running.previous:
                 await self._async_end_profile_now(running)
@@ -1721,7 +1729,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="no_ipv4_address"
                 )
-            self._check_address_is_own(host)
+            self._check_address_is_own(host, hosts)
             if running is not None:
                 item = replace(
                     running,
@@ -1783,47 +1791,48 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         item = self.profile_times.get(mac)
         return item is not None and item.until <= dt_util.utcnow()
 
-    async def async_end_profile_time(self, mac: str) -> bool:
+    async def async_end_profile_time(self, mac: str) -> EndResult:
         """Go back to the previous access profile now.
 
-        False if nothing was set: no time runs, it is over anyway (changed or deleted in the box),
-        or the box could not be told; only then the entry stays, as due.
+        "set": the device has the previous profile. "pending": the box could not be told yet; the
+        entry stays, as due. "dropped": there is nothing to go back from: no time runs, or the
+        profile was changed or the previous one deleted in the box.
         """
-        ended = await self._async_shielded(self._async_end_profile_time(mac), "end_profile_time")
-        if ended:
+        result = await self._async_shielded(self._async_end_profile_time(mac), "end_profile_time")
+        if result != "pending":
             await self.async_request_refresh()
-        return ended
+        return result
 
-    async def _async_end_profile_time(self, mac: str) -> bool:
+    async def _async_end_profile_time(self, mac: str) -> EndResult:
         async with self._access_lock:
             self._check_in_use()
             if (item := self.profile_times.get(mac)) is None:
-                return False
+                return "dropped"
             return await self._async_end_profile_now(item)
 
     async def _async_end_profile(self, mac: str) -> None:
         """The timer of a timed access profile ran out."""
         try:
-            ended = await self._async_shielded(self._async_profile_ended(mac), "end_profile")
+            result = await self._async_shielded(self._async_profile_ended(mac), "end_profile")
         except Exception:
             _LOGGER.exception("Setting the previous access profile of %s failed", mac)
             return
-        if ended:
+        if result not in (None, "pending"):
             await self.async_request_refresh()
 
-    async def _async_profile_ended(self, mac: str) -> bool:
-        """Whether the previous profile was set."""
+    async def _async_profile_ended(self, mac: str) -> EndResult | None:
+        """What became of the time that ran out; None if it was not due any more."""
         async with self._access_lock:
             item = self.profile_times.get(mac)
             # replaced or gone while this waited
             if item is None or item.until > dt_util.utcnow():
-                return False
-            ended = await self._async_end_profile_now(item)
-            if not ended and self.profile_times.get(mac):
+                return None
+            result = await self._async_end_profile_now(item)
+            if result == "pending":
                 _LOGGER.warning(
                     "The previous access profile of %s could not be set yet; trying again", mac
                 )
-            return ended
+            return result
 
     async def async_reconcile_profiles(self) -> None:
         """After a poll: set the previous profiles that are due, forget the times that are over."""
@@ -1845,41 +1854,63 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                         _LOGGER.exception("Checking the access profile of %s failed", item.mac)
             self._async_update_profiles_issue()
 
-    def _profile_list_current(self, mac: str) -> bool:
+    async def _async_read_hosts(self) -> tuple[dict[str, Host], float]:
+        """The host list as the box has it now, and when the read began."""
+        started = time.monotonic()
+        hosts = await self.hass.async_add_executor_job(self.client.get_hosts)
+        return {h.mac: h for h in hosts}, started
+
+    def _profile_list_current(self, mac: str, read: float | None = None) -> bool:
         """Whether the list was read late enough to show what was last sent to the box.
 
+        ``read`` is when a list read just now began; without it the list of the last poll is meant.
         Not the age of the check but of the read counts: a timer may come long after the last poll.
         """
         poll, deadline = self._profile_sent.get(mac, (0, 0.0))
+        if read is not None:
+            return read >= deadline
         return self._hosts_poll > poll and self._hosts_read >= deadline
+
+    async def _async_read_profiles(self) -> dict[str, str] | None:
+        """Read the profiles of the box; None if it cannot tell them."""
+        try:
+            found = await self.hass.async_add_executor_job(self.client.get_filter_profiles)
+        except _FETCH_ERRORS as err:
+            _LOGGER.debug("Access profiles unavailable: %s", err)
+            return None
+        if not found:
+            return None
+        self.filter_profiles = found
+        self._seen_profiles.update(found)
+        return found
 
     async def _async_profile_deleted(self, profile_id: str) -> bool:
         """Whether the box has profiles, but not this one any more."""
         if not self.filter_profiles or profile_id in self.filter_profiles:
             return False
         # the list is read only now and then: it may be older than the profile
-        try:
-            found = await self.hass.async_add_executor_job(self.client.get_filter_profiles)
-        except _FETCH_ERRORS as err:
-            _LOGGER.debug("Access profiles unavailable: %s", err)
-            return False
-        if not found:
-            return False
-        self.filter_profiles = found
-        self._seen_profiles.update(found)
-        return profile_id not in found
+        found = await self._async_read_profiles()
+        return found is not None and profile_id not in found
 
-    async def _async_drop_if_over(self, item: TimedProfile) -> bool:
+    async def _async_drop_if_over(
+        self,
+        item: TimedProfile,
+        hosts: dict[str, Host] | None = None,
+        read: float | None = None,
+    ) -> bool:
         """Forget a time there is nothing to go back from; True if it was dropped. Under the lock.
 
         That is one whose previous profile is deleted, or whose device got another profile in the
         box. A temporary profile the box lists is confirmed: what it replaced is forgotten.
 
         A device listed as a guest shows the profile of the guest network, which says nothing.
+        ``hosts`` is a list read at ``read``; without them the one of the last poll counts.
         """
-        if not self.all_hosts:
+        if hosts is None:
+            hosts = self.all_hosts
+        if not hosts:
             return False
-        host = self.all_hosts.get(item.mac)
+        host = hosts.get(item.mac)
         if await self._async_profile_deleted(item.previous):
             async_create_gone_issue(
                 self.hass,
@@ -1891,7 +1922,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         else:
             listed = host.filter_profile if host else None
             # unlisted, a guest, or the list may not show our own change yet
-            if not listed or host.guest or not self._profile_list_current(item.mac):
+            if not listed or host.guest or not self._profile_list_current(item.mac, read):
                 return False
             if listed in own_profiles(item):
                 if listed == item.temporary and item.replaced:
@@ -1902,30 +1933,50 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.async_update_listeners()
         return True
 
-    async def _async_end_profile_now(self, item: TimedProfile) -> bool:
-        """Make an entry due and set the previous profile; under the lock."""
-        if await self._async_drop_if_over(item):
-            return False
-        item = self.profile_times.get(item.mac)
+    async def _async_end_profile_now(self, item: TimedProfile) -> EndResult:
+        """Make an entry due and set the previous profile; under the lock.
+
+        Judged by the host list read now: since the last poll the profile may have been changed in
+        the box and the address may have gone to another device.
+        """
         now = dt_util.utcnow()
         if item.until > now:
             item = replace(item, until=now)
             await self.profile_times.async_put(item)
-        # another profile while our own change may not be listed yet: wait for a current list
-        if not may_set_previous(item, self.all_hosts, self.filter_profiles):
-            self.async_update_listeners()
-            return False
-        host = self.all_hosts[item.mac]
+        if not self.filter_profiles:
+            await self._async_read_profiles()
         try:
-            await self._async_call_by_ip(host, item.previous, self.client.set_filter_profile)
+            hosts, read = await self._async_read_hosts()
+        except _FETCH_ERRORS as err:
+            _LOGGER.debug("Setting the previous access profile of %s waits: %s", item.mac, err)
+            self.async_update_listeners()
+            return "pending"
+        if await self._async_drop_if_over(item, hosts, read):
+            host = hosts.get(item.mac)
+            back = (
+                host is not None
+                and not host.guest
+                and host.filter_profile == item.previous
+                and item.previous in self.filter_profiles
+            )
+            return "set" if back else "dropped"
+        item = self.profile_times.get(item.mac)
+        # another profile while our own change may not be listed yet: wait for a current list
+        if not may_set_previous(item, hosts, self.filter_profiles):
+            self.async_update_listeners()
+            return "pending"
+        try:
+            await self._async_call_by_ip(
+                hosts[item.mac], item.previous, self.client.set_filter_profile
+            )
         except (HomeAssistantError, *ACTION_ERRORS) as err:
             _LOGGER.debug("Setting the previous access profile of %s failed: %s", item.mac, err)
             self.async_update_listeners()
-            return False
+            return "pending"
         await self._async_forget_time(item.mac)
         self._async_update_profiles_issue()
         await self._async_show_now(item.mac, "filter_profile", item.previous, refresh=False)
-        return True
+        return "set"
 
     async def _async_forget_time(self, mac: str) -> None:
         """The device is settled: its entry and the repair about being stuck go."""

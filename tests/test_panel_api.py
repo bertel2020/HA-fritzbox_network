@@ -565,7 +565,7 @@ async def test_websocket_back_and_keep(hass, hass_ws_client, fake_client, entry)
         return await _call(client, ACTION, entry_id=entry.entry_id, mac=mac, action=action)
 
     await coordinator.async_set_profile_until(host, "filtprof4963", until)
-    assert (await _do("profile_back"))["success"]
+    assert (await _do("profile_back"))["result"] == {"result": "set"}
     assert fake_client.calls[-1] == ("profile", host.ip, "filtprof1")
     assert coordinator.profile_time(WLAN) is None
 
@@ -591,12 +591,15 @@ async def test_websocket_back_and_keep_without_address_or_listing(
     )
     if gone == "address":
         coordinator.all_hosts[WLAN] = replace(coordinator.all_hosts[WLAN], ip="")
+        fake_client.hosts = [replace(h, ip="") if h.mac == WLAN else h for h in fake_client.hosts]
     else:
         del coordinator.all_hosts[WLAN]
+        fake_client.hosts = [h for h in fake_client.hosts if h.mac != WLAN]
 
     result = await _call(client, ACTION, entry_id=entry.entry_id, mac=WLAN, action=action)
 
     assert result["success"], result
+    assert result["result"] == ({"result": "pending"} if action == "profile_back" else {})
     if action == "profile_keep":
         assert coordinator.profile_time(WLAN) is None
     else:

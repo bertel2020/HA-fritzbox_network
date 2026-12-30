@@ -11,6 +11,7 @@ const table = await import(`${base}panel-table.js`);
 const hints = await import(`${base}panel-hints.js`);
 const overview = await import(`${base}panel-overview.js`);
 const texts = await import(`${base}texts.js`);
+const { fill } = texts;
 const { FritzboxNetworkPanel } = await import(`${base}fritzbox-network-panel.js`);
 
 const t = texts.panelTexts("de");
@@ -68,7 +69,7 @@ test("a pending way back has no more time to add", () => {
   for (const client of [pending, { ...running, profile_time: { ...run_, until: at("30", "17:00").toISOString() } }]) {
     const html = row(client);
     assert.match(html, /Zurückstellen steht aus/);
-    assert.match(html, /Standard wird gesetzt, sobald es wieder da ist/);
+    assert.match(html, /Die Zeit ist um\. Standard wird gesetzt, sobald es möglich ist; versucht wird es nach jeder Abfrage\./);
     assert.equal(button(html, "profile-more"), undefined);
     assert.ok(button(html, "profile-back") && button(html, "profile-keep"));
   }
@@ -226,4 +227,26 @@ test("narrow, a long mark under the name wraps instead of being cut", () => {
 
 test("narrow and grouped, long marks go to a second line instead of squeezing the name away", () => {
   assert.match(PANEL_CSS, /@container app \(max-width: 480px\) \{ \.dev \{ flex-wrap: wrap; row-gap: 6px; \} \.dev \.who \{ flex: 1 1 130px; \} \.dev \.end \{ flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; \} \}/);
+});
+
+test("a pending way back says in both languages that it is tried after every poll", () => {
+  assert.equal(
+    fill(texts.panelTexts("en").profileTime.pendingHint, { previous: "Standard" }),
+    "The time is up. Standard is set as soon as possible; it is tried after every poll."
+  );
+});
+
+test("back now says what happened", async () => {
+  const toast = async (result) => {
+    const fake = fakePanel(running);
+    fake.panel._ws = async () => ({ result });
+    await call("_profileEnd", fake, "profile_back");
+    return fake.toasts[0];
+  };
+  assert.equal(await toast("set"), "Tablet: Zurückstellen auf Standard");
+  assert.equal(await toast("pending"), "Tablet: Standard wird gesetzt, sobald es möglich ist");
+  assert.equal(await toast("dropped"), "Tablet: Nichts zurückzustellen, die Zeit ist beendet");
+  const en = texts.panelTexts("en").profileTime;
+  assert.equal(fill(en.toastBackPending, { name: "Tablet", previous: "Standard" }), "Tablet: Standard is set as soon as possible");
+  assert.equal(fill(en.toastBackDropped, { name: "Tablet" }), "Tablet: nothing to go back to, the time has ended");
 });

@@ -1550,10 +1550,11 @@ async def ws_device_action(
             msg["id"], websocket_api.ERR_NOT_SUPPORTED, "The device has no IPv4 address"
         )
         return
+    answer: dict[str, Any] = {}
     try:
         if action == "profile_back":
-            # also a success while it is pending: the topology says so
-            await coordinator.async_end_profile_time(mac)
+            # also a success while it is pending: the answer and the topology say so
+            answer["result"] = await coordinator.async_end_profile_time(mac)
         elif action == "profile_keep":
             await coordinator.async_keep_profile(mac)
         elif action == "wake_on_lan":
@@ -1572,7 +1573,7 @@ async def ws_device_action(
     except (HomeAssistantError, *ACTION_ERRORS) as err:
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
-    connection.send_result(msg["id"], {})
+    connection.send_result(msg["id"], answer)
 
 
 # the band as the panel names it, by the key of the network

@@ -729,7 +729,7 @@
     },
     "timed_profile_overdue": {
       "title": "A previous access profile could not be set",
-      "description": "The time of a temporary access profile is over, but the previous profile is not set yet: {names}. The integration keeps trying after every poll. Check that the box is reachable and the device is listed, or set the profile in the FRITZ!Box."
+      "description": "The time of a temporary access profile is over, but the previous profile is not set yet: {names}. The integration keeps trying after every poll. Check that the box is reachable and the device is listed and not in the guest network, or set the profile in the FRITZ!Box."
     },
     "timed_profile_gone": {
       "title": "A previous access profile no longer exists",

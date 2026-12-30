@@ -5,7 +5,7 @@ import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { blockEnd, CHOICES, remainingText, untilLabel } from "./panel-block.js";
 
-/** Whether the end has come and the previous profile is still to be set: the box could not be reached. */
+/** Whether the end has come and the previous profile is still to be set. */
 function isPendingTime(time, now) {
   return Boolean(time.pending || Date.parse(time.until) <= now);
 }

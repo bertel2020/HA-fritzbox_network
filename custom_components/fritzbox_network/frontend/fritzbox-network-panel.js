@@ -4590,8 +4590,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (!device) return;
     const previous = (mac ? device : device.profile_time)?.previous;
     try {
-      await this._ws("device/action", { mac: device.mac, action });
-      this._toast(fill(action === "profile_back" ? t.profileTime.toastBack : t.profileTime.toastKeep, { name: device.name, previous }));
+      const answer = await this._ws("device/action", { mac: device.mac, action });
+      const back = { pending: "toastBackPending", dropped: "toastBackDropped" }[answer?.result] ?? "toastBack";
+      this._toast(fill(t.profileTime[action === "profile_back" ? back : "toastKeep"], { name: device.name, previous }));
     } catch (err) {
       this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
     }
