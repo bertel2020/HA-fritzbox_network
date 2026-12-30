@@ -34,7 +34,15 @@ class FakeRepeater:
     instances: list["FakeRepeater"] = []
 
     def __init__(
-        self, host, port, username, password, use_tls=False, verify_tls=False, optional_wifi=False
+        self,
+        host,
+        port,
+        username,
+        password,
+        use_tls=False,
+        verify_tls=False,
+        optional_wifi=False,
+        cache_dir=None,
     ):
         self.optional_wifi = optional_wifi
         self.args = (host, port, username, password, use_tls)

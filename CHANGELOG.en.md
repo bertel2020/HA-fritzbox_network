@@ -27,6 +27,17 @@ All notable changes to this integration are recorded here.
   - The card only shows: it changes nothing and starts no new search.
   - When the Wi-Fi check reports a busy radio of the box, "View channel" leads to its band. The panel search finds the card too.
 
+### Faster and lighter
+
+- **Start**
+  - Home Assistant no longer waits at its start for the reads that follow the setup.
+  - The description of the box services is kept under `/config/.storage`: a reload usually needs one request instead of some 40. It is read anew after an update of FRITZ!OS or of the integration, and after 7 days at the latest; it holds no login.
+- **While running**
+  - A box that goes away in the middle of a poll is no longer asked for every further value until each one times out.
+  - The history file is written at most every 30 minutes instead of every 5, which spares SD cards. A stop or a reload writes it at once; after a crash up to 30 minutes of history are missing.
+- **Topology card**
+  - It no longer loads the texts of the panel, which makes it about 245 kB lighter on every page.
+
 ### Fixed
 
 - **Signal chart**

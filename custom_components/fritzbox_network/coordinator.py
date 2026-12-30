@@ -321,6 +321,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             history.connection_events()[:INTERNET_EVENTS] if history else (), maxlen=INTERNET_EVENTS
         )
         # How long the last and the slowest poll took, shown in the diagnostics.
+        # set while a poll runs into a box that is gone, so it stops asking
+        self._gone: requests.RequestException | None = None
+        self._failures = 0
+        # the FRITZ!OS the connection was made with, as the mesh names it
+        self._connected_version: str | None = None
         self.last_fetch_seconds: float | None = None
         # when the box last answered a poll, for the panel to say how old its data are
         self.last_success: datetime | None = None
@@ -335,12 +340,38 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     def _options(self):
         return self.config_entry.options
 
+    def _read[T](self, call: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        """One read of the poll; a box that is gone is not asked for the rest of it.
+
+        Each read handles its own errors, so without this every one of them would wait for the
+        timeout. What is skipped counts as failed, like the read that noticed it. One failure is
+        not enough: a connection may drop, and a long list may take long on a box that is there.
+        """
+        if self._gone is not None:
+            raise self._gone
+        try:
+            result = call(*args, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as err:
+            self._failures += 1
+            if self._failures >= 2:
+                self._gone = err
+            raise
+        self._failures = 0
+        return result
+
+    def _read_web[T](self, call: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        """A read of the web interface: skipped with the others, but its failure says nothing
+        about the box, as it has a port and a session of its own."""
+        if self._gone is not None:
+            raise self._gone
+        return call(*args, **kwargs)
+
     def _fetch_internet(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """The internet connection; it must never fail the poll of the devices."""
         previous = self.data.internet if self.data else None
         try:
             details = not self._internet_slow or self._polls % INTERNET_DETAIL_POLLS == 0
-            fast, slow = self.client.get_internet(details)
+            fast, slow = self._read(self.client.get_internet, details)
             uptime = int(fast.get("GetStatusInfo", {}).get("NewUptime", 0))
             # a new connection may have a new address: read it now, not at the next round
             status = fast.get("GetStatusInfo", {}).get("NewConnectionStatus")
@@ -353,7 +384,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     or (previous.connected and status is not None and status != "Connected")
                 )
             ):
-                slow = self.client.get_internet(True)[1]
+                slow = self._read(self.client.get_internet, True)[1]
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Internet connection unavailable: %s", err)
             return None
@@ -364,7 +395,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if self._polls % FIRMWARE_REFRESH_POLLS:
             return
         try:
-            offer = parse_firmware(self.client.get_firmware())
+            offer = parse_firmware(self._read(self.client.get_firmware))
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Firmware offer unavailable: %s", err)
             return
@@ -409,7 +440,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if not self._uptime_stale and (self._polls == 0 or self._polls % FIRMWARE_REFRESH_POLLS):
             return
         try:
-            self.note_uptime(self.client.read_uptime())
+            self.note_uptime(self._read(self.client.read_uptime))
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Uptime unavailable: %s", err)
             return
@@ -449,7 +480,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         ):
             return
         try:
-            found = self.client.get_utilization()
+            found = self._read_web(self.client.get_utilization)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("CPU load and RAM unavailable: %s", err)
             return
@@ -476,7 +507,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         ):
             return
         try:
-            value = self.client.get_cpu_temperature()
+            value = self._read_web(self.client.get_cpu_temperature)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("CPU temperature unavailable: %s", err)
             return
@@ -493,7 +524,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if self._polls % FIRMWARE_REFRESH_POLLS:
             return
         try:
-            enabled = self.client.get_upnp_enabled()
+            enabled = self._read(self.client.get_upnp_enabled)
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("UPnP status unavailable: %s", err)
             return
@@ -505,7 +536,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if self._polls % FIRMWARE_REFRESH_POLLS:
             return
         try:
-            network = self.client.get_network()
+            network = self._read(self.client.get_network)
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("DHCP range unavailable: %s", err)
             return
@@ -535,7 +566,9 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return
         macs = [h.mac for h in due]
         try:
-            found = self.client.get_ip_reservations(macs, max_age=0, limit=RESERVATION_PER_POLL)
+            found = self._read_web(
+                self.client.get_ip_reservations, macs, max_age=0, limit=RESERVATION_PER_POLL
+            )
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("Fixed addresses unavailable: %s", err)
             found = dict.fromkeys(macs[:RESERVATION_PER_POLL])
@@ -559,7 +592,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return previous
         self._routes_force = False
         try:
-            found = self.client.get_routes()
+            found = self._read(self.client.get_routes)
         except (*_FETCH_ERRORS, requests.RequestException, TypeError) as err:
             _LOGGER.debug("Static routes unavailable: %s", err)
             self._routes_failed += 1
@@ -589,7 +622,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         """
         previous = self.data.vpn if self.data else None
         try:
-            found = parse_vpn(self.client.get_vpn())
+            found = parse_vpn(self._read_web(self.client.get_vpn))
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
             _LOGGER.debug("WireGuard connections unavailable: %s", err)
             return previous
@@ -617,7 +650,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return
         self._wifi_force = False
         try:
-            found = self.client.get_wifi_networks()
+            found = self._read(self.client.get_wifi_networks)
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Wi-Fi networks unavailable: %s", err)
             return
@@ -653,7 +686,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if not first and not due:
             return
         try:
-            found = self.client.get_port_rules()
+            found = self._read(self.client.get_port_rules)
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Port forwardings unavailable: %s", err)
             return
@@ -688,7 +721,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
     def _fetch_guest_wifi(self) -> bool | None:
         try:
-            return self.client.get_guest_wifi()
+            return self._read(self.client.get_guest_wifi)
         except (*_FETCH_ERRORS, TypeError) as err:
             _LOGGER.debug("Guest Wi-Fi unavailable: %s", err)
             return None
@@ -732,7 +765,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 )
                 return MeshTopology(nodes={node.uid: node for node in nodes})
             try:
-                return self.client.get_mesh()
+                return self._read(self.client.get_mesh)
             except _FETCH_ERRORS:
                 return None
         known = self.data.mesh
@@ -756,9 +789,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         list[dict[str, Any]] | None,
     ]:
         lean = self._lean
-        hosts = self.client.get_hosts()
+        self._gone, self._failures = None, 0
+        hosts = self._read(self.client.get_hosts)
         try:
-            mesh = self.client.get_mesh()
+            mesh = self._read(self.client.get_mesh)
         except FritzAuthorizationError:
             raise
         except _FETCH_ERRORS as err:
@@ -768,7 +802,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self._mesh_failures = 0
         if self.can_write and self._polls % FILTER_PROFILE_REFRESH_POLLS == 0:
             try:
-                self.filter_profiles = self.client.get_filter_profiles()
+                self.filter_profiles = self._read(self.client.get_filter_profiles)
                 self._seen_profiles.update(self.filter_profiles)
             except FritzAuthorizationError:
                 raise
@@ -851,6 +885,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self._remove_filtered_devices(selected)
         self._sync_names(selected)
         self._sync_box_version(mesh)
+        await self._async_reconnect_after_update(mesh)
         await self._async_store_nodes(mesh)
         return NetworkData(
             hosts=selected,
@@ -883,6 +918,19 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         )
         if device and device.sw_version != version:
             devices.async_update_device(device.id, sw_version=version)
+
+    async def _async_reconnect_after_update(self, mesh: MeshTopology | None) -> None:
+        """A new FRITZ!OS may offer other services than the description read at the connect."""
+        now = mesh.master_version if mesh else None
+        if not now or now == self._connected_version:
+            return
+        if self._connected_version is not None:
+            try:
+                await self.hass.async_add_executor_job(self.client.connect)
+            except (*_FETCH_ERRORS, requests.RequestException) as err:
+                _LOGGER.debug("Connecting again after the update to %s failed: %s", now, err)
+                return
+        self._connected_version = now
 
     def _record_history(self, selected: dict[str, Host], mesh: MeshTopology | None) -> None:
         """Note online, signal and rate of every device for the sparklines."""

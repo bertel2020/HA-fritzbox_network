@@ -37,7 +37,7 @@ def test_a_box_without_the_page_or_the_list_gives_none_and_an_empty_list_is_kept
 
 async def _setup(hass, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry.runtime_data
 
 

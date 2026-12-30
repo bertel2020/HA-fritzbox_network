@@ -118,6 +118,8 @@ TRAFFIC_DAYS = 366
 # the days of traffic the list of devices comes with; the year is read on request
 TRAFFIC_SUMMARY_DAYS = 35
 HISTORY_SAVE_DELAY = 300
+# the history of the devices is by far the largest file; a stop or an unload writes it at once
+HISTORY_FILE_SAVE_DELAY = 1800
 # sessions kept per WireGuard connection
 VPN_SESSIONS_KEPT = 500
 INTERNET_EVENTS = 20

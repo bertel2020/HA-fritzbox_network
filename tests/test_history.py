@@ -64,7 +64,7 @@ async def test_the_history_is_kept_by_the_coordinator_and_served(
     hass, fake_client, entry, hass_ws_client
 ):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     mac = fake_client.hosts[0].mac
     client = await hass_ws_client(hass)
 
@@ -296,7 +296,7 @@ async def test_the_history_commands_need_an_administrator(
     hass, fake_client, entry, hass_ws_client, hass_admin_user
 ):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     mac = fake_client.hosts[0].mac
     hass_admin_user.groups = []
     client = await hass_ws_client(hass)
@@ -325,9 +325,16 @@ def test_a_pending_write_is_not_pushed_out_by_further_changes():
     assert store.async_delay_save.call_count == 2
 
 
+def test_the_history_file_is_written_at_most_every_half_hour():
+    # it holds every point of every device, some MB: each write wears an SD card
+    store = MagicMock()
+    DeviceHistory(store, {}).record_connection_event("now", "reconnect", None)
+    assert store.async_delay_save.call_args.args[1] == 1800
+
+
 async def test_the_panel_resets_the_traffic_of_a_device(hass, fake_client, entry, hass_ws_client):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     history = entry.runtime_data.history
     for day, counted in (("2026-11-01", 100), ("2026-11-01", 150), ("2026-11-02", 170)):
         history.record_traffic(day, MAC, counted, counted, NOW, None)

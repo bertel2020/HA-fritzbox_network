@@ -42,7 +42,7 @@ async def test_the_internet_events_read_well_and_keep_the_address_out_of_the_tex
 
 async def test_entries_read_well_and_point_at_the_tracker(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     describe = _describers(hass)
     tracker = er.async_get(hass).async_get_entity_id(
         "device_tracker", "fritzbox_network", f"SERIAL1_{WLAN}"

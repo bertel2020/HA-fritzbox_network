@@ -44,7 +44,7 @@ async def test_the_schedule_takes_the_devices_and_the_labelled_switches(hass, fa
     from homeassistant.helpers.template import Template
 
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     registry = er.async_get(hass)
     label = lr.async_get(hass).async_create("Kinder")
     lan = "switch.fritz_020000000004_internet_access"

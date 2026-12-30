@@ -76,7 +76,7 @@ async def test_damaged_store_loads_what_is_readable(hass, hass_storage, caplog):
 
 async def _setup(hass, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry.runtime_data
 
 
@@ -325,7 +325,7 @@ async def test_failed_setup_leaves_a_repair_for_open_blocks(
 
 async def _setup_failing(hass, entry):
     assert not await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_failed_setup_without_blocks_has_no_repair(hass, fake_client, entry):

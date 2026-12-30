@@ -2,7 +2,7 @@
 
 import { escapeHtml, formatDuration, hintNote } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill } from "./fill.js";
 
 /** "up" for a tunnel that stands, "idle" for a connection that is on but not dialled in, "off" for one switched off. */
 export function vpnState(connection) {

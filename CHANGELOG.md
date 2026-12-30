@@ -27,6 +27,17 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Die Karte zeigt nur an: Sie ändert nichts und startet keine neue Suche.
   - Meldet der Funk-Check ein ausgelastetes Funkmodul der Box, führt „Kanal ansehen“ zum Band. Auch die Suche des Panels findet die Karte.
 
+### Schneller und sparsamer
+
+- **Start**
+  - Home Assistant wartet beim Hochfahren nicht mehr auf die Abfragen, die nach dem Einrichten folgen.
+  - Die Beschreibung der Box-Dienste wird unter `/config/.storage` zwischengespeichert: Statt rund 40 Anfragen braucht es beim Neuladen meist eine. Nach einem FRITZ!OS- oder Integrations-Update und spätestens nach 7 Tagen wird sie neu gelesen; Zugangsdaten stehen nicht darin.
+- **Laufender Betrieb**
+  - Fällt die Box während einer Abfrage aus, wird nicht mehr jeder weitere Wert einzeln bis zum Zeitablauf versucht.
+  - Die Verlaufsdatei wird höchstens alle 30 statt alle 5 Minuten geschrieben, was SD-Karten schont. Beim Stoppen und Neuladen wird sie sofort geschrieben; nach einem Absturz fehlen bis zu 30 Minuten Verlauf.
+- **Netzwerkkarte**
+  - Sie lädt die Texte des Panels nicht mehr mit und ist damit auf jeder Seite rund 245 kB leichter.
+
 ### Behoben
 
 - **Signaldiagramm**

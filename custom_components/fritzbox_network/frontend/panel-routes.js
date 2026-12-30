@@ -2,7 +2,7 @@
 
 import { errorCard, escapeHtml, loadingCard, hintNote } from "./shared.js";
 import { ic } from "./icons.js";
-import { fill } from "./texts.js";
+import { fill } from "./fill.js";
 
 /** The devices a route can lead through: the clients and the repeaters of the mesh (access points, not clients). */
 export function gatewayCandidates(clients, nodes) {

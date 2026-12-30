@@ -22,7 +22,7 @@ OFFLINE_SENSOR = "sensor.fritz_020000000001_last_online"
 async def _setup(hass, entry, **options):
     hass.config_entries.async_update_entry(entry, options=options)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 def _ago(days):

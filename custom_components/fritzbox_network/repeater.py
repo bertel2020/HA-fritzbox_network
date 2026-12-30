@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
+from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any
 import xml.etree.ElementTree as ET
@@ -55,7 +56,11 @@ _MAX_BLOCK_SECONDS = 30
 
 
 def _client(
-    data: Mapping[str, Any], host: str, username: str | None, password: str
+    data: Mapping[str, Any],
+    host: str,
+    username: str | None,
+    password: str,
+    cache_dir: Path | None = None,
 ) -> FritzNetworkClient:
     """A client for a repeater, with the TLS choice of the box; not connected yet."""
     return FritzNetworkClient(
@@ -66,6 +71,7 @@ def _client(
         use_tls=data.get(CONF_USE_TLS, False),
         verify_tls=data.get(CONF_VERIFY_TLS, False),
         optional_wifi=True,
+        cache_dir=cache_dir,
     )
 
 
@@ -183,6 +189,8 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
         self.main = main
         self._entry = entry
         self.client: FritzNetworkClient | None = None
+        # where the client keeps the description of the services; set by the setup
+        self.cache_dir: Path | None = None
         self._host: str | None = None
         self._boot: datetime | None = None
         # the CPU temperature is asked once (None = not asked yet), then while an entity wants it
@@ -258,7 +266,7 @@ class RepeaterCoordinator(DataUpdateCoordinator[RepeaterData]):
     def _connect(self, host: str) -> FritzNetworkClient:
         data = self._entry.data
         login = data.get(CONF_REPEATER_LOGINS, {}).get(self.mac) or data
-        client = _client(data, host, login[CONF_USERNAME], login[CONF_PASSWORD])
+        client = _client(data, host, login[CONF_USERNAME], login[CONF_PASSWORD], self.cache_dir)
         client.connect()
         return client
 

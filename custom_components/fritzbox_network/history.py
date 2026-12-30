@@ -11,9 +11,9 @@ from .const import (
     DOMAIN,
     HISTORY_COARSE_SECONDS,
     HISTORY_DAYS,
+    HISTORY_FILE_SAVE_DELAY,
     HISTORY_FINE_SECONDS,
     HISTORY_OFFLINE_SECONDS,
-    HISTORY_SAVE_DELAY,
     INTERNET_ADDRESSES_KEPT,
     INTERNET_EVENTS_KEPT,
     TRAFFIC_DAYS,
@@ -333,7 +333,7 @@ class DeviceHistory:
         if self._save_pending:
             return
         self._save_pending = True
-        self._store.async_delay_save(self._snapshot, HISTORY_SAVE_DELAY)
+        self._store.async_delay_save(self._snapshot, HISTORY_FILE_SAVE_DELAY)
 
     def _snapshot(self) -> dict[str, Any]:
         self._save_pending = False

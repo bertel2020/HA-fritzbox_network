@@ -44,7 +44,7 @@ async def test_the_panel_gets_both(hass, fake_client, entry):
         for h in fake_client.hosts
     ]
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     clients = build_topology(hass, entry.runtime_data)["clients"]
 
