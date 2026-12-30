@@ -70,3 +70,14 @@ test("without a mesh every online device is in the group without an access point
   const data = { nodes: [], clients: [{ id: "1", name: "a", online: true, ap_mac: null, link_type: "lan" }] };
   assert.deepEqual(model.mapModel(data, data.clients).islands.map((i) => i.key), ["none"]);
 });
+
+test("the room in a name does not beat the device in it", () => {
+  assert.equal(kind("Garage-iPad"), "tablet");
+  assert.equal(kind("Garage-iPhone"), "phone");
+  assert.equal(kind("Garagen-Laptop"), "laptop");
+  assert.equal(kind("Heizungsraum-PC"), "laptop");
+  assert.equal(kind("Garage-TV"), "tv");
+  // with nothing but the room, it is still the best guess
+  assert.equal(kind("Shelly-Garage"), "garage");
+  assert.equal(kind("Shelly-Heizung"), "thermo");
+});
