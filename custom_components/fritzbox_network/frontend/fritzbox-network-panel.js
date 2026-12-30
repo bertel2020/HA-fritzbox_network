@@ -44,7 +44,8 @@ import {
   visibleClients,
   freshness,
 } from "./panel-network.js";
-import { drawLinks, mapOrder, renderMap } from "./panel-map.js";
+import { mapOrder, renderMap } from "./panel-map.js";
+import { drawLinks } from "./panel-map-layers.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
 import { renderAbout } from "./panel-about.js";
@@ -506,7 +507,6 @@ class FritzboxNetworkPanel extends HTMLElement {
       menu: false,
       colMenu: false, // the menu of the columns of the device table
       colDrag: null, // the column being dragged in it: { id, from, to, y, moved, pointerId, grip }
-      names: true,
       // the device "In the network map" points at
       hl: null,
       // entities switched on in the registry, until Home Assistant shows their state
@@ -3091,8 +3091,6 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._update();
       this.shadowRoot.querySelector(`#days-seg [data-days="${ds.days}"]`)?.focus();
       return;
-    } else if (ds.act === "names") {
-      state.names = !state.names;
     } else if (ds.ap) {
       if (state.closed.has(ds.ap)) state.closed.delete(ds.ap);
       else state.closed.add(ds.ap);

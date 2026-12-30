@@ -1,5 +1,7 @@
 /* The look of the panel: the tokens and shapes of the other panels of the same author. */
 
+import { MAP_CSS } from "./panel-map-styles.js";
+
 export const PANEL_CSS = `
   :host {
     --bg: light-dark(#f4f6f9, #0f1216);
@@ -30,6 +32,13 @@ export const PANEL_CSS = `
     --neutral-text: light-dark(#3a414c, #c5ccd5);
     --warn-line: light-dark(#f3d19e, #6b4a1c);
     --bad-line: light-dark(#f2b8b5, #6e2f2a);
+    /* the kinds of links in the network map, and the head of the box there */
+    --lan: light-dark(#1c67b0, #74b3f0);
+    --w5: light-dark(#7446bd, #bda2f4);
+    --w6: light-dark(#a83a78, #ee9cc8);
+    --w24: light-dark(#0b776b, #5fcdbb);
+    --deep: light-dark(#0c2f49, #173852);
+    --on-deep: #fff;
     --code-bg: light-dark(#14181d, #0b0e11);
     --code-text: #d7dee6;
     --scale: 1;
@@ -396,79 +405,8 @@ export const PANEL_CSS = `
   .skel i:nth-of-type(2) { width: 82%; }
   .skel i:nth-of-type(3) { width: 64%; }
 
-  /* network map: islands per access point, devices as buttons on their lines */
-  .mapcard { margin-top: var(--gap); padding: 14px; }
-  .maphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-  .maphead h2 { flex: 1 1 auto; }
   .btn.sm { min-height: 34px; padding: 0 14px; font-size: 13px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .lg-line { width: 26px; height: 0; border-top: 2px solid var(--link); display: inline-block; flex: none; }
-  .lg-line.wlan { border-top-style: dashed; }
-  .lg-line.unknown { border-top-style: dotted; }
-  .lg-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 2px solid var(--ok); background: var(--ok-soft); }
-  .lg-dot.off { border: 2px dashed var(--input-line); background: var(--surface); }
-  .lg-dot.blk { border-color: var(--bad); background: var(--bad-soft); }
-  .lg-dot.weak { border-color: var(--warn); background: var(--warn-soft); }
-  .lg-dot.sq { border-radius: 4px; }
-  .isl { position: relative; }
-  .isl svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  .isl svg.links path { fill: none; stroke: var(--link); stroke-width: 2; }
-  .isl svg.links path.wlan { stroke-dasharray: 6 5; }
-  .isl svg.links path.unknown { stroke-dasharray: 2 4; }
-  .inet { display: flex; justify-content: center; margin-bottom: 22px; }
-  .inet .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 14px; background: var(--neutral-soft); color: var(--text); font: inherit; font-size: 12px; font-weight: 500; position: relative; border: 1px solid transparent; }
-  button.pill { cursor: pointer; }
-  button.pill:hover { border-color: var(--accent); }
-  .inet .pill .dot { width: 8px; height: 8px; }
-  .inet .rates { display: flex; flex-direction: column; line-height: 1.15; }
-  .inet .rates small { font-weight: 400; color: var(--muted); font-size: 11px; white-space: nowrap; }
-  .isles { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 16px; position: relative; }
-  .isle { position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--soft); padding: 12px; min-width: 0; }
-  .isle.root { grid-column: 1 / -1; background: color-mix(in srgb, var(--accent-soft) 45%, var(--soft)); }
-  .isle.root .buses { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 16px; }
-  .isle.lost { border-style: dashed; }
-  .isle-h { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 10px; }
-  .isle-h .ico { width: 34px; height: 34px; }
-  .isle-up { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: -4px 0 8px; min-width: 0; }
-  .loads { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
-  .load { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--surface); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
-  .load.busy { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
-  .bus { border-left: 2px solid var(--link); padding: 0 0 4px 10px; margin: 0 0 10px 6px; min-width: 0; }
-  .bus.wlan { border-left-style: dashed; }
-  .bus.none { border-left-style: dotted; }
-  .bus-h { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
-  .nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px 4px; }
-  .isl.compact .nodes { grid-template-columns: repeat(auto-fill, 44px); gap: 4px; }
-  .nd { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 4px 2px; border-radius: 10px; min-width: 0; text-align: center; }
-  .nd:hover { background: var(--surface); }
-  .nd .c { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600;
-    border: 2px solid var(--ok); background: var(--ok-soft); color: var(--ok); }
-  .nd.lan .c { border-radius: 9px; }
-  .nd.off .c { border: 2px dashed var(--input-line); background: var(--surface); color: var(--muted); }
-  .nd.weak .c { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
-  .nd.blk .c { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
-  .nd .bd { position: absolute; top: -5px; right: -6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; border: 2px solid var(--soft); }
-  .nd.weak .bd { background: var(--warn); color: var(--surface); }
-  .nd.blk .bd { background: var(--bad); color: var(--surface); }
-  .nd .sg { position: absolute; bottom: -4px; right: -6px; display: inline-flex; gap: 1px; align-items: flex-end; height: 10px; padding: 1px 2px; border-radius: 3px; background: var(--surface); }
-  .nd .sg i { width: 2px; background: var(--line); }
-  .nd .sg i.on { background: var(--ok); }
-  .nd .sg.mid i.on { background: var(--warn); }
-  .nd .sg.low i.on { background: var(--bad); }
-  .nd .nm { font-size: 11px; line-height: 1.25; color: var(--text); max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
-  .nd.off .nm { color: var(--muted); }
-  .isl.compact .nd .nm { display: none; }
-  .nd.hl .c { box-shadow: 0 0 0 4px var(--focus); }
-  .hidden-note { font-size: 12px; color: var(--muted); margin: 0 0 4px 18px; }
-  @container app (max-width: 600px) {
-    .mapcard, .toolbar { padding: 12px; }
-    .isles { grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
-    .isle:not(.root) { margin-left: 26px; }
-    .isle { padding: 10px; }
-    .nodes { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
-    .inet { justify-content: flex-start; margin-bottom: 14px; }
-  }
+  @container app (max-width: 600px) { .toolbar { padding: 12px; } }
 
   /* the device as a page of its own */
   .dhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
@@ -2500,4 +2438,4 @@ export const PANEL_CSS = `
   .facts .checktile .ico { background: color-mix(in srgb, var(--tone) 14%, var(--surface)); }
   .facts .checktile.bad .ico { background: var(--bad-soft); }
   .facts .checktile.bad b { color: var(--bad); }
-`;
+${MAP_CSS}`;

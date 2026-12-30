@@ -16,6 +16,7 @@ export const DEFAULT_LOOK = { theme: "ocean", mode: "ha", size: "m" };
 const TOKENS = [
   "--bg", "--surface", "--soft", "--line", "--line-2", "--input-line", "--text", "--muted",
   "--accent", "--accent-hover", "--accent-soft", "--on-accent", "--neutral-soft", "--neutral-text",
+  "--lan", "--w5", "--w6", "--w24", "--deep",
 ];
 
 /** The colours of each theme as [light, dark], in the order of TOKENS. */
@@ -24,16 +25,19 @@ const COLORS = {
     ["#f4f6f9", "#0f1216"], ["#ffffff", "#1b1f24"], ["#f5f7f9", "#22272e"], ["#e1e5ea", "#2d333b"], ["#eef0f3", "#262c33"],
     ["#c3cbd5", "#3a424c"], ["#1b1f24", "#e6e9ed"], ["#5b6270", "#9aa4b1"], ["#0a6aa8", "#5bb2ea"], ["#07507f", "#8ccaf2"],
     ["#eaf3fa", "#16324a"], ["#ffffff", "#0b1a26"], ["#eef1f4", "#2a3038"], ["#3a414c", "#c5ccd5"],
+    ["#1c67b0", "#74b3f0"], ["#7446bd", "#bda2f4"], ["#a83a78", "#ee9cc8"], ["#0b776b", "#5fcdbb"], ["#0c2f49", "#173852"],
   ],
   forest: [
     ["#f3f7f5", "#0e1513"], ["#ffffff", "#1a2220"], ["#f4f8f6", "#202a27"], ["#dce5e1", "#2b3733"], ["#eaf0ed", "#24302c"],
     ["#bccac4", "#394845"], ["#1a201e", "#e4ebe8"], ["#566360", "#98a8a2"], ["#0f7a6b", "#5fd0be"], ["#0a5a4f", "#8fe0d2"],
     ["#e4f3f0", "#123430"], ["#ffffff", "#08201c"], ["#ecf1ef", "#26312e"], ["#36423e", "#c3d0cb"],
+    ["#1c67b0", "#74b3f0"], ["#7446bd", "#bda2f4"], ["#a83a78", "#ee9cc8"], ["#0b776b", "#5fcdbb"], ["#0b3a34", "#14423b"],
   ],
   graphite: [
     ["#f5f4f2", "#141414"], ["#ffffff", "#1f1f1e"], ["#f6f5f3", "#262625"], ["#e4e2de", "#33322f"], ["#eeedea", "#2a2a28"],
     ["#cbc8c2", "#45433f"], ["#1c1b19", "#ebeae7"], ["#5c5853", "#a9a59f"], ["#2f3a48", "#d4dae2"], ["#1b232d", "#f0f3f6"],
     ["#eceff3", "#2c3139"], ["#ffffff", "#141820"], ["#efeeeb", "#2c2c2a"], ["#3d3a36", "#cfccc6"],
+    ["#1c67b0", "#74b3f0"], ["#7446bd", "#bda2f4"], ["#a83a78", "#ee9cc8"], ["#0b776b", "#5fcdbb"], ["#252d38", "#333a45"],
   ],
 };
 

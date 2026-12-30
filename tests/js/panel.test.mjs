@@ -455,22 +455,77 @@ test("a node has initials and says everything for a screen reader", () => {
   assert.equal(map.nodeLabel(mapData.clients[3], t, NOW, -75), "Plug, online, WLAN 2,4 GHz, -60 dBm, Internet gesperrt");
 });
 
-test("the map draws islands with real buttons, the uplink, hidden devices and the legend", () => {
-  const shown = mapData.clients.filter((c) => c.online);
+test("the layers draw box and repeaters with real buttons, icons, uplink and radio load", () => {
+  // the TV is online and filtered out
+  const shown = mapData.clients.filter((c) => c.online && c.name !== "Zeta TV");
   const html = map.renderMap({ ...mapState, hl: "000000000013" }, t, NOW, shown);
-  assert.match(html, /class="isle root" data-node="aa" data-up=""/);
-  assert.match(html, /class="isle " data-node="bb" data-up="wlan"/);
-  assert.match(html, /class="isle " data-node="cc" data-up="unknown"/);
-  assert.match(html, /Angebunden per WLAN 5 GHz, -58 dBm/);
-  assert.match(html, /<button class="nd lan" data-dev="000000000011" aria-label="Zeta TV, online, LAN"/);
+  assert.match(html, /data-node="aa" data-up=""/);
+  assert.match(html, /data-node="bb" data-up="wlan"/);
+  assert.match(html, /data-node="cc" data-up="unknown"/);
+  assert.match(html, /Über <b>WLAN 5 GHz<\/b>, -58 dBm/);
   assert.match(html, /class="nd weak hl" data-dev="000000000013"/);
-  assert.match(html, /class="nd blk" data-dev="000000000014"[^>]*><span class="c" aria-hidden="true">P<span class="bd">⦸/);
+  assert.match(html, /class="nd blk" data-dev="000000000014"/);
   assert.match(html, /1 durch den Filter ausgeblendet/);
-  assert.match(html, /5 GHz · Kanal 36 · 80 %/);
-  assert.match(html, /class="load busy"/);
+  assert.match(html, /Kanal 36/);
+  assert.match(html, /80 %/);
+  assert.match(html, /class="plate busy"/);
   assert.match(html, /Legende/);
-  assert.match(html, /data-act="names"[^>]*>Namen ausblenden/);
-  assert.match(map.renderMap({ ...mapState, names: false }, t, NOW, shown), /class="isl compact"/);
+  assert.doesNotMatch(html, /data-act="names"/);
+  assert.match(html, /data-view="list"[^>]*>Als Liste lesen/);
+
+  const all = map.renderMap(mapState, t, NOW, mapData.clients);
+  assert.match(all, /<button class="nd lan" data-dev="000000000011" data-key="000000000011" aria-label="Zeta TV, online, LAN"/);
+  assert.doesNotMatch(all, /ausgeblendet/);
+  // the offline ones are not at an access point any more
+  assert.doesNotMatch(all, /data-dev="000000000012"/);
+});
+
+test("a name cannot break the markup of the map", () => {
+  const evil = { ...mapData.clients[0], name: '<img src=x onerror=1>"' };
+  const nodes = [{ ...mapData.nodes[0], name: "<img>", model: "<img>", firmware: "<img>" }];
+  const html = map.renderMap({ ...mapState, data: { ...mapData, nodes, clients: [evil] } }, t, NOW, [evil]);
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("a tile of the map says the speed, the signal, the guest and what is wrong", () => {
+  const sub = (client) => {
+    const one = { ...mapData.clients[0], ...client };
+    const html = map.renderMap({ ...mapState, language: "de", data: { ...mapData, clients: [one] } }, t, NOW, [one]);
+    return html.match(/<span class="stx">([^<]*)<\/span>/)[1];
+  };
+  const wlan = { link_type: "wlan", band: "5ghz", signal_dbm: -60 };
+  assert.equal(sub({ speed: 1000 }), "1 Gbit/s");
+  assert.equal(sub({ speed: 2500 }), "2,5 Gbit/s");
+  assert.equal(sub({ speed: 100 }), "100 Mbit/s");
+  assert.equal(sub({}), "LAN");
+  assert.equal(sub(wlan), "-60 dBm");
+  assert.equal(sub({ ...wlan, guest: true }), "-60 dBm, Gast");
+  assert.equal(sub({ ...wlan, signal_dbm: -80 }), "Schwach, -80 dBm");
+  assert.equal(sub({ ...wlan, wan_access: false }), "Internet gesperrt");
+  assert.equal(sub({ ...wlan, signal_dbm: -80, wan_access: false }), "Gesperrt, schwach");
+  assert.equal(sub({ wan_access: false, release_pending: true }), t.timed.pending);
+  assert.equal(sub({ link_type: null }), "Online");
+});
+
+test("without a mesh the map has only the group of the unassigned devices", () => {
+  const one = mapData.clients[0];
+  const html = map.renderMap({ ...mapState, data: { ...mapData, nodes: [], clients: [one] } }, t, NOW, [one]);
+  assert.equal((html.match(/data-node=/g) ?? []).length, 1);
+  assert.match(html, /data-node="none" data-up=""/);
+  assert.match(html, /Nicht zugeordnet/);
+});
+
+test("the internet of the map has its state, the rates and the course, or only its name", () => {
+  const internet = { connected: true, uptime: 90000, throughput: { down: 38200, up: 4100 }, samples: [[0, 1, 2], [60, 3, 1]] };
+  const draw = (value) => map.renderMap({ ...mapState, language: "en", data: { ...mapData, internet: value } }, t, NOW, []);
+  const html = draw(internet);
+  assert.match(html, /<button class="inet" data-act="internet"/);
+  assert.match(html, /38\.2 Mbit\/s/);
+  assert.match(html, /Online seit 1\s/);
+  assert.match(html, /class="graph"/);
+  assert.match(draw({ ...internet, connected: false, throughput: null, samples: [] }), /class="inet down"[\s\S]*getrennt/);
+  assert.doesNotMatch(draw({ ...internet, samples: [] }), /class="graph"/);
+  assert.match(draw(null), /<div class="inet">/);
 });
 
 const internetPage = await import(`${base}panel-internet.js`);

@@ -27,6 +27,15 @@ test("every theme has the same tokens", () => {
   assert.deepEqual(names("graphite"), names("ocean"));
 });
 
+test("the colours of the links differ in every theme and light or dark", () => {
+  for (const id of theme.THEME_IDS) for (const dark of [false, true]) {
+    const vars = Object.fromEntries(theme.lookVars({ theme: id, mode: "ha", size: "m" }, dark));
+    const links = ["--lan", "--w5", "--w6", "--w24"].map((name) => vars[name]);
+    assert.ok(links.every(Boolean));
+    assert.equal(new Set(links).size, 4);
+  }
+});
+
 test("the mode decides, and 'ha' follows Home Assistant, then the system", () => {
   assert.equal(theme.isDark("light", true), false);
   assert.equal(theme.isDark("dark", false), true);
