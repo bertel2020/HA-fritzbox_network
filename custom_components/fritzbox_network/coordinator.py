@@ -157,16 +157,13 @@ def login_accepted(hass: HomeAssistant, entry_id: str) -> None:
     hass.data.get(_REFUSALS, {}).pop(entry_id, None)
 
 
-def _replaced_profile(running: TimedProfile, new: str, listed: str | None) -> str | None:
-    """The temporary profile a device most likely still has while ``new`` is not confirmed.
+def _unconfirmed_profiles(running: TimedProfile, new: str) -> tuple[str, ...]:
+    """The own profiles a device may have while ``new`` is not confirmed, besides ``new``.
 
-    After an unanswered change that is the one replaced then, unless the list shows that the
-    change arrived. The new one itself says nothing, so the other one is kept instead.
+    Any change without an answer may have arrived, so all of them since the last confirmed one.
     """
-    likely = [running.replaced, running.temporary]
-    if listed == running.temporary:
-        likely.reverse()
-    return next((profile for profile in likely if profile not in (None, new)), None)
+    sent = dict.fromkeys((*running.replaced, running.temporary))
+    return tuple(profile for profile in sent if profile not in (new, running.previous))
 
 
 class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
@@ -1703,7 +1700,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     running,
                     temporary=profile_id,
                     until=until,
-                    replaced=_replaced_profile(running, profile_id, host.filter_profile),
+                    replaced=_unconfirmed_profiles(running, profile_id),
                 )
             elif not host.filter_profile:
                 raise ServiceValidationError(
@@ -1718,13 +1715,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             # only the end is new; not after an unanswered change away from a listed profile,
             # which may still arrive
             listed = host.filter_profile == profile_id and (
-                running is None or running.replaced is None or running.temporary == profile_id
+                running is None or not running.replaced or running.temporary == profile_id
             )
             if listed:
-                item = replace(item, replaced=None)
+                item = replace(item, replaced=())
             # stored first: a profile the box has but nobody remembers would never go back
             await self.profile_times.async_put(item)
-            async_delete_gone_issue(self.hass, self.config_entry.entry_id, host.mac)
             self._async_update_profiles_issue()
             if listed:
                 self.async_update_listeners()
@@ -1751,8 +1747,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     self._note_profile_sent(host.mac)
                 raise
             self._note_profile_sent(host.mac)
-            if item.replaced is not None:
-                await self.profile_times.async_put(replace(item, replaced=None))
+            if item.replaced:
+                await self.profile_times.async_put(replace(item, replaced=()))
             await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
 
     def profile_time_pending(self, mac: str) -> bool:
@@ -1850,6 +1846,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
         That is one whose previous profile is deleted, or whose device got another profile in the
         box. A temporary profile the box lists is confirmed: what it replaced is forgotten.
+
+        A device listed as a guest shows the profile of the guest network, which says nothing.
         """
         if not self.all_hosts:
             return False
@@ -1864,14 +1862,14 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             )
         else:
             listed = host.filter_profile if host else None
-            # unlisted, or the list may not show our own change yet
-            if not listed or not self._profile_list_current(item.mac):
+            # unlisted, a guest, or the list may not show our own change yet
+            if not listed or host.guest or not self._profile_list_current(item.mac):
                 return False
             if listed == item.temporary:
-                if item.replaced is not None:
-                    await self.profile_times.async_put(replace(item, replaced=None))
+                if item.replaced:
+                    await self.profile_times.async_put(replace(item, replaced=()))
                 return False
-            if listed == item.replaced:
+            if listed in item.replaced:
                 return False
         await self.profile_times.async_drop(item.mac)
         self._async_update_profiles_issue()
@@ -1887,14 +1885,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if item.until > now:
             item = replace(item, until=now)
             await self.profile_times.async_put(item)
-        # only to an address that is the device's now, and only with the profiles of the box known
+        # only to an address that is the device's now, only with the profiles of the box known, and
+        # not to a guest: it may come back from the guest network with the temporary profile
         host = self.all_hosts.get(item.mac)
         if (
             listed_address(item.mac, self.all_hosts) is None
+            or host.guest
             or not self.filter_profiles
             or not host.filter_profile
             # another one while our own change may not be listed yet: wait for a current list
-            or host.filter_profile not in (item.temporary, item.replaced, item.previous)
+            or host.filter_profile not in (item.temporary, *item.replaced, item.previous)
         ):
             self.async_update_listeners()
             return False

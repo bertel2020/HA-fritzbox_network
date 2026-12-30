@@ -29,20 +29,22 @@ ISSUE_GONE = "timed_profile_gone"
 class TimedProfile:
     """A device with the profile ``temporary`` until a time, ``previous`` again after it.
 
-    ``replaced`` is the temporary profile before ``temporary``, kept while the box has not
-    confirmed the change: the device may still have it.
+    ``replaced`` are the temporary profiles sent before ``temporary``, kept while the box has not
+    confirmed a change: the device may have any of them.
     """
 
     mac: str
     temporary: str
     previous: str
     until: datetime
-    replaced: str | None = None
+    replaced: tuple[str, ...] = ()
 
 
 def _as_dict(item: TimedProfile) -> dict[str, Any]:
     data = {**asdict(item), "until": item.until.isoformat()}
-    if item.replaced is None:
+    if item.replaced:
+        data["replaced"] = list(item.replaced)
+    else:
         del data["replaced"]
     return data
 
@@ -60,8 +62,12 @@ def _from_dict(item: Any) -> TimedProfile | None:
     if not all(isinstance(value, str) for value in (mac, temporary, previous)):
         return None
     replaced = item.get("replaced")
-    if not isinstance(replaced, str):
-        replaced = None
+    # a single one was stored as a string
+    if isinstance(replaced, str):
+        replaced = [replaced]
+    elif not isinstance(replaced, list):
+        replaced = []
+    replaced = tuple(value for value in replaced if isinstance(value, str))
     return TimedProfile(mac, temporary, previous, until, replaced)
 
 
