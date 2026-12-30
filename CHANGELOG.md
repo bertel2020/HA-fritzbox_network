@@ -2,13 +2,6 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
-## Unveröffentlicht
-
-### UI-Kosmetik
-
-- **Funkkanal und Umgebung**
-  - Kanalbelegung und Auslastung zeigen beim Darüberfahren, per Finger und mit den Pfeiltasten sofort, was dort funkt und wann wie viel los war.
-
 ## 1.33.0 – 2026-12-30
 
 ### Neu
@@ -77,6 +70,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - **Kompakte Liste**
   - Passt bei 1280 px ohne seitliches Scrollen: engere Spalten, und Chips stehen in einer zweiten Zeile unter der Rate.
+- **Funkkanal und Umgebung**
+  - Kanalbelegung und Auslastung zeigen beim Darüberfahren, per Finger und mit den Pfeiltasten sofort, was dort funkt und wann wie viel los war.
 
 ## 1.32.0 – 2026-12-29
 
