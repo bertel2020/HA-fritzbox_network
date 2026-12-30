@@ -1,10 +1,11 @@
 /* Brings drawn DOM up to a new drawing without replacing what stayed the same, so a poll is not seen.
-   A row that carries data-key is found again by it and moved where it now belongs. */
+   A row that carries data-key is found again by it and moved where it now belongs. What the panel
+   puts on a drawing itself stays: the attribute data-lit and the content of an element with data-drawn. */
 
 const keyOf = (node) => (node.nodeType === 1 ? node.getAttribute("data-key") : null);
 
 function patchAttributes(live, next) {
-  for (const { name } of [...live.attributes]) if (!next.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name } of [...live.attributes]) if (name !== "data-lit" && !next.hasAttribute(name)) live.removeAttribute(name);
   for (const { name, value } of [...next.attributes]) if (live.getAttribute(name) !== value) live.setAttribute(name, value);
 }
 
@@ -15,7 +16,7 @@ function patchNode(live, next) {
     return;
   }
   patchAttributes(live, next);
-  patch(live, next);
+  if (!next.hasAttribute("data-drawn")) patch(live, next);
   // once someone has chosen, the attribute no longer says what a select shows
   if (live.nodeName === "SELECT") {
     const chosen = [...next.childNodes].find((o) => o.nodeType === 1 && o.hasAttribute("selected"));

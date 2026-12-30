@@ -12,6 +12,7 @@ const cleanup = await import(`${base}panel-cleanup.js`);
 const filter = await import(`${base}panel-filter.js`);
 const panel = await import(`${base}fritzbox-network-panel.js`);
 const map = await import(`${base}panel-map.js`);
+const mapMethods = await import(`${base}panel-map-methods.js`);
 const { MAP_CSS } = await import(`${base}panel-map-styles.js`);
 const shared = await import(`${base}shared.js`);
 const { ic } = await import(`${base}icons.js`);
@@ -498,7 +499,7 @@ test("the drawer sorts by when a device was last there, and counts the hits of a
   const open = map.renderMap({ ...mapState, data: { ...mapData, clients }, mapOffline: true }, t, NOW, clients);
   assert.match(open, /4 Geräte offline/);
   assert.match(open, /1 war heute da, 1 diese Woche, 2 schon länger nicht/);
-  assert.match(open, /<h3>Heute <span>1<\/span>[\s\S]*data-dev="a"[\s\S]*<h3>Diese Woche <span>1<\/span>[\s\S]*data-dev="b"[\s\S]*<h3>Länger her <span>2<\/span>[\s\S]*data-dev="c"[\s\S]*data-dev="d"/);
+  assert.match(open, /<h3[^>]*>Heute <span>1<\/span>[\s\S]*data-dev="a"[\s\S]*<h3[^>]*>Diese Woche <span>1<\/span>[\s\S]*data-dev="b"[\s\S]*<h3[^>]*>Länger her <span>2<\/span>[\s\S]*data-dev="c"[\s\S]*data-dev="d"/);
   const found = map.renderMap({ ...mapState, data: { ...mapData, clients }, query: "week" }, t, NOW, [clients[1]]);
   assert.match(found, /aria-expanded="true"[\s\S]*1 Treffer/);
   const none = map.renderMap({ ...mapState, data: { ...mapData, clients }, query: "zzz" }, t, NOW, []);
@@ -558,15 +559,15 @@ test("an offline or weak tile keeps both the block and the rest in words", () =>
   const line = (client) => {
     const one = { ...mapData.clients[0], ...client };
     const html = map.renderMap({ ...mapState, mapOffline: true, data: { ...mapData, clients: [one] } }, t, NOW, [one]);
-    return [html.match(/<span class="stx">([^<]*)<\/span>/)[1], html.match(/data-dev="[^"]*"[^>]* title="([^"]*)"/)[1]];
+    return html.match(/<span class="stx">([^<]*)<\/span>/)[1];
   };
   const off = { online: false, last_online: day(3), wan_access: false, release_pending: true };
-  assert.deepEqual(line(off), [`${t.timed.pending}, vor 3 Tagen`, `Zeta TV, ${t.timed.pending}, vor 3 Tagen`]);
+  assert.equal(line(off), `${t.timed.pending}, vor 3 Tagen`);
   const timed = { wan_access: false, blocked_until: new Date(NOW + 3600000).toISOString() };
-  assert.match(line({ ...timed, online: false, last_online: day(3) })[0], /^Gesperrt bis .+, vor 3 Tagen$/);
+  assert.match(line({ ...timed, online: false, last_online: day(3) }), /^Gesperrt bis .+, vor 3 Tagen$/);
   const weak = { link_type: "wlan", band: "5ghz", signal_dbm: -80 };
-  assert.match(line({ ...weak, ...timed })[0], /^Gesperrt bis .+, schwach$/);
-  assert.equal(line({ ...weak, wan_access: false, release_pending: true })[0], `${t.timed.pending}, schwach`);
+  assert.match(line({ ...weak, ...timed }), /^Gesperrt bis .+, schwach$/);
+  assert.equal(line({ ...weak, wan_access: false, release_pending: true }), `${t.timed.pending}, schwach`);
 });
 
 test("the map keeps what was folded and compact is remembered", () => {
@@ -606,6 +607,208 @@ test("the map keeps what was folded and compact is remembered", () => {
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test("showing a device opens what hides it", () => {
+  const state = { ...mapState, mapOffline: false, mapClosed: new Set(["aa:lan"]), mapMore: new Set() };
+  map.revealInMap(state, mapData.clients[0]);
+  assert.equal(state.mapClosed.has("aa:lan"), false);
+  assert.equal(state.mapMore.has("aa:lan"), true);
+  assert.equal(state.mapOffline, false);
+  map.revealInMap(state, mapData.clients[1]); // offline
+  assert.equal(state.mapOffline, true);
+  // a device without a known access point is on the line of the unassigned ones
+  const lost = { ...mapData.clients[0], id: "lost", ap_mac: "gone" };
+  const other = { ...mapState, data: { ...mapData, clients: [lost] }, mapClosed: new Set(["none:lan"]), mapMore: new Set() };
+  map.revealInMap(other, lost);
+  assert.equal(other.mapClosed.size, 0);
+  map.revealInMap(other, undefined);
+});
+
+test("in the network map shows an offline device although that changes the filter", () => {
+  const run = (sel, extra) => {
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    p._state = { ...mapState, view: "list", sel, mapOffline: null, mapClosed: new Set(["aa:lan"]), mapMore: new Set(), ...extra };
+    p._mapFind = `${p._state.filter}|${p._state.query}`;
+    p._leaveDevice = () => {};
+    const q = { value: "x" };
+    Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => q } });
+    p._showInMap();
+    return p;
+  };
+  const off = run("000000000012", { filter: "online", query: "zeta" });
+  assert.equal(off._state.filter, "all");
+  assert.equal(off._state.mapOffline, true);
+  // the next drawing must not take this for a new search, which would close the drawer again
+  assert.equal(off._mapFind, "all|");
+  assert.equal(off._reveal, "000000000012");
+  assert.equal(run("000000000011")._state.mapClosed.size, 0);
+});
+
+test("the short info names the way of a device", () => {
+  const lines = map.tipText(mapData.clients[2], mapData.nodes[0], t, NOW, -75);
+  assert.equal(lines[0], "Beta phone");
+  assert.match(lines.join(" "), /WLAN 5 GHz.*-78 dBm/);
+  assert.match(lines.join(" "), /Verbunden mit: Box/);
+  const off = map.tipText({ ...mapData.clients[1], ip: "192.0.2.5", wan_access: false }, mapData.nodes[0], t, NOW, -75);
+  assert.deepEqual(off, ["alpha phone", "Zuletzt online: vor 2 Tagen", "IP-Adresse: 192.0.2.5", "Internet gesperrt"]);
+  assert.deepEqual(map.tipText({ ...mapData.clients[0], speed: 1000, guest: true }, null, t, NOW, -75), ["Zeta TV", "Verbunden mit: nicht zugeordnet", "LAN: 1 Gbit/s", "Gast"]);
+});
+
+test("the short info of a box or repeater names channel, load and address, also of a radio without devices", () => {
+  const box = { ...mapData.nodes[0], ip: "192.0.2.1", radios: { "5ghz": { channel: 36, utilization: 80 }, "2_4ghz": { channel: 6, utilization: 12 } } };
+  assert.deepEqual(map.tipText(null, box, t, NOW, -75), ["Box", "WLAN 2,4 GHz: Kanal 6, 12 % Auslastung", "WLAN 5 GHz: Kanal 36, 80 % Auslastung", "IP-Adresse: 192.0.2.1"]);
+  assert.deepEqual(map.tipText(null, mapData.nodes[1], t, NOW, -75), ["Repeater", "Anbindung: WLAN 5 GHz, -58 dBm"]);
+  assert.deepEqual(map.tipText(null, mapData.nodes[2], t, NOW, -75), ["Garden", t.map.upUnknown]);
+  // no click target, but reached with Tab and read out
+  const html = map.renderMap({ ...mapState, data: { ...mapData, nodes: [box] } }, t, NOW, mapData.clients);
+  assert.match(html, /<div class="hh" tabindex="0" role="group" aria-label="Box, WLAN 2,4 GHz: Kanal 6, 12 % Auslastung, [^"]*192\.0\.2\.1">/);
+  assert.doesNotMatch(html, /class="nd[^>]* title=/);
+  const evil = map.tipHtml({ ...mapData.clients[0], name: "<img>", ip: "<img>" }, { name: "<img>" }, t, NOW, -75);
+  assert.doesNotMatch(evil, /<img/);
+});
+
+test("the arrow keys go to the next device in that direction", () => {
+  const at = (left, top) => ({ left, top, width: 200, height: 58, right: left + 200, bottom: top + 58 });
+  //  0 1
+  //  2 3   and far to the right in another card, a little lower: 4
+  const rects = [at(0, 0), at(220, 0), at(0, 68), at(220, 68), at(600, 90)];
+  const to = (from, key) => mapMethods.nextTile(rects, from, key);
+  assert.equal(to(0, "ArrowRight"), 1);
+  assert.equal(to(0, "ArrowDown"), 2);
+  assert.equal(to(3, "ArrowUp"), 1);
+  assert.equal(to(3, "ArrowLeft"), 2);
+  assert.equal(to(3, "ArrowRight"), 4);
+  assert.equal(to(0, "ArrowLeft"), -1);
+  assert.equal(to(0, "ArrowUp"), -1);
+  assert.equal(to(0, "Enter"), -1);
+});
+
+/** A panel on the map with the tiles given, enough of the DOM for the hover info. */
+const mapPanel = (ids) => {
+  const tip = { hidden: true, innerHTML: "", style: { setProperty() {} }, getBoundingClientRect: () => ({ width: 272, height: 90 }) };
+  const make = (id, i) => ({
+    dataset: { dev: id }, focused: 0, visible: false, attrs: {},
+    classList: { contains: (c) => c === "nd" },
+    closest(sel) { return sel.includes("[data-dev]") ? this : null; },
+    matches() { return this.visible; },
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ left: i * 220, top: 100, right: i * 220 + 200, bottom: 158, width: 200, height: 58 }),
+    focus() { this.focused++; },
+  });
+  let tiles = ids.map(make);
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { ...mapState, tab: "net", sel: null };
+  p._hass = { language: "de" };
+  Object.defineProperty(p, "_t", { value: t });
+  Object.defineProperty(p, "shadowRoot", { value: {
+    contains: () => true,
+    querySelector: (sel) => (sel === "#maptip" ? tip : (tiles.find((x) => sel.includes(`[data-dev="${x.dataset.dev}"]`)) ?? null)),
+    querySelectorAll: (sel) => (sel.includes(".nd") ? tiles : []),
+  } });
+  globalThis.CSS ??= { escape: (v) => v };
+  return { p, tip, tiles: () => tiles, redraw: (list) => (tiles = list.map(make)) };
+};
+
+test("hovering a device shows its short info, Escape takes it away until another device is reached", () => {
+  const { p, tip, tiles } = mapPanel(["000000000011", "000000000013"]);
+  const over = (target, x, extra) => p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: x, clientY: 1, target, ...extra });
+  const nothing = { closest: () => null };
+  over(tiles()[0], 1, { pointerType: "touch" });
+  assert.equal(tip.hidden, true);
+  over(tiles()[0], 1);
+  assert.equal(tip.hidden, false);
+  assert.match(tip.innerHTML, /Zeta TV/);
+  assert.equal(p._onMapKey({ key: "Escape", target: nothing }), true);
+  assert.equal(tip.hidden, true);
+  assert.equal(p._onMapKey({ key: "Escape", target: nothing }), false);
+  over(tiles()[0], 2);
+  p._syncMapHover();
+  assert.equal(tip.hidden, true);
+  over(tiles()[1], 3);
+  assert.match(tip.innerHTML, /Beta phone/);
+  assert.equal(tip.hidden, false);
+  over(nothing, 4);
+  assert.equal(tip.hidden, true);
+});
+
+test("a new reading leaves the short info open with the new values, or takes it with its device", () => {
+  const { p, tip, tiles, redraw } = mapPanel(["000000000013"]);
+  p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 1, clientY: 1, target: tiles()[0] });
+  p._state.data = { ...mapData, clients: mapData.clients.map((c) => ({ ...c, signal_dbm: -66 })) };
+  redraw(["000000000011", "000000000013"]);
+  p._syncMapHover();
+  assert.equal(tip.hidden, false);
+  assert.match(tip.innerHTML, /-66 dBm/);
+  redraw(["000000000011"]);
+  p._syncMapHover();
+  assert.equal(tip.hidden, true);
+});
+
+test("a scroll takes the short info to what is under the pointer now", () => {
+  const { p, tip, tiles } = mapPanel(["000000000011", "000000000013"]);
+  const [a, b] = tiles();
+  let under = a;
+  p.shadowRoot.elementFromPoint = () => under;
+  p._onMapHover({ type: "pointermove", clientX: 1, clientY: 1 });
+  p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 1, clientY: 1, target: a });
+  // a new reading may scroll the page by what came in above: the device did not move
+  p._onMapScroll();
+  assert.match(tip.innerHTML, /Zeta TV/);
+  under = b;
+  p._onMapScroll();
+  assert.match(tip.innerHTML, /Beta phone/);
+  under = null;
+  p._onMapScroll();
+  assert.equal(tip.hidden, true);
+});
+
+test("the keyboard moves between the devices and its short info wins over a resting pointer", () => {
+  const { p, tip, tiles } = mapPanel(["000000000011", "000000000013"]);
+  const [a, b] = tiles();
+  p._onMapHover({ type: "pointermove", clientX: 5, clientY: 5 });
+  p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 5, clientY: 5, target: a });
+  let stopped = 0;
+  const press = (key, extra) => p._onMapKey({ key, target: a, preventDefault: () => stopped++, ...extra });
+  assert.equal(press("ArrowRight", { ctrlKey: true }), false);
+  assert.equal(press("ArrowRight"), true);
+  assert.equal(b.focused, 1);
+  assert.equal(stopped, 1);
+  assert.equal(press("ArrowLeft"), false);
+  b.visible = true;
+  p._onMapHover({ type: "focusin", target: b });
+  assert.match(tip.innerHTML, /Beta phone/);
+  // the page scrolled under the pointer: that is no move of the mouse
+  p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 5, clientY: 5, target: a });
+  assert.match(tip.innerHTML, /Beta phone/);
+  p._onMapHover({ type: "focusout", target: b });
+  assert.equal(tip.hidden, true);
+  // another page: nothing stays behind
+  p._onMapHover({ type: "focusin", target: b });
+  p._state.sel = "000000000011";
+  p._syncMapHover();
+  assert.equal(tip.hidden, true);
+});
+
+test("the map is brought up to date in place, a change between list and map is written anew", () => {
+  const run = (view, showsMap) => {
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    p._state = { view };
+    let written = 0;
+    let parsed = 0;
+    const el = {
+      firstElementChild: { classList: { contains: (c) => c === "mapcard" && showsMap } },
+      childNodes: [],
+      ownerDocument: { createElement: () => (parsed++, { content: { childNodes: [] } }) },
+      set innerHTML(_value) { written++; },
+    };
+    p._write("body", el, "<div></div>");
+    return [written, parsed];
+  };
+  assert.deepEqual(run("map", true), [0, 1]);
+  assert.deepEqual(run("list", false), [0, 1]);
+  assert.deepEqual(run("map", false), [1, 0]);
+  assert.deepEqual(run("list", true), [1, 0]);
 });
 
 test("a name cannot break the markup of the map", () => {
@@ -3825,7 +4028,7 @@ test("the arrow keys step over a folded block", () => {
   const cells = [45, 49, 100, 105].map((n) => ({ dataset: { aip: String(n) }, tabIndex: -1, focused: 0, classList: { contains: (c) => c === "nc" }, closest: () => grid, focus() { this.focused++; } }));
   const p = Object.create(panel.FritzboxNetworkPanel.prototype);
   Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => cells.find((c) => sel === `.nc[data-aip="${c.dataset.aip}"]`) ?? null } });
-  const key = (target, name) => p._onMapKey(target, { key: name, preventDefault: () => {} });
+  const key = (target, name) => p._onAddressKey(target, { key: name, preventDefault: () => {} });
   key(cells[0], "ArrowDown");
   key(cells[1], "ArrowRight");
   key(cells[3], "ArrowUp");

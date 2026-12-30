@@ -8,7 +8,7 @@ import { LINK_COLORS, renderLayers } from "./panel-map-layers.js";
 import { deviceButton } from "./panel-map-node.js";
 import { calendarDaysSince } from "./panel-network.js";
 
-export { nodeLabel } from "./panel-map-node.js";
+export { nodeLabel, tipHtml, tipText } from "./panel-map-node.js";
 
 /** The devices in the order of the map: the order for paging when the device was opened there. */
 export function mapOrder(data, shown) {
@@ -19,6 +19,19 @@ export function mapOrder(data, shown) {
 /** Whether the offline devices are on show: as the reader left it, else open for the filter or a search. */
 export function offlineOpen(state) {
   return state.mapOffline ?? (state.filter === "offline" || Boolean(state.query?.trim()));
+}
+
+/** Opens what hides a device: the offline drawer, or its line, folded or cut on the phone. */
+export function revealInMap(state, client) {
+  if (!client) return;
+  if (!client.online) {
+    state.mapOffline = true;
+    return;
+  }
+  const island = mapModel(state.data, [client]).islands.find((i) => i.shown);
+  const key = `${island.key}:${island.buses[0].key}`;
+  state.mapClosed.delete(key);
+  state.mapMore.add(key);
 }
 
 /** The shown offline devices by when they were last there; one never seen counts as long ago. */
@@ -49,7 +62,7 @@ function offlineHtml(state, offline, t, now) {
   const open = offline.length > 0 && offlineOpen(state);
   const group = ([key, list]) =>
     list.length
-      ? `<h3>${escapeHtml(m.ages[key])} <span>${list.length}</span></h3><div class="offs">${list.map((client) => deviceButton(client, state, t, now)).join("")}</div>`
+      ? `<h3 data-key="${key}-head">${escapeHtml(m.ages[key])} <span>${list.length}</span></h3><div class="offs" data-key="${key}">${list.map((client) => deviceButton(client, state, t, now)).join("")}</div>`
       : "";
   return `<section class="drawer" data-key="offline" aria-label="${escapeHtml(m.offlineSection)}">
     <button type="button" class="dhead" data-act="map-offline" data-k="map-offline" aria-expanded="${open}"${offline.length ? "" : " disabled"}><span class="disc">${ic("unplug")}</span><span class="dt"><b>${escapeHtml(fillCount(m, "offTitle", total))}</b><small>${escapeHtml(line)}</small></span>${ic("chev")}</button>

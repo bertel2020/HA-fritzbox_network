@@ -44,7 +44,7 @@ import {
   visibleClients,
   freshness,
 } from "./panel-network.js";
-import { mapOrder, offlineOpen, renderMap } from "./panel-map.js";
+import { mapOrder, offlineOpen, renderMap, revealInMap } from "./panel-map.js";
 import { drawLinks } from "./panel-map-layers.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
@@ -84,6 +84,7 @@ import { pickable, renderFilterControls, renderPicker, renderPickerHead, renderP
 import { AddressMethods } from "./panel-address-methods.js";
 import { ChartMethods } from "./panel-chart-methods.js";
 import { mixin } from "./panel-mixin.js";
+import { MapMethods } from "./panel-map-methods.js";
 import { PhoneMethods } from "./panel-phone-methods.js";
 import { captureProgress, renderOverview } from "./panel-overview.js";
 import { paletteEntries, paletteItem, paletteMove, renderPalette, renderPaletteList, searchPalette } from "./panel-palette.js";
@@ -655,14 +656,19 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._onGlobalKey = (event) => {
       if (this._pal && event.key === "Escape") return this._escapePalette(event);
       if (event.key === "Escape" && this._state.colDrag) return this._escapeColDrag(event);
+      // a short info opened by the pointer alone: the key is pressed outside the panel then
+      if (event.key === "Escape" && !this.shadowRoot.activeElement && this._onMapKey(event)) return;
       if (event.key?.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (!this.getClientRects?.().length || this.shadowRoot.querySelector("#backdrop")?.classList.contains("open")) return;
       event.preventDefault();
       if (this._pal) this._closePalette();
       else this._openPalette();
     };
-    // the tooltip of the address map is placed in the window: a scroll takes it away
-    this._onScroll = () => this._onAddressScroll();
+    // the tooltips of the two maps are placed in the window: a scroll moves them or takes them away
+    this._onScroll = () => {
+      this._onAddressScroll();
+      this._onMapScroll();
+    };
     this._resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       this._syncCompact();
       this._drawLinks();
@@ -690,6 +696,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this.shadowRoot.addEventListener("focusout", () => {
       if (!this._drawing) this._hideTip();
     });
+    for (const type of ["pointerover", "pointerout", "pointermove", "focusin", "focusout"]) this.shadowRoot.addEventListener(type, (event) => this._onMapHover(event));
     this.shadowRoot.addEventListener("scroll", this._onScroll, true);
     // a note the reader opened stays open when the page is drawn again; "toggle" does not bubble
     this.shadowRoot.addEventListener("toggle", (event) => rememberNote(event.target), true);
@@ -791,6 +798,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     globalThis.removeEventListener("beforeunload", this._onUnload);
     globalThis.removeEventListener("scroll", this._onScroll, true);
     this._hideTip();
+    this._mapOver = this._mapFocus = null;
+    this._syncMapHover();
     if (this._filterDirty()) keptFilter = { entryId: this._entryId, current: this._state.filterPage.current, draft: structuredClone(this._state.filterPage.draft) };
     clearInterval(this._clock);
     clearInterval(this._callClock);
@@ -1807,7 +1816,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       <div class="backdrop" id="backdrop"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" id="dialog"></div></div>
       <div class="palscrim" id="palscrim" hidden></div>
       <div class="toast" id="toast" role="status"></div>
-      <div class="ntip" id="ntip" aria-hidden="true" hidden></div>`;
+      <div class="ntip" id="ntip" aria-hidden="true" hidden></div>
+      <div class="maptip" id="maptip" aria-hidden="true" hidden></div>`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) {
       menu.hass = this._hass;
@@ -1883,10 +1893,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
   }
 
-  /** The device list and its menu change in place, so a poll is not seen there; everything else is written anew. */
+  /** The device list, the map and the menus change in place, so a poll is not seen there; everything else is written anew. */
   _write(id, el, html) {
-    const inPlace = id === "menuhost" || (id === "body" && this._state.view !== "map");
-    if (inPlace && el.firstElementChild) {
+    const drawn = el.firstElementChild;
+    // from the list to the map and back nothing stays
+    const inPlace = drawn && (id === "menuhost" || (id === "body" && drawn.classList.contains("mapcard") === (this._state.view === "map")));
+    if (inPlace) {
       const next = el.ownerDocument.createElement("template");
       next.innerHTML = html;
       patch(el, next.content);
@@ -2018,6 +2030,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._hideTip();
       this._hl = null;
     }
+    if (this._mapShown && !this._onMap()) this._syncMapHover();
     const onDevice = tab === "net" && Boolean(state.sel);
     netView.hidden = !ready || tab !== "net" || onDevice;
     root.querySelector("#device-view").hidden = !ready || !onDevice;
@@ -2134,6 +2147,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     if (state.view !== "map" || state.sel || state.tab !== "net") return;
     drawLinks(this.shadowRoot);
+    this._syncMapHover();
   }
 
   /** The page of the internet tab that is open: the connection, the data volume or the port forwardings. */
@@ -2623,7 +2637,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     if (this._pal) return this._onPalKey(event);
     if (root.querySelector("#backdrop")?.classList.contains("open")) return;
-    if (event.target?.classList?.contains("nc") && this._onMapKey(event.target, event)) return;
+    if (event.target?.classList?.contains("nc") && this._onAddressKey(event.target, event)) return;
     // a row of the address list is no button: Enter and Space open it
     if (event.target?.classList?.contains("nrow") && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
@@ -2685,12 +2699,14 @@ class FritzboxNetworkPanel extends HTMLElement {
         this._setColMenu(false);
         return;
       }
+      if (this._onMapKey(event)) return;
       if ((state.sel && state.tab === "net") && !/SELECT/.test(target.tagName)) {
         event.preventDefault();
         this._leaveDevice();
         return;
       }
     }
+    if (event.key?.startsWith("Arrow") && this._onMapKey(event)) return;
     if (target.getAttribute?.("role") === "tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const list = target.closest?.('[role="tablist"]');
       const next = list && tabKeyTarget([...list.querySelectorAll('[role="tab"]')], target, event.key);
@@ -4263,6 +4279,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       const q = this.shadowRoot.querySelector("#q");
       if (q) q.value = "";
     }
+    revealInMap(state, state.data.clients.find((c) => c.id === id));
+    // the filter just lifted is no new search: it must not close the drawer again
+    this._mapFind = `${state.filter}|${state.query}`;
     this._reveal = id;
     this._leaveDevice();
   }
@@ -4562,6 +4581,7 @@ class FritzboxNetworkPanel extends HTMLElement {
 mixin(FritzboxNetworkPanel, AddressMethods);
 mixin(FritzboxNetworkPanel, ChartMethods);
 mixin(FritzboxNetworkPanel, PhoneMethods);
+mixin(FritzboxNetworkPanel, MapMethods);
 
 if (typeof customElements !== "undefined" && !customElements.get("fritzbox-network-panel")) {
   customElements.define("fritzbox-network-panel", FritzboxNetworkPanel);

@@ -13,6 +13,13 @@ export const MAP_CSS = `
   .mapcard .lk path { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; opacity: .7; }
   .mapcard .lk.wlan path { stroke-dasharray: 5 6; }
   .mapcard .lk.unknown path { stroke-dasharray: .1 6; }
+  .mapcard .lk { transition: opacity .15s; }
+  .mapcard .lk path.flow { display: none; }
+  /* the way from the internet to what is pointed at */
+  .mapcard .canvas[data-lit] .lk:not([data-lit]) { opacity: .3; }
+  .mapcard .lk[data-lit] path { opacity: 1; stroke-width: 3; }
+  .mapcard .lk[data-lit] path.flow { display: block; stroke-width: 7; stroke-dasharray: .1 34; animation: mapflow 1.5s linear infinite; }
+  @keyframes mapflow { to { stroke-dashoffset: -34; } }
   .mapcard .lk circle { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
   .mapcard .disc { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--accent-soft); color: var(--accent); }
   .mapcard .disc svg.i { width: 24px; height: 24px; }
@@ -85,6 +92,8 @@ export const MAP_CSS = `
   .mapcard .grp > :has(+ .showmore)::after { display: none; }
   .mapcard .grp.wl > *::before, .mapcard .grp.wl > *::after { background: linear-gradient(90deg, var(--c) 60%, transparent 0) 0 0 / 5px 2px; }
   .mapcard .grp.no > *::before, .mapcard .grp.no > *::after { background: linear-gradient(90deg, var(--c) 40%, transparent 0) 0 0 / 5px 2px; }
+
+  .mapcard .grp > [data-lit]::before, .mapcard .grp > [data-lit=""]::after { height: 4px; top: calc(50% - 2px); opacity: 1; background-size: 5px 4px; }
 
   .mapcard .nd { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 10px 7px 11px; text-align: left; background: var(--surface); border: 1px solid var(--line); transition: border-color .12s, box-shadow .12s; }
   .mapcard .nd.off { --c: var(--muted); }
@@ -191,8 +200,12 @@ export const MAP_CSS = `
     .mapcard .run .nd .ki svg.i { width: 22px; height: 22px; }
     .mapcard .grp > *::before, .mapcard .dense .grp > *::before { top: -1px; left: 23px; right: auto; width: 2px; height: calc(100% + 2px); }
     .mapcard .grp > *::after { display: none; }
-    .mapcard .grp.wl > *::before { background: linear-gradient(var(--c) 60%, transparent 0) 0 0 / 2px 6px; }
-    .mapcard .grp.no > *::before { background: linear-gradient(var(--c) 35%, transparent 0) 0 0 / 2px 6px; }
+    .mapcard .grp > [data-lit]::before, .mapcard .grp > [data-lit]::after { top: -1px; left: 22px; width: 4px; height: calc(100% + 2px); }
+    /* down to the device, not past it: the piece above it lies on the trunk */
+    .mapcard .grp > [data-lit="end"]::before { left: 23px; width: 2px; height: calc(100% + 2px); opacity: .6; }
+    .mapcard .grp > [data-lit="end"]::after { display: block; height: 50%; }
+    .mapcard .grp.wl > *::before, .mapcard .grp.wl > *::after { background: linear-gradient(var(--c) 60%, transparent 0) 0 0 / 100% 6px; }
+    .mapcard .grp.no > *::before, .mapcard .grp.no > *::after { background: linear-gradient(var(--c) 35%, transparent 0) 0 0 / 100% 6px; }
     .mapcard .grp > .nd:last-child::before, .mapcard .grp > .showmore::before { height: 50%; }
     /* only on the phone is the button there for the trunk to run on to */
     @container app not (max-width: 600px) {
@@ -215,5 +228,14 @@ export const MAP_CSS = `
     .mapcard .nd.surplus { display: none; }
     .mapcard .grp > .showmore { display: flex; }
   }
-  @media (prefers-reduced-motion: reduce) { .mapcard .nd, .mapcard .chev, .mapcard .dhead > svg.i { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .mapcard .nd, .mapcard .chev, .mapcard .dhead > svg.i, .mapcard .lk { transition: none; } .mapcard .lk[data-lit] path.flow { display: none; } }
+
+  /* the short info: outside the card, over everything */
+  .maptip { position: fixed; z-index: 15; pointer-events: none; width: max-content; min-width: 200px; max-width: min(300px, calc(100vw - 16px)); padding: 12px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px var(--shadow-c); font-size: 12.5px; line-height: 1.4; }
+  .maptip b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .maptip div { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-top: 8px; color: var(--muted); }
+  .maptip .v { text-align: right; overflow-wrap: anywhere; color: var(--text); font-variant-numeric: tabular-nums; }
+  .maptip .all { grid-column: 1 / -1; }
+  .maptip .warn { color: var(--warn); }
+  .maptip .bad { color: var(--bad); }
 `;

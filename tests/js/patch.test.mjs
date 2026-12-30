@@ -128,3 +128,16 @@ test("a select shows the chosen option of the new drawing", () => {
   assert.equal(live.childNodes[0], select);
   assert.equal(select.value, "50");
 });
+
+test("what the panel put on the drawing itself stays: the lit way and the measured lines", () => {
+  const lines = h("svg", { "data-drawn": "" }, h("g", { "data-lit": "" }));
+  const live = h("div", {}, lines, h("button", { "data-key": "a", class: "nd", "data-lit": "end" }, "1"));
+  const [svg, button] = live.childNodes;
+  const [line] = svg.childNodes;
+  patch(live, h("div", {}, h("svg", { "data-drawn": "" }), h("button", { "data-key": "a", class: "nd weak" }, "2")));
+  assert.deepEqual(live.childNodes, [svg, button]);
+  assert.deepEqual(svg.childNodes, [line]);
+  assert.equal(button.getAttribute("data-lit"), "end");
+  assert.equal(button.getAttribute("class"), "nd weak");
+  assert.equal(button.childNodes[0].nodeValue, "2");
+});

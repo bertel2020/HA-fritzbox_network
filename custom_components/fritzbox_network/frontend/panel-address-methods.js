@@ -128,7 +128,7 @@ export class AddressMethods {
   }
 
   /** The arrow keys on the map: one address on or back, one row up or down, over folded rows. True where the key was one of them. */
-  _onMapKey(cell, event) {
+  _onAddressKey(cell, event) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
     const cols = Number(cell.closest(".nmap")?.style.getPropertyValue("--c")) || 10;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
