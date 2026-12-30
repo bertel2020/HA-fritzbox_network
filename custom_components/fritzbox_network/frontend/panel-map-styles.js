@@ -5,6 +5,7 @@ export const MAP_CSS = `
   .mapcard { --lift: 0 1px 2px color-mix(in srgb, var(--shadow-c) 40%, transparent), 0 14px 32px -18px var(--shadow-c); margin-top: var(--gap); border-radius: 20px; }
   .maphead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 20px 14px 24px; }
   .maphead h2 { flex: 1 1 auto; font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+  .mapcard .maphead .seg { flex: none; }
   .mapcard svg.i { width: 20px; height: 20px; stroke-width: 1.7; display: block; }
   .mapbox { container: map / inline-size; min-width: 0; border-top: 1px solid var(--line); border-radius: 0 0 19px 19px; background: var(--bg); }
   .mapcard .canvas { position: relative; isolation: isolate; padding: 24px 28px 20px; }
@@ -62,7 +63,11 @@ export const MAP_CSS = `
   .mapcard .grp { display: contents; }
   .mapcard .grp > * { position: relative; }
   .mapcard .plate, .mapcard .nd { min-width: 0; min-height: 58px; border-radius: 12px; }
-  .mapcard .plate { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 10px; padding: 8px 12px 9px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--surface)); }
+  .mapcard .plate { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 0 10px; width: 100%; padding: 8px 12px 9px; border: 0; text-align: left; color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--surface)); }
+  .mapcard button.plate:hover { background: color-mix(in srgb, var(--c) 19%, var(--surface)); }
+  .mapcard .chev { display: grid; flex: none; opacity: .75; transition: transform .15s; }
+  .mapcard .chev svg.i { width: 16px; height: 16px; }
+  .mapcard .plate[aria-expanded="false"] .chev { transform: rotate(-90deg); }
   .mapcard .pt { min-width: 0; }
   .mapcard .plate b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mapcard .plate small { display: block; font-size: 12px; color: color-mix(in srgb, var(--c) 62%, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -106,6 +111,51 @@ export const MAP_CSS = `
   .mapcard .nd.weak .ban { box-shadow: 0 0 0 2px var(--warn-soft); }
   .mapcard .nd.hl { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 45%, transparent); }
 
+  /* a long line is only cut on the phone */
+  .mapcard .showmore { display: none; align-items: center; width: 100%; min-height: 44px; padding: 0 12px 0 47px; border: 0; border-radius: 10px; background: none; text-align: left; font-size: 13px; font-weight: 500; color: var(--c); }
+
+  /* compact: one line per device */
+  .mapcard .dense .run { grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 6px 14px; padding: 14px 14px 16px; }
+  .mapcard .dense .grp > *::before, .mapcard .dense .grp > *::after { width: 8px; }
+  .mapcard .dense .run .nd, .mapcard .dense .plate { min-height: 36px; padding-top: 3px; padding-bottom: 3px; border-radius: 9px; }
+  .mapcard .dense .run .nd { gap: 8px; padding-left: 9px; }
+  .mapcard .dense .run .nd .ki svg.i { width: 19px; height: 19px; }
+  .mapcard .dense .run .nd .tx { display: flex; align-items: center; gap: 8px; }
+  .mapcard .dense .run .nd .nm { flex: 1; font-size: 12.5px; line-height: 1.2; }
+  .mapcard .dense .run .nd .stx { display: none; }
+  .mapcard .dense .plate { gap: 0 7px; padding-left: 10px; padding-right: 10px; }
+  .mapcard .dense .plate small { display: none; }
+  .mapcard .dense .plate .n { font-size: 15px; }
+  .mapcard .dense .plate .load { bottom: 2px; }
+  .mapcard .dense .hh { padding-top: 10px; padding-bottom: 10px; }
+  .mapcard .dense .root > .hh { padding-top: 12px; padding-bottom: 12px; }
+  @media (pointer: coarse) { .mapcard .dense .run .nd, .mapcard .dense button.plate, .mapcard .maphead .seg button { min-height: 44px; } }
+
+  /* the offline devices, folded away below the map */
+  .mapcard .drawer { margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface) 45%, var(--bg)); }
+  .mapcard .dhead { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 20px 10px 18px; border: 0; border-radius: 15px; background: none; text-align: left; color: var(--text); }
+  .mapcard .dhead:disabled { cursor: default; }
+  .mapcard .dhead .disc { width: 40px; height: 40px; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+  .mapcard .dhead .disc svg.i { width: 21px; height: 21px; }
+  .mapcard .dt { flex: 1; min-width: 0; }
+  .mapcard .dt b { display: block; font-size: 15px; font-weight: 600; }
+  .mapcard .dt small { display: block; font-size: 12.5px; color: var(--muted); }
+  .mapcard .dhead > svg.i { flex: none; color: var(--muted); transition: transform .15s; }
+  .mapcard .dhead:disabled > svg.i { visibility: hidden; }
+  .mapcard .dhead[aria-expanded="true"] > svg.i { transform: rotate(180deg); }
+  .mapcard .drawer .in { padding: 0 18px 18px; }
+  .mapcard .drawer h3 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; }
+  .mapcard .drawer h3 span { font-weight: 400; color: var(--muted); }
+  .mapcard .offs { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 2px 14px; }
+  .mapcard .drawer .nd { min-height: 44px; padding: 4px 8px; border-color: transparent; background: none; }
+  .mapcard .drawer .nd.blk { background: var(--bad-soft); }
+  .mapcard .drawer .nd:hover { border-color: var(--input-line); background: var(--surface); }
+  .mapcard .drawer .nd.hl { border-color: var(--focus); }
+  .mapcard .drawer .nd .ki svg.i { width: 20px; height: 20px; }
+  .mapcard .drawer .nd .nm { font-size: 13px; font-weight: 400; }
+  /* a block and what else there is to say must not be cut off */
+  .mapcard .nd.blk .sb, .mapcard .drawer .nd .sb { white-space: normal; }
+
   .mapcard .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 20px; font-size: 12.5px; color: var(--muted); }
   .mapcard .legend span { display: inline-flex; align-items: center; gap: 8px; }
   .mapcard .legend i { flex: none; width: 22px; border-top: 2px solid var(--c); }
@@ -137,12 +187,27 @@ export const MAP_CSS = `
     .mapcard .run .nd.hl { border-color: var(--focus); }
     .mapcard .run .nd .ki { display: grid; place-items: center; width: 24px; padding: 1px 0; border-radius: 8px; background: var(--s); z-index: 1; }
     .mapcard .run .nd .ki svg.i { width: 22px; height: 22px; }
-    .mapcard .grp > *::before { top: -1px; left: 23px; right: auto; width: 2px; height: calc(100% + 2px); }
+    .mapcard .grp > *::before, .mapcard .dense .grp > *::before { top: -1px; left: 23px; right: auto; width: 2px; height: calc(100% + 2px); }
     .mapcard .grp > *::after { display: none; }
     .mapcard .grp.wl > *::before { background: linear-gradient(var(--c) 60%, transparent 0) 0 0 / 2px 6px; }
     .mapcard .grp.no > *::before { background: linear-gradient(var(--c) 35%, transparent 0) 0 0 / 2px 6px; }
-    .mapcard .grp > .nd:last-child::before { height: 50%; }
+    .mapcard .grp > .nd:last-child::before, .mapcard .grp > .showmore::before { height: 50%; }
+    .mapcard .dense .plate { min-height: 44px; padding-left: 14px; }
+    .mapcard .dense .run { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 12px 12px 14px; }
+    .mapcard .dense .run .nd { min-height: 44px; padding-left: 12px; }
+    .mapcard .dense .run .nd .ki svg.i { width: 19px; height: 19px; }
+    .mapcard .dhead { padding: 10px 14px; }
+    .mapcard .drawer .in { padding: 0 8px 12px; }
+    .mapcard .drawer h3 { margin-left: 8px; }
+    .mapcard .offs { grid-template-columns: minmax(0, 1fr); }
   }
-  @container app (max-width: 600px) { .maphead { padding: 14px; } }
-  @media (prefers-reduced-motion: reduce) { .mapcard .nd { transition: none; } }
+  @container app (max-width: 600px) {
+    .mapcard .maphead { padding: 14px; }
+    .mapcard .maphead .seg { grid-auto-flow: column; width: auto; }
+    .mapcard .maphead .seg button { min-height: 44px; border-top: 0; text-align: center; }
+    .mapcard .maphead .seg button + button { border-left: 0; }
+    .mapcard .nd.surplus { display: none; }
+    .mapcard .grp > .showmore { display: flex; }
+  }
+  @media (prefers-reduced-motion: reduce) { .mapcard .nd, .mapcard .chev, .mapcard .dhead > svg.i { transition: none; } }
 `;

@@ -44,7 +44,7 @@ import {
   visibleClients,
   freshness,
 } from "./panel-network.js";
-import { mapOrder, renderMap } from "./panel-map.js";
+import { mapOrder, offlineOpen, renderMap } from "./panel-map.js";
 import { drawLinks } from "./panel-map-layers.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
@@ -99,6 +99,7 @@ const PAGE_KEY = "fritzbox_network_page_size";
 const LIST_KEY = `${DOMAIN}_panel_list`;
 const COLUMNS_KEY = `${DOMAIN}_panel_columns`;
 const DENSE_KEY = `${DOMAIN}_panel_dense`;
+const MAP_DENSE_KEY = `${DOMAIN}_panel_map_dense`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -195,6 +196,24 @@ export function rememberColumns(cols) {
  * be held up, so the draft waits here for the next look at the filter.
  */
 let keptFilter = null;
+
+/** Whether the network map is compact in this browser. */
+export function rememberedMapDense() {
+  try {
+    return localStorage.getItem(MAP_DENSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberMapDense(on) {
+  try {
+    if (on) localStorage.setItem(MAP_DENSE_KEY, "1");
+    else localStorage.removeItem(MAP_DENSE_KEY);
+  } catch {
+    // without storage the map starts with cards next time
+  }
+}
 
 /** Whether the device table has one line per device in this browser. */
 export function rememberedDense() {
@@ -509,6 +528,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       colDrag: null, // the column being dragged in it: { id, from, to, y, moved, pointerId, grip }
       // the device "In the network map" points at
       hl: null,
+      // the map: the offline drawer (null: as the filter and the search say), compact, closed and unfolded lines
+      mapOffline: null,
+      mapDense: rememberedMapDense(),
+      mapClosed: new Set(),
+      mapMore: new Set(),
       // entities switched on in the registry, until Home Assistant shows their state
       enabling: new Set(),
       // what Home Assistant knows of the open device: its entities, where they are used, the labels
@@ -2066,6 +2090,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (this._listKey !== listKey) state.page = 0;
     this._listKey = listKey;
     if (looksLikeAddress(state.query)) this._loadOldAddresses();
+    // a new filter or search decides anew whether the offline drawer is open
+    const find = `${state.filter}|${state.query}`;
+    if (this._mapFind !== undefined && this._mapFind !== find) state.mapOffline = null;
+    this._mapFind = find;
     const shown = visibleClients(state, now);
     this._set("hints", renderHints(state.data, t));
     this._set("chips", renderChips(state, t, now, shown.length));
@@ -3096,6 +3124,19 @@ class FritzboxNetworkPanel extends HTMLElement {
       else state.closed.add(ds.ap);
     } else if (ds.dev) {
       return this._openDevice(ds.dev);
+    } else if (ds.act === "map-offline") {
+      state.mapOffline = !offlineOpen(state);
+    } else if (ds.act === "map-dense") {
+      state.mapDense = ds.dense === "1";
+      rememberMapDense(state.mapDense);
+    } else if (ds.mapbus) {
+      if (!state.mapClosed.delete(ds.mapbus)) state.mapClosed.add(ds.mapbus);
+    } else if (ds.mapmore) {
+      state.mapMore.add(ds.mapmore);
+      this._update();
+      // the button is gone with the click: the head of its line takes the focus
+      this.shadowRoot.querySelector(`[data-k="${CSS.escape(`bus-${ds.mapmore}`)}"]`)?.focus({ preventScroll: true });
+      return;
     } else if (ds.go) {
       globalThis.location.replace(`#/device/${ds.go}`);
       return;

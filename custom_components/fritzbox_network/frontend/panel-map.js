@@ -1,8 +1,12 @@
 /* The network map of the panel: its head, the view with the box, the repeaters and the devices, and the legend. */
 
 import { browseOrder, escapeHtml } from "./shared.js";
+import { fillCount } from "./texts.js";
+import { ic } from "./icons.js";
 import { mapModel } from "./map-model.js";
 import { LINK_COLORS, renderLayers } from "./panel-map-layers.js";
+import { deviceButton } from "./panel-map-node.js";
+import { calendarDaysSince } from "./panel-network.js";
 
 export { nodeLabel } from "./panel-map-node.js";
 
@@ -10,6 +14,55 @@ export { nodeLabel } from "./panel-map-node.js";
 export function mapOrder(data, shown) {
   const { islands, offline } = mapModel(data, shown);
   return [...browseOrder(islands), ...offline];
+}
+
+/** Whether the offline devices are on show: as the reader left it, else open for the filter or a search. */
+export function offlineOpen(state) {
+  return state.mapOffline ?? (state.filter === "offline" || Boolean(state.query?.trim()));
+}
+
+/** The shown offline devices by when they were last there; one never seen counts as long ago. */
+function byAge(list, now) {
+  const today = [], week = [], older = [];
+  for (const client of list) {
+    const days = calendarDaysSince(client.last_online, now);
+    (days === 0 ? today : days !== null && days < 7 ? week : older).push(client);
+  }
+  return { today, week, older };
+}
+
+/** The drawer below the map with every offline device; "" when there is none. */
+function offlineHtml(state, offline, t, now) {
+  const m = t.map;
+  const total = (state.data?.clients ?? []).filter((c) => !c.online).length;
+  if (!total) return "";
+  const groups = byAge(offline, now);
+  const line =
+    offline.length === total
+      ? [["offToday", groups.today], ["offWeek", groups.week], ["offOlder", groups.older]]
+          .filter(([, list]) => list.length)
+          .map(([key, list]) => fillCount(m, key, list.length))
+          .join(", ")
+      : offline.length
+        ? fillCount(m, "hits", offline.length)
+        : m.noHits;
+  const open = offline.length > 0 && offlineOpen(state);
+  const group = ([key, list]) =>
+    list.length
+      ? `<h3>${escapeHtml(m.ages[key])} <span>${list.length}</span></h3><div class="offs">${list.map((client) => deviceButton(client, state, t, now)).join("")}</div>`
+      : "";
+  return `<section class="drawer" data-key="offline" aria-label="${escapeHtml(m.offlineSection)}">
+    <button type="button" class="dhead" data-act="map-offline" data-k="map-offline" aria-expanded="${open}"${offline.length ? "" : " disabled"}><span class="disc">${ic("unplug")}</span><span class="dt"><b>${escapeHtml(fillCount(m, "offTitle", total))}</b><small>${escapeHtml(line)}</small></span>${ic("chev")}</button>
+    ${open ? `<div class="in">${Object.entries(groups).map(group).join("")}</div>` : ""}</section>`;
+}
+
+/** The switch between the tiles with their signal and one line per device. */
+function denseSwitch(state, t) {
+  const m = t.map;
+  const dense = Boolean(state.mapDense);
+  const button = (on, text) =>
+    `<button type="button" data-act="map-dense" data-dense="${on ? 1 : 0}" data-k="dense-${on ? 1 : 0}" aria-pressed="${dense === on}">${escapeHtml(text)}</button>`;
+  return `<div class="seg" role="group" aria-label="${escapeHtml(m.density)}">${button(false, m.cards)}${button(true, m.compact)}</div>`;
 }
 
 /** What the colours and lines mean; 6 GHz only where a device uses it. */
@@ -22,12 +75,15 @@ function legendHtml(data, t) {
     <span><i class="weak"></i>${escapeHtml(m.legendWeak)}</span><span><i class="blk"></i>${escapeHtml(m.legendBlocked)}</span></div>`;
 }
 
-/** The whole map: the head with its button, the view and the legend. The lines come from drawLinks. */
+/** The whole map: the head with its switches, the view, the offline devices and the legend. The lines come from drawLinks. */
 export function renderMap(state, t, now, shown) {
   const m = t.map;
+  const model = mapModel(state.data, shown);
   return `<div class="card mapcard" role="region" aria-label="${escapeHtml(m.title)}">
     <div class="maphead"><h2>${escapeHtml(m.title)}</h2>
+      ${denseSwitch(state, t)}
       <button class="btn sm aslist" data-view="list" data-k="aslist">${escapeHtml(m.asList)}</button></div>
-    <div class="mapbox"><div class="canvas" id="mapcanvas">${renderLayers(mapModel(state.data, shown), state, t, now)}
+    <div class="mapbox"><div class="canvas${state.mapDense ? " dense" : ""}" id="mapcanvas">${renderLayers(model, state, t, now)}
+      ${offlineHtml(state, model.offline, t, now)}
       ${legendHtml(state.data, t)}</div></div></div>`;
 }

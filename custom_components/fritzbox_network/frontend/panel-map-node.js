@@ -48,10 +48,12 @@ function portSpeed(mbit, language) {
 /** The line under the name: what is wrong with the device, else how good its link is. */
 function statusText(client, state, t, now) {
   const m = t.map;
-  if (!client.online) return whenText(client.last_online, now, t);
-  const weak = isWeak(client, state.threshold);
   const blocked = blockedLabel(client, t, now, state.timeZone);
-  if (blocked) return weak && blocked === m.blocked ? m.blockedWeak : blocked;
+  // the block first: the line may be cut, and the drawer already says roughly when
+  if (!client.online) return [blocked, whenText(client.last_online, now, t)].filter(Boolean).join(", ");
+  const weak = isWeak(client, state.threshold);
+  if (blocked && weak) return blocked === m.blocked ? m.blockedWeak : `${blocked}, ${m.weakShort}`;
+  if (blocked) return blocked;
   if (weak) return fill(m.weakAt, { dbm: client.signal_dbm });
   if (typeof client.signal_dbm === "number") return `${client.signal_dbm} dBm`;
   if (client.link_type === "lan") return client.speed ? portSpeed(client.speed, state.language) : "LAN";
@@ -59,7 +61,7 @@ function statusText(client, state, t, now) {
 }
 
 /** A device as a button: its kind as an icon, the name, the signal and what stands out. */
-export function deviceButton(client, state, t, now) {
+export function deviceButton(client, state, t, now, extra = "") {
   const weak = isWeak(client, state.threshold);
   const blocked = isBlocked(client);
   const cls = [
@@ -69,6 +71,7 @@ export function deviceButton(client, state, t, now) {
     weak ? "weak" : "",
     blocked ? "blk" : "",
     state.hl === client.id ? "hl" : "",
+    extra,
   ]
     .filter(Boolean)
     .join(" ");

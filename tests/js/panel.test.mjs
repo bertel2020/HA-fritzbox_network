@@ -480,6 +480,122 @@ test("the layers draw box and repeaters with real buttons, icons, uplink and rad
   assert.doesNotMatch(all, /data-dev="000000000012"/);
 });
 
+test("offline devices wait in a drawer that the filter offline opens", () => {
+  const closed = map.renderMap(mapState, t, NOW, mapData.clients);
+  assert.match(closed, /data-act="map-offline"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(closed, /class="nd[^"]*\boff\b/);
+  const open = map.renderMap({ ...mapState, filter: "offline" }, t, NOW, mapData.clients.filter((c) => !c.online));
+  assert.match(open, /data-act="map-offline"[^>]*aria-expanded="true"/);
+  // the reader's own choice beats the filter
+  const shut = map.renderMap({ ...mapState, filter: "offline", mapOffline: false }, t, NOW, mapData.clients.filter((c) => !c.online));
+  assert.match(shut, /data-act="map-offline"[^>]*aria-expanded="false"/);
+});
+
+test("the drawer sorts by when a device was last there, and counts the hits of a search", () => {
+  const off = (id, name, last_online) => ({ id, mac: id, name, online: false, ap_mac: null, link_type: null, last_online });
+  const clients = [off("a", "now", day(0)), off("b", "week", day(2)), off("c", "old", day(30)), off("d", "never", null)];
+  const open = map.renderMap({ ...mapState, data: { ...mapData, clients }, mapOffline: true }, t, NOW, clients);
+  assert.match(open, /4 Geräte offline/);
+  assert.match(open, /1 war heute da, 1 diese Woche, 2 schon länger nicht/);
+  assert.match(open, /<h3>Heute <span>1<\/span>[\s\S]*data-dev="a"[\s\S]*<h3>Diese Woche <span>1<\/span>[\s\S]*data-dev="b"[\s\S]*<h3>Länger her <span>2<\/span>[\s\S]*data-dev="c"[\s\S]*data-dev="d"/);
+  const found = map.renderMap({ ...mapState, data: { ...mapData, clients }, query: "week" }, t, NOW, [clients[1]]);
+  assert.match(found, /aria-expanded="true"[\s\S]*1 Treffer/);
+  const none = map.renderMap({ ...mapState, data: { ...mapData, clients }, query: "zzz" }, t, NOW, []);
+  assert.match(none, /data-act="map-offline"[^>]*aria-expanded="false" disabled[\s\S]*kein Treffer/);
+  const online = { ...mapData, clients: [mapData.clients[0]] };
+  assert.doesNotMatch(map.renderMap({ ...mapState, data: online }, t, NOW, online.clients), /map-offline/);
+});
+
+test("a closed line stays closed and keeps its count", () => {
+  const html = map.renderMap({ ...mapState, mapClosed: new Set(["aa:lan"]) }, t, NOW, mapData.clients);
+  assert.match(html, /data-mapbus="aa:lan"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(html, /data-dev="000000000011"/);
+  assert.match(html, /data-mapbus="aa:lan"[\s\S]*?eingeklappt[\s\S]*?<span class="n">1<\/span>/);
+  const weak = map.renderMap({ ...mapState, mapClosed: new Set(["aa:5ghz"]) }, t, NOW, mapData.clients);
+  assert.match(weak, /eingeklappt, 1 auffällig/);
+  // a search shows what it found, also in a closed line, and there is nothing to fold then
+  const found = map.renderMap({ ...mapState, query: "zeta", mapClosed: new Set(["aa:lan"]) }, t, NOW, [mapData.clients[0]]);
+  assert.match(found, /data-dev="000000000011"/);
+  assert.doesNotMatch(found, /data-mapbus/);
+});
+
+test("a long line shows four on the phone, the conspicuous ones first, until asked for all", () => {
+  const clients = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, mac: `p${i}`, name: `dev ${i}`, online: true, ap_mac: "aa", link_type: "wlan", band: "5ghz", signal_dbm: i === 6 ? -85 : -50 }));
+  const draw = (extra, list = clients) => map.renderMap({ ...mapState, data: { ...mapData, clients: list }, ...extra }, t, NOW, list);
+  const surplus = (html) => [...html.matchAll(/class="nd[^"]*\bsurplus\b[^"]*" data-dev="(\w+)"/g)].map((m) => m[1]);
+  const html = draw({});
+  assert.deepEqual(surplus(html), ["p3", "p4", "p5"]);
+  assert.match(html, /data-mapmore="aa:5ghz"[^>]*>3 weitere anzeigen</);
+  assert.deepEqual(surplus(draw({ hl: "p5" })), ["p2", "p3", "p4"]);
+  for (const other of [draw({ mapMore: new Set(["aa:5ghz"]) }), draw({ query: "dev" }), draw({}, clients.slice(0, 6))]) {
+    assert.deepEqual(surplus(other), []);
+    assert.doesNotMatch(other, /data-mapmore/);
+  }
+});
+
+test("the head switches between cards and compact", () => {
+  const cards = map.renderMap(mapState, t, NOW, mapData.clients);
+  assert.match(cards, /data-act="map-dense" data-dense="0"[^>]*aria-pressed="true"[^>]*>Karten</);
+  assert.match(cards, /class="canvas" id="mapcanvas"/);
+  const compact = map.renderMap({ ...mapState, mapDense: true }, t, NOW, mapData.clients);
+  assert.match(compact, /data-act="map-dense" data-dense="1"[^>]*aria-pressed="true"[^>]*>Kompakt</);
+  assert.match(compact, /class="canvas dense" id="mapcanvas"/);
+});
+
+test("an offline or weak tile keeps both the block and the rest in words", () => {
+  const line = (client) => {
+    const one = { ...mapData.clients[0], ...client };
+    const html = map.renderMap({ ...mapState, mapOffline: true, data: { ...mapData, clients: [one] } }, t, NOW, [one]);
+    return [html.match(/<span class="stx">([^<]*)<\/span>/)[1], html.match(/data-dev="[^"]*"[^>]* title="([^"]*)"/)[1]];
+  };
+  const off = { online: false, last_online: day(3), wan_access: false, release_pending: true };
+  assert.deepEqual(line(off), [`${t.timed.pending}, vor 3 Tagen`, `Zeta TV, ${t.timed.pending}, vor 3 Tagen`]);
+  const timed = { wan_access: false, blocked_until: new Date(NOW + 3600000).toISOString() };
+  assert.match(line({ ...timed, online: false, last_online: day(3) })[0], /^Gesperrt bis .+, vor 3 Tagen$/);
+  const weak = { link_type: "wlan", band: "5ghz", signal_dbm: -80 };
+  assert.match(line({ ...weak, ...timed })[0], /^Gesperrt bis .+, schwach$/);
+  assert.equal(line({ ...weak, wan_access: false, release_pending: true })[0], `${t.timed.pending}, schwach`);
+});
+
+test("the map keeps what was folded and compact is remembered", () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    assert.equal(panel.rememberedMapDense(), false);
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    let drawn = 0;
+    const focused = [];
+    p._state = { view: "map", tab: "net", filter: "all", query: "", mapOffline: null, mapDense: false, mapClosed: new Set(), mapMore: new Set() };
+    p._hideTip = () => {};
+    p._update = () => void drawn++;
+    Object.defineProperty(p, "shadowRoot", { value: { querySelectorAll: () => [], querySelector: (sel) => ({ focus: () => focused.push(sel) }) } });
+    Object.defineProperty(p, "_t", { value: t });
+    globalThis.CSS ??= { escape: (v) => v };
+    const press = (dataset) => p._onClick({ target: { dataset: {}, closest: (sel) => (sel.startsWith("button, a[data-act]") ? { dataset } : null) }, preventDefault() {} });
+    press({ act: "map-offline" });
+    assert.equal(p._state.mapOffline, true);
+    press({ act: "map-offline" });
+    assert.equal(p._state.mapOffline, false);
+    press({ act: "map-dense", dense: "1" });
+    assert.equal(p._state.mapDense, true);
+    assert.equal(store.get("fritzbox_network_panel_map_dense"), "1");
+    assert.equal(panel.rememberedMapDense(), true);
+    press({ act: "map-dense", dense: "0" });
+    assert.equal(panel.rememberedMapDense(), false);
+    press({ mapbus: "aa:lan" });
+    assert.deepEqual([...p._state.mapClosed], ["aa:lan"]);
+    press({ mapbus: "aa:lan" });
+    assert.deepEqual([...p._state.mapClosed], []);
+    press({ mapmore: "aa:lan" });
+    assert.deepEqual([...p._state.mapMore], ["aa:lan"]);
+    // the button is gone with the click: the head of the line takes the focus
+    assert.deepEqual(focused, [`[data-k="bus-aa:lan"]`]);
+    assert.equal(drawn, 7);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test("a name cannot break the markup of the map", () => {
   const evil = { ...mapData.clients[0], name: '<img src=x onerror=1>"' };
   const nodes = [{ ...mapData.nodes[0], name: "<img>", model: "<img>", firmware: "<img>" }];

@@ -1,6 +1,6 @@
 /* The network map in layers: the internet, the box, the repeaters, and the devices as tiles on their line. */
 
-import { BUSY_UTILIZATION, escapeHtml, formatDuration, sparkPaths, uplinkStyle } from "./shared.js";
+import { BUSY_UTILIZATION, escapeHtml, formatDuration, isBlocked, isWeak, sparkPaths, uplinkStyle } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill, fillCount } from "./texts.js";
 import { deviceButton } from "./panel-map-node.js";
@@ -8,6 +8,10 @@ import { nodeLabel as internetLabel, nodeRates } from "./panel-internet.js";
 
 // up to this width of the map the devices stand below each other and the lines run as a trunk on the left
 export const NARROW_MAP = 640;
+
+// a line with more devices than this shows only the first few on the phone (the CSS hides the rest there)
+const FOLD_FROM = 7;
+const FOLD_SHOW = 4;
 
 // each kind of link has a lane of its own around the outside: how far left of the box (narrow, wide),
 // where it leaves the box (narrow) and how far above the repeater it turns in (wide)
@@ -47,20 +51,46 @@ function internetHtml(state, t) {
     ${rates ? `<span class="rates"><span><i></i>↓<em> ${escapeHtml(t.inet.down)}</em></span><span>${escapeHtml(rates.down)}</span><span><i class="up"></i>↑<em> ${escapeHtml(t.inet.up)}</em></span><span>${escapeHtml(rates.up)}</span></span>` : ""}</button>`;
 }
 
+/** Whether a search or a filter narrows the map: then every line is open and nothing is cut. */
+const narrowed = (state) => Boolean(state.query?.trim()) || !["all", "online"].includes(state.filter ?? "all");
+
+/** The devices a long line keeps on the phone: the conspicuous ones and the one pointed at first. */
+function firstFew(clients, state) {
+  const odd = (c) => Number(isWeak(c, state.threshold) || isBlocked(c) || c.id === state.hl);
+  return new Set([...clients].sort((a, b) => odd(b) - odd(a)).slice(0, FOLD_SHOW));
+}
+
 /** The devices of one kind of link: a plate with the channel and its load, then the tiles on the line. */
 function groupHtml(island, bus, state, t, now) {
   const m = t.map;
   const title = m.buses[bus.key];
+  const key = `${island.key}:${bus.key}`;
+  const filtering = narrowed(state);
+  const closed = !filtering && Boolean(state.mapClosed?.has(key));
   const radio = bus.type === "wlan" ? island.node?.radios?.[bus.key] : null;
   const load = typeof radio?.utilization === "number" ? radio.utilization : null;
-  const info = radio
-    ? [typeof radio.channel === "number" ? fill(t.channel, { n: radio.channel }) : "", load === null ? "" : `${load} %`].filter(Boolean).join(", ")
-    : (m.busInfo[bus.key] ?? "");
+  const odd = closed ? bus.clients.filter((c) => isWeak(c, state.threshold) || isBlocked(c)).length : 0;
+  const info = closed
+    ? odd ? fill(m.foldedOdd, { n: odd }) : m.folded
+    : radio
+      ? [typeof radio.channel === "number" ? fill(t.channel, { n: radio.channel }) : "", load === null ? "" : `${load} %`].filter(Boolean).join(", ")
+      : (m.busInfo[bus.key] ?? "");
   const style = bus.type === "wlan" ? " wl" : bus.type === "none" ? " no" : "";
   const icon = bus.type === "wlan" ? "wifi" : bus.type === "none" ? "help" : "lan";
-  return `<div class="grp${style}" data-key="${escapeHtml(`${island.key}-${bus.key}`)}" role="group" aria-label="${escapeHtml(fillCount(m, "bus", bus.clients.length, { name: title }))}" style="--c:${LINK_COLORS[bus.key]}">
-      <div class="plate${load !== null && load >= BUSY_UTILIZATION ? " busy" : ""}">${ic(icon)}<span class="pt"><b>${escapeHtml(title)}</b>${info ? `<small>${escapeHtml(info)}</small>` : ""}</span><span class="n">${bus.clients.length}</span>${load === null ? "" : `<span class="load"><i style="width:${Math.min(100, Math.max(0, load))}%"></i></span>`}</div>
-      ${bus.clients.map((client) => deviceButton(client, state, t, now)).join("")}</div>`;
+  const label = fillCount(m, "bus", bus.clients.length, { name: title });
+  // while the map is narrowed there is nothing to fold, so the plate is no button then
+  const tag = filtering ? "div" : "button";
+  const act = filtering ? "" : ` type="button" data-mapbus="${escapeHtml(key)}" data-k="${escapeHtml(`bus-${key}`)}" aria-expanded="${!closed}" aria-label="${escapeHtml([label, info].filter(Boolean).join(", "))}"`;
+  const plate = `<${tag} class="plate${load !== null && load >= BUSY_UTILIZATION ? " busy" : ""}"${act}>${ic(icon)}<span class="pt"><b>${escapeHtml(title)}</b>${info ? `<small>${escapeHtml(info)}</small>` : ""}</span><span class="n">${bus.clients.length}</span>${filtering ? "" : `<span class="chev">${ic("chev")}</span>`}${load === null ? "" : `<span class="load"><i style="width:${Math.min(100, Math.max(0, load))}%"></i></span>`}</${tag}>`;
+  const cut = !filtering && !closed && bus.clients.length >= FOLD_FROM && !state.mapMore?.has(key);
+  const keep = cut ? firstFew(bus.clients, state) : null;
+  const tiles = closed ? "" : bus.clients.map((client) => deviceButton(client, state, t, now, keep && !keep.has(client) ? "surplus" : "")).join("");
+  const more = cut
+    ? `<button type="button" class="showmore" data-mapmore="${escapeHtml(key)}" data-k="${escapeHtml(`more-${key}`)}">${escapeHtml(fill(m.more, { n: bus.clients.length - FOLD_SHOW }))}</button>`
+    : "";
+  return `<div class="grp${style}" data-key="${escapeHtml(`${island.key}-${bus.key}`)}" role="group" aria-label="${escapeHtml(label)}" style="--c:${LINK_COLORS[bus.key]}">
+      ${plate}
+      ${tiles}${more}</div>`;
 }
 
 /** How a repeater is linked, as [colour, html of the words, longer words for the pointer]. */
