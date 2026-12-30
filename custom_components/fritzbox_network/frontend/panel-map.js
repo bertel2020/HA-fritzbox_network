@@ -17,6 +17,11 @@ export function mapOrder(data, shown) {
   return [...browseOrder(islands), ...offline];
 }
 
+/** The view of the map: the one chosen, but without a mesh there is nothing to put into an orbit. */
+export function mapKindFor(state) {
+  return state.mapKind === "orbit" && state.data?.nodes?.length ? "orbit" : "layers";
+}
+
 /** Whether the offline devices are on show: as the reader left it, else open for the filter or a search. */
 export function offlineOpen(state) {
   return state.mapOffline ?? (state.filter === "offline" || Boolean(state.query?.trim()));
@@ -70,6 +75,15 @@ function offlineHtml(state, offline, t, now) {
     ${open ? `<div class="in">${Object.entries(groups).map(group).join("")}</div>` : ""}</section>`;
 }
 
+/** The switch between layers and orbit. */
+function kindSwitch(state, t) {
+  const m = t.map;
+  const kind = mapKindFor(state);
+  const button = (id, text, off = false) =>
+    `<button type="button" data-mapkind="${id}" data-k="kind-${id}" aria-pressed="${kind === id}"${off ? " disabled" : ""}>${escapeHtml(text)}</button>`;
+  return `<div class="seg" role="group" aria-label="${escapeHtml(m.kind)}">${button("layers", m.kindLayers)}${button("orbit", m.kindOrbit, !state.data?.nodes?.length)}</div>`;
+}
+
 /** The switch between the tiles with their signal and one line per device. */
 function denseSwitch(state, t) {
   const m = t.map;
@@ -93,13 +107,14 @@ function legendHtml(data, t) {
 export function renderMap(state, t, now, shown) {
   const m = t.map;
   const model = mapModel(state.data, shown);
-  const orbit = state.mapKind === "orbit";
+  const orbit = mapKindFor(state) === "orbit";
   // the orbit has every device and only dims what the filter leaves out
   const view = orbit
     ? renderOrbit(mapModel(state.data, state.data?.clients ?? []), new Set(shown.map((c) => c.id)), state, t, now)
     : renderLayers(model, state, t, now);
   return `<div class="card mapcard" role="region" aria-label="${escapeHtml(m.title)}">
     <div class="maphead"><h2>${escapeHtml(m.title)}</h2>
+      ${kindSwitch(state, t)}
       ${orbit ? "" : denseSwitch(state, t)}
       <button class="btn sm aslist" data-view="list" data-k="aslist">${escapeHtml(m.asList)}</button></div>
     <div class="mapbox"><div class="canvas${orbit ? " orbit" : state.mapDense ? " dense" : ""}" id="mapcanvas">${view}

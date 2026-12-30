@@ -101,6 +101,7 @@ const LIST_KEY = `${DOMAIN}_panel_list`;
 const COLUMNS_KEY = `${DOMAIN}_panel_columns`;
 const DENSE_KEY = `${DOMAIN}_panel_dense`;
 const MAP_DENSE_KEY = `${DOMAIN}_panel_map_dense`;
+const MAP_KIND_KEY = `${DOMAIN}_panel_map`;
 const PHONE_HIDDEN_KEY = "fritzbox_network_phone_hidden";
 const VIEWS = ["list", "map"];
 
@@ -213,6 +214,23 @@ export function rememberMapDense(on) {
     else localStorage.removeItem(MAP_DENSE_KEY);
   } catch {
     // without storage the map starts with cards next time
+  }
+}
+
+/** The view of the network map last chosen in this browser: "layers" or "orbit". */
+export function rememberedMapKind() {
+  try {
+    return localStorage.getItem(MAP_KIND_KEY) === "orbit" ? "orbit" : "layers";
+  } catch {
+    return "layers";
+  }
+}
+
+export function rememberMapKind(kind) {
+  try {
+    localStorage.setItem(MAP_KIND_KEY, kind);
+  } catch {
+    // without storage the map starts with the layers next time
   }
 }
 
@@ -531,7 +549,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       hl: null,
       // the map: the offline drawer (null: as the filter and the search say), compact, closed and unfolded lines
       mapOffline: null,
-      mapKind: "layers", // or "orbit"
+      mapKind: rememberedMapKind(), // "layers" or "orbit"
       // the orbit: its width, and the part of it on show as {k, x, y}, null for everything
       orbit: { width: 0, view: null },
       mapDense: rememberedMapDense(),
@@ -2456,9 +2474,12 @@ class FritzboxNetworkPanel extends HTMLElement {
   _backToList(was) {
     const root = this.shadowRoot;
     if (this._reveal) {
-      const node = root.querySelector(`.nd[data-dev="${CSS.escape(this._reveal)}"]`);
-      this._reveal = null;
-      node?.scrollIntoView?.({ block: "center" });
+      const id = this._reveal;
+      const node = root.querySelector(`.nd[data-dev="${CSS.escape(id)}"]`);
+      // in the orbit the map moves to the device, and the page to the map; an offline one is a tile below it
+      const stage = this._onOrbit() ? node?.closest?.(".stage") : null;
+      if (stage) this._centerInOrbit(id);
+      (stage ?? node)?.scrollIntoView?.({ block: "center" });
       node?.focus({ preventScroll: true });
       return;
     }
@@ -3151,6 +3172,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       return ds.zoom === "fit" ? this._fitMap() : this._zoomMap(ds.zoom === "in" ? 1.35 : 1 / 1.35, undefined, undefined, 220);
     } else if (ds.act === "map-offline") {
       state.mapOffline = !offlineOpen(state);
+    } else if (ds.mapkind) {
+      state.mapKind = ds.mapkind;
+      rememberMapKind(state.mapKind);
     } else if (ds.act === "map-dense") {
       state.mapDense = ds.dense === "1";
       rememberMapDense(state.mapDense);

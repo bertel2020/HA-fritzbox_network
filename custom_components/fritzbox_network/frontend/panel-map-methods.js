@@ -5,6 +5,7 @@
  * Methods of the panel element, kept apart from the rest of the class: they are added to its
  * prototype by `mixin()` and run with `this` as the panel.
  */
+import { mapKindFor } from "./panel-map.js";
 import { tipHtml } from "./panel-map-node.js";
 import { traceWay } from "./panel-map-layers.js";
 import { clampView, fitView, isZoomed, nextPlace, placesOf, traceOrbit, viewLook, zoomView } from "./panel-map-orbit.js";
@@ -17,6 +18,8 @@ const SWIPE_FROM = 12;
 // the click that ends a move comes at once, a later one is another
 const CLICK_WITHIN = 50;
 const ZOOM_STEP = 1.35;
+// near enough for the names: where a device is shown from further out
+const NEAR = 0.95;
 // a scrollbar that comes or goes is no new width
 const SCROLLBAR = 20;
 
@@ -62,7 +65,7 @@ export class MapMethods {
 
   /** Whether the map is on show as an orbit. */
   _onOrbit() {
-    return this._onMap() && this._state.mapKind === "orbit";
+    return this._onMap() && mapKindFor(this._state) === "orbit";
   }
 
   /** The pointer or the focus came to a part of the map or left it. The pointer goes first, unless the keyboard moved last. */
@@ -303,6 +306,18 @@ export class MapMethods {
     const [w, h] = [orbit.width, orbit.layout.height];
     if (sx >= mx && sx <= w - mx && sy >= my && sy <= h - my) return;
     this._moveOrbit(clampView({ k, x: x + Math.min(w - mx, Math.max(mx, sx)) - sx, y: y + Math.min(h - my, Math.max(my, sy)) - sy }, orbit.layout, orbit.width), 320);
+  }
+
+  /** Puts a device into the middle of the stage; from so far out that the names are gone it comes closer. */
+  _centerInOrbit(id) {
+    const { orbit } = this._state;
+    const place = orbit.layout && placesOf(orbit.layout).get(id);
+    if (!place) return;
+    const view = this._orbitView();
+    const k = viewLook(view).far ? NEAR : view.k;
+    // no devices flying out of the middle while one is being shown
+    this.shadowRoot.querySelector("#orbit")?.classList.remove("intro");
+    this._moveOrbit(clampView({ k, x: orbit.width / 2 - place[0] * k, y: orbit.layout.height / 2 - place[1] * k }, orbit.layout, orbit.width));
   }
 
   /** Binds the pointer and the wheel to a newly drawn orbit. */

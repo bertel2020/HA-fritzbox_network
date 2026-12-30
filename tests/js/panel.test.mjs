@@ -4563,3 +4563,93 @@ test("the address page of the panel gets the WireGuard connections of the box", 
   p._state = { data: { clients: lan.clients, nodes: lan.nodes, vpn: tunnels }, addr: { status: "ready", network: lan.network, own: lan.own, fixed: lan.fixed } };
   assert.equal(p._addressModel().cells[201].state, "vpn");
 });
+
+test("orbit needs a mesh and is not the first view", () => {
+  assert.equal(map.mapKindFor({ ...mapState }), "layers");
+  assert.equal(map.mapKindFor({ ...mapState, mapKind: "orbit" }), "orbit");
+  assert.equal(map.mapKindFor({ ...mapState, mapKind: "orbit", data: { nodes: [], clients: [] } }), "layers");
+  assert.match(map.renderMap({ ...mapState, data: { nodes: [], clients: [] } }, t, NOW, []), /data-mapkind="orbit"[^>]*disabled/);
+});
+
+test("the head of the map switches between layers and orbit", () => {
+  const layers = map.renderMap(mapState, t, NOW, mapData.clients);
+  assert.match(layers, /data-mapkind="layers" data-k="kind-layers" aria-pressed="true">Ebenen</);
+  assert.match(layers, /data-mapkind="orbit" data-k="kind-orbit" aria-pressed="false">Orbit</);
+  assert.match(layers, /data-act="map-dense"/);
+  const orbit = map.renderMap({ ...mapState, mapKind: "orbit", orbit: { width: 1000, view: null } }, t, NOW, mapData.clients);
+  assert.match(orbit, /data-mapkind="orbit" data-k="kind-orbit" aria-pressed="true">/);
+  // without a mesh the choice is kept, but the layers are on show and pressed
+  const flat = map.renderMap({ ...mapState, mapKind: "orbit", data: { ...mapData, nodes: [] } }, t, NOW, mapData.clients);
+  assert.match(flat, /data-mapkind="layers"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(flat, /id="orbit"/);
+});
+
+test("the chosen view of the map is kept in this browser", () => {
+  const stored = new Map();
+  globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) };
+  try {
+    assert.equal(panel.rememberedMapKind(), "layers");
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    p._state = { ...mapState, mapKind: "layers" };
+    let drawn = 0;
+    p._update = () => drawn++;
+    p._hideTip = () => {};
+    Object.defineProperty(p, "shadowRoot", { value: { querySelectorAll: () => [] } });
+    const press = (kind) => {
+      const button = { dataset: { mapkind: kind }, closest: (sel) => (sel.startsWith("button") ? button : null) };
+      p._onClick({ target: button });
+    };
+    press("orbit");
+    assert.equal(p._state.mapKind, "orbit");
+    assert.equal(stored.get("fritzbox_network_panel_map"), "orbit");
+    assert.equal(panel.rememberedMapKind(), "orbit");
+    press("layers");
+    assert.equal(panel.rememberedMapKind(), "layers");
+    assert.equal(drawn, 2);
+  } finally {
+    delete globalThis.localStorage;
+  }
+  assert.equal(panel.rememberedMapKind(), "layers");
+});
+
+test("without a mesh the panel does not treat the map as an orbit", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { ...mapState, tab: "net", sel: null, mapKind: "orbit" };
+  assert.equal(p._onOrbit(), true);
+  p._state.data = { ...mapData, nodes: [] };
+  assert.equal(p._onOrbit(), false);
+});
+
+test("in the network map centres the device in the orbit, near enough to read it", () => {
+  const layout = { bounds: [-500, -400, 500, 400], height: 800, net: { x: 0, y: 0 }, pos: [{ hub: { id: "aa" }, x: 0, y: 0, layout: { nodes: [{ id: "d", x: 200, y: -100 }] } }] };
+  const run = (view, inStage = true) => {
+    const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+    p._state = { ...mapState, tab: "net", sel: null, mapKind: "orbit", orbit: { width: 1000, view, layout } };
+    const calls = [];
+    const stage = { scrollIntoView: () => calls.push("stage") };
+    const node = { closest: (sel) => (inStage && sel === ".stage" ? stage : null), scrollIntoView: () => calls.push("node"), focus: () => calls.push("focus") };
+    const classes = new Set(["intro"]);
+    const svg = { querySelector: () => ({ setAttribute() {} }), classList: { remove: (c) => classes.delete(c), toggle() {} } };
+    Object.defineProperty(p, "shadowRoot", { value: { querySelector: (sel) => (sel === "#orbit" ? svg : node) } });
+    p._reveal = "d";
+    globalThis.CSS = { escape: (s) => s };
+    try {
+      p._backToList("d");
+    } finally {
+      delete globalThis.CSS;
+    }
+    return { view: p._state.orbit.view, calls, intro: classes.has("intro") };
+  };
+  // near already: the zoom stays, the device goes to the middle
+  const near = run({ k: 2, x: 0, y: 0 });
+  assert.deepEqual(near.view, { k: 2, x: 100, y: 600 });
+  assert.deepEqual(near.calls, ["stage", "focus"]);
+  // the devices must not fly in from elsewhere while one is shown
+  assert.equal(near.intro, false);
+  // so far out that the names are gone: closer
+  assert.deepEqual(run({ k: 0.4, x: 0, y: 0 }).view, { k: 0.95, x: 310, y: 495 });
+  // an offline device is a tile in the drawer below: the orbit stays as it is
+  const offline = run(null, false);
+  assert.equal(offline.view, null);
+  assert.deepEqual(offline.calls, ["node", "focus"]);
+});

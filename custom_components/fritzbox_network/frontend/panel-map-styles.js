@@ -6,6 +6,7 @@ export const MAP_CSS = `
   .maphead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 20px 14px 24px; }
   .maphead h2 { flex: 1 1 auto; font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
   .mapcard .maphead .seg { flex: none; }
+  .mapcard .maphead .seg button:disabled { opacity: .45; cursor: default; }
   .mapcard svg.i { width: 20px; height: 20px; stroke-width: 1.7; display: block; }
   .mapbox { container: map / inline-size; min-width: 0; border-top: 1px solid var(--line); border-radius: 0 0 19px 19px; background: var(--bg); }
   .mapcard .canvas { position: relative; isolation: isolate; padding: 24px 28px 20px; }
