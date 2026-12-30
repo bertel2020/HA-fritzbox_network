@@ -4653,3 +4653,88 @@ test("in the network map centres the device in the orbit, near enough to read it
   assert.equal(offline.view, null);
   assert.deepEqual(offline.calls, ["node", "focus"]);
 });
+
+const phoneOrbit = (extra = {}, matching = everyone, data = mapData) =>
+  drawOrbit({ orbit: { width: 360, view: null }, ...extra }, matching, data);
+const orbitCircle = (html) => html.slice(html.indexOf('<svg id="pmap"'), html.indexOf('class="olist'));
+const orbitList = (html) => html.slice(html.indexOf('class="olist'));
+
+test("on a phone the orbit shows one access point as a tab, its circle and a list", () => {
+  const html = orbitView.renderOrbit(model.mapModel(mapData, mapData.clients), new Set(mapData.clients.map((c) => c.id)), { ...mapState, mapHub: "bb", orbit: { width: 360, view: null } }, t, NOW);
+  assert.match(html, /role="tab"[^>]*data-maphub="bb"[^>]*aria-selected="true"/);
+  assert.match(html, /class="olist/);
+  assert.doesNotMatch(html, /data-zoom=/);
+  assert.doesNotMatch(html, /id="orbit"/);
+});
+
+test("on a phone the circle has symbols only and the list the names, as buttons", () => {
+  const html = phoneOrbit();
+  // the box first, where nothing was chosen and where the chosen one is gone
+  assert.match(html, /data-maphub="aa"[^>]*aria-selected="true"/);
+  assert.match(phoneOrbit({ mapHub: "gone" }), /data-maphub="aa"[^>]*aria-selected="true"/);
+  assert.equal(orbitCircle(html).match(/<g class="nd[^>]*data-dev=/g).length, 3);
+  assert.doesNotMatch(orbitCircle(html), /Zeta TV|role="button"|class="lb"/);
+  assert.equal(orbitList(html).match(/<button class="nd[^>]*data-dev=/g).length, 3);
+  assert.match(orbitList(html), /Zeta TV/);
+  assert.doesNotMatch(orbitList(html), /Plug/);
+  // the box is still there to be asked for its channel and load
+  assert.match(orbitCircle(html), /data-node="aa"[^>]*><g class="hb[^"]*" tabindex="0" role="group"/);
+});
+
+test("on a phone a filter lists its devices of every access point and dims the circle", () => {
+  const html = phoneOrbit({}, new Set(["000000000014"]));
+  assert.match(orbitList(html), /data-dev="000000000014"[\s\S]*Repeater/);
+  assert.doesNotMatch(orbitList(html), /Zeta TV/);
+  assert.match(orbitCircle(html), /class="nd[^"]*\bdim\b[^"]*" data-dev="000000000011"/);
+  assert.match(orbitList(phoneOrbit({}, new Set())), /Kein Gerät passt/);
+});
+
+test("the orbit on a phone needs no legend and no wide layout", () => {
+  const state = { ...mapState, mapKind: "orbit", orbit: { width: 360, view: null, layout: {} } };
+  const html = map.renderMap(state, t, NOW, mapData.clients);
+  assert.doesNotMatch(html, /class="legend"/);
+  assert.match(html, /data-act="map-offline"/);
+  assert.equal(state.orbit.layout, null);
+});
+
+test("showing a device in the map chooses the tab of its access point", () => {
+  const state = { ...mapState, mapClosed: new Set(), mapMore: new Set(), mapHub: "aa" };
+  map.revealInMap(state, mapData.clients[3]);
+  assert.equal(state.mapHub, "bb");
+});
+
+test("a tab of the phone orbit is chosen by a click and by the arrow keys", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { ...mapState, tab: "net", sel: null, mapKind: "orbit", mapHub: "" };
+  const focused = [];
+  const tabs = ["aa", "bb", "cc"].map((maphub) => {
+    const tab = { dataset: { maphub }, focus: () => focused.push(maphub), closest: (sel) => (sel.startsWith("button") ? tab : null) };
+    return tab;
+  });
+  let drawn = 0;
+  p._update = () => drawn++;
+  p._hideTip = () => {};
+  Object.defineProperty(p, "shadowRoot", { value: { querySelectorAll: (sel) => (sel.includes("data-maphub") ? tabs : []), querySelector: () => null } });
+  p._onClick({ target: tabs[1] });
+  assert.deepEqual([p._state.mapHub, drawn], ["bb", 1]);
+  const press = (key, target) => {
+    let used = false;
+    p._onKey({ key, target, preventDefault: () => (used = true) });
+    return used;
+  };
+  assert.equal(press("ArrowRight", tabs[1]), true);
+  assert.equal(p._state.mapHub, "cc");
+  press("ArrowRight", tabs[2]);
+  assert.equal(p._state.mapHub, "aa");
+  press("End", tabs[0]);
+  assert.equal(p._state.mapHub, "cc");
+  assert.deepEqual(focused, ["cc", "aa", "cc"]);
+});
+
+test("the orbit switch without a mesh says why it is off", async () => {
+  const { MAP_CSS } = await import(`${base}panel-map-styles.js`);
+  const flat = { ...mapState, data: { nodes: [], clients: [] } };
+  assert.match(map.renderMap(flat, t, NOW, []), /data-mapkind="orbit"[^>]*disabled title="Orbit braucht ein Mesh[^"]*"/);
+  assert.doesNotMatch(map.renderMap(mapState, t, NOW, mapData.clients), /data-mapkind="orbit"[^>]*title=/);
+  assert.match(MAP_CSS, /\.seg button:disabled:hover \{ background: var\(--surface\); \}/);
+});

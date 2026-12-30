@@ -45,6 +45,7 @@ import {
   freshness,
 } from "./panel-network.js";
 import { mapOrder, offlineOpen, renderMap, revealInMap } from "./panel-map.js";
+import { drawPhoneLines } from "./panel-map-orbit.js";
 import { drawLinks } from "./panel-map-layers.js";
 import { renderInternet, renderPortsPage, renderVolume } from "./panel-internet.js";
 import { renderVpn } from "./panel-vpn.js";
@@ -552,6 +553,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       mapKind: rememberedMapKind(), // "layers" or "orbit"
       // the orbit: its width, and the part of it on show as {k, x, y}, null for everything
       orbit: { width: 0, view: null },
+      mapHub: "", // the tab of the orbit on a phone: the box until another is chosen
       mapDense: rememberedMapDense(),
       mapClosed: new Set(),
       mapMore: new Set(),
@@ -1869,7 +1871,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // the title of the page keeps the focus too: it was put there on arriving and the page may be drawn anew soon after
     // a button without a key of its own is found again by its action and the data it carries (page-next, route-delete of one network)
     const sameData = ds?.act ? Object.entries(ds).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join("") : null;
-    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `[data-dev="${CSS.escape(ds.dev)}"]` : active?.id === "dtitle" && ds ? "#dtitle" : sameData;
+    const again = ds?.k ? `[data-k="${CSS.escape(ds.k)}"]` : ds?.dev ? `${active.tagName === "BUTTON" ? "button" : ""}[data-dev="${CSS.escape(ds.dev)}"]` : active?.id === "dtitle" && ds ? "#dtitle" : sameData;
     // the open list of a device field stays where it was scrolled to
     const list = el.querySelector?.(".clist");
     const scrolled = list ? [list.id, list.scrollTop] : null;
@@ -2171,6 +2173,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     if (state.view !== "map" || state.sel || state.tab !== "net") return;
     drawLinks(this.shadowRoot);
+    drawPhoneLines(this.shadowRoot);
     this._bindOrbit(this.shadowRoot);
     this._syncMapHover();
   }
@@ -2475,7 +2478,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     const root = this.shadowRoot;
     if (this._reveal) {
       const id = this._reveal;
-      const node = root.querySelector(`.nd[data-dev="${CSS.escape(id)}"]`);
+      // the button where there is one: the circle of the phone orbit repeats the devices as symbols
+      const dev = `.nd[data-dev="${CSS.escape(id)}"]`;
+      const node = root.querySelector(`button${dev}`) ?? root.querySelector(dev);
       // in the orbit the map moves to the device, and the page to the map; an offline one is a tile below it
       const stage = this._onOrbit() ? node?.closest?.(".stage") : null;
       if (stage) this._centerInOrbit(id);
@@ -2490,7 +2495,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       root.querySelector("#q")?.focus();
       return;
     }
-    root.querySelector(`#body [data-dev="${CSS.escape(was)}"]`)?.focus({ preventScroll: true });
+    const last = `[data-dev="${CSS.escape(was)}"]`;
+    (root.querySelector(`#body button${last}`) ?? root.querySelector(`#body ${last}`))?.focus({ preventScroll: true });
   }
 
   _openDevice(id) {
@@ -2734,7 +2740,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
     }
-    if (/^(Arrow.*|[-+=0 ]|Enter)$/.test(event.key ?? "") && this._onMapKey(event)) return;
+    if (/^(Arrow.*|Home|End|[-+=0 ]|Enter)$/.test(event.key ?? "") && this._onMapKey(event)) return;
     if (target.getAttribute?.("role") === "tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const list = target.closest?.('[role="tablist"]');
       const next = list && tabKeyTarget([...list.querySelectorAll('[role="tab"]')], target, event.key);
@@ -3172,6 +3178,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return ds.zoom === "fit" ? this._fitMap() : this._zoomMap(ds.zoom === "in" ? 1.35 : 1 / 1.35, undefined, undefined, 220);
     } else if (ds.act === "map-offline") {
       state.mapOffline = !offlineOpen(state);
+    } else if (ds.maphub) {
+      state.mapHub = ds.maphub;
     } else if (ds.mapkind) {
       state.mapKind = ds.mapkind;
       rememberMapKind(state.mapKind);

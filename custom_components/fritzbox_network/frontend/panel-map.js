@@ -6,7 +6,7 @@ import { ic } from "./icons.js";
 import { mapModel } from "./map-model.js";
 import { LINK_COLORS, renderLayers } from "./panel-map-layers.js";
 import { deviceButton } from "./panel-map-node.js";
-import { orbitLegend, renderOrbit } from "./panel-map-orbit.js";
+import { isPhoneOrbit, orbitLegend, renderOrbit } from "./panel-map-orbit.js";
 import { calendarDaysSince } from "./panel-network.js";
 
 export { nodeLabel, tipHtml, tipText } from "./panel-map-node.js";
@@ -35,6 +35,8 @@ export function revealInMap(state, client) {
     return;
   }
   const island = mapModel(state.data, [client]).islands.find((i) => i.shown);
+  // the tab of the orbit on a phone
+  state.mapHub = island.key;
   const key = `${island.key}:${island.buses[0].key}`;
   state.mapClosed.delete(key);
   state.mapMore.add(key);
@@ -79,9 +81,9 @@ function offlineHtml(state, offline, t, now) {
 function kindSwitch(state, t) {
   const m = t.map;
   const kind = mapKindFor(state);
-  const button = (id, text, off = false) =>
-    `<button type="button" data-mapkind="${id}" data-k="kind-${id}" aria-pressed="${kind === id}"${off ? " disabled" : ""}>${escapeHtml(text)}</button>`;
-  return `<div class="seg" role="group" aria-label="${escapeHtml(m.kind)}">${button("layers", m.kindLayers)}${button("orbit", m.kindOrbit, !state.data?.nodes?.length)}</div>`;
+  const button = (id, text, why = "") =>
+    `<button type="button" data-mapkind="${id}" data-k="kind-${id}" aria-pressed="${kind === id}"${why ? ` disabled title="${escapeHtml(why)}"` : ""}>${escapeHtml(text)}</button>`;
+  return `<div class="seg" role="group" aria-label="${escapeHtml(m.kind)}">${button("layers", m.kindLayers)}${button("orbit", m.kindOrbit, state.data?.nodes?.length ? "" : m.noMesh)}</div>`;
 }
 
 /** The switch between the tiles with their signal and one line per device. */
@@ -119,5 +121,5 @@ export function renderMap(state, t, now, shown) {
       <button class="btn sm aslist" data-view="list" data-k="aslist">${escapeHtml(m.asList)}</button></div>
     <div class="mapbox"><div class="canvas${orbit ? " orbit" : state.mapDense ? " dense" : ""}" id="mapcanvas">${view}
       ${offlineHtml(state, model.offline, t, now)}
-      ${orbit ? orbitLegend(state.data, t) : legendHtml(state.data, t)}</div></div></div>`;
+      ${!orbit ? legendHtml(state.data, t) : isPhoneOrbit(state.orbit) ? "" : orbitLegend(state.data, t)}</div></div></div>`;
 }

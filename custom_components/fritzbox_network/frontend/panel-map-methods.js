@@ -8,7 +8,7 @@
 import { mapKindFor } from "./panel-map.js";
 import { tipHtml } from "./panel-map-node.js";
 import { traceWay } from "./panel-map-layers.js";
-import { clampView, fitView, isZoomed, nextPlace, placesOf, traceOrbit, viewLook, zoomView } from "./panel-map-orbit.js";
+import { clampView, drawPhoneLines, fitView, isZoomed, nextPlace, placesOf, traceOrbit, viewLook, zoomView } from "./panel-map-orbit.js";
 import { SIZES } from "./theme.js";
 
 // a pointer that went further than this moves the map and opens nothing
@@ -29,7 +29,8 @@ const targetOf = (el) => el?.closest?.("#mapcanvas [data-dev], #mapcanvas .hh[ta
 /** How a target is found again after the map was drawn anew. */
 const selectorOf = (el) =>
   el.dataset.dev
-    ? `#mapcanvas [data-dev="${CSS.escape(el.dataset.dev)}"]`
+    // the circle of the phone orbit has every device of the list a second time, as a symbol
+    ? `#mapcanvas ${el.tagName === "BUTTON" ? "button" : ""}[data-dev="${CSS.escape(el.dataset.dev)}"]`
     : `#mapcanvas [data-node="${CSS.escape(el.closest("[data-node]").dataset.node)}"] > [tabindex]`;
 
 /** The tile an arrow key leads to: the nearest in that direction, for left and right in the same row; -1 for none. */
@@ -180,6 +181,7 @@ export class MapMethods {
       return true;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (event.target?.dataset?.maphub) return this._onHubKey(event);
     if (this._onOrbit() && event.target?.closest?.(".stage")) return this._onOrbitKey(event);
     if (event.shiftKey || !event.target?.classList?.contains("nd")) return false;
     // on the phone a long line hides some of its devices
@@ -188,6 +190,20 @@ export class MapMethods {
     if (to < 0) return false;
     event.preventDefault();
     tiles[to].focus();
+    return true;
+  }
+
+  /** The arrow keys, Home and End choose among the tabs of the phone orbit. */
+  _onHubKey(event) {
+    const tabs = [...this.shadowRoot.querySelectorAll("#mapcanvas [data-maphub]")];
+    const at = tabs.indexOf(event.target);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (to === undefined) return false;
+    event.preventDefault();
+    const tab = tabs[(to + tabs.length) % tabs.length];
+    this._state.mapHub = tab.dataset.maphub;
+    this._update();
+    tab.focus();
     return true;
   }
 

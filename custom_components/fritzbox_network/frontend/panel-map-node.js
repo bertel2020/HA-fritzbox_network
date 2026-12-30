@@ -108,8 +108,8 @@ export function tipHtml(client, node, t, now, threshold, timeZone, language) {
   return `<b>${escapeHtml((client ?? node).name)}</b>${rows.length ? `<div>${rows.join("")}</div>` : ""}`;
 }
 
-/** A device as a button: its kind as an icon, the name, the signal and what stands out. */
-export function deviceButton(client, state, t, now, extra = "") {
+/** A device as a button: its kind as an icon, the name, the signal and what stands out; `where` names its access point. */
+export function deviceButton(client, state, t, now, extra = "", where = "") {
   const weak = isWeak(client, state.threshold);
   const blocked = isBlocked(client);
   const cls = [
@@ -127,8 +127,8 @@ export function deviceButton(client, state, t, now, extra = "") {
   const signal = bars
     ? `<span class="sig">${[1, 2, 3, 4].map((i) => `<i class="${i <= bars ? "on" : ""}"></i>`).join("")}</span>`
     : "";
-  const status = [statusText(client, state, t, now), client.guest ? t.map.guest : ""].filter(Boolean).join(", ");
+  const status = [statusText(client, state, t, now), client.guest ? t.map.guest : "", where].filter(Boolean).join(", ");
   const line = status.charAt(0).toUpperCase() + status.slice(1);
   const id = escapeHtml(client.id);
-  return `<button class="${cls}" data-dev="${id}" data-key="${id}" aria-label="${escapeHtml(nodeLabel(client, t, now, state.threshold, state.timeZone))}"><span class="ki" aria-hidden="true">${ic(`k-${deviceKind(client)}`)}${blocked ? '<i class="ban"></i>' : ""}</span><span class="tx" aria-hidden="true"><span class="nm">${escapeHtml(client.name)}</span><span class="sb">${signal}<span class="stx">${escapeHtml(line)}</span></span></span></button>`;
+  return `<button class="${cls}" data-dev="${id}" data-key="${id}" aria-label="${escapeHtml([nodeLabel(client, t, now, state.threshold, state.timeZone), where].filter(Boolean).join(", "))}"><span class="ki" aria-hidden="true">${ic(`k-${deviceKind(client)}`)}${blocked ? '<i class="ban"></i>' : ""}</span><span class="tx" aria-hidden="true"><span class="nm">${escapeHtml(client.name)}</span><span class="sb">${signal}<span class="stx">${escapeHtml(line)}</span></span></span></button>`;
 }
