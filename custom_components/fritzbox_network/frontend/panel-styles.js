@@ -2272,7 +2272,7 @@ export const PANEL_CSS = `
     .copybtn svg.i, .iconbtn svg.i { width: 20px; height: 20px; }
     /* prefixed with .app so that they beat the rules of the single pages, which come with two classes */
     .app .fchip, .app .achip, .app .pffilters .fchip, .app .seg button, .app .coursectl .seg button, .app .chead .seg button,
-    .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .back, .app .mitem,
+    .app .ph-seg button, .app .ph-detail .btn-row .btn, .app .tpager .btn, .app .tpager select, .app .action select, .app .back, .app .mitem,
     .app .fmenu [role="menuitemradio"], .app #colbtn, .app #colmenu label, .app #colmenu .grip, .app .nhits .njump, .app .sec > .label { min-height: 44px; }
     .app .devtable.dense td { height: 44px; }
     .app .ph-msg .icon-btn { min-width: 44px; min-height: 44px; }

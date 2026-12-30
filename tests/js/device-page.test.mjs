@@ -65,3 +65,14 @@ test("every kind has a name in both languages", () => {
     assert.deepEqual(Object.keys(texts.panelTexts(lang).kindNames).sort(), [...model.KIND_IDS].sort());
   }
 });
+
+test("the choices of the page say which device they are for", () => {
+  assert.match(admin(), /<select id="devkind"[^>]* data-for="02:00:00:00:00:04"/);
+  const html = device.renderDevice(client, { t, now: 0, data: { clients: [], can_write: true, profiles: [{ id: "p1", name: "Standard" }] }, hass: { states: {} }, threshold: -75 });
+  assert.match(html, /<select data-profile[^>]* data-for="02:00:00:00:00:04"/);
+});
+
+test("a finger gets 44 px for a select in an action row", async () => {
+  const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+  assert.match(PANEL_CSS, /@media \(pointer: coarse\) \{[^@]*\.app \.action select\b[^{}]*\{ min-height: 44px; \}/);
+});

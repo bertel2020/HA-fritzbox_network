@@ -2199,3 +2199,42 @@ test("an icon that could not be saved is said, and the list shows the old choice
   assert.equal(select.value, "tv");
   assert.deepEqual(said, ["Das hat nicht geklappt: boom"]);
 });
+
+test("an open choice on the device page is not drawn over, until it is made or the device changes", () => {
+  const { p, root } = makePanel({}, "net");
+  const clients = ["02:00:00:00:00:04", "02:00:00:00:00:05"].map((mac, i) => ({ mac, id: `0200000000${i}`, name: `dev${i}`, online: true }));
+  p._state.data = { can_write: true, nodes: [], clients };
+  p._state.sel = clients[0].id;
+  p._maybeLoadTrend = p._maybeLoadIp = p._maybeLoadEntities = () => {};
+  const drawn = [];
+  p._set = (id) => drawn.push(id);
+  const select = { tagName: "SELECT", dataset: { for: clients[0].mac } };
+  root.activeElement = select;
+
+  p._onPress({ target: select });
+  p._onRelease({});
+  p._renderDetail();
+  assert.equal(drawn.length, 0);
+
+  p._state.sel = clients[1].id; // paged on: the other device is drawn
+  p._renderDetail();
+  assert.equal(drawn.length, 1);
+
+  // the choice is made: drawn at once, also where the button release never arrived
+  p._state.sel = clients[0].id;
+  p._onPress({ target: select });
+  p._selectAt = 0;
+  p._renderDetail();
+  assert.equal(drawn.length, 2);
+});
+
+test("a refused icon does not touch the select once it shows another device", async () => {
+  const { p } = makePanel({ device_kind: new Error("boom") }, "overview");
+  p._state.data.clients = [{ mac: "02:00:00:00:00:04", icon_kind: "tv" }];
+  p._toast = () => {};
+  const select = { id: "devkind", value: "plug", dataset: { devkind: "02:00:00:00:00:04" }, closest: () => null };
+  const saving = p._onChange({ target: select });
+  Object.assign(select, { value: "", dataset: { devkind: "02:00:00:00:00:05" } }); // paged on meanwhile
+  await saving;
+  assert.equal(select.value, "");
+});

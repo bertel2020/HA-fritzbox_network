@@ -67,7 +67,7 @@ function iconRow(client, t, language) {
   return controlRow(
     t.icon,
     t.iconHint,
-    `${ic(`k-${deviceKind(client)}`)}<select id="devkind" data-devkind="${escapeHtml(client.mac)}" data-k="devkind" aria-label="${escapeHtml(t.icon)}">${options}</select>`
+    `${ic(`k-${deviceKind(client)}`)}<select id="devkind" data-devkind="${escapeHtml(client.mac)}" data-k="devkind" data-for="${escapeHtml(client.mac)}" aria-label="${escapeHtml(t.icon)}">${options}</select>`
   );
 }
 
@@ -115,7 +115,7 @@ function controlsCard(client, data, canWrite, ip, t, now, timeZone) {
     ? controlRow(
         t.profile,
         t.profileHint,
-        `<select data-profile data-k="profile" aria-label="${escapeHtml(t.profile)}" ${reason ? "disabled" : ""}>${profiles
+        `<select data-profile data-k="profile" data-for="${escapeHtml(client.mac)}" aria-label="${escapeHtml(t.profile)}" ${reason ? "disabled" : ""}>${profiles
           .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === client.filter_profile_id ? "selected" : ""}>${escapeHtml(p.name)}</option>`)
           .join("")}</select>`
       )

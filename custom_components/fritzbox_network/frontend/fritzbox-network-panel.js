@@ -2318,7 +2318,10 @@ class FritzboxNetworkPanel extends HTMLElement {
   _renderDetail() {
     const state = this._state;
     if (!state.sel || !state.data) return;
-    this._set(
+    // drawing anew would close an open choice of this device: wait until it is made, or no longer in use
+    const active = this.shadowRoot.activeElement;
+    const choosing = active?.tagName === "SELECT" && active.dataset.for === this._selected()?.mac && this._selectAt && this._inUse();
+    if (!choosing) this._set(
       "device-view",
       renderDevice(this._selected(), {
         t: this._t,
@@ -3004,7 +3007,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       await this._ws("device_kind", { mac, kind: el.value || null });
     } catch (err) {
-      // the select still shows the refused choice, and a drawing that has not changed leaves it so
+      // A new drawing does not reset a select whose markup stayed the same, so the refused choice is taken back here.
+      // Not if the page was paged on meanwhile: the same select then belongs to another device.
       if (el.dataset.devkind === mac) el.value = this._state.data?.clients?.find((c) => c.mac === mac)?.icon_kind ?? "";
       this._toast(fill(this._t.toastFailed, { error: err?.message ?? err }));
     }
