@@ -323,14 +323,11 @@ def async_update_unconnected_profile_issue(
 def async_remove_profile_issues(hass: HomeAssistant, entry_id: str) -> None:
     """The repairs that make no sense once an entry is removed.
 
-    Those about stuck devices stay, as they may still be true; restoring renews those of the
-    stored entries.
+    Those about gone previous profiles and stuck devices stay, as they may still be true and
+    nothing else names the device; restoring renews the stuck ones of the stored entries.
     """
     async_update_profile_overdue_issue(hass, entry_id, [])
     async_update_unconnected_profile_issue(hass, entry_id, [])
-    for domain, issue_id in list(ir.async_get(hass).issues):
-        if domain == DOMAIN and issue_id.startswith(f"{ISSUE_GONE}_{entry_id}_"):
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @callback

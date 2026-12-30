@@ -1216,7 +1216,7 @@ async def test_remove_restores_and_deletes_the_store(
     coordinator = await _started(hass, fake_client, entry)
     ip = _ip(coordinator)
     await _start(coordinator, mac=LAN)
-    # given up earlier: the repair makes no sense without the integration
+    # given up earlier: the device may still have the temporary profile, only this names it
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -1232,7 +1232,9 @@ async def test_remove_restores_and_deletes_the_store(
     assert ("profile", ip, "filtprof1") in _sent(fake_client)
     assert len(_sent(fake_client)) == 4
     assert f"fritzbox_network.profile_times.{entry.entry_id}" not in hass_storage
-    assert [i for i in ir.async_get(hass).issues if i[1].startswith("timed_profile")] == []
+    gone = f"timed_profile_gone_{entry.entry_id}_{OFFLINE}"
+    assert [i[1] for i in ir.async_get(hass).issues if i[1].startswith("timed_profile")] == [gone]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, gone).is_persistent
 
 
 @pytest.mark.parametrize("call", ["connect", "get_hosts", "set_filter_profile"])
