@@ -1705,7 +1705,21 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self._check_in_use()
             # what it is now: the caller may have waited for another request, and the profile
             # may have been changed in the box since the last poll
-            hosts, read = await self._async_read_hosts()
+            try:
+                hosts, read = await self._async_read_hosts()
+            except _FETCH_ERRORS as err:
+                running = self.profile_times.get(host.mac)
+                if running is not None and profile_id == running.previous:
+                    # going back is no error: it becomes due and is tried after the polls
+                    await self._async_end_profile_now(running)
+                    return
+                if isinstance(err, ACTION_ERRORS):
+                    raise
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="action_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
             shown = dict(hosts)
             self._apply_overrides(shown)
             host = shown.get(host.mac) or self.data.hosts.get(host.mac, host)

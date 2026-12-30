@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 from fritzconnection.core.exceptions import FritzActionError
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
@@ -1522,3 +1523,27 @@ async def test_back_now_without_a_time_is_dropped(hass, fake_client, entry):
     coordinator = await _setup(hass, entry, fake_client)
 
     assert await coordinator.async_end_profile_time(WLAN) == "dropped"
+
+
+@pytest.mark.parametrize("error", [OSError("box is away"), ET.ParseError("odd answer")])
+async def test_going_back_by_a_start_without_a_list_stays_due(hass, fake_client, entry, error):
+    coordinator = await _started(hass, fake_client, entry)
+    fake_client.get_hosts = _raising(error)
+
+    await _start(coordinator, "filtprof1")
+
+    assert len(_sent(fake_client)) == 1
+    assert coordinator.profile_time_pending(WLAN) is True
+
+
+@pytest.mark.parametrize("error", [ET.ParseError("odd"), ValueError("odd"), KeyError("odd")])
+async def test_an_odd_list_at_a_start_is_a_translated_error(hass, fake_client, entry, error):
+    coordinator = await _setup(hass, entry, fake_client)
+    fake_client.get_hosts = _raising(error)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _start(coordinator)
+
+    assert err.value.translation_key == "action_failed"
+    assert _sent(fake_client) == []
+    assert coordinator.profile_time(WLAN) is None
