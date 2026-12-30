@@ -848,7 +848,7 @@ async def _enable_ports(hass, entry):
     for entity_id in ("switch.fritz_network_port_udp_51820", "switch.fritz_network_port_tcp_5027"):
         registry.async_update_entity(entity_id, disabled_by=None)
     await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry.runtime_data
 
 
