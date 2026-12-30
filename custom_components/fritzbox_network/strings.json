@@ -713,6 +713,14 @@
       "title": "An internet block was not lifted automatically",
       "description": "The device {mac} had a timed internet block and is no longer listed by the box. Its address {ip} belongs to another device now, so it was left as it is. If the device is still blocked, allow its access in the FRITZ!Box."
     },
+    "timed_profile_stuck": {
+      "title": "A device may still have a temporary access profile",
+      "description": "The previous access profile of {names} could not be set while the integration was disabled or removed. It will not come back on its own. Choose the access profile the device should have in the FRITZ!Box; after that you can ignore this issue. If you had only disabled the integration and enable it again, it sets the previous profile at the end, as long as that profile still exists."
+    },
+    "timed_profile_unconnected": {
+      "title": "A previous access profile cannot be set at the moment",
+      "description": "The integration could not be started, for example because the FRITZ!Box did not answer or refused the login. These devices have a temporary access profile: {names}. As long as the integration is not running, the previous profile is not set at the end; it is set once the integration runs again. If you disable the integration before that, it will not come back on its own: choose the access profile in the FRITZ!Box."
+    },
     "timed_profile_overdue": {
       "title": "A previous access profile could not be set",
       "description": "The time of a temporary access profile is over, but the previous profile is not set yet: {names}. The integration keeps trying after every poll. Check that the box is reachable and the device is listed, or set the profile in the FRITZ!Box."

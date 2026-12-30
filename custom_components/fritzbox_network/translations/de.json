@@ -713,6 +713,14 @@
       "title": "Eine Internetsperre wurde nicht selbsttätig aufgehoben",
       "description": "Das Gerät {mac} hatte eine Zeitsperre und wird von der Box nicht mehr gelistet. Seine Adresse {ip} gehört jetzt einem anderen Gerät und wurde deshalb nicht angefasst. Falls das Gerät noch gesperrt ist, gib den Zugang in der FRITZ!Box frei."
     },
+    "timed_profile_stuck": {
+      "title": "Ein Gerät hat womöglich noch ein Zugangsprofil auf Zeit",
+      "description": "Das vorherige Zugangsprofil von {names} konnte beim Deaktivieren oder Entfernen der Integration nicht gesetzt werden. Es kommt nicht von allein zurück. Wähle in der FRITZ!Box das Zugangsprofil, das das Gerät haben soll; danach kannst du diesen Hinweis ignorieren. Hattest du die Integration nur deaktiviert und aktivierst sie wieder, setzt sie das vorherige Profil am Ende, sofern es dieses noch gibt."
+    },
+    "timed_profile_unconnected": {
+      "title": "Ein vorheriges Zugangsprofil kann gerade nicht gesetzt werden",
+      "description": "Die Integration konnte nicht gestartet werden, zum Beispiel weil die FRITZ!Box nicht geantwortet oder die Anmeldung abgelehnt hat. Diese Geräte haben ein Zugangsprofil auf Zeit: {names}. Solange die Integration nicht läuft, wird am Ende nicht das vorherige Profil gesetzt; das geschieht, sobald sie wieder läuft. Deaktivierst du die Integration vorher, kommt es nicht von allein zurück: Wähle das Zugangsprofil dann in der FRITZ!Box."
+    },
     "timed_profile_overdue": {
       "title": "Ein vorheriges Zugangsprofil konnte nicht gesetzt werden",
       "description": "Die Zeit eines Zugangsprofils auf Zeit ist abgelaufen, aber das vorherige Profil ist noch nicht gesetzt: {names}. Die Integration versucht es nach jeder Abfrage erneut. Prüfe, ob die Box erreichbar ist und das Gerät gelistet wird, oder stelle das Profil in der FRITZ!Box ein."

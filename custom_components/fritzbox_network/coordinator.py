@@ -117,7 +117,12 @@ from .timed_profile import (
     TimedProfile,
     async_create_gone_issue,
     async_delete_gone_issue,
+    async_delete_stuck_profile_issue,
+    async_note_stuck_profiles,
+    async_restore_all,
     async_update_profile_overdue_issue,
+    may_set_previous,
+    own_profiles,
 )
 from .utilization import UtilizationMonitor
 from .vendor import vendor_of
@@ -1615,7 +1620,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             async with self._access_lock:
                 self._check_address_is_own(host)
                 await self._async_call_by_ip(host, profile_id, self.client.set_filter_profile)
-                await self.profile_times.async_drop(host.mac)
+                await self._async_forget_time(host.mac)
                 async_delete_gone_issue(self.hass, self.config_entry.entry_id, host.mac)
                 self._async_update_profiles_issue()
                 await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
@@ -1635,6 +1640,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # a reload may come right after a start: the box gets the same time to list it
         for item in self.profile_times.all():
             self._note_profile_sent(item.mac)
+            # looked after again, after the integration was disabled
+            async_delete_stuck_profile_issue(self.hass, self.config_entry.entry_id, item.mac)
         # also those overdue already: no timer comes for them, and maybe no poll either
         self._async_update_profiles_issue()
 
@@ -1865,13 +1872,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             # unlisted, a guest, or the list may not show our own change yet
             if not listed or host.guest or not self._profile_list_current(item.mac):
                 return False
-            if listed == item.temporary:
-                if item.replaced:
+            if listed in own_profiles(item):
+                if listed == item.temporary and item.replaced:
                     await self.profile_times.async_put(replace(item, replaced=()))
                 return False
-            if listed in item.replaced:
-                return False
-        await self.profile_times.async_drop(item.mac)
+        await self._async_forget_time(item.mac)
         self._async_update_profiles_issue()
         self.async_update_listeners()
         return True
@@ -1885,29 +1890,45 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if item.until > now:
             item = replace(item, until=now)
             await self.profile_times.async_put(item)
-        # only to an address that is the device's now, only with the profiles of the box known, and
-        # not to a guest: it may come back from the guest network with the temporary profile
-        host = self.all_hosts.get(item.mac)
-        if (
-            listed_address(item.mac, self.all_hosts) is None
-            or host.guest
-            or not self.filter_profiles
-            or not host.filter_profile
-            # another one while our own change may not be listed yet: wait for a current list
-            or host.filter_profile not in (item.temporary, *item.replaced, item.previous)
-        ):
+        # another profile while our own change may not be listed yet: wait for a current list
+        if not may_set_previous(item, self.all_hosts, self.filter_profiles):
             self.async_update_listeners()
             return False
+        host = self.all_hosts[item.mac]
         try:
             await self._async_call_by_ip(host, item.previous, self.client.set_filter_profile)
         except (HomeAssistantError, *ACTION_ERRORS) as err:
             _LOGGER.debug("Setting the previous access profile of %s failed: %s", item.mac, err)
             self.async_update_listeners()
             return False
-        await self.profile_times.async_drop(item.mac)
+        await self._async_forget_time(item.mac)
         self._async_update_profiles_issue()
         await self._async_show_now(item.mac, "filter_profile", item.previous, refresh=False)
         return True
+
+    async def _async_forget_time(self, mac: str) -> None:
+        """The device is settled: its entry and the repair about being stuck go."""
+        await self.profile_times.async_drop(mac)
+        async_delete_stuck_profile_issue(self.hass, self.config_entry.entry_id, mac)
+
+    async def async_restore_profiles(self) -> None:
+        """Set all previous access profiles: the integration is being disabled."""
+
+        def _settled(mac: str) -> bool:
+            # the list is read anew: only our own change of just now may be missing from it
+            return time.monotonic() >= self._profile_sent.get(mac, (0, 0.0))[1]
+
+        async def _restore() -> None:
+            async with self._access_lock:
+                stored, known = self.profile_times.all(), dict(self._seen_profiles)
+                failed = await async_restore_all(
+                    self.hass, self.client, self.profile_times, known, _settled
+                )
+                async_note_stuck_profiles(
+                    self.hass, self.config_entry.entry_id, stored, failed, known
+                )
+
+        await self._async_shielded(_restore(), "restore_profiles")
 
     @callback
     def _async_update_profiles_issue(self) -> None:
@@ -1927,7 +1948,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
         async def _keep() -> None:
             async with self._access_lock:
-                await self.profile_times.async_drop(mac)
+                await self._async_forget_time(mac)
                 self._async_update_profiles_issue()
                 self.async_update_listeners()
 

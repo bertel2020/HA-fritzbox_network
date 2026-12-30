@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
 import logging
@@ -14,8 +14,10 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .api import FritzNetworkClient
 from .const import DOMAIN
-from .timed_block import OVERDUE_AFTER
+from .models import Host, profile_names
+from .timed_block import OVERDUE_AFTER, block_name, listed_address
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +25,8 @@ STORAGE_VERSION = 1
 
 ISSUE_OVERDUE = "timed_profile_overdue"
 ISSUE_GONE = "timed_profile_gone"
+ISSUE_STUCK = "timed_profile_stuck"
+ISSUE_UNCONNECTED = "timed_profile_unconnected"
 
 
 @dataclass(frozen=True)
@@ -173,6 +177,160 @@ class ProfileTimes:
 
     async def _async_save(self) -> None:
         await self._store.async_save({"times": [_as_dict(item) for item in self.all()]})
+
+
+def own_profiles(item: TimedProfile) -> tuple[str, ...]:
+    """The temporary profiles the device may have because of this time."""
+    return (item.temporary, *item.replaced)
+
+
+def may_set_previous(
+    item: TimedProfile, hosts: Mapping[str, Host], profiles: Mapping[str, str]
+) -> bool:
+    """Whether the previous profile may be written now.
+
+    Only to an address that is the device's now, only with the profiles of the box known, not to
+    a guest (it may come back from the guest network with the temporary profile) and not over a
+    profile somebody else chose.
+    """
+    if listed_address(item.mac, hosts) is None or not profiles:
+        return False
+    host = hosts[item.mac]
+    if host.guest or not host.filter_profile:
+        return False
+    return host.filter_profile in (*own_profiles(item), item.previous)
+
+
+async def async_restore_all(
+    hass: HomeAssistant,
+    client: FritzNetworkClient,
+    times: ProfileTimes,
+    known: dict[str, str] | None = None,
+    settled: Callable[[str], bool] = lambda mac: True,
+) -> list[TimedProfile]:
+    """Set all previous profiles because the integration goes: it is disabled or removed.
+
+    Returns the entries that could not be restored. They stay stored, apart from those whose
+    previous profile is deleted. An entry whose device shows a foreign profile is dropped without
+    writing, if ``settled`` says the list shows our last change. ``known`` gets the names of the
+    profiles of the box. Errors are only logged.
+    """
+    if not times.all():
+        return []
+    try:
+        hosts = {h.mac: h for h in await hass.async_add_executor_job(client.get_hosts)}
+        profiles = await hass.async_add_executor_job(client.get_filter_profiles)
+    except Exception as err:  # noqa: BLE001 - whatever it is: the box cannot be asked
+        _LOGGER.warning("The previous access profiles could not be set: %s", err)
+        return times.all()
+    if known is not None:
+        known.update(profiles)
+    failed: list[TimedProfile] = []
+    for item in times.all():
+        try:
+            if hosts and profiles and item.previous not in profiles:
+                failed.append(item)
+                await times.async_drop(item.mac)
+                continue
+            host = hosts.get(item.mac)
+            listed = host.filter_profile if host and not host.guest else None
+            if listed and listed not in (*own_profiles(item), item.previous) and settled(item.mac):
+                await times.async_drop(item.mac)
+            elif (
+                may_set_previous(item, hosts, profiles)
+                # the address may have gone to another device since the list was made
+                and await hass.async_add_executor_job(client.get_host_ip, item.mac) == host.ip
+            ):
+                await hass.async_add_executor_job(client.set_filter_profile, host.ip, item.previous)
+                await times.async_drop(item.mac)
+            else:
+                _LOGGER.warning("The previous access profile of %s could not be set", item.mac)
+                failed.append(item)
+        except Exception as err:  # noqa: BLE001 - one device must not stop the others
+            _LOGGER.warning("Setting the previous access profile of %s failed: %s", item.mac, err)
+            failed.append(item)
+    return failed
+
+
+@callback
+def async_note_stuck_profiles(
+    hass: HomeAssistant,
+    entry_id: str,
+    stored: list[TimedProfile],
+    failed: list[TimedProfile],
+    known: Mapping[str, str],
+) -> None:
+    """After restoring the ``stored`` entries: a repair for each that failed, none for the rest."""
+    for item in stored:
+        async_delete_stuck_profile_issue(hass, entry_id, item.mac)
+    for item in failed:
+        _async_create_stuck_issue(hass, entry_id, item, known)
+
+
+@callback
+def _async_create_stuck_issue(
+    hass: HomeAssistant, entry_id: str, item: TimedProfile, known: Mapping[str, str]
+) -> None:
+    """A repair for a temporary profile that stays because the integration is going.
+
+    Kept over restarts: no integration is left running that would raise it again.
+    """
+    name = block_name(hass, entry_id, item.mac)
+    if previous := profile_names(dict(known)).get(item.previous):
+        name = f"{name} ({previous})"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_STUCK}_{entry_id}_{item.mac}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_STUCK,
+        translation_placeholders={"names": name},
+    )
+
+
+@callback
+def async_delete_stuck_profile_issue(hass: HomeAssistant, entry_id: str, mac: str) -> None:
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_STUCK}_{entry_id}_{mac}")
+
+
+@callback
+def async_update_unconnected_profile_issue(
+    hass: HomeAssistant, entry_id: str, names: list[str]
+) -> None:
+    """A repair while times are open and the integration cannot be set up.
+
+    Kept over restarts: a disabled entry raises it no more.
+    """
+    issue_id = f"{ISSUE_UNCONNECTED}_{entry_id}"
+    if not names:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_UNCONNECTED,
+        translation_placeholders={"names": ", ".join(sorted(names, key=str.lower))},
+    )
+
+
+@callback
+def async_remove_profile_issues(hass: HomeAssistant, entry_id: str) -> None:
+    """The repairs that make no sense once an entry is removed.
+
+    Those about stuck devices stay, as they may still be true; restoring renews those of the
+    stored entries.
+    """
+    async_update_profile_overdue_issue(hass, entry_id, [])
+    async_update_unconnected_profile_issue(hass, entry_id, [])
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(f"{ISSUE_GONE}_{entry_id}_"):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @callback

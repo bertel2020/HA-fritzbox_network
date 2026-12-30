@@ -3,8 +3,10 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from fritzconnection.core.exceptions import FritzActionError
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
@@ -14,6 +16,7 @@ import requests
 
 from custom_components.fritzbox_network.const import DOMAIN
 from custom_components.fritzbox_network.models import profile_names
+from custom_components.fritzbox_network.timed_block import TimedBlock
 from custom_components.fritzbox_network.timed_profile import ProfileTimes, TimedProfile
 
 from .conftest import BOX, LAN, OFFLINE, WLAN
@@ -457,6 +460,7 @@ async def test_the_entry_survives_a_reload(hass, fake_client, entry, hass_storag
 
     assert entry.runtime_data is not coordinator
     assert entry.runtime_data.profile_time(WLAN) == running
+    assert len(_sent(fake_client)) == 1
 
 
 def test_profiles_with_the_same_name_get_the_id():
@@ -1027,3 +1031,305 @@ async def test_a_guest_with_the_temporary_profile_gets_no_write(hass, fake_clien
 
     assert len(_sent(fake_client)) == 1
     assert coordinator.profile_time(WLAN) is not None
+
+
+def _stuck(hass, entry, mac=WLAN):
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"timed_profile_stuck_{entry.entry_id}_{mac}")
+
+
+def _stored(hass_storage, entry):
+    data = hass_storage.get(f"fritzbox_network.profile_times.{entry.entry_id}")
+    return [item["mac"] for item in data["data"]["times"]] if data else []
+
+
+async def _disable(hass, entry):
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+
+async def _enable(hass, entry):
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+
+
+async def _remove(hass, entry):
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("listed", [TEST, "filtprof1"])
+async def test_disable_restores(hass, fake_client, entry, hass_storage, listed):
+    coordinator = await _started(hass, fake_client, entry)
+    ip = _ip(coordinator)
+    # "filtprof1": the list may not show the temporary profile yet, or not any more
+    _box_lists(fake_client, filter_profile=listed)
+
+    await _disable(hass, entry)
+
+    assert _sent(fake_client)[-1] == ("profile", ip, "filtprof1")
+    assert len(_sent(fake_client)) == 2
+    assert _stored(hass_storage, entry) == []
+    assert _stuck(hass, entry) is None
+
+
+async def test_disable_restores_from_a_replaced_profile(hass, fake_client, entry, hass_storage):
+    await _started(hass, fake_client, entry)
+    await _unanswered(entry.runtime_data, fake_client, "filtprof3")
+
+    await _disable(hass, entry)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert _stored(hass_storage, entry) == []
+
+
+async def test_disable_leaves_a_foreign_profile(hass, fake_client, entry, freezer, hass_storage):
+    coordinator = await _started(hass, fake_client, entry)
+    freezer.tick(timedelta(seconds=150))
+    assert coordinator.profile_time(WLAN) is not None
+    _box_lists(fake_client, filter_profile="filtprof3")
+
+    await _disable(hass, entry)
+
+    assert len(_sent(fake_client)) == 1
+    assert _stored(hass_storage, entry) == []
+    assert _stuck(hass, entry) is None
+
+
+async def test_disable_right_after_a_change_names_a_third_profile(
+    hass, fake_client, entry, hass_storage
+):
+    """It may be our own earlier profile, which the list still shows: nothing is given up."""
+    await _started(hass, fake_client, entry)
+    await _start(entry.runtime_data, "filtprof2")
+
+    await _disable(hass, entry)
+
+    assert len(_sent(fake_client)) == 2
+    assert _stored(hass_storage, entry) == [WLAN]
+    assert _stuck(hass, entry) is not None
+
+
+@pytest.mark.parametrize(
+    "why", ["unlisted", "contested", "guest", "moved", "refused", "no_hosts", "no_profiles"]
+)
+async def test_what_cannot_be_restored_is_named(hass, fake_client, entry, hass_storage, why):
+    coordinator = await _started(hass, fake_client, entry)
+    name = coordinator.all_hosts[WLAN].name
+    ip = _ip(coordinator)
+    if why == "unlisted":
+        fake_client.hosts = [h for h in fake_client.hosts if h.mac != WLAN]
+    elif why == "contested":
+        _box_lists(fake_client, LAN, ip=ip, active=True)
+    elif why == "guest":
+        _box_lists(fake_client, guest=True)
+    elif why == "moved":
+        fake_client.get_host_ip = lambda mac: "192.0.2.99"
+    elif why == "refused":
+        fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+    elif why == "no_hosts":
+        fake_client.hosts = []
+    else:
+        fake_client.profiles = {}
+
+    await _disable(hass, entry)
+
+    assert len(_sent(fake_client)) == 1
+    assert _stored(hass_storage, entry) == [WLAN]
+    issue = _stuck(hass, entry)
+    assert issue.is_persistent
+    # read at the setup: the name of the profile is known even if the box lists none now
+    assert issue.translation_placeholders == {"names": f"{name} (Standard)"}
+
+
+async def test_one_failing_restore_does_not_stop_the_others(hass, fake_client, entry, hass_storage):
+    await _started(hass, fake_client, entry)
+    await _start(entry.runtime_data, mac=LAN)
+    working = fake_client.get_host_ip
+
+    def _get(mac):
+        if mac == WLAN:
+            raise RuntimeError("odd answer")
+        return working(mac)
+
+    fake_client.get_host_ip = _get
+
+    await _disable(hass, entry)
+
+    assert _stored(hass_storage, entry) == [WLAN]
+    assert _stuck(hass, entry) is not None
+    assert _stuck(hass, entry, LAN) is None
+
+
+async def test_disable_with_a_deleted_previous_profile(hass, fake_client, entry, hass_storage):
+    await _started(hass, fake_client, entry)
+    del fake_client.profiles["filtprof1"]
+
+    await _disable(hass, entry)
+
+    assert len(_sent(fake_client)) == 1
+    assert _stored(hass_storage, entry) == []
+    assert _stuck(hass, entry) is not None
+
+    # the repair stays when the integration goes: nothing else tells about the device
+    await _remove(hass, entry)
+    assert _stuck(hass, entry) is not None
+
+
+@pytest.mark.parametrize("by", ["enable", "keep", "choice", "end"])
+async def test_the_stuck_repair_goes_with_what_settles_it(hass, fake_client, entry, freezer, by):
+    await _started(hass, fake_client, entry)
+    working = fake_client.set_filter_profile
+    fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+    await _disable(hass, entry)
+    assert _stuck(hass, entry) is not None
+    fake_client.set_filter_profile = working
+
+    # the integration looks after the entry again
+    await _enable(hass, entry)
+    assert _stuck(hass, entry) is None
+    if by == "enable":
+        return
+
+    # as left behind for a device whose entry is settled now
+    coordinator = entry.runtime_data
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"timed_profile_stuck_{entry.entry_id}_{WLAN}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="timed_profile_stuck",
+    )
+    if by == "keep":
+        await coordinator.async_keep_profile(WLAN)
+    elif by == "choice":
+        await coordinator.async_set_filter_profile(coordinator.data.hosts[WLAN], "filtprof3")
+    else:
+        assert await coordinator.async_end_profile_time(WLAN) is True
+
+    assert _stuck(hass, entry) is None
+
+
+async def test_remove_restores_and_deletes_the_store(
+    hass, fake_client, entry, freezer, hass_storage
+):
+    coordinator = await _started(hass, fake_client, entry)
+    ip = _ip(coordinator)
+    await _start(coordinator, mac=LAN)
+    # given up earlier: the repair makes no sense without the integration
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"timed_profile_gone_{entry.entry_id}_{OFFLINE}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="timed_profile_gone",
+    )
+
+    await _remove(hass, entry)
+
+    assert ("profile", ip, "filtprof1") in _sent(fake_client)
+    assert len(_sent(fake_client)) == 4
+    assert f"fritzbox_network.profile_times.{entry.entry_id}" not in hass_storage
+    assert [i for i in ir.async_get(hass).issues if i[1].startswith("timed_profile")] == []
+
+
+@pytest.mark.parametrize("call", ["connect", "get_hosts", "set_filter_profile"])
+async def test_what_cannot_be_restored_at_removal_is_named(
+    hass, fake_client, entry, hass_storage, call
+):
+    coordinator = await _started(hass, fake_client, entry)
+    name = coordinator.all_hosts[WLAN].name
+    setattr(fake_client, call, _raising(OSError("box is away")))
+
+    await _remove(hass, entry)
+
+    assert f"fritzbox_network.profile_times.{entry.entry_id}" not in hass_storage
+    issue = _stuck(hass, entry)
+    assert issue.is_persistent
+    # without the box the name of the profile is not known
+    previous = " (Standard)" if call == "set_filter_profile" else ""
+    assert issue.translation_placeholders == {"names": name + previous}
+
+
+@pytest.mark.parametrize("failing", ["blocks", "profiles"])
+async def test_blocks_and_profiles_do_not_stop_each_other_at_removal(
+    hass, fake_client, entry, failing
+):
+    coordinator = await _started(hass, fake_client, entry)
+    await coordinator.blocks.async_put(TimedBlock(LAN, _ip(coordinator, LAN), _later()))
+    fake_client.calls.clear()
+    target = "async_lift_all" if failing == "blocks" else "async_restore_all"
+
+    with patch(f"custom_components.fritzbox_network.{target}", side_effect=RuntimeError("odd")):
+        await _remove(hass, entry)
+
+    other = "profile" if failing == "blocks" else "internet"
+    assert [call[0] for call in fake_client.calls if call[0] in ("profile", "internet")] == [other]
+
+
+@pytest.mark.parametrize("call", ["connect", "get_hosts"])
+async def test_a_failed_setup_names_open_devices(hass, hass_storage, fake_client, entry, call):
+    item = {
+        "mac": WLAN,
+        "temporary": TEST,
+        "previous": "filtprof1",
+        "until": _later().isoformat(),
+    }
+    key = f"fritzbox_network.profile_times.{entry.entry_id}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"times": [item]}}
+    working = getattr(fake_client, call)
+    setattr(fake_client, call, _raising(OSError("box is away")))
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue = _issue(hass, entry, "timed_profile_unconnected")
+    assert issue.is_persistent
+    assert issue.translation_placeholders == {"names": WLAN}
+    assert _issue(hass, entry, "timed_block_unconnected") is None
+
+    setattr(fake_client, call, working)
+    await _disable(hass, entry)
+    await _enable(hass, entry)
+    assert _issue(hass, entry, "timed_profile_unconnected") is None
+
+
+async def test_removing_a_never_connected_entry_drops_the_unconnected_repair(
+    hass, hass_storage, fake_client, entry
+):
+    item = {
+        "mac": WLAN,
+        "temporary": TEST,
+        "previous": "filtprof1",
+        "until": _later().isoformat(),
+    }
+    key = f"fritzbox_network.profile_times.{entry.entry_id}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"times": [item]}}
+    fake_client.connect = _raising(OSError("box is away"))
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await _remove(hass, entry)
+
+    assert _issue(hass, entry, "timed_profile_unconnected") is None
+    assert _stuck(hass, entry) is not None
+
+
+async def test_a_restore_at_disable_settles_an_earlier_stuck_repair(hass, fake_client, entry):
+    await _started(hass, fake_client, entry)
+    # as left by an earlier disable whose entry was given up
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"timed_profile_stuck_{entry.entry_id}_{WLAN}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="timed_profile_stuck",
+    )
+
+    await _disable(hass, entry)
+
+    assert _stuck(hass, entry) is None
