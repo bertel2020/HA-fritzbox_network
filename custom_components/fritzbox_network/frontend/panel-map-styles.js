@@ -230,6 +230,122 @@ export const MAP_CSS = `
   }
   @media (prefers-reduced-motion: reduce) { .mapcard .nd, .mapcard .chev, .mapcard .dhead > svg.i, .mapcard .lk { transition: none; } .mapcard .lk[data-lit] path.flow { display: none; } }
 
+  /* the orbit: a stage from edge to edge, below it the drawer and the legend */
+  .mapcard .canvas.orbit { padding: 0 0 20px; }
+  .mapcard .canvas.orbit > .drawer, .mapcard .canvas.orbit > .legend { margin-left: 28px; margin-right: 28px; }
+  .mapcard .stage {
+    --sky-1: light-dark(color-mix(in srgb, var(--surface) 55%, var(--bg)), color-mix(in srgb, var(--accent) 4%, color-mix(in srgb, var(--surface) 80%, var(--bg))));
+    --sky-2: light-dark(color-mix(in srgb, var(--input-line) 27%, var(--bg)), color-mix(in srgb, #000 10%, var(--bg)));
+    --disk-1: light-dark(var(--surface), color-mix(in srgb, var(--accent) 7%, var(--surface)));
+    --disk-2: light-dark(color-mix(in srgb, var(--surface) 20%, var(--bg)), color-mix(in srgb, var(--accent) 3%, color-mix(in srgb, var(--surface) 60%, var(--bg))));
+    --disk-edge: light-dark(color-mix(in srgb, var(--input-line) 40%, var(--line)), color-mix(in srgb, var(--accent) 10%, var(--line)));
+    --disk-shadow: light-dark(#31475f, #000);
+    --disk-shadow-o: .2;
+    --ring: light-dark(color-mix(in srgb, var(--input-line) 45%, var(--line)), color-mix(in srgb, var(--accent) 5%, var(--line)));
+    --core-1: light-dark(var(--surface), color-mix(in srgb, var(--accent) 22%, var(--surface)));
+    --core-2: light-dark(color-mix(in srgb, var(--accent) 11%, var(--surface)), color-mix(in srgb, var(--accent) 8%, var(--bg)));
+    --halo-o: .2;
+    --tint: .14;
+    --node: light-dark(var(--surface), color-mix(in srgb, var(--accent) 3%, var(--surface)));
+    --node-shadow: light-dark(rgb(28 48 72 / 20%), rgb(0 0 0 / 50%));
+    position: relative; overflow: clip; background: radial-gradient(120% 130% at 50% 0, var(--sky-1), var(--sky-2)); border-bottom: 1px solid var(--line);
+  }
+  .mapcard #orbit { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+  .mapcard #orbit.zoomed { touch-action: none; }
+  .mapcard #orbit.drag { cursor: grabbing; }
+  .mapcard #orbit text { fill: var(--text); font-family: inherit; }
+  .mapcard #orbit :focus-visible { outline: none; }
+  .mapcard .fr { fill: none; stroke: var(--focus); stroke-width: 3; opacity: 0; }
+  .mapcard #orbit :focus-visible > .fr, .mapcard #orbit :focus-visible > .in > .fr, .mapcard .nd.hl > .fr { opacity: 1; }
+  .mapcard .disk { stroke: var(--disk-edge); stroke-width: 1; }
+  .mapcard .orb { fill: none; stroke: var(--ring); stroke-width: 1; }
+  .mapcard .rim { fill: none; }
+  .mapcard .arc { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; opacity: .75; }
+  .mapcard #orbit .sect { font-size: 12.5px; font-weight: 600; fill: var(--c); text-anchor: middle; }
+  .mapcard #orbit .sect tspan { fill: var(--muted); font-weight: 400; }
+  .mapcard .spoke { stroke: var(--c); stroke-width: 1.2; stroke-opacity: .19; }
+  .mapcard .tk path { fill: none; stroke: var(--c); stroke-linecap: round; }
+  .mapcard .tk .under { stroke-width: 9; opacity: .13; }
+  .mapcard .tk .line { stroke-width: 2.5; opacity: .8; }
+  .mapcard .tk.wlan .line { stroke-width: 3; stroke-dasharray: 1 7; }
+  .mapcard .tk.unknown .line { stroke-width: 3; stroke-dasharray: .1 12; }
+  .mapcard .tk .pulse { stroke-width: 5.5; stroke-dasharray: .1 119.9; animation: orbitpulse 3.4s linear infinite; }
+  .mapcard .tk.unknown .pulse { display: none; }
+  .mapcard .live path { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; }
+  .mapcard .live path.flow { stroke: var(--node); stroke-width: 2; stroke-dasharray: 4 26; animation: orbitflow .9s linear infinite; }
+  @keyframes orbitpulse { to { stroke-dashoffset: -120; } }
+  @keyframes orbitflow { to { stroke-dashoffset: -30; } }
+
+  .mapcard .gl { fill: none; stroke: var(--gc, var(--accent)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .mapcard #orbit .nd { --gc: var(--c); cursor: pointer; }
+  .mapcard #orbit .nd.weak { --c: var(--warn) !important; }
+  .mapcard #orbit .nd.blk { --c: var(--bad) !important; }
+  .mapcard .hit { fill: transparent; }
+  .mapcard #orbit .nd .disc { fill: var(--node); stroke: color-mix(in srgb, var(--c) 28%, var(--node)); stroke-width: 2.5; filter: drop-shadow(0 2px 3px var(--node-shadow)); }
+  .mapcard #orbit .nd.lan .disc { stroke: color-mix(in srgb, var(--c) 72%, var(--node)); stroke-width: 2; }
+  .mapcard .nd .fill { fill: color-mix(in srgb, var(--c) 9%, transparent); }
+  .mapcard .nd.weak .fill { fill: var(--warn-soft); }
+  .mapcard .nd.blk .fill { fill: var(--bad-soft); }
+  .mapcard .seg4 { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linecap: round; }
+  .mapcard .mark circle { fill: var(--c); stroke: var(--disk-1); stroke-width: 2; }
+  .mapcard .mark path { fill: none; stroke: var(--node); stroke-width: 1.8; stroke-linecap: round; }
+  .mapcard .nd .body { transition: transform .16s; }
+  .mapcard .nd:hover .body, .mapcard .nd[data-lit] .body { transform: scale(1.12); }
+  .mapcard .lb { font-size: 12px; font-weight: 500; text-anchor: middle; paint-order: stroke; stroke: var(--disk-1); stroke-width: 3px; stroke-linejoin: round; }
+  .mapcard #orbit .ex { font-size: 11.5px; font-weight: 600; fill: var(--c); }
+  .mapcard #orbit .ex.calm { font-weight: 400; fill: var(--muted); }
+
+  .mapcard .core { stroke: var(--accent); stroke-width: 1.6; }
+  .mapcard .g-track, .mapcard .g-val { fill: none; stroke: var(--ring); stroke-width: 4; stroke-linecap: round; }
+  .mapcard .g-val { stroke: var(--c); }
+  .mapcard .hb .cn { font-size: 12.5px; font-weight: 600; text-anchor: middle; }
+  .mapcard #orbit .hb .cs { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+  .mapcard g.net { display: inline; }
+  .mapcard g.net[role="button"] { cursor: pointer; }
+  .mapcard .capsule { fill: var(--node); stroke: var(--disk-edge); filter: drop-shadow(0 6px 12px var(--node-shadow)); }
+  .mapcard g.net[role="button"]:hover .capsule { stroke: var(--accent); }
+  .mapcard .net .st { fill: var(--ok); stroke: var(--node); stroke-width: 2; }
+  .mapcard .net .st.bad { fill: var(--bad); }
+  .mapcard .net .ti { font-size: 13px; font-weight: 600; }
+  .mapcard .net .ra { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .mapcard #orbit .net .ra tspan { fill: var(--muted); }
+  .mapcard #orbit .net .ra.bad { fill: var(--bad); }
+  .mapcard .net .sa { fill: var(--accent); opacity: .13; }
+  .mapcard .net .sl { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+
+  /* far away the names go and the symbols grow */
+  .mapcard .far .lb { opacity: 0; pointer-events: none; }
+  .mapcard .far .nd .body { transform: scale(1.32); }
+  .mapcard .far .nd:hover .body, .mapcard .far .nd[data-lit] .body { transform: scale(1.5); }
+  .mapcard .far .hb .in { transform: scale(1.4); }
+  .mapcard #orbit.far .sect:not(.snug) { font-size: 20px; }
+
+  /* what the filter leaves out, and what is not on the way pointed at */
+  .mapcard .fade { transition: opacity .16s; }
+  .mapcard .canvas:not([data-lit]) .stage .dim { opacity: .12; }
+  .mapcard .canvas:not([data-lit]) .stage .dim:focus-visible { opacity: 1; }
+  .mapcard .canvas[data-lit] .stage .fade:not([data-lit]) { opacity: .13; }
+  .mapcard .canvas[data-lit] .stage .disks { opacity: .8; }
+  .mapcard .canvas[data-lit] .stage .nd[data-lit] .lb { stroke-width: 8px; }
+  .mapcard .intro .nd { animation: orbitout .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
+  @keyframes orbitout { from { translate: var(--dx) var(--dy); opacity: 0; } }
+
+  .mapcard .zoom { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--input-line); border-radius: 11px; background: var(--surface); box-shadow: var(--lift); }
+  .mapcard .zoom button { display: grid; place-items: center; width: 40px; height: 40px; }
+  .mapcard .zoom button + button { border-top: 1px solid var(--line); }
+  .mapcard .zoom button:hover { background: var(--soft); }
+  .mapcard .zoom button:focus-visible { outline-offset: -4px; }
+  @media (pointer: coarse) { .mapcard .zoom button { width: 44px; height: 44px; } }
+  .mapcard .zhint { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; padding: 8px 14px; border-radius: 18px; background: var(--text); color: var(--surface); font-size: 13px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .mapcard .zhint.show { opacity: .94; }
+  .mapcard .legend svg { flex: none; width: 18px; height: 18px; fill: none; stroke-width: 2; stroke-linecap: round; }
+  @container map (max-width: 640px) { .mapcard .canvas.orbit > .drawer, .mapcard .canvas.orbit > .legend { margin-left: 10px; margin-right: 10px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .mapcard .tk .pulse, .mapcard .live path.flow { display: none; }
+    .mapcard .intro .nd { animation: none; }
+    .mapcard .fade, .mapcard .nd .body, .mapcard .zhint { transition: none; }
+  }
+
   /* the short info: outside the card, over everything */
   .maptip { position: fixed; z-index: 15; pointer-events: none; width: max-content; min-width: 200px; max-width: min(300px, calc(100vw - 16px)); padding: 12px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px var(--shadow-c); font-size: 12.5px; line-height: 1.4; }
   .maptip b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }

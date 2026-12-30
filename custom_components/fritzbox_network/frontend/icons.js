@@ -64,6 +64,9 @@ const PATHS = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   userPlus: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   unplug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4M3 3l18 18"/>',
   // the kinds of devices in the network map, one for each of KIND_IDS
   "k-home": '<path d="M3 11 12 3.500 21 11"/><path d="M5.500 9.500V20h13V9.500"/><path d="M12 17v-3.500M12 13.500l-2.500-2M12 15l2.500-2"/>',
@@ -104,6 +107,9 @@ const PATHS = {
 /** Filled icons (Material Design Icons) are drawn as a surface, not as a stroke. */
 const FILLED = new Set(["palette", "star"]);
 
+/** The strokes of an icon alone, to be drawn inside another svg. */
+export const iconPath = (name) => PATHS[name] ?? PATHS.help;
+
 export function ic(name) {
-  return `<svg class="${FILLED.has(name) ? "i fill" : "i"}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] ?? PATHS.help}</svg>`;
+  return `<svg class="${FILLED.has(name) ? "i fill" : "i"}" viewBox="0 0 24 24" aria-hidden="true">${iconPath(name)}</svg>`;
 }

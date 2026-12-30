@@ -408,6 +408,16 @@ const en = {
     hits: "{n} matches", hitsOne: "1 match",
     noHits: "no match",
     ages: { today: "Today", week: "This week", older: "Longer ago" },
+    orbit: {
+      label: "Devices in the network. The arrow keys change the device, Enter opens it.",
+      devices: "{n} devices", devicesOne: "1 device",
+      blocked: "blocked",
+      zoom: "Zoom", in: "Zoom in (+)", out: "Zoom out (-)", fit: "Show everything (0)",
+      hintMac: "Hold ⌘ and scroll to zoom", hint: "Hold Ctrl and scroll to zoom",
+      lan: "LAN, square",
+      signal: "The rim shows the signal; stronger ones are further in",
+      load: "Arc at the access point: load of the radio",
+    },
   },
   diag: {
     connection: "Connection",
@@ -2522,6 +2532,16 @@ const de = {
     hits: "{n} Treffer", hitsOne: "1 Treffer",
     noHits: "kein Treffer",
     ages: { today: "Heute", week: "Diese Woche", older: "Länger her" },
+    orbit: {
+      label: "Geräte im Netz. Die Pfeiltasten wechseln das Gerät, Eingabe öffnet es.",
+      devices: "{n} Geräte", devicesOne: "1 Gerät",
+      blocked: "gesperrt",
+      zoom: "Zoom", in: "Vergrößern (+)", out: "Verkleinern (-)", fit: "Alles anzeigen (0)",
+      hintMac: "⌘ halten und scrollen, um zu zoomen", hint: "Strg halten und scrollen, um zu zoomen",
+      lan: "LAN, eckig",
+      signal: "Ring zeigt die Signalstärke, weiter innen ist stärker",
+      load: "Bogen am Access Point: Auslastung des Funkmoduls",
+    },
   },
   diag: {
     connection: "Verbindung",

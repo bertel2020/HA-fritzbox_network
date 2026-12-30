@@ -119,7 +119,7 @@ function hubHtml(island, online, state, t, now) {
   const columns = cells <= 7 ? 1 : cells <= 14 ? 2 : cells <= 30 ? 3 : 4;
   const note = island.hidden ? fill(m.hidden, { n: island.hidden }) : island.shown ? "" : m.empty;
   return `<section class="hub${root ? " root" : node ? "" : " lost"}" data-key="${escapeHtml(island.key)}" data-node="${escapeHtml(island.key)}" data-up="${node && !root ? uplinkStyle(node) : ""}" style="--n:${cells};--w:${Math.max(300, columns * 222 + 18)}px${color ? `;--c:${color}` : ""}" aria-label="${escapeHtml(fillCount(m, "island", island.shown, { name }))}">
-    <div class="hh"${node ? ` tabindex="0" role="group" aria-label="${escapeHtml(tipText(null, node, t).join(", "))}"` : ""}><span class="disc">${ic(root ? "router" : node ? "ap" : "help")}</span><div class="ht"><h3>${escapeHtml(name)}</h3>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}${via ? `<span class="via">${via}</span>` : ""}</div>
+    <div class="hh"${node ? ` tabindex="0" role="group" data-k="${escapeHtml(`hub-${island.key}`)}" aria-label="${escapeHtml(tipText(null, node, t).join(", "))}"` : ""}><span class="disc">${ic(root ? "router" : node ? "ap" : "help")}</span><div class="ht"><h3>${escapeHtml(name)}</h3>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}${via ? `<span class="via">${via}</span>` : ""}</div>
       <div class="sum"><b>${online.length}</b>${escapeHtml(links || m.online)}</div></div>
     ${island.buses.length ? `<div class="run">${island.buses.map((bus) => groupHtml(island, bus, state, t, now)).join("")}</div>` : ""}
     ${note ? `<p class="hubnote">${escapeHtml(note)}</p>` : ""}</section>`;

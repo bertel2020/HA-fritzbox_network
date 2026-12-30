@@ -26,7 +26,7 @@ const NOTE = { size: 11.5, weight: 600 };
 const WIDE = { label: true, nr: 21, core: 58, cw: 26, strip: 15, r0: 128, dr: 78, step: 8, pad: 5, rim: 30, corridors: [] };
 
 // half the size of the internet capsule, and the space between two systems
-const CAPSULE = { width: 118, height: 33, gap: 30 };
+const CAPSULE = { width: 118, height: 33, gap: 30, beside: 14 };
 const BESIDE = 26;
 
 // below this width of the map the repeaters may also stand under the box
@@ -42,6 +42,9 @@ const FAR_CAPSULE = 1.55;
 const TRIES = 22;
 const MAX_RINGS = 7;
 const COARSE = 14;
+
+// how wide this is tells one font from another: a font that loads late breaks the names anew
+const PROBE = "Hamburgefonstiv 0123";
 
 const layouts = new Map();
 const arrangements = new Map();
@@ -290,7 +293,7 @@ export function layoutHub(hub, options) {
   const { fresh = false, ...rest } = options;
   const o = { ...WIDE, scale: 1, ...rest };
   const devices = [...hub.devices].sort((a, b) => (a.id < b.id ? -1 : 1));
-  const key = JSON.stringify([hub.id, o, devices.map((d) => [d.id, d.name])]);
+  const key = JSON.stringify([hub.id, o, o.label ? probe(o.measure) : 0, devices.map((d) => [d.id, d.name])]);
   const buses = devices.map(busOf).join();
   const known = layouts.get(key);
   if (known && (!fresh || known.buses === buses)) return known.layout;
@@ -315,6 +318,9 @@ export function layoutKey(hubs, width, scale = 1) {
   return JSON.stringify([width, scale, hubs.map((h) => [h.id, h.devices.map((d) => d.id).sort()])]);
 }
 
+/** The width of a few letters, for what is remembered about names. */
+const probe = (measure) => measure(PROBE, NAME.size, 500);
+
 /** The systems and the internet for one choice: how many repeaters stand left, and where the circle without a trunk goes. */
 function constellation(box, repeaters, lost, o, { vertical, left, below }) {
   const turn = (a) => (a + (vertical ? Math.PI / 2 : 0)) % TAU;
@@ -332,13 +338,15 @@ function constellation(box, repeaters, lost, o, { vertical, left, below }) {
   const sides = [[1, repeaters.filter((_, i) => i % 2 === 0 || i >= left * 2)], [-1, repeaters.filter((_, i) => i % 2 && i < left * 2)]];
   for (const [side, hubs] of sides) {
     const list = hubs.map((hub) => ({ hub, layout: hubLayout(hub, [turn(side > 0 ? Math.PI : 0)]) }));
+    // a trunk that bends does so beside the internet, not through it
+    const rim = !vertical && list.length > 1 ? Math.max(boxLayout.R, CAPSULE.width * o.capsule + CAPSULE.beside) : boxLayout.R;
     let at = -(list.reduce((sum, s) => sum + s.layout.R * 2, 0) + (list.length - 1) * BESIDE) / 2;
     for (const { hub, layout } of list) {
       // a single one stands exactly beside the box
       const v = list.length === 1 ? 0 : at + layout.R;
       at += layout.R * 2 + BESIDE;
-      const u = side * (boxLayout.R + gap + layout.R);
-      const [from, to] = [side * boxLayout.R, u - side * layout.R];
+      const u = side * (rim + gap + layout.R);
+      const [from, to] = [side * rim, u - side * layout.R];
       const bend = side * Math.max(gap * 0.55, Math.min(150, Math.abs(v) * 0.35));
       const trunk = `M${path(side * o.core, 0)} L${path(from, 0)} C${path(from + bend, 0)} ${path(to - bend, v)} ${path(to, v)} L${path(u - side * o.core, v)}`;
       const [x, y] = point(u, v);
@@ -392,8 +400,8 @@ function bestOf(box, repeaters, lost, o) {
 export function arrange(hubs, { width, height, measure, scale = 1 }) {
   if (!hubs.length) return { pos: [], net: { x: 0, y: 0, w: CAPSULE.width * 2, h: CAPSULE.height * 2, scale: 1, trunk: null }, bounds: [-134, -49, 134, 53], vertical: false, height: MIN_HEIGHT };
   const key = layoutKey(hubs, width, scale);
-  // a new name needs new lines, a new height another choice
-  const detail = JSON.stringify([height, hubs.map((h) => h.devices.map((d) => [d.id, d.name]).sort((a, b) => (a[0] < b[0] ? -1 : 1)))]);
+  // a new name or font needs new lines, a new height another choice
+  const detail = JSON.stringify([height, probe(measure), hubs.map((h) => h.devices.map((d) => [d.id, d.name]).sort((a, b) => (a[0] < b[0] ? -1 : 1)))]);
   let entry = arrangements.get(key);
   if (entry?.detail !== detail) {
     const [box, ...others] = hubs;

@@ -6,6 +6,7 @@ import { ic } from "./icons.js";
 import { mapModel } from "./map-model.js";
 import { LINK_COLORS, renderLayers } from "./panel-map-layers.js";
 import { deviceButton } from "./panel-map-node.js";
+import { orbitLegend, renderOrbit } from "./panel-map-orbit.js";
 import { calendarDaysSince } from "./panel-network.js";
 
 export { nodeLabel, tipHtml, tipText } from "./panel-map-node.js";
@@ -92,11 +93,16 @@ function legendHtml(data, t) {
 export function renderMap(state, t, now, shown) {
   const m = t.map;
   const model = mapModel(state.data, shown);
+  const orbit = state.mapKind === "orbit";
+  // the orbit has every device and only dims what the filter leaves out
+  const view = orbit
+    ? renderOrbit(mapModel(state.data, state.data?.clients ?? []), new Set(shown.map((c) => c.id)), state, t, now)
+    : renderLayers(model, state, t, now);
   return `<div class="card mapcard" role="region" aria-label="${escapeHtml(m.title)}">
     <div class="maphead"><h2>${escapeHtml(m.title)}</h2>
-      ${denseSwitch(state, t)}
+      ${orbit ? "" : denseSwitch(state, t)}
       <button class="btn sm aslist" data-view="list" data-k="aslist">${escapeHtml(m.asList)}</button></div>
-    <div class="mapbox"><div class="canvas${state.mapDense ? " dense" : ""}" id="mapcanvas">${renderLayers(model, state, t, now)}
+    <div class="mapbox"><div class="canvas${orbit ? " orbit" : state.mapDense ? " dense" : ""}" id="mapcanvas">${view}
       ${offlineHtml(state, model.offline, t, now)}
-      ${legendHtml(state.data, t)}</div></div></div>`;
+      ${orbit ? orbitLegend(state.data, t) : legendHtml(state.data, t)}</div></div></div>`;
 }

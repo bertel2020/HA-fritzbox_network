@@ -12,6 +12,8 @@ const cleanup = await import(`${base}panel-cleanup.js`);
 const filter = await import(`${base}panel-filter.js`);
 const panel = await import(`${base}fritzbox-network-panel.js`);
 const map = await import(`${base}panel-map.js`);
+const orbitView = await import(`${base}panel-map-orbit.js`);
+const model = await import(`${base}map-model.js`);
 const mapMethods = await import(`${base}panel-map-methods.js`);
 const { MAP_CSS } = await import(`${base}panel-map-styles.js`);
 const shared = await import(`${base}shared.js`);
@@ -662,7 +664,7 @@ test("the short info of a box or repeater names channel, load and address, also 
   assert.deepEqual(map.tipText(null, mapData.nodes[2], t, NOW, -75), ["Garden", t.map.upUnknown]);
   // no click target, but reached with Tab and read out
   const html = map.renderMap({ ...mapState, data: { ...mapData, nodes: [box] } }, t, NOW, mapData.clients);
-  assert.match(html, /<div class="hh" tabindex="0" role="group" aria-label="Box, WLAN 2,4 GHz: Kanal 6, 12 % Auslastung, [^"]*192\.0\.2\.1">/);
+  assert.match(html, /<div class="hh" tabindex="0" role="group" data-k="hub-aa" aria-label="Box, WLAN 2,4 GHz: Kanal 6, 12 % Auslastung, [^"]*192\.0\.2\.1">/);
   assert.doesNotMatch(html, /class="nd[^>]* title=/);
   const evil = map.tipHtml({ ...mapData.clients[0], name: "<img>", ip: "<img>" }, { name: "<img>" }, t, NOW, -75);
   assert.doesNotMatch(evil, /<img/);
@@ -741,6 +743,162 @@ test("a new reading leaves the short info open with the new values, or takes it 
   assert.equal(tip.hidden, false);
   assert.match(tip.innerHTML, /-66 dBm/);
   redraw(["000000000011"]);
+  p._syncMapHover();
+  assert.equal(tip.hidden, true);
+});
+
+const everyone = new Set(mapData.clients.map((c) => c.id));
+const drawOrbit = (extra = {}, matching = everyone, data = mapData) =>
+  orbitView.renderOrbit(model.mapModel(data, data.clients), matching, { ...mapState, data, orbit: { width: 1000, view: null }, ...extra }, t, NOW);
+
+test("the orbit keeps zoom and place through a new drawing", () => {
+  const html = drawOrbit({ orbit: { width: 1000, view: { k: 1.5, x: 10, y: 20 } } });
+  assert.match(html, /id="world" transform="translate\(10 20\) scale\(1\.5\)"/);
+  assert.match(html, /<svg id="orbit" class="zoomed"/);
+});
+
+test("the orbit dims what the filter leaves out", () => {
+  const html = drawOrbit({}, new Set(["000000000011"]));
+  assert.match(html, /class="nd[^"]*\bdim\b[^"]*" data-dev="000000000013"/);
+  assert.doesNotMatch(html, /class="nd[^"]*\bdim\b[^"]*" data-dev="000000000011"/);
+  assert.doesNotMatch(drawOrbit(), /\bdim\b/);
+});
+
+test("the orbit has every online device once, as a button, and no click target on box and repeaters", () => {
+  const html = drawOrbit();
+  const devices = [...html.matchAll(/<g class="nd[^"]*" data-dev="(\d+)" data-key="\1" role="button" tabindex="0" aria-label="[^"]+"/g)].map((m) => m[1]);
+  assert.deepEqual(devices.sort(), ["000000000011", "000000000013", "000000000014", "000000000016"]);
+  assert.match(html, /data-node="bb"[^>]*><g class="hb fade" tabindex="0" role="group" data-k="hub-bb" aria-label="Repeater, Anbindung: WLAN 5 GHz, -58 dBm, 1 Gerät">/);
+  for (const key of ["in", "out", "fit"]) assert.match(html, new RegExp(`<button type="button" data-zoom="${key}"`));
+  // the state in words under the name, short enough for the room it has
+  assert.match(html, /class="ex"[^>]*>-78 dBm</);
+  assert.match(html, /class="ex"[^>]*>gesperrt</);
+  // three lines: to the internet, a dotted one to the repeater without a known link
+  assert.deepEqual([...html.matchAll(/class="tk fade (\w+)" data-key="(\w+)"/g)].map((m) => m.slice(1).join()), ["lan,internet", "wlan,bb", "unknown,cc"]);
+});
+
+test("the orbit masks names and says what a screen reader needs", () => {
+  const data = { ...mapData, nodes: [{ ...mapData.nodes[0], name: '<b>"x"' }], clients: [{ ...mapData.clients[0], name: '<img src="x">', id: '1"2' }] };
+  const html = drawOrbit({}, everyone, data);
+  assert.doesNotMatch(html, /<img|<b>|"1"2"/);
+});
+
+test("the devices without an access point are a circle without a line, and without a box there is none at all", () => {
+  const lost = { ...mapData, clients: [...mapData.clients, { ...mapData.clients[0], id: "lost", ap_mac: "gone" }] };
+  const html = drawOrbit({}, everyone, lost);
+  assert.match(html, /data-hub="none" role="group" aria-label="Nicht zugeordnet"/);
+  assert.doesNotMatch(html, /data-tk="none"/);
+  assert.match(html, /data-node="none"[^>]*><g class="hb fade"><g/);
+  const none = drawOrbit({}, everyone, { ...mapData, nodes: [] });
+  assert.doesNotMatch(none, /data-tk=/);
+  assert.match(drawOrbit({}, everyone, { nodes: [], clients: [] }), /id="world"/);
+});
+
+test("the internet in the orbit leads to its page only where the box tells something", () => {
+  assert.doesNotMatch(drawOrbit(), /data-act="internet"/);
+  const up = drawOrbit({}, everyone, { ...mapData, internet: { connected: true, throughput: { down: 38200, up: 4100 }, samples: [[0, 1, 2], [60, 3, 1]] } });
+  assert.match(up, /<g class="net fade" data-key="internet" data-act="internet" data-k="internet" role="button" tabindex="0" aria-label="Internet, verbunden, 38.2 Mbit\/s/);
+  assert.match(up, /class="sl"/);
+  const down = drawOrbit({}, everyone, { ...mapData, internet: { connected: false } });
+  assert.match(down, /class="ra bad"[^>]*>getrennt</);
+});
+
+test("the map draws the orbit when it is chosen, with the drawer and its own legend", () => {
+  const state = { ...mapState, mapKind: "orbit", orbit: { width: 1000, view: null } };
+  const html = map.renderMap(state, t, NOW, [mapData.clients[0]]);
+  assert.match(html, /class="canvas orbit" id="mapcanvas"><div class="stage" data-key="orbit"/);
+  assert.match(html, /class="nd[^"]*\bdim\b[^"]*" data-dev="000000000013"/);
+  assert.match(html, /data-act="map-offline"/);
+  assert.match(html, /LAN, eckig/);
+  assert.doesNotMatch(html, /data-act="map-dense"/);
+});
+
+test("the way to the internet goes over the repeater and the box", () => {
+  const state = { ...mapState, orbit: { width: 1000, view: null } };
+  orbitView.renderOrbit(model.mapModel(mapData, mapData.clients), everyone, state, t, NOW);
+  const way = orbitView.orbitWay(state, "000000000014");
+  assert.deepEqual([[...way.devices], [...way.hubs], [...way.trunks]], [["000000000014"], ["bb", "aa"], ["internet", "bb"]]);
+  assert.equal(way.live.match(/class="flow"/g).length, 3);
+  assert.match(way.live, /--c:var\(--bad\)/);
+  const hub = orbitView.orbitWay(state, "aa");
+  assert.deepEqual([...hub.devices].sort(), ["000000000011", "000000000013", "000000000016"]);
+  assert.equal(orbitView.orbitWay(state, "gone"), null);
+});
+
+test("zooming keeps the point under the pointer and stays within its limits", () => {
+  const layout = { bounds: [-500, -400, 500, 400], height: 800 };
+  const fit = orbitView.fitView(layout, 1000);
+  assert.deepEqual(fit, { k: 1, x: 500, y: 400 });
+  const near = orbitView.zoomView(fit, 1.5, 700, 300, layout, 1000);
+  const under = (v) => [(700 - v.x) / v.k, (300 - v.y) / v.k].map((n) => Math.round(n * 1e6) / 1e6);
+  assert.deepEqual(under(near), under(fit));
+  assert.equal(orbitView.zoomView(fit, 100, 0, 0, layout, 1000).k, 3);
+  assert.equal(orbitView.zoomView(fit, 0.01, 0, 0, layout, 1000).k, 0.35);
+  const away = orbitView.clampView({ k: 1, x: 9000, y: -9000 }, layout, 1000);
+  assert.deepEqual([away.x, away.y], [1360, -260]);
+});
+
+test("the arrow keys go through the orbit by direction", () => {
+  const places = new Map([["right", [100, 10]], ["far", [300, 0]], ["up", [10, -100]], ["down", [-20, 90]]]);
+  assert.equal(orbitView.nextPlace([0, 0], places, "ArrowRight"), "right");
+  assert.equal(orbitView.nextPlace([0, 0], places, "ArrowUp"), "up");
+  assert.equal(orbitView.nextPlace([0, 0], places, "ArrowDown"), "down");
+  assert.equal(orbitView.nextPlace([0, 0], places, "ArrowLeft"), null);
+  assert.equal(orbitView.nextPlace([0, 0], places, "Enter"), null);
+});
+
+test("a scrollbar does not take the zoom away, another width does", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  const view = { k: 2, x: 0, y: 0 };
+  const body = { clientWidth: 1002 };
+  p._state = { orbit: { width: 0, view: null } };
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => body } });
+  assert.equal(p._measureOrbit(), true);
+  assert.equal(p._state.orbit.width, 1000);
+  p._state.orbit.view = view;
+  body.clientWidth = 987;
+  assert.equal(p._measureOrbit(), false);
+  body.clientWidth = 0;
+  assert.equal(p._measureOrbit(), false);
+  assert.equal(p._state.orbit.view, view);
+  body.clientWidth = 702;
+  assert.equal(p._measureOrbit(), true);
+  assert.deepEqual([p._state.orbit.width, p._state.orbit.view], [700, null]);
+});
+
+test("two quick steps of the zoom glide from what is on show to both together", () => {
+  const p = Object.create(panel.FritzboxNetworkPanel.prototype);
+  p._state = { ...mapState, tab: "net", sel: null, mapKind: "orbit", orbit: { width: 1000, view: null, layout: { bounds: [-500, -400, 500, 400], height: 800, pos: [], net: { x: 0, y: 0 } } } };
+  Object.defineProperty(p, "shadowRoot", { value: { querySelector: () => null } });
+  const drawn = [];
+  p._drawOrbitView = function (view, gliding) { drawn.push(view.k); this._orbitDrawn = gliding ? view : null; };
+  const frames = new Map();
+  let id = 0;
+  globalThis.requestAnimationFrame = (f) => (frames.set(++id, f), id);
+  globalThis.cancelAnimationFrame = (n) => frames.delete(n);
+  try {
+    p._zoomMap(1.35, undefined, undefined, 220);
+    p._zoomMap(1.35, undefined, undefined, 220);
+    for (const now of [0, 110, 220]) {
+      const [[key, frame]] = frames;
+      frames.delete(key);
+      frame(now);
+    }
+    assert.equal(drawn[0], 1);
+    assert.ok(drawn[1] > 1 && drawn[1] < drawn[2]);
+    assert.ok(Math.abs(drawn[2] - 1.35 ** 2) < 1e-9);
+    assert.equal(frames.size, 0);
+  } finally {
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  }
+});
+
+test("a device that is gone with the last reading takes its short info with it", () => {
+  const { p, tip, tiles } = mapPanel(["000000000013"]);
+  p._onMapHover({ type: "pointerover", pointerType: "mouse", clientX: 1, clientY: 1, target: tiles()[0] });
+  assert.equal(tip.hidden, false);
+  p._state.data = { ...mapData, clients: [] };
   p._syncMapHover();
   assert.equal(tip.hidden, true);
 });

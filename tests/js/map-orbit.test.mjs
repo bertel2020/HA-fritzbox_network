@@ -220,3 +220,45 @@ test("another device, access point or width is a new layout, and so is a new nam
   const node = arrange(renamed, 900).pos[0].layout.nodes.find((n) => n.id === renamed[0].devices[0].id);
   assert.deepEqual(node.label.lines, ["Neuer Name"]);
 });
+
+/** Points along the trunk of a repeater, curves included. */
+function pointsOf(d) {
+  const out = [];
+  let at = [0, 0];
+  for (const [, command, rest] of d.matchAll(/([MLC])([^MLC]*)/g)) {
+    const n = rest.trim().split(/\s+/).map(Number);
+    const from = at;
+    at = n.slice(-2);
+    for (let i = 0; i <= 40; i++) {
+      const s = i / 40, r = 1 - s;
+      if (command === "M") out.push(at);
+      else if (command === "L") out.push([0, 1].map((k) => from[k] * r + at[k] * s));
+      else out.push([0, 1].map((k) => from[k] * r ** 3 + 3 * n[k] * r * r * s + 3 * n[k + 2] * r * s * s + at[k] * s ** 3));
+    }
+  }
+  return out;
+}
+
+test("no trunk to a repeater runs through the internet, also when the box has no device of its own", () => {
+  for (const repeaters of [2, 3, 4, 5, 7])
+    for (const own of [0, 1, 6])
+      for (const width of [700, 900, 1400, 2200])
+        for (const scale of [0.9, 1, 1.3]) {
+          const hubs = sample(repeaters * 8, repeaters);
+          const [box, ...others] = hubs;
+          others.forEach((h, i) => h.devices.push(...box.devices.splice(own, i === others.length - 1 ? Infinity : 4)));
+          const { pos, net } = arrange(hubs, width, { measure: scaled(scale), scale });
+          for (const p of pos.slice(1))
+            for (const [x, y] of pointsOf(p.trunk))
+              assert.ok(Math.abs(x) > net.w / 2 + 5 || Math.abs(y - net.y) > net.h / 2 + 5, `${p.hub.id}, ${repeaters} repeaters, ${own} at the box, ${width} px, scale ${scale}: ${x} ${y}`);
+          assert.equal(pos.length, repeaters + 1);
+        }
+});
+
+test("names are broken anew once the font has loaded", () => {
+  const hubs = sample(36, 1, (i) => `Philips TV Schlafzimmer ${i}`);
+  const lines = (measure) => arrange(hubs, 1000, { measure }).pos.flatMap((p) => p.layout.nodes.map((n) => n.label.lines));
+  const fallback = lines(scaled(0.8));
+  assert.notDeepEqual(lines(scaled(1.2)), fallback);
+  assert.deepEqual(lines(scaled(0.8)), fallback);
+});

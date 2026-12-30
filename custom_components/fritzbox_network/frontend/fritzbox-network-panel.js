@@ -531,6 +531,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       hl: null,
       // the map: the offline drawer (null: as the filter and the search say), compact, closed and unfolded lines
       mapOffline: null,
+      mapKind: "layers", // or "orbit"
+      // the orbit: its width, and the part of it on show as {k, x, y}, null for everything
+      orbit: { width: 0, view: null },
       mapDense: rememberedMapDense(),
       mapClosed: new Set(),
       mapMore: new Set(),
@@ -672,6 +675,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       this._syncCompact();
       this._drawLinks();
+      this._orbitResized();
       this._placeFilterMenu();
       this._phoneResized();
       this._addressResized();
@@ -2114,6 +2118,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._placeFilterMenu();
     this._set("meta", renderMeta(state, t, shown.length));
     this._set("groupbar", renderGroupBar(state, t, this._hass));
+    if (this._onOrbit()) this._measureOrbit();
     this._set("body", map ? renderMap(state, t, now, shown) : state.group === "flat" ? renderTable(state, t, now, shown) : renderGroups(state, t, now));
     this._drawLinks();
   }
@@ -2147,6 +2152,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     if (state.view !== "map" || state.sel || state.tab !== "net") return;
     drawLinks(this.shadowRoot);
+    this._bindOrbit(this.shadowRoot);
     this._syncMapHover();
   }
 
@@ -2706,7 +2712,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         return;
       }
     }
-    if (event.key?.startsWith("Arrow") && this._onMapKey(event)) return;
+    if (/^(Arrow.*|[-+=0 ]|Enter)$/.test(event.key ?? "") && this._onMapKey(event)) return;
     if (target.getAttribute?.("role") === "tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const list = target.closest?.('[role="tablist"]');
       const next = list && tabKeyTarget([...list.querySelectorAll('[role="tab"]')], target, event.key);
@@ -3140,6 +3146,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       else state.closed.add(ds.ap);
     } else if (ds.dev) {
       return this._openDevice(ds.dev);
+    } else if (ds.zoom) {
+      return ds.zoom === "fit" ? this._fitMap() : this._zoomMap(ds.zoom === "in" ? 1.35 : 1 / 1.35, undefined, undefined, 220);
     } else if (ds.act === "map-offline") {
       state.mapOffline = !offlineOpen(state);
     } else if (ds.act === "map-dense") {
