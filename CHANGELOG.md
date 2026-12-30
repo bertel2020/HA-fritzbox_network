@@ -6,12 +6,26 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Netzkarte**
+  - Neben der Ansicht „Ebenen“ gibt es „Orbit“: Die FRITZ!Box und jeder Repeater sind Kreise mit ihren Geräten auf Ringen, stärkeres Signal weiter innen; mit Zoom und Verschieben, am Handy mit einem Reiter je Access Point und Liste darunter.
+  - Jedes Gerät trägt ein Symbol für seinen Typ, erraten aus Name, Hostname und Hersteller.
+  - Administratoren wählen das Symbol auf der Geräteseite selbst; die Wahl wird in Home Assistant gespeichert und gilt für alle Browser.
+  - Überfahren oder Fokus zeigt eine Kurzinfo und hebt den Weg bis zum Internet hervor; die Pfeiltasten gehen von Gerät zu Gerät.
+  - Offline-Geräte stehen eingeklappt in einer Leiste unter der Karte, nach „Heute“, „Diese Woche“ und „Länger her“ sortiert.
+  - In „Ebenen“ lassen sich die Gruppen je Verbindungsart einklappen, und „Karten | Kompakt“ wählt die Größe der Kacheln.
 - **Geräteseite im Panel**
   - MAC- und IP-Adresse lassen sich mit einem Klick kopieren.
   - „Weboberfläche öffnen“ führt bei einem Gerät, das online ist, zu dessen Seite.
 - **Firmware-Update der Netzwerkgeräte**
   - Meldet die Box ein Update für ein Gerät, zeigt dessen Seite „Firmware-Update verfügbar“.
   - Der neue Filter „Firmware-Update“ listet alle diese Geräte.
+
+### Geändert
+
+- **Panel: UI-Kosmetik**
+  - Netzkarte „Ebenen“ neu gestaltet: Internet mit Zustand, Raten und Verlauf, darunter Box und Repeater, die Geräte als Kacheln an ihrer Leitung mit Kanal und Auslastung.
+  - Die Farbe der Karte steht für die Verbindungsart (LAN, 5 GHz, 2,4 GHz, unbekannt), Gelb und Rot nur noch für schwach und gesperrt.
+  - „Namen ausblenden“ entfällt.
 
 ### Behoben
 

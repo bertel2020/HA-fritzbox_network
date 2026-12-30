@@ -6,12 +6,26 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- **Network map**
+  - Next to the "Layers" view there is "Orbit": the FRITZ!Box and every repeater are circles with their devices on rings, stronger signals further in; with zoom and moving, on a phone with a tab per access point and a list below.
+  - Every device has an icon for its kind, guessed from name, hostname and vendor.
+  - Administrators choose the icon themselves on the device page; the choice is stored in Home Assistant and applies to all browsers.
+  - Pointing at or focusing something shows a short info and highlights the way to the internet; the arrow keys go from device to device.
+  - Offline devices are collapsed into a bar below the map, sorted into "Today", "This week" and "Longer ago".
+  - In "Layers" the groups per kind of link can be collapsed, and "Cards | Compact" chooses the size of the tiles.
 - **Device page in the panel**
   - MAC and IP address can be copied with one click.
   - "Open web page" leads to the page of a device that is online.
 - **Firmware updates of network devices**
   - When the box reports an update for a device, its page shows "Firmware update available".
   - The new filter "Firmware update" lists all these devices.
+
+### Changed
+
+- **Panel: UI polish**
+  - New design of the "Layers" network map: internet with state, rates and their course, below it box and repeaters, the devices as tiles on their line with channel and load.
+  - Colour in the map stands for the kind of link (LAN, 5 GHz, 2.4 GHz, unknown), yellow and red only for weak and blocked.
+  - "Hide names" is gone.
 
 ### Fixed
 
