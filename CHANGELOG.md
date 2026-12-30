@@ -2,6 +2,22 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- **Geräteseite im Panel**
+  - MAC- und IP-Adresse lassen sich mit einem Klick kopieren.
+  - „Weboberfläche öffnen“ führt bei einem Gerät, das online ist, zu dessen Seite.
+- **Firmware-Update der Netzwerkgeräte**
+  - Meldet die Box ein Update für ein Gerät, zeigt dessen Seite „Firmware-Update verfügbar“.
+  - Der neue Filter „Firmware-Update“ listet alle diese Geräte.
+
+### Behoben
+
+- **Anmeldung**
+  - „Neu anmelden“ erscheint erst, wenn die Box die Anmeldung dreimal hintereinander abgelehnt hat, nicht mehr nach einem einzelnen Fehler.
+
 ## 1.32.0 – 2026-12-29
 
 ### Neu

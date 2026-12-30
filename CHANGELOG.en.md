@@ -2,6 +2,22 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- **Device page in the panel**
+  - MAC and IP address can be copied with one click.
+  - "Open web page" leads to the page of a device that is online.
+- **Firmware updates of network devices**
+  - When the box reports an update for a device, its page shows "Firmware update available".
+  - The new filter "Firmware update" lists all these devices.
+
+### Fixed
+
+- **Login**
+  - "Re-authenticate" appears only once the box has refused the login three times in a row, no longer after a single error.
+
 ## 1.32.0 – 2026-12-29
 
 ### New

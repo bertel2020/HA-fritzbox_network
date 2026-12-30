@@ -1246,6 +1246,9 @@ export const PANEL_CSS = `
   .chead .stat .sdot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .copybtn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted); flex: none; }
   .copybtn svg.i { width: 16px; height: 16px; }
+  dd .copybtn { vertical-align: middle; margin-left: 4px; }
+  .weblink { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--accent); }
+  .weblink svg.i { width: 14px; height: 14px; }
   .copybtn:hover { background: var(--accent-soft); color: var(--accent-hover); }
   .label.lq { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .label.lq .chip { text-transform: none; letter-spacing: 0; }

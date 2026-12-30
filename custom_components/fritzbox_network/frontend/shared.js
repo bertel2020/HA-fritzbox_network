@@ -268,6 +268,7 @@ export const PANEL_FILTERS = [
   "new",
   "stale",
   "unassigned",
+  "update",
 ];
 
 const DAY = 86400000;
@@ -306,6 +307,8 @@ export function panelMatches(client, filter, now = Date.now(), threshold = WEAK_
       return client.new === true;
     case "stale":
       return !client.online && (daysSince(client.last_online, now) ?? -1) >= STALE_DAYS;
+    case "update":
+      return Boolean(client.update_available);
     case "unassigned":
       return !client.ap_mac && client.node !== "box";
     default:

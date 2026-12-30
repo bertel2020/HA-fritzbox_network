@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+globalThis.HTMLElement = class {};
+
+const base = "../../custom_components/fritzbox_network/frontend/";
+const device = await import(`${base}panel-device.js`);
+const shared = await import(`${base}shared.js`);
+const texts = await import(`${base}texts.js`);
+
+const t = texts.panelTexts("de");
+const client = { mac: "02:00:00:00:00:04", id: "020000000004", name: "nas", ip: "192.168.178.31", online: true };
+const page = (over = {}) =>
+  device.renderDevice({ ...client, ...over }, { t, now: 0, data: { clients: [], can_write: true }, hass: { states: {} }, threshold: -75 });
+
+test("MAC and IP address can be copied", () => {
+  const html = page();
+  assert.match(html, /data-act="copy-value" data-value="02:00:00:00:00:04"/);
+  assert.match(html, /data-act="copy-value" data-value="192\.168\.178\.31"/);
+  assert.doesNotMatch(page({ ip: null }), /data-value="192/);
+});
+
+test("the web page of an online device opens in a new tab", () => {
+  assert.match(page(), /<a [^>]*href="http:\/\/192\.168\.178\.31" target="_blank" rel="noopener noreferrer"[^>]*>Weboberfläche öffnen/);
+  assert.match(page({ web_url: "https://nas.fritz.box/ui" }), /href="https:\/\/nas\.fritz\.box\/ui"/);
+  assert.doesNotMatch(page({ online: false }), /Weboberfläche öffnen/);
+  assert.doesNotMatch(page({ ip: null }), /Weboberfläche öffnen/);
+  assert.doesNotMatch(page({ ip: "<x>" }), /Weboberfläche öffnen/);
+});
+
+test("a device with a firmware update says so", () => {
+  assert.match(page({ update_available: true }), /class="chip warn">Firmware-Update verfügbar</);
+  assert.doesNotMatch(page(), /Firmware-Update verfügbar/);
+});
+
+test("the devices with a firmware update can be filtered", () => {
+  assert.ok(shared.PANEL_FILTERS.includes("update"));
+  assert.equal(shared.panelMatches({ update_available: true }, "update"), true);
+  assert.equal(shared.panelMatches({}, "update"), false);
+  assert.equal(t.filters.update, "Firmware-Update");
+  assert.equal(texts.panelTexts("en").filters.update, "Firmware update");
+});

@@ -60,7 +60,11 @@ from .const import (
     options_reload_signal,
     vpn_identifier,
 )
-from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .coordinator import (
+    FritzNetworkConfigEntry,
+    FritzNetworkCoordinator,
+    login_refused_for_good,
+)
 from .history import DeviceHistory
 from .known_devices import KnownDevices
 from .latency import LatencyMonitor
@@ -192,7 +196,9 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     try:
         serial, can_write = await hass.async_add_executor_job(_connect)
     except (FritzAuthorizationError, FritzSecurityError) as err:
-        raise ConfigEntryAuthFailed(str(err)) from err
+        if login_refused_for_good(hass, entry.entry_id):
+            raise ConfigEntryAuthFailed(str(err)) from err
+        raise ConfigEntryNotReady(f"The FRITZ!Box refused the login: {err}") from err
     except (FritzConnectionException, OSError) as err:
         raise ConfigEntryNotReady(
             f"Connection to the FRITZ!Box {entry.data[CONF_HOST]} failed: {err}"

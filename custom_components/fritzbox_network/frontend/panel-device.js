@@ -253,14 +253,15 @@ export function renderDevice(client, ctx) {
     client.new ? `<span class="chip info">${escapeHtml(t.filters.new)}</span>` : "",
     client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : "",
     blockMark(client, t, now, ctx.timeZone, { long: true }),
+    client.update_available ? `<span class="chip warn">${escapeHtml(t.updateChip)}</span>` : "",
     weak ? `<span class="chip warn">${escapeHtml(fill(t.weakChip, { dbm: client.signal_dbm }))}</span>` : "",
     client.private_mac ? `<span class="chip">${escapeHtml(t.privateMac)}</span>` : "",
     client.vpn ? `<span class="chip">${escapeHtml(t.vpn)}</span>` : "",
   ].join("");
 
   const master = [
-    [t.mac, `<span class="mono">${escapeHtml(client.mac)}</span>`],
-    [t.ip, `<span class="mono">${escapeHtml(client.ip ?? t.unknown)}</span>${ipBadge(ctx.ip, client, t)}`],
+    [t.mac, `<span class="mono">${escapeHtml(client.mac)}</span>${copyButton(client.mac, t)}`],
+    [t.ip, `<span class="mono">${escapeHtml(client.ip ?? t.unknown)}</span>${client.ip ? copyButton(client.ip, t) : ""}${ipBadge(ctx.ip, client, t)}${webLink(client, t)}`],
     client.old?.length
       ? [t.olderIps, client.old.map((o) => `<span class="mono">${escapeHtml(o.ip)}</span>${o.last_used ? ` <span class="muted">${escapeHtml(fill(t.olderUsed, { when: whenAt(new Date(o.last_used * 1000).toISOString(), now, t, ctx.language) }))}</span>` : ""}`).join("<br>")]
       : null,
@@ -290,6 +291,20 @@ export function renderDevice(client, ctx) {
         ${notes.length ? noteHtml(t.hintLabel, ...notes) : ""}</section>
       ${entitiesCard(client, { t, hass, enabling, ents: ctx.ents })}
     </div>`;
+}
+
+function copyButton(value, t) {
+  const label = escapeHtml(`${t.inet.copy}: ${value}`);
+  return `<button class="copybtn" data-act="copy-value" data-value="${escapeHtml(value)}" data-k="copy-${escapeHtml(value)}" title="${label}" aria-label="${label}">${ic("copy")}</button>`;
+}
+
+/** The web page of the device: the address the box names for it, else its IP address. */
+function webLink(client, t) {
+  if (!client.online) return "";
+  const url = client.web_url || (client.ip && isIpv4(client.ip) ? `http://${client.ip}` : "");
+  return url
+    ? ` <a class="weblink" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(url)}">${escapeHtml(t.openWeb)}${ic("external")}</a>`
+    : "";
 }
 
 /** "fixed" or "automatic" next to the address, once the box has said; nothing before or where it does not. */

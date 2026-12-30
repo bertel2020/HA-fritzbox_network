@@ -482,6 +482,8 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "ssid": link.ssid if link else None,
                 "port": host.port,
                 "speed": host.speed,
+                "update_available": host.update_available,
+                "web_url": host.web_url,
                 "vpn": host.vpn,
                 "wan_access": host.wan_access,
                 "blocked_until": until.isoformat()

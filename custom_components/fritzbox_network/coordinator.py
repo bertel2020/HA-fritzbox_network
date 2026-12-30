@@ -29,6 +29,7 @@ from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 import requests
 
 from .addresses import AddressNotes
@@ -126,6 +127,24 @@ _FETCH_ERRORS = (FritzConnectionException, OSError, ET.ParseError, ValueError, K
 _COUNTER_WRAP = 2**32
 # a rate beyond this (kbit/s) is a counter that jumped, not traffic
 _MAX_RATE_KBIT = 10_000_000
+
+
+# a single refusal happens, for one right after the box restarted: only this many in a row
+# make Home Assistant ask the user to sign in again
+AUTH_ATTEMPTS = 3
+# outlives the coordinator, so the count holds over retries of the setup
+_REFUSALS: HassKey[dict[str, int]] = HassKey(f"{DOMAIN}_refused_logins")
+
+
+def login_refused_for_good(hass: HomeAssistant, entry_id: str) -> bool:
+    """Count a refused login; True once it was refused too often in a row."""
+    refusals = hass.data.setdefault(_REFUSALS, {})
+    refusals[entry_id] = refusals.get(entry_id, 0) + 1
+    return refusals[entry_id] >= AUTH_ATTEMPTS
+
+
+def login_accepted(hass: HomeAssistant, entry_id: str) -> None:
+    hass.data.get(_REFUSALS, {}).pop(entry_id, None)
 
 
 class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
@@ -750,7 +769,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 self._fetch
             )
         except (FritzAuthorizationError, FritzSecurityError) as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            self._register_failure()
+            if login_refused_for_good(self.hass, self.config_entry.entry_id):
+                raise ConfigEntryAuthFailed(str(err)) from err
+            raise UpdateFailed(f"The FRITZ!Box refused the login: {err}") from err
         except _FETCH_ERRORS as err:
             self._register_failure()
             raise UpdateFailed(f"Error talking to the FRITZ!Box: {err}") from err
@@ -759,6 +781,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.slowest_fetch_seconds = max(self.slowest_fetch_seconds, self.last_fetch_seconds)
         _LOGGER.debug("Poll took %.2f s for %d hosts", self.last_fetch_seconds, len(hosts))
         self._reset_failures()
+        login_accepted(self.hass, self.config_entry.entry_id)
         self.last_success = dt_util.utcnow()
         if routes is not None and (self.data is None or routes is not self.data.routes):
             # a read of this poll (the other answers are the routes known): counted here, in the

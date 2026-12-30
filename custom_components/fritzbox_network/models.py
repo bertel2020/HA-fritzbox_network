@@ -94,6 +94,8 @@ class Host:
     device_class: str | None = None
     filter_profile: str | None = None
     name_writeable: bool | None = None
+    update_available: bool = False
+    web_url: str | None = None
 
     @property
     def is_ethernet(self) -> bool:
@@ -506,6 +508,11 @@ def _writeable(value: str | None) -> bool | None:
     return None if value is None else value == "1"
 
 
+def _web_url(value: str | None) -> str | None:
+    """The web page of a device: the panel links to it, so nothing but http and https."""
+    return value if value and value.lower().startswith(("http://", "https://")) else None
+
+
 def parse_hosts(xml: str | bytes) -> list[Host]:
     """Parse the XML behind ``X_AVM-DE_GetHostListPath``."""
     if isinstance(xml, str):
@@ -544,6 +551,8 @@ def parse_hosts(xml: str | bytes) -> list[Host]:
                 device_class=_text(item, "X_AVM-DE_DeviceClass"),
                 filter_profile=_text(item, "X_AVM-DE_FilterProfileID"),
                 name_writeable=_writeable(_text(item, "X_AVM-DE_FriendlyNameIsWriteable")),
+                update_available=_flag(item, "X_AVM-DE_UpdateAvailable"),
+                web_url=_web_url(_text(item, "X_AVM-DE_URL")),
             )
         )
     return hosts
