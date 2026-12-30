@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Jedes Gerät trägt ein Symbol für seinen Typ, erraten aus Name, Hostname und Hersteller.
   - Administratoren wählen das Symbol auf der Geräteseite selbst; die Wahl wird in Home Assistant gespeichert und gilt für alle Browser.
   - Überfahren oder Fokus zeigt eine Kurzinfo und hebt den Weg bis zum Internet hervor; die Pfeiltasten gehen von Gerät zu Gerät.
+  - Läuft ein Zugangsprofil auf Zeit, nennt es die Kurzinfo; steht das Zurückstellen aus, sagt es auch die Kachel.
   - Offline-Geräte stehen eingeklappt in einer Leiste unter der Karte, nach „Heute“, „Diese Woche“ und „Länger her“ sortiert.
   - In „Ebenen“ lassen sich die Gruppen je Verbindungsart einklappen, und „Karten | Kompakt“ wählt die Größe der Kacheln.
 - **Datenvolumen zurücksetzen** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))

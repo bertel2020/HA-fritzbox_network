@@ -11,6 +11,7 @@ All notable changes to this integration are recorded here.
   - Every device has an icon for its kind, guessed from name, hostname and vendor.
   - Administrators choose the icon themselves on the device page; the choice is stored in Home Assistant and applies to all browsers.
   - Pointing at or focusing something shows a short info and highlights the way to the internet; the arrow keys go from device to device.
+  - While an access profile for a while is running, the short info names it; if going back is pending, the tile says so too.
   - Offline devices are collapsed into a bar below the map, sorted into "Today", "This week" and "Longer ago".
   - In "Layers" the groups per kind of link can be collapsed, and "Cards | Compact" chooses the size of the tiles.
 - **Reset the data volume** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
