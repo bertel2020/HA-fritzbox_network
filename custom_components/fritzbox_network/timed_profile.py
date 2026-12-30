@@ -364,6 +364,7 @@ def async_create_gone_issue(
     mac: str,
     name: str,
     profile: str,
+    temporary: str,
     had: tuple[str, ...],
 ) -> None:
     """A repair for a time given up because the previous profile was deleted in the box.
@@ -380,19 +381,21 @@ def async_create_gone_issue(
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_GONE,
         translation_placeholders={"name": name, "profile": profile},
-        data={"mac": mac, "had": ",".join(had)},
+        data={"mac": mac, "temporary": temporary, "had": ",".join(had)},
     )
 
 
 @callback
-def async_delete_chosen_gone_issues(
+def chosen_gone_issues(
     hass: HomeAssistant,
     entry_id: str,
     hosts: Mapping[str, Host],
     settled: Callable[[str], bool],
-) -> None:
-    """Take away the repairs about a gone previous profile of devices that got another one in the
-    box meanwhile. ``settled`` says whether the list can be trusted for a device."""
+) -> list[tuple[str, str]]:
+    """The repairs about a gone previous profile of devices that got another one in the box
+    meanwhile, each with the temporary profile of then. ``settled`` says whether the list can be
+    trusted for a device."""
+    found = []
     prefix = f"{ISSUE_GONE}_{entry_id}_"
     for (domain, issue_id), issue in list(ir.async_get(hass).issues.items()):
         if domain != DOMAIN or not issue_id.startswith(prefix) or not issue.data:
@@ -402,7 +405,8 @@ def async_delete_chosen_gone_issues(
         if host is None or host.guest or not host.filter_profile or not settled(mac):
             continue
         if host.filter_profile not in str(issue.data.get("had")).split(","):
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+            found.append((issue_id, str(issue.data.get("temporary"))))
+    return found
 
 
 @callback

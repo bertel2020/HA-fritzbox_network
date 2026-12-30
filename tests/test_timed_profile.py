@@ -243,7 +243,9 @@ async def test_a_second_start_keeps_the_original_profile(hass, fake_client, entr
     until = _later(2)
     await _start(coordinator, "filtprof3", until)
 
-    assert coordinator.profile_time(WLAN) == TimedProfile(WLAN, "filtprof3", "filtprof1", until)
+    # the list does not show the change yet, so the one before it stays ours
+    kept = TimedProfile(WLAN, "filtprof3", "filtprof1", until, (TEST,))
+    assert coordinator.profile_time(WLAN) == kept
     assert [call[2] for call in _sent(fake_client)] == [TEST, "filtprof3"]
 
 
@@ -1113,7 +1115,7 @@ async def test_disable_leaves_a_foreign_profile(hass, fake_client, entry, freeze
 async def test_disable_right_after_a_change_names_a_third_profile(
     hass, fake_client, entry, hass_storage
 ):
-    """It may be our own earlier profile, which the list still shows: nothing is given up."""
+    """A third profile right after a change: nothing is given up."""
     await _started(hass, fake_client, entry)
     await _start(entry.runtime_data, "filtprof2")
     _box_lists(fake_client, filter_profile="filtprof3")
@@ -1137,6 +1139,53 @@ async def test_right_after_a_change_the_older_temporary_profile_is_ours(
 
     assert _sent(fake_client)[-1][2] == "filtprof1"
     assert _stuck(hass, entry) is None
+
+
+async def test_more_time_right_after_a_change_keeps_the_older_profile_ours(
+    hass, fake_client, entry, hass_storage
+):
+    await _started(hass, fake_client, entry)
+    await _start(entry.runtime_data, "filtprof2")
+    # "+30 min": the list still shows the profile from before the change
+    await _start(entry.runtime_data, "filtprof2", _later(2))
+
+    assert entry.runtime_data.profile_time(WLAN).replaced == (TEST,)
+    await _disable(hass, entry)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert _stuck(hass, entry) is None
+
+
+async def test_both_profiles_deleted_is_not_a_choice_in_the_box(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    # the box moves the device to its default profile; the cached list is older than that
+    del fake_client.profiles["filtprof1"]
+    del fake_client.profiles[TEST]
+    _box_lists(fake_client, filter_profile="filtprof2")
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN) is None
+    assert _gone_issue(hass, entry) is not None
+    await _poll(hass, coordinator, freezer)
+    assert _gone_issue(hass, entry) is not None
+
+
+async def test_the_gone_repair_stays_when_the_box_takes_the_temporary_profile_away(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _started(hass, fake_client, entry)
+    del fake_client.profiles["filtprof1"]
+    coordinator.filter_profiles = dict(fake_client.profiles)
+    await _poll(hass, coordinator, freezer)
+    assert _gone_issue(hass, entry) is not None
+
+    del fake_client.profiles[TEST]
+    _box_lists(fake_client, filter_profile="filtprof2")
+    await _poll(hass, coordinator, freezer)
+
+    assert _gone_issue(hass, entry) is not None
 
 
 async def test_removal_leaves_a_foreign_profile(hass, fake_client, entry, hass_storage):

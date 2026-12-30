@@ -24,7 +24,7 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
 )
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -116,12 +116,12 @@ from .timed_profile import (
     ProfileTimes,
     TimedProfile,
     async_create_gone_issue,
-    async_delete_chosen_gone_issues,
     async_delete_gone_issue,
     async_delete_stuck_profile_issue,
     async_note_stuck_profiles,
     async_restore_all,
     async_update_profile_overdue_issue,
+    chosen_gone_issues,
     may_set_previous,
     own_profiles,
 )
@@ -1636,9 +1636,21 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             # a running time changes the profile itself
             return self.profile_times.get(mac) is None and self._profile_list_current(mac)
 
-        async_delete_chosen_gone_issues(
-            self.hass, self.config_entry.entry_id, self.all_hosts, _settled
-        )
+        entry_id = self.config_entry.entry_id
+        if chosen := chosen_gone_issues(self.hass, entry_id, self.all_hosts, _settled):
+            self.config_entry.async_create_task(
+                self.hass,
+                self._async_delete_gone_issues(chosen),
+                f"{DOMAIN}_chosen_gone_issues",
+            )
+
+    async def _async_delete_gone_issues(self, chosen: list[tuple[str, str]]) -> None:
+        # a box that deleted the temporary profile moved the device itself: nobody chose
+        if (found := await self._async_read_profiles()) is None:
+            return
+        for issue_id, temporary in chosen:
+            if temporary in found:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     async def async_set_priority(self, host: Host, enabled: bool) -> None:
         await self._async_set_by_ip(host, "priority", enabled, self.client.set_priority)
@@ -1803,7 +1815,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 running is None or not running.replaced or running.temporary == profile_id
             )
             if listed:
-                item = replace(item, replaced=())
+                # host shows what was just asked for too: only the box list confirms it
+                raw = hosts.get(host.mac)
+                confirmed = raw is not None and raw.filter_profile == profile_id
+                if confirmed and self._profile_list_current(host.mac, read):
+                    item = replace(item, replaced=())
             # stored first: a profile the box has but nobody remembers would never go back
             await self.profile_times.async_put(item)
             self._async_update_profiles_issue()
@@ -1966,6 +1982,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             listed = None
         # somebody chose another one in the box: nothing is missed, whatever became of the previous
         chosen = listed is not None and listed not in (*own_profiles(item), item.previous)
+        if chosen:
+            # not if the temporary one is deleted: then the box itself moved the device. The list
+            # of the profiles is read only now and then, so ask anew
+            found = await self._async_read_profiles()
+            chosen = found is None or item.temporary in found
         if not chosen and await self._async_profile_deleted(item.previous):
             async_create_gone_issue(
                 self.hass,
@@ -1973,6 +1994,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 item.mac,
                 host.name if host else block_name(self.hass, self.config_entry.entry_id, item.mac),
                 profile_names(self._seen_profiles).get(item.previous, item.previous),
+                item.temporary,
                 (*own_profiles(item), *filter(None, [host.filter_profile if host else None])),
             )
         elif not chosen:
