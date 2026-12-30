@@ -414,7 +414,7 @@ The **network map** shows the internet at the top, the FRITZ!Box below as a wide
 
 **Setting the radio channel.** In an opened band, pick a channel or switch on **Choose automatically** to let the box decide. **Apply** asks first, **Discard** drops the choice. Devices on that band lose the connection for a moment. On channels with a radar check (marked with ○) 5 GHz sends only after about 1 minute, in the weather radar range after up to 10 minutes; the confirmation says so. The card reports success once the box reports the new channel back. If the box does not confirm it, asks for an extra confirmation, or a change or search is already running, the panel says so; every change is sent only once.
 
-**New search.** The button at the top of the card has the box search the Wi-Fi environment anew, after a confirmation. All Wi-Fi connections are interrupted for about a minute. If you are connected over this Wi-Fi, the panel reloads afterwards.
+**New search.** The button at the top of the card has the box search the Wi-Fi environment anew, after a confirmation. The search briefly interrupts all Wi-Fi connections and takes about a minute. If you are connected over this Wi-Fi, the panel reloads afterwards.
 
 **When nothing is offered.** Setting and searching need the right "FRITZ!Box settings" for the box user of the integration. Neither is offered when
 

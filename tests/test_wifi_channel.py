@@ -8,7 +8,7 @@ import pytest
 from custom_components.fritzbox_network.wifi_channel import FIELD, channel_form, with_channel
 
 FORM = {
-    "airslot": "1",
+    "airslot": "2",
     "autopowerlevel": "1",
     "bandActive24ghz": "on",
     "bandActive5ghz": "on",
@@ -30,7 +30,7 @@ def band(mode):
         "active": True,
         "useable": True,
         "disabledSettings": False,
-        "airSlot": 1,
+        "airSlot": 2,
         "currentChannel": 0,
         "currentWlanMode": mode,
     }
@@ -165,3 +165,48 @@ def test_a_strange_value_anywhere_never_raises(strange):
         fields, reason = channel_form(changed(path, copy.deepcopy(strange)))
         assert (fields is None) != (reason is None)
         json.dumps(fields)
+
+
+@pytest.mark.parametrize(
+    ("path", "field"),
+    [(("coexist",), "coexist"), (("bandSteering",), "bandsteering"), (("auto1213",), "use1213")],
+)
+def test_a_checked_box_is_sent_as_on(path, field):
+    node = {"on": True, "disabled": False}
+    fields, reason = channel_form(changed(path, node))
+    assert reason is None and fields[field] == "on"
+    fields, reason = channel_form(changed(path, {**node, "on": False}))
+    assert reason is None and fields[field] == "off"
+
+
+@pytest.mark.parametrize("name", ["coexist", "bandSteering", "auto1213"])
+@pytest.mark.parametrize("node", [{}, {"on": None}, {"on": 1}, {"on": "false"}, "on", True, [], 0])
+def test_a_check_box_without_a_clear_value_is_not_guessed(name, node):
+    assert channel_form(changed((name,), node)) == (None, "unsupported")
+
+
+def test_a_missing_coexist_is_not_sent_as_off():
+    assert channel_form(changed(("coexist",), ...)) == (None, "unsupported")
+
+
+def test_disabled_band_steering_needs_no_value():
+    fields, reason = channel_form(changed(("bandSteering",), {"disabled": True}))
+    assert reason is None and "bandsteering" not in fields
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "reason"),
+    [
+        (("isWdsRepeater",), True, "repeater"),
+        (("isAdopted",), True, "repeater"),
+        (("channelSelectMode",), "auto", "auto_mode"),
+        (("5ghz", "active"), False, "band_off"),
+        (("24ghz", "disabledSettings"), True, "band_off"),
+    ],
+)
+def test_a_useful_reason_comes_before_missing_values(path, value, reason):
+    page = changed(path, value)
+    page["data"]["powerLevel"] = {"current": ""}
+    page["data"]["24ghz"]["currentWlanMode"] = ""
+    del page["data"]["coexist"]
+    assert channel_form(page) == (None, reason)

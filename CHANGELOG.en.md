@@ -26,7 +26,7 @@ All notable changes to this integration are recorded here.
   - Opened: a channel chart with the time of the box's last search, the networks nearby, the load of the last 10 minutes and the way to the web interface of the FRITZ!Box.
   - Set the radio channel: in an opened band, choose a fixed channel or leave the choice to the box again; every change is confirmed first, and devices on that band lose the connection for a moment.
   - On radar channels 5 GHz stays silent for about 1 minute, in the weather radar range for up to 10 minutes; the confirmation says so.
-  - "New search" has the box search the environment anew; all Wi-Fi connections are interrupted for about a minute.
+  - "New search" has the box search the environment anew; all Wi-Fi connections are briefly interrupted, and the search takes about a minute.
   - Setting and searching need a box user of the integration that may change settings. Neither is offered when the box chooses the channel settings fully automatically (choose "Adjust radio channel settings" there), a radio band is switched off, the box works as a repeater, or it has only one band or 6 GHz.
   - When the Wi-Fi check reports a busy radio of the box, "View channel" leads to its band. The panel search finds the card too.
 

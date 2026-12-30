@@ -1823,13 +1823,20 @@ async def _channel_action(
     connection.send_result(msg["id"], {})
 
 
+def _no_bool(value: Any) -> Any:
+    """true and false are ints to Python, but no channel."""
+    if isinstance(value, bool):
+        raise vol.Invalid("expected int")
+    return value
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WLAN_CHANNEL_COMMAND,
         vol.Required("entry_id"): str,
         vol.Required("band"): vol.In(["2_4ghz", "5ghz"]),
         # 0: the box chooses
-        vol.Required("channel"): vol.All(int, vol.Range(min=0, max=196)),
+        vol.Required("channel"): vol.All(_no_bool, int, vol.Range(min=0, max=196)),
     }
 )
 @websocket_api.require_admin

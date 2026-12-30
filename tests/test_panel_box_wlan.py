@@ -297,6 +297,8 @@ async def test_the_channel_commands_need_the_right_to_change_settings(
         {"band": "5ghz", "channel": -1},
         {"band": "5ghz", "channel": 197},
         {"band": "5ghz", "channel": "36"},
+        {"band": "5ghz", "channel": True},
+        {"band": "5ghz", "channel": False},
     ],
 )
 async def test_a_channel_needs_a_known_band_and_number(

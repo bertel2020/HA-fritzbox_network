@@ -73,7 +73,7 @@ from .models import (
     port_rule_key,
 )
 from .wifi_channel import BOX_BANDS, FIELD, channel_form, with_channel
-from .wifi_environment import parse_environment
+from .wifi_environment import FINISHED as SEARCH_FINISHED, parse_environment
 from .wifi_qr import security_of, wifi_qr_png
 
 _LOGGER = logging.getLogger(__name__)
@@ -261,6 +261,16 @@ def web_login_response(challenge: str, password: str, *, allow_md5: bool = True)
         raise PermissionError("the box asks for the old login although its firmware knows the new")
     digest = hashlib.md5(f"{challenge}-{password}".encode("utf-16-le")).hexdigest()  # noqa: S324
     return f"{challenge}-{digest}"
+
+
+def _refuse_while_searching(answer: Any) -> None:
+    """Raise ChannelError("busy") while the box still searches; no "scanstate" means it does not.
+
+    The search runs on in the box long after start_wifi_scan has returned.
+    """
+    data = answer["data"]
+    if "scanstate" in data and data["scanstate"] not in SEARCH_FINISHED:
+        raise ChannelError("busy")
 
 
 def parse_utilization(page: Any) -> dict[str, int] | None:
@@ -1673,6 +1683,7 @@ class FritzNetworkClient:
         with self._one_channel_write():
             with self._lock:
                 answer, fields = self._read_channel_form()
+                _refuse_while_searching(answer)
                 node = answer["data"].get(BOX_BANDS.get(band))
                 listed = node.get("channels") if node else None
                 offered = {
@@ -1692,7 +1703,8 @@ class FritzNetworkClient:
         The search runs on in the box after this returns.
         """
         with self._one_channel_write(), self._lock:
-            _answer, fields = self._read_channel_form()
+            answer, fields = self._read_channel_form()
+            _refuse_while_searching(answer)
             answer = self._post_channel_form(fields, "refresh")
             data = answer.get("data") if answer else None
             # what the box answers a search it takes; whether it also hands out a new session

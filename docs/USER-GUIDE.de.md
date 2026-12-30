@@ -414,7 +414,7 @@ Die **Netzkarte** zeigt oben das Internet, darunter die FRITZ!Box als breite Fl�
 
 **Funkkanal setzen.** Im geöffneten Band wählst du einen Kanal oder schaltest **Automatisch wählen** ein, dann entscheidet die Box. Mit **Übernehmen** fragt das Panel nach, **Verwerfen** nimmt die Wahl zurück. Geräte in diesem Band verlieren kurz die Verbindung. Auf Kanälen mit Radarprüfung (mit ○ markiert) sendet 5 GHz erst nach etwa 1 Minute, im Wetterradarbereich nach bis zu 10 Minuten; die Rückfrage sagt das. Die Karte meldet Erfolg, sobald die Box den neuen Kanal zurückmeldet. Bestätigt sie ihn nicht, verlangt sie eine zusätzliche Bestätigung oder läuft schon eine Änderung oder Suche, sagt das Panel das; gesendet wird jede Änderung nur einmal.
 
-**Neue Suche.** Der Knopf oben in der Karte lässt die Box die WLAN-Umgebung neu suchen, nach einer Rückfrage. Dabei sind alle WLAN-Verbindungen etwa eine Minute lang unterbrochen. Bist du selbst über dieses WLAN verbunden, lädt das Panel danach neu.
+**Neue Suche.** Der Knopf oben in der Karte lässt die Box die WLAN-Umgebung neu suchen, nach einer Rückfrage. Dabei werden alle WLAN-Verbindungen kurz unterbrochen, die Suche dauert etwa eine Minute. Bist du selbst über dieses WLAN verbunden, lädt das Panel danach neu.
 
 **Wann nichts angeboten wird.** Setzen und suchen brauchen das Recht „FRITZ!Box Einstellungen“ für den Box-Benutzer der Integration. Außerdem gibt es beides nicht, wenn
 

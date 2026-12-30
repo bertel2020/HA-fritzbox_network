@@ -1713,6 +1713,47 @@ def test_a_second_write_is_refused(quick_confirm):
     client.start_wifi_scan()
 
 
+SEARCH_ACTIONS = [
+    lambda client: client.set_wifi_channel("2_4ghz", 6),
+    lambda client: client.start_wifi_scan(),
+]
+
+
+@pytest.mark.parametrize("action", SEARCH_ACTIONS, ids=["channel", "scan"])
+@pytest.mark.parametrize("state", ["1", "2", 0, None])
+def test_nothing_is_written_while_the_box_searches(action, state):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(scanstate=state))
+
+    with pytest.raises(ChannelError) as raised:
+        action(client)
+
+    assert raised.value.code == "busy"
+    assert _writes(posts) == []
+
+
+@pytest.mark.parametrize("state", ["0", "3"])
+def test_a_finished_search_does_not_block_a_write(quick_confirm, state):
+    client = _environment_client()
+    posts = _chan_box(
+        client, _chan_page(scanstate=state), {"sid": "s", "data": {}}, _chan_page(chan24=6)
+    )
+    client.set_wifi_channel("2_4ghz", 6)
+    assert len(_writes(posts)) == 1
+
+    posts = _chan_box(client, _chan_page(scanstate=state), {"data": {"refresh": ""}})
+    client.start_wifi_scan()
+    assert len(_writes(posts)) == 1
+
+
+def test_the_settings_of_a_searching_box_are_still_read():
+    client = _environment_client()
+    pages = {"environment": _environment_page(), "all": _chan_page(chan5=36, scanstate="1")}
+    client._web_data = MagicMock(side_effect=lambda **kw: pages[kw["xhrId"]])
+
+    assert client.get_wifi_environment("de", settings=True)["change"] is None
+
+
 def test_a_scan_sends_the_form_with_refresh():
     client = _environment_client()
     posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {"refresh": ""}})

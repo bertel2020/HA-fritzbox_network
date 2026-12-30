@@ -26,7 +26,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Aufgeklappt: Kanaldiagramm mit dem Zeitpunkt der letzten Suche der Box, die Netze in der Umgebung, die Auslastung der letzten 10 Minuten und der Weg zur Oberfläche der FRITZ!Box.
   - Funkkanal setzen: im aufgeklappten Band einen festen Kanal wählen oder die Wahl wieder der Box überlassen; jede Änderung wird vorher bestätigt, Geräte in diesem Band verlieren kurz die Verbindung.
   - Auf Radarkanälen bleibt 5 GHz etwa 1 Minute stumm, im Wetterradarbereich bis zu 10 Minuten; die Rückfrage nennt das.
-  - „Neue Suche“ lässt die Box die Umgebung neu suchen; dabei sind alle WLAN-Verbindungen etwa eine Minute lang unterbrochen.
+  - „Neue Suche“ lässt die Box die Umgebung neu suchen; dabei werden alle WLAN-Verbindungen kurz unterbrochen, die Suche selbst dauert etwa eine Minute.
   - Setzen und suchen geht nur, wenn der Box-Benutzer der Integration Einstellungen ändern darf. Nichts davon wird angeboten, wenn die Box die Kanal-Einstellungen ganz automatisch wählt (dort „Funkkanal-Einstellungen anpassen“ wählen), ein Funkband ausgeschaltet ist, die Box als Repeater arbeitet oder nur ein Band oder 6 GHz hat.
   - Meldet der Funk-Check ein ausgelastetes Funkmodul der Box, führt „Kanal ansehen“ zum Band. Auch die Suche des Panels findet die Karte.
 
