@@ -6,6 +6,7 @@ import { fill } from "./texts.js";
 import { blockMark, blockRow, isPending, untilLabel } from "./panel-block.js";
 import { knownButton, whenAt } from "./panel-network.js";
 import { entitiesCard } from "./panel-entities.js";
+import { KIND_IDS, deviceKind } from "./map-model.js";
 
 /** The state of an entity of the integration, or null where it does not exist or is gone. */
 export function entityState(hass, entityId) {
@@ -53,6 +54,21 @@ function blockedReason(client, canWrite, t, { needsIp = true } = {}) {
 
 function controlRow(label, hint, control) {
   return `<div class="action"><div>${escapeHtml(label)}<small>${escapeHtml(hint)}</small></div><div class="ctl">${control}</div></div>`;
+}
+
+/** The icon of the device in the network map: guessed, or chosen by an admin and kept in Home Assistant. */
+function iconRow(client, t, language) {
+  const chosen = KIND_IDS.includes(client.icon_kind) ? client.icon_kind : "";
+  // by their names, the neutral one for an unknown device last
+  const kinds = [...KIND_IDS].sort((a, b) => (a === "chip") - (b === "chip") || t.kindNames[a].localeCompare(t.kindNames[b], language));
+  const options = ["", ...kinds]
+    .map((k) => `<option value="${k}"${k === chosen ? " selected" : ""}>${escapeHtml(k ? t.kindNames[k] : t.iconAuto)}</option>`)
+    .join("");
+  return controlRow(
+    t.icon,
+    t.iconHint,
+    `${ic(`k-${deviceKind(client)}`)}<select id="devkind" data-devkind="${escapeHtml(client.mac)}" data-k="devkind" aria-label="${escapeHtml(t.icon)}">${options}</select>`
+  );
 }
 
 function switchButton(id, label, on, reason) {
@@ -287,6 +303,7 @@ export function renderDevice(client, ctx) {
       ${trendSection(client, ctx)}
       ${controlsCard(client, data, canWrite, ctx.ip, t, now, ctx.timeZone)}
       <section class="card sec"><div class="chead"><span class="label">${escapeHtml(t.master)}</span></div><dl>${master}</dl>
+        ${hass?.user?.is_admin ? iconRow(client, t, ctx.language) : ""}
         ${groupsSection(client, data, t)}
         ${notes.length ? noteHtml(t.hintLabel, ...notes) : ""}</section>
       ${entitiesCard(client, { t, hass, enabling, ents: ctx.ents })}

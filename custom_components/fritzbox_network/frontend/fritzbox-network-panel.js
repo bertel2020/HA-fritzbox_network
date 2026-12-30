@@ -2984,6 +2984,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       });
     }
     else if (el.id === "ph-entry") return this._phoneChooseEntry(el.value);
+    else if (el.id === "devkind") return this._setDeviceKind(el);
     else if (el.matches("[data-profile]")) return this._deviceAction("filter_profile", el.value, this._t.toastProfile);
     else if (el.dataset.pick) {
       const picked = this._state.picked;
@@ -2995,6 +2996,18 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._schedulePreview();
     }
     this._update();
+  }
+
+  /** Keeps the icon chosen for a device; the new drawing arrives with the topology. */
+  async _setDeviceKind(el) {
+    const mac = el.dataset.devkind;
+    try {
+      await this._ws("device_kind", { mac, kind: el.value || null });
+    } catch (err) {
+      // the select still shows the refused choice, and a drawing that has not changed leaves it so
+      if (el.dataset.devkind === mac) el.value = this._state.data?.clients?.find((c) => c.mac === mac)?.icon_kind ?? "";
+      this._toast(fill(this._t.toastFailed, { error: err?.message ?? err }));
+    }
   }
 
   _onInput(event) {

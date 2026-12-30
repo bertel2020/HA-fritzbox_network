@@ -2175,3 +2175,27 @@ test("a focus left in the closed dialog counts as lost, one in an open dialog do
   p._focusAgain("wlan-qr");
   assert.equal(seen.n, 1);
 });
+
+test("the chosen icon of a device is saved, automatic as no choice", async () => {
+  const { p, calls } = makePanel({ device_kind: {} }, "overview");
+  p._update = () => {};
+  const choose = (value) => p._onChange({ target: { id: "devkind", value, dataset: { devkind: "02:00:00:00:00:04" }, closest: () => null } });
+  await choose("plug");
+  await choose("");
+  assert.deepEqual(calls.map((c) => [c.type, c.entry_id, c.mac, c.kind]), [
+    ["fritzbox_network/device_kind", "e1", "02:00:00:00:00:04", "plug"],
+    ["fritzbox_network/device_kind", "e1", "02:00:00:00:00:04", null],
+  ]);
+});
+
+test("an icon that could not be saved is said, and the list shows the old choice again", async () => {
+  const { p } = makePanel({ device_kind: new Error("boom") }, "overview");
+  p._update = () => {};
+  p._state.data.clients = [{ mac: "02:00:00:00:00:04", icon_kind: "tv" }];
+  const said = [];
+  p._toast = (message) => said.push(message);
+  const select = { id: "devkind", value: "plug", dataset: { devkind: "02:00:00:00:00:04" }, closest: () => null };
+  await p._onChange({ target: select });
+  assert.equal(select.value, "tv");
+  assert.deepEqual(said, ["Das hat nicht geklappt: boom"]);
+});

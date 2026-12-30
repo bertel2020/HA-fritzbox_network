@@ -40,3 +40,28 @@ test("the devices with a firmware update can be filtered", () => {
   assert.equal(t.filters.update, "Firmware-Update");
   assert.equal(texts.panelTexts("en").filters.update, "Firmware update");
 });
+
+const model = await import(`${base}map-model.js`);
+const admin = (over = {}) =>
+  device.renderDevice({ ...client, ...over }, { t, now: 0, data: { clients: [], can_write: false }, hass: { states: {}, user: { is_admin: true } }, threshold: -75 });
+
+test("only an admin can choose the icon of a device", () => {
+  assert.match(admin(), /<select id="devkind" data-devkind="02:00:00:00:00:04"/);
+  assert.doesNotMatch(page(), /devkind/);
+});
+
+test("the choice offers the automatic icon and every kind, the chosen one selected", () => {
+  const options = (html) => html.match(/<select id="devkind"[\s\S]*?<\/select>/)[0];
+  const auto = options(admin());
+  assert.match(auto, /<option value="" selected>Automatisch</);
+  assert.equal(auto.match(/<option /g).length, model.KIND_IDS.length + 1);
+  for (const kind of model.KIND_IDS) assert.match(auto, new RegExp(`value="${kind}"\\s*>[^<]+<`));
+  assert.match(options(admin({ icon_kind: "plug" })), /<option value="plug" selected>Steckdose</);
+  assert.doesNotMatch(options(admin({ icon_kind: "toaster" })), /toaster/);
+});
+
+test("every kind has a name in both languages", () => {
+  for (const lang of ["de", "en"]) {
+    assert.deepEqual(Object.keys(texts.panelTexts(lang).kindNames).sort(), [...model.KIND_IDS].sort());
+  }
+});

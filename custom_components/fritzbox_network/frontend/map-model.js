@@ -63,8 +63,9 @@ const BY_VENDOR = [
   [/gl technologies/i, "router"],
 ];
 
-/** The kind of a device, guessed from its name, then its hostname, then its vendor. */
+/** The kind of a device: the one chosen for it, else guessed from its name, then its hostname, then its vendor. */
 export function deviceKind(client) {
+  if (KIND_IDS.includes(client.icon_kind)) return client.icon_kind;
   const find = (rules, text) => rules.find(([words]) => words.test(text ?? ""))?.[1];
   return find(BY_NAME, client.name) ?? find(BY_NAME, client.hostname) ?? find(BY_VENDOR, client.vendor) ?? "chip";
 }

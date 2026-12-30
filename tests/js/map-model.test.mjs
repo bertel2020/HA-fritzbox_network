@@ -88,3 +88,9 @@ test("every kind has its own line icon", () => {
   for (const svg of drawn) assert.notEqual(svg, icons.ic("help"));
   assert.equal(new Set(drawn).size, drawn.length);
 });
+
+test("a chosen icon wins over the guess, an unknown one does not", () => {
+  assert.equal(model.deviceKind({ name: "amazon-echo", icon_kind: "plug" }), "plug");
+  assert.equal(model.deviceKind({ name: "amazon-echo", icon_kind: "toaster" }), "speaker");
+  assert.equal(model.deviceKind({ name: "amazon-echo", icon_kind: null }), "speaker");
+});
