@@ -54,9 +54,9 @@ function internetHtml(state, t) {
 /** Whether a search or a filter narrows the map: then every line is open and nothing is cut. */
 const narrowed = (state) => Boolean(state.query?.trim()) || !["all", "online"].includes(state.filter ?? "all");
 
-/** The devices a long line keeps on the phone: the conspicuous ones and the one pointed at first. */
+/** The devices a long line keeps on the phone: first the one pointed at, then the conspicuous ones. */
 function firstFew(clients, state) {
-  const odd = (c) => Number(isWeak(c, state.threshold) || isBlocked(c) || c.id === state.hl);
+  const odd = (c) => (c.id === state.hl ? 2 : Number(isWeak(c, state.threshold) || isBlocked(c)));
   return new Set([...clients].sort((a, b) => odd(b) - odd(a)).slice(0, FOLD_SHOW));
 }
 

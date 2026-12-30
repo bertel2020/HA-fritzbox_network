@@ -81,6 +81,8 @@ export const MAP_CSS = `
   .mapcard .grp > *::before { right: 100%; }
   .mapcard .grp > *::after { left: 100%; }
   .mapcard .grp > .plate::before, .mapcard .grp > :last-child::after { display: none; }
+  /* the button of a long line follows the last tile, shown or not: the band ends at that tile */
+  .mapcard .grp > :has(+ .showmore)::after { display: none; }
   .mapcard .grp.wl > *::before, .mapcard .grp.wl > *::after { background: linear-gradient(90deg, var(--c) 60%, transparent 0) 0 0 / 5px 2px; }
   .mapcard .grp.no > *::before, .mapcard .grp.no > *::after { background: linear-gradient(90deg, var(--c) 40%, transparent 0) 0 0 / 5px 2px; }
 
@@ -192,6 +194,10 @@ export const MAP_CSS = `
     .mapcard .grp.wl > *::before { background: linear-gradient(var(--c) 60%, transparent 0) 0 0 / 2px 6px; }
     .mapcard .grp.no > *::before { background: linear-gradient(var(--c) 35%, transparent 0) 0 0 / 2px 6px; }
     .mapcard .grp > .nd:last-child::before, .mapcard .grp > .showmore::before { height: 50%; }
+    /* only on the phone is the button there for the trunk to run on to */
+    @container app not (max-width: 600px) {
+      .mapcard .grp > .nd:has(+ .showmore)::before { height: 50%; }
+    }
     .mapcard .dense .plate { min-height: 44px; padding-left: 14px; }
     .mapcard .dense .run { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 12px 12px 14px; }
     .mapcard .dense .run .nd { min-height: 44px; padding-left: 12px; }

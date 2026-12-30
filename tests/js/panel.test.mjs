@@ -12,6 +12,7 @@ const cleanup = await import(`${base}panel-cleanup.js`);
 const filter = await import(`${base}panel-filter.js`);
 const panel = await import(`${base}fritzbox-network-panel.js`);
 const map = await import(`${base}panel-map.js`);
+const { MAP_CSS } = await import(`${base}panel-map-styles.js`);
 const shared = await import(`${base}shared.js`);
 const { ic } = await import(`${base}icons.js`);
 
@@ -531,6 +532,17 @@ test("a long line shows four on the phone, the conspicuous ones first, until ask
     assert.deepEqual(surplus(other), []);
     assert.doesNotMatch(other, /data-mapmore/);
   }
+});
+
+test("the device pointed at is never cut, however many are conspicuous", () => {
+  const clients = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, mac: `p${i}`, name: `dev ${i}`, online: true, ap_mac: "aa", link_type: "wlan", band: "5ghz", signal_dbm: i < 6 ? -85 : -50 }));
+  const html = map.renderMap({ ...mapState, data: { ...mapData, clients }, hl: "p7" }, t, NOW, clients);
+  assert.match(html, /class="nd hl" data-dev="p7"/);
+});
+
+test("the band ends at the last tile although the hidden button follows it", () => {
+  assert.match(MAP_CSS, /\.mapcard \.grp > :has\(\+ \.showmore\)::after \{ display: none; \}/);
+  assert.match(MAP_CSS, /@container app not \(max-width: 600px\) \{\s*\.mapcard \.grp > \.nd:has\(\+ \.showmore\)::before \{ height: 50%; \}/);
 });
 
 test("the head switches between cards and compact", () => {
