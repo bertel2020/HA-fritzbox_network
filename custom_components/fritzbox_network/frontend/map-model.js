@@ -9,42 +9,50 @@ export const KIND_IDS = [
   "tablet", "watch", "matrix", "printer", "amp", "remote", "tv", "game", "router", "plug", "chip",
 ];
 
-// words in a name or hostname; the first hit wins, so the narrower word stands first
+/** Words that count only where they stand alone: no letter before or after them. */
+const word = (words) => `(?<!\\p{L})(?:${words})(?!\\p{L})`;
+const has = (...parts) => new RegExp(parts.join("|"), "iu");
+
+// words in a name or hostname, German and English; the first hit wins. What the device is comes
+// first, then what it is about or where it stands ("Linux-Laptop", "Solar-Kamera", "Garage-iPad").
 const BY_NAME = [
-  [/home-?assistant|symcon/i, "home"],
-  [/qnap|synology|(?<![a-z])nas(?![a-z])/i, "nas"],
-  [/\bpve|docker|linux|proxmox|server/i, "server"],
-  [/echo-?show/i, "display"],
-  [/echo|sonos|homepod|lautsprecher/i, "speaker"],
-  [/hue|licht|lampe|wled/i, "bulb"],
-  [/smartmeter|zaehler|zähler/i, "meter"],
-  [/solarbank|akku/i, "battery"],
-  [/piko|solar|wechselrichter/i, "sun"],
-  [/gardena|bewaesserung|bewässerung/i, "plant"],
-  [/kamera|cam\b|ip320/i, "camera"],
-  [/wasch|trockner|spuel|spül/i, "washer"],
-  [/airfryer|cosori/i, "fryer"],
-  [/briefkasten/i, "mailbox"],
-  [/roborock|saug|vacuum/i, "vacuum"],
-  [/nuki|schloss/i, "key"],
-  [/bluetooth/i, "bt"],
-  [/wallbox/i, "car"],
-  [/macbook|notebook|laptop|thinkpad|\bpc\b/i, "laptop"],
-  [/iphone|pixel(?!clock)|galaxy-s|android|handy/i, "phone"],
-  [/ipad|tab\b|tablet/i, "tablet"],
-  [/watch/i, "watch"],
-  [/awtrix|pixelclock/i, "matrix"],
-  [/drucker|printer/i, "printer"],
-  [/avr|receiver|denon/i, "amp"],
-  [/harmony|remote/i, "remote"],
-  [/fire ?tv|\btv\b|fernseher|pus\d|chromecast|apple-?tv/i, "tv"],
-  // also rooms ("Garage-iPad"), so behind the devices that are named by what they are
-  [/garage/i, "garage"],
-  [/tado|thermo|heiz/i, "thermo"],
-  [/playstation|switch-oled|xbox/i, "game"],
-  [/gl-x|router/i, "router"],
-  [/plug|shelly|meross|steckdose/i, "plug"],
-  [/garten/i, "plant"],
+  [has("home[- ]?assistant", "symcon"), "home"],
+  [has("qnap", "synology", word("nas")), "nas"],
+  [has("echo[- ]?show"), "display"],
+  [has("echo", "sonos", "homepod", "lautsprecher", "speaker", "google[- ]?home", word("alexa")), "speaker"],
+  [has("licht", "lampe", "wled", word("hue|(?:night|spot|flood)?lights?|lamps?|bulbs?")), "bulb"],
+  [has("smartmeter", "zaehler", "zähler"), "meter"],
+  [has("solarbank", "akku"), "battery"],
+  [has("gardena", "bewaesserung", "bewässerung"), "plant"],
+  [has("kamera", "camera", "cam(?!\\p{L})", "ip320", "doorbell"), "camera"],
+  [has("wasch", "trockner", "spuel", "spül", "washing", "washer", word("dryer")), "washer"],
+  [has("airfryer", "cosori"), "fryer"],
+  [has("briefkasten"), "mailbox"],
+  [has("roborock", "saug", "vacuum"), "vacuum"],
+  [has("nuki"), "key"],
+  [has("bluetooth"), "bt"],
+  [has("wallbox", "(?:ev|car)[- ]?charger"), "car"],
+  [has("macbook", "notebook", "laptop", "thinkpad", "desktop", word("(?:mini[- ]?)?pc|imac|computer")), "laptop"],
+  [has("iphone", "pixel(?!clock)", "galaxy(?![- ]?(?:tab|watch|buds))", "handy", word("(?:smart)?phone")), "phone"],
+  [has("ipad", "tablet", word("(?:galaxy[- ]?)?tab")), "tablet"],
+  [has("watch(?!\\p{L})"), "watch"],
+  [has("awtrix", "pixelclock"), "matrix"],
+  [has("drucker", "printer"), "printer"],
+  [has("receiver", "denon", word("avr")), "amp"],
+  [has("harmony", "tv[- ]?remote"), "remote"],
+  [has("fernseher", "pus\\d", "chromecast", "fire[- ]?stick", word("(?:fire|apple|smart)?tv")), "tv"],
+  // behind the TV: "Android TV"
+  [has("android"), "phone"],
+  [has(word("pve"), "docker", "linux", "proxmox", "server"), "server"],
+  [has("remote"), "remote"],
+  [has("piko", "solar", "wechselrichter"), "sun"],
+  [has("schloss(?!er)", word("(?:door|smart)?locks?")), "key"],
+  [has("garage"), "garage"],
+  [has("tado", "thermo", "heiz", word("heating|heater")), "thermo"],
+  [has("playstation", "nintendo", "switch[- ]?oled", "xbox", word("ps[345]")), "game"],
+  [has("gl-x", "router"), "router"],
+  [has("plug", "shelly", "meross", "steckdose", word("socket")), "plug"],
+  [has("garten"), "plant"],
 ];
 
 // only vendors that make one kind of thing; Amazon or Apple say nothing about the device
@@ -66,7 +74,7 @@ const BY_VENDOR = [
 /** The kind of a device: the one chosen for it, else guessed from its name, then its hostname, then its vendor. */
 export function deviceKind(client) {
   if (KIND_IDS.includes(client.icon_kind)) return client.icon_kind;
-  const find = (rules, text) => rules.find(([words]) => words.test(text ?? ""))?.[1];
+  const find = (rules, text) => rules.find(([words]) => words.test(String(text ?? "").replaceAll("_", " ")))?.[1];
   return find(BY_NAME, client.name) ?? find(BY_NAME, client.hostname) ?? find(BY_VENDOR, client.vendor) ?? "chip";
 }
 

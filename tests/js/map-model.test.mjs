@@ -94,3 +94,30 @@ test("a chosen icon wins over the guess, an unknown one does not", () => {
   assert.equal(model.deviceKind({ name: "amazon-echo", icon_kind: "toaster" }), "speaker");
   assert.equal(model.deviceKind({ name: "amazon-echo", icon_kind: null }), "speaker");
 });
+
+test("English names and product names get a fitting icon", () => {
+  const table = {
+    "Garden camera": "camera", Doorbell: "camera", "Kitchen speaker": "speaker", Alexa: "speaker", "Google Home Mini": "speaker",
+    "Guest phone": "phone", "Samsung-Galaxy": "phone", "Living Room Light": "bulb", "Front Door Lock": "key",
+    "Washing machine": "washer", Dryer: "washer", Dishwasher: "washer", Socket: "plug", Heating: "thermo", "EV Charger": "car",
+    "Nintendo Switch": "game", PS5: "game", iMac: "laptop", "DESKTOP-AB12": "laptop", "Fire Stick": "tv", "Android TV": "tv",
+  };
+  for (const [name, expected] of Object.entries(table)) assert.equal(kind(name), expected, name);
+});
+
+test("the word for the device beats the topic beside it, in any spelling", () => {
+  const table = {
+    "Schlosserei-PC": "laptop", "Linux-Laptop": "laptop", "Solar-Kamera": "camera", "Server-iPad": "tablet", "Schloss-TV": "tv",
+    Arbeits_PC: "laptop", Samsung_TV: "tv", Galaxy_Tab_S9: "tablet", "Galaxy Watch": "watch", "Apple_TV": "tv", "home_assistant": "home",
+    "TV-Licht": "bulb", "TV-IP320PI": "camera", "Türschloss": "key", "Linux-Server": "server", "Solar-Garage": "sun",
+  };
+  for (const [name, expected] of Object.entries(table)) assert.equal(kind(name), expected, name);
+});
+
+test("short words count only where they stand alone", () => {
+  assert.equal(kind("huebner-pc"), "laptop");
+  assert.equal(kind("Matthues-iPhone"), "phone");
+  assert.equal(kind("Alexander-iPhone"), "phone");
+  for (const name of ["Stab", "Matthues", "Flight", "Clock", "Block", "Headphones", "Alexandra", "Avram", "Theater"]) assert.equal(kind(name), "chip", name);
+  for (const [name, expected] of [["philips-hue", "bulb"], ["Hue2", "bulb"], ["AVR-X1600", "amp"], ["Tab2", "tablet"], ["PC1", "laptop"], ["Wohnzimmerlicht", "bulb"]]) assert.equal(kind(name), expected, name);
+});
