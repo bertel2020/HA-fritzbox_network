@@ -3,6 +3,9 @@
 import base64
 
 import pytest
+import requests
+
+from custom_components.fritzbox_network.api import ChannelError
 
 from .conftest import REPEATER  # noqa: F401  (the mesh of the fixtures)
 
@@ -170,7 +173,7 @@ async def test_the_wifi_environment_is_read_only_when_asked_for(
 
     assert [band["key"] for band in result["bands"]] == ["2_4ghz", "5ghz"]
     assert result["supported"] is True and result["ready"] is True
-    assert fake_client.calls.count(("wifi_environment", "de")) == 1
+    assert fake_client.calls.count(("wifi_environment", "de", True)) == 1
 
 
 async def test_the_wifi_environment_is_for_admins_and_in_a_known_language(
@@ -200,7 +203,7 @@ async def test_a_failed_login_is_an_error_of_the_environment_command(
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
 
-    def refuse(language):
+    def refuse(language, settings=False):
         raise error
 
     fake_client.get_wifi_environment = refuse
@@ -209,3 +212,130 @@ async def test_a_failed_login_is_an_error_of_the_environment_command(
 
     assert answer["success"] is False
     assert answer["error"]["message"] == str(error)
+
+
+async def test_the_environment_offers_no_settings_without_the_right(
+    hass, hass_ws_client, fake_client, entry
+):
+    fake_client.writable = False
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    await _call(client, entry, "wlan/environment", language="en")
+
+    assert ("wifi_environment", "en", False) in fake_client.calls
+
+
+CHANNEL_COMMANDS = [
+    ("wlan/channel/set", {"band": "5ghz", "channel": 36}, ("wifi_channel", "5ghz", 36)),
+    ("wlan/scan", {}, ("wifi_scan",)),
+]
+
+
+def _channel_calls(fake_client):
+    return [c for c in fake_client.calls if c[0] in ("wifi_channel", "wifi_scan")]
+
+
+@pytest.mark.parametrize(("command", "data", "call"), CHANNEL_COMMANDS)
+async def test_the_channel_commands_reach_the_box(
+    hass, hass_ws_client, fake_client, entry, command, data, call
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, entry, command, **data)
+
+    assert answer["success"] and answer["result"] == {}
+    assert _channel_calls(fake_client) == [call]
+
+
+@pytest.mark.parametrize("channel", [0, 196])
+async def test_a_channel_may_be_automatic_or_the_highest(
+    hass, hass_ws_client, fake_client, entry, channel
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, entry, "wlan/channel/set", band="2_4ghz", channel=channel)
+
+    assert answer["success"]
+    assert _channel_calls(fake_client) == [("wifi_channel", "2_4ghz", channel)]
+
+
+@pytest.mark.parametrize(("command", "data", "call"), CHANNEL_COMMANDS)
+async def test_the_channel_commands_are_for_admins(
+    hass, hass_ws_client, hass_read_only_access_token, fake_client, entry, command, data, call
+):
+    await _setup(hass, entry)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+
+    refused = await _call(guest, entry, command, **data)
+
+    assert refused["error"]["code"] == "unauthorized"
+    assert not _channel_calls(fake_client)
+
+
+@pytest.mark.parametrize(("command", "data", "call"), CHANNEL_COMMANDS)
+async def test_the_channel_commands_need_the_right_to_change_settings(
+    hass, hass_ws_client, fake_client, entry, command, data, call
+):
+    fake_client.writable = False
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    refused = await _call(client, entry, command, **data)
+
+    assert refused["error"]["code"] == "unauthorized"
+    assert not _channel_calls(fake_client)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"band": "6ghz", "channel": 1},
+        {"band": "guest", "channel": 1},
+        {"band": "5ghz", "channel": -1},
+        {"band": "5ghz", "channel": 197},
+        {"band": "5ghz", "channel": "36"},
+    ],
+)
+async def test_a_channel_needs_a_known_band_and_number(
+    hass, hass_ws_client, fake_client, entry, data
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, entry, "wlan/channel/set", **data)
+
+    assert answer["error"]["code"] == "invalid_format"
+    assert not _channel_calls(fake_client)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ChannelError("not_changeable", "repeater"), "channel_not_changeable"),
+        (ChannelError("confirmation"), "channel_confirmation"),
+        (ChannelError("not_confirmed"), "channel_not_confirmed"),
+        (ChannelError("busy"), "channel_busy"),
+        (requests.ConnectionError("no route"), "unknown_error"),
+        (PermissionError("the box did not accept the login"), "unknown_error"),
+        (ValueError("the login page did not answer with XML"), "unknown_error"),
+    ],
+)
+@pytest.mark.parametrize(("command", "data", "call"), CHANNEL_COMMANDS)
+async def test_a_failed_channel_command_tells_why(
+    hass, hass_ws_client, fake_client, entry, command, data, call, error, code
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    def fail(*args):
+        raise error
+
+    fake_client.set_wifi_channel = fake_client.start_wifi_scan = fail
+
+    answer = await _call(client, entry, command, **data)
+
+    assert answer["success"] is False
+    assert answer["error"] == {"code": code, "message": str(error)}

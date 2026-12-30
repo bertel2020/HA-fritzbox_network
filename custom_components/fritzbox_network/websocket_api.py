@@ -31,6 +31,7 @@ import requests
 import voluptuous as vol
 
 from . import migration, pcap
+from .api import ChannelError
 from .capture import (
     DEFAULT_BYTES,
     DEFAULT_SECONDS,
@@ -122,6 +123,8 @@ BOX_HISTORY_SWITCH_COMMAND = f"{DOMAIN}/box/history/switch"
 WLAN_LIST_COMMAND = f"{DOMAIN}/wlan/list"
 WLAN_ENVIRONMENT_COMMAND = f"{DOMAIN}/wlan/environment"
 WLAN_SWITCH_COMMAND = f"{DOMAIN}/wlan/switch"
+WLAN_CHANNEL_COMMAND = f"{DOMAIN}/wlan/channel/set"
+WLAN_SCAN_COMMAND = f"{DOMAIN}/wlan/scan"
 WLAN_SECRET_COMMAND = f"{DOMAIN}/wlan/guest/secret"
 WLAN_PASSWORD_COMMAND = f"{DOMAIN}/wlan/guest/password"
 VPN_SWITCH_COMMAND = f"{DOMAIN}/vpn/switch"
@@ -1787,12 +1790,67 @@ async def ws_wlan_environment(
         return
     try:
         result = await hass.async_add_executor_job(
-            found[1].client.get_wifi_environment, msg["language"]
+            found[1].client.get_wifi_environment, msg["language"], found[1].can_write
         )
     except (*ACTION_ERRORS, ValueError) as err:  # ValueError: a login page that is no XML
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], result)
+
+
+async def _channel_action(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    method: str,
+    *args: Any,
+) -> None:
+    """Change the radio channels or their search, for the user's rights only."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    _, coordinator = found
+    if not coordinator.can_write:
+        _no_rights(connection, msg)
+        return
+    try:
+        await hass.async_add_executor_job(getattr(coordinator.client, method), *args)
+    except ChannelError as err:
+        connection.send_error(msg["id"], f"channel_{err.code}", str(err))
+        return
+    except (*ACTION_ERRORS, ValueError) as err:  # ValueError: a login page that is no XML
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+        return
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WLAN_CHANNEL_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("band"): vol.In(["2_4ghz", "5ghz"]),
+        # 0: the box chooses
+        vol.Required("channel"): vol.All(int, vol.Range(min=0, max=196)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_wlan_channel_set(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set the radio channel of a band; answered once the box holds it."""
+    await _channel_action(hass, connection, msg, "set_wifi_channel", msg["band"], msg["channel"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): WLAN_SCAN_COMMAND, vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_wlan_scan(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start a new search for the Wi-Fi environment; it runs on in the box."""
+    await _channel_action(hass, connection, msg, "start_wifi_scan")
 
 
 @websocket_api.websocket_command(
@@ -2661,6 +2719,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_wlan_list)
     websocket_api.async_register_command(hass, ws_wlan_environment)
     websocket_api.async_register_command(hass, ws_wlan_switch)
+    websocket_api.async_register_command(hass, ws_wlan_channel_set)
+    websocket_api.async_register_command(hass, ws_wlan_scan)
     websocket_api.async_register_command(hass, ws_wlan_secret)
     websocket_api.async_register_command(hass, ws_wlan_password)
     websocket_api.async_register_command(hass, ws_latency)

@@ -292,10 +292,16 @@ class FakeClient:
         self.wifi_reads += 1
         return dict(self.wifi)
 
-    def get_wifi_environment(self, language: str) -> dict:
-        self.calls.append(("wifi_environment", language))
+    def get_wifi_environment(self, language: str, settings: bool = False) -> dict:
+        self.calls.append(("wifi_environment", language, settings))
         bands = [{"key": key, "channel": 1, "auto": True} for key in self.wifi]
         return {"supported": True, "ready": True, "bands": bands}
+
+    def set_wifi_channel(self, band: str, channel: int) -> None:
+        self.calls.append(("wifi_channel", band, channel))
+
+    def start_wifi_scan(self) -> None:
+        self.calls.append(("wifi_scan",))
 
     def set_wifi_enabled(self, key: str, enabled: bool) -> None:
         self.calls.append(("wifi", key, enabled))
