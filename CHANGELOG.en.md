@@ -6,6 +6,8 @@ All notable changes to this integration are recorded here.
 
 ### New
 
+- **Reset the data volume** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
+  - On the device page of the panel, "⋯" deletes the stored daily values of a device, all of them or from a date on.
 - **Device page in the panel**
   - MAC and IP address can be copied with one click.
   - "Open web page" leads to the page of a device that is online.
@@ -15,6 +17,9 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Data volume per device far too high** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), thanks to karlrt)
+  - When a counter of the box went back a little, the whole counter was added to the day once more. It is now counted anew only after a restart of the box.
+  - Wrong values already stored stay until they are reset.
 - **Login**
   - "Re-authenticate" appears only once the box has refused the login three times in a row, no longer after a single error.
 

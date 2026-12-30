@@ -3,6 +3,8 @@
 from datetime import date, timedelta
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.fritzbox_network.const import TRAFFIC_DAYS
 from custom_components.fritzbox_network.history import DeviceHistory
 
@@ -81,25 +83,110 @@ async def test_the_history_is_kept_by_the_coordinator_and_served(
 
 def test_the_traffic_of_a_device_is_added_up_per_day():
     history = _history()
-    history.record_traffic("2026-11-01", MAC, 1000, 100)
+    _count(history, 1000, 100)
     assert history.traffic(MAC) == {}
-    history.record_traffic("2026-11-01", MAC, 1500, 150)
-    history.record_traffic("2026-11-02", MAC, 1600, 150)
+    _count(history, 1500, 150)
+    _count(history, 1600, 150, day="2026-11-02")
     assert history.traffic(MAC) == {"2026-11-01": [500, 50], "2026-11-02": [100, 0]}
 
 
-def test_a_counter_that_fell_started_anew():
+GB = 1_000_000_000
+BOOT = NOW - 86400
+
+
+def _count(history, received, sent, *, day="2026-11-01", at=0.0, boot=BOOT):
+    history.record_traffic(day, MAC, received, sent, NOW + at, boot)
+
+
+def _counted(history):
+    return history.traffic(MAC).get("2026-11-01", [0, 0])
+
+
+@pytest.mark.parametrize("glitch", [76 * GB - 1, 0, GB, 50 * GB])
+def test_a_counter_that_falls_without_a_restart_adds_nothing(glitch):
     history = _history()
-    history.record_traffic("2026-11-01", MAC, 5000, 500)
-    history.record_traffic("2026-11-01", MAC, 200, 20)
-    assert history.traffic(MAC) == {"2026-11-01": [200, 20]}
+    _count(history, 76 * GB, 5)
+    _count(history, glitch, 5, at=30)
+    _count(history, 76 * GB + 10, 5, at=60)
+    assert _counted(history) == [10, 0]
+
+
+def test_a_wavering_counter_of_a_small_value_is_counted_once():
+    history = _history()
+    _count(history, GB, 0)
+    for step in range(20):
+        _count(history, GB - 400_000_000, 0, at=step * 60 + 30)
+        _count(history, GB, 0, at=step * 60 + 60)
+    assert _counted(history) == [0, 0]
+
+
+def test_a_restart_of_the_box_starts_the_counter_anew():
+    history = _history()
+    _count(history, 5000, 500)
+    _count(history, 200, 20, at=7200, boot=NOW + 7000)
+    _count(history, 300, 30, at=7260, boot=NOW + 7000)
+    assert _counted(history) == [300, 30]
+
+
+def test_a_restart_the_uptime_shows_late_is_counted_then():
+    history = _history()
+    _count(history, 5000, 500)
+    _count(history, 200, 20, at=7200)
+    _count(history, 300, 30, at=7230, boot=NOW + 7000)
+    assert _counted(history) == [300, 30]
+
+
+def test_a_boot_time_that_moved_a_little_is_no_restart():
+    history = _history()
+    _count(history, 5000, 500)
+    _count(history, 200, 20, at=30, boot=BOOT + 300)
+    assert _counted(history) == [0, 0]
+
+
+def test_a_counter_low_for_hours_is_taken_over_without_adding_it():
+    history = _history()
+    _count(history, 5000, 500, boot=None)
+    _count(history, 200, 500, at=60, boot=None)
+    _count(history, 300, 500, at=60 + 6 * 3600, boot=None)
+    _count(history, 350, 500, at=90 + 6 * 3600, boot=None)
+    assert _counted(history) == [50, 0]
+
+
+def test_counters_noted_before_the_boot_time_was_kept_are_no_restart():
+    history = _history()
+    history._traffic[MAC] = {"last": [5000, 500], "days": {}}
+    _count(history, 200, 20)
+    assert _counted(history) == [0, 0]
+
+
+def test_the_traffic_of_a_device_is_reset_and_counting_goes_on():
+    history = _history()
+    history.record(NOW, MAC, True, -60, 100)
+    _count(history, 100, 10)
+    _count(history, 150, 20)
+    assert history.reset_traffic(MAC) is True
+    assert history.traffic(MAC) == {}
+    assert len(history.device(MAC)["day"]) == 1
+    _count(history, 160, 25, at=30)
+    assert _counted(history) == [10, 5]
+
+
+def test_the_traffic_can_be_reset_from_a_day_on():
+    history = _history()
+    _count(history, 100, 10)
+    for number in (1, 2, 3):
+        _count(history, 100 + number, 10, day=f"2026-11-0{number}")
+    assert history.reset_traffic(MAC, "2026-11-02") is True
+    assert list(history.traffic(MAC)) == ["2026-11-01"]
+    assert history.reset_traffic(MAC, "2026-12-01") is False
+    assert history.reset_traffic("unknown") is False
 
 
 def test_only_the_last_year_of_traffic_is_kept():
     history = _history()
     start = date(2025, 1, 1)
     for day in range(400):
-        history.record_traffic((start + timedelta(days=day)).isoformat(), MAC, day, day)
+        _count(history, day, day, day=(start + timedelta(days=day)).isoformat())
     assert len(history.traffic(MAC)) == TRAFFIC_DAYS == 366
 
 
@@ -116,11 +203,11 @@ def test_the_mesh_reads_the_bytes_counted_per_device():
 
 def test_the_traffic_of_all_devices_is_served_per_mac():
     history = _history()
-    history.record_traffic("2026-11-01", MAC, 100, 10)
-    history.record_traffic("2026-11-01", MAC, 150, 20)
-    history.record_traffic("2026-11-01", "aa:bb:cc:dd:ee:02", 5, 5)
+    history.record_traffic("2026-11-01", MAC, 100, 10, NOW, None)
+    history.record_traffic("2026-11-01", MAC, 150, 20, NOW, None)
+    history.record_traffic("2026-11-01", "aa:bb:cc:dd:ee:02", 5, 5, NOW, None)
     assert history.traffic_all() == {MAC: {"2026-11-01": [50, 10]}}
-    history.record_traffic("2026-11-02", MAC, 200, 30)
+    history.record_traffic("2026-11-02", MAC, 200, 30, NOW, None)
     assert history.traffic_all(1) == {MAC: {"2026-11-02": [50, 10]}}
 
 
@@ -236,3 +323,28 @@ def test_a_pending_write_is_not_pushed_out_by_further_changes():
     history._snapshot()
     history.record_connection_event("later", "reconnect", None)
     assert store.async_delay_save.call_count == 2
+
+
+async def test_the_panel_resets_the_traffic_of_a_device(hass, fake_client, entry, hass_ws_client):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    history = entry.runtime_data.history
+    for day, counted in (("2026-11-01", 100), ("2026-11-01", 150), ("2026-11-02", 170)):
+        history.record_traffic(day, MAC, counted, counted, NOW, None)
+    client = await hass_ws_client(hass)
+    command = {
+        "type": "fritzbox_network/history/traffic/reset",
+        "entry_id": entry.entry_id,
+        "mac": MAC.upper(),
+    }
+
+    await client.send_json_auto_id({**command, "since": "2026-11-02"})
+    assert (await client.receive_json())["result"] == {"removed": True}
+    assert list(history.traffic(MAC)) == ["2026-11-01"]
+
+    await client.send_json_auto_id(command)
+    assert (await client.receive_json())["result"] == {"removed": True}
+    assert history.traffic(MAC) == {}
+
+    await client.send_json_auto_id({**command, "since": "nonsense"})
+    assert (await client.receive_json())["success"] is False

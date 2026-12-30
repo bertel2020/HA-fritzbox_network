@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Neu
 
+- **Datenvolumen zurücksetzen** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
+  - Auf der Geräteseite im Panel lassen sich unter „⋯“ die gespeicherten Tageswerte eines Geräts löschen, ganz oder erst ab einem Datum.
 - **Geräteseite im Panel**
   - MAC- und IP-Adresse lassen sich mit einem Klick kopieren.
   - „Weboberfläche öffnen“ führt bei einem Gerät, das online ist, zu dessen Seite.
@@ -15,6 +17,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **Datenvolumen je Gerät viel zu hoch** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), Dank an karlrt)
+  - Lief ein Zähler der Box ein wenig zurück, wurde der ganze Zählerstand noch einmal zum Tag addiert. Neu gezählt wird jetzt nur nach einem Neustart der Box.
+  - Bereits falsch gespeicherte Werte bleiben, bis sie zurückgesetzt werden.
 - **Anmeldung**
   - „Neu anmelden“ erscheint erst, wenn die Box die Anmeldung dreimal hintereinander abgelehnt hat, nicht mehr nach einem einzelnen Fehler.
 

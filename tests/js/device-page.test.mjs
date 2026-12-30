@@ -40,3 +40,11 @@ test("the devices with a firmware update can be filtered", () => {
   assert.equal(t.filters.update, "Firmware-Update");
   assert.equal(texts.panelTexts("en").filters.update, "Firmware update");
 });
+
+test("the data volume can be reset only where there is one", () => {
+  const withTrend = (traffic) =>
+    device.renderDevice(client, { t, now: 0, data: { clients: [], can_write: true }, hass: { states: {} }, threshold: -75, trend: { mac: client.mac, data: { day: [], week: [], traffic } } });
+  assert.match(withTrend({ "2026-11-01": [5, 5] }), /data-act="traffic-reset"[^>]*>.*Datenvolumen zurücksetzen/);
+  assert.doesNotMatch(withTrend({}), /traffic-reset/);
+  assert.doesNotMatch(page(), /traffic-reset/);
+});

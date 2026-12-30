@@ -28,6 +28,8 @@ export function closeDialogs(root) {
  * { enabled, hint }. While it is ticked the dialog shows option.checked (body, ok), and a yes
  * resolves "option" instead of true.
  *
+ * A field resolves its text, or null when cancelled; field.optional lets it stay empty ("").
+ *
  * alt is a second way on, between no and yes; it resolves "alt". cancel names the no.
  */
 export function openDialog(root, t, { title, body = "", list = null, field = null, option = null, ok, alt = null, cancel = null, danger = false }) {
@@ -40,7 +42,7 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
       <h2 id="dlg-title">${escapeHtml(title)}</h2>
       <div id="dlg-body">${escapeHtml(body)}</div>
       ${list ? `<ul>${list.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
-      ${field ? `<label class="field"><span class="label">${escapeHtml(field.label)}</span><input type="text" id="dlg-field" value="${escapeHtml(field.value ?? "")}" /></label>` : ""}
+      ${field ? `<label class="field"><span class="label">${escapeHtml(field.label)}</span><input type="${field.type ?? "text"}" id="dlg-field" value="${escapeHtml(field.value ?? "")}" /></label>` : ""}
       ${option ? `<label class="opt"><input type="checkbox" id="dlg-opt" disabled /><span>${escapeHtml(option.label)}<small id="dlg-opt-hint" aria-live="polite">${escapeHtml(option.hint)}</small></span></label>` : ""}
       <div class="btn-row">
         <button class="btn" id="dlg-no">${escapeHtml(cancel ?? t.cancel)}</button>
@@ -90,7 +92,9 @@ export function openDialog(root, t, { title, body = "", list = null, field = nul
     const answer = () => {
       if (!field) return box?.checked ? "option" : true;
       const text = input.value.trim();
-      return text || null;
+      // an optional field may stay empty; a date typed only in part is not taken for an empty one
+      if (input.validity?.badInput) return null;
+      return text || (field.optional ? "" : null);
     };
     const onKey = (event) => {
       if (event.key === "Escape") return done(field ? null : false);

@@ -204,13 +204,15 @@ function tilesHtml(client, data, t) {
  * What can be done with the device, next to its name: rename, show it in the map, record its
  * traffic; the rarer ones (Home Assistant, its logbook and history there, removing it) behind "⋯".
  */
-function actionsHtml(client, t) {
+function actionsHtml(client, t, trend) {
   const item = (act, label, icon = "", extra = "") =>
     `<button class="mitem" data-act="${act}" data-k="m-${act}"${extra}>${icon ? ic(icon) : `<span class="ck"></span>`}<span class="t">${escapeHtml(label)}</span></button>`;
+  const counted = trend?.mac === client.mac && Object.keys(trend.data?.traffic ?? {}).length > 0;
   const more = [
     item("ha", t.openInHa, "external", client.device_id ? "" : " disabled"),
     client.entity_id ? item("logbook", t.logbook, "list") : "",
     client.entity_id ? item("history", t.history, "list") : "",
+    counted ? item("traffic-reset", t.trafficReset, "trash") : "",
     item("remove", t.removeDevice, "trash", client.online ? ` disabled title="${escapeHtml(t.removeOnline)}"` : ""),
   ].join("");
   const key = "dev-more";
@@ -232,7 +234,7 @@ function headHtml(client, ctx) {
   const count = p.index >= 0 ? `<span aria-hidden="true">${escapeHtml(fill(t.pager, { i: p.index + 1, n: p.total }))}</span>` : "";
   return `<div class="dhead"><button class="back" data-act="back" data-k="back">${ic("back")}${escapeHtml(t.views[view] ?? t.views.list)}</button>
     ${client ? `<span class="pager">${count}${go("prev", p.prev, t.prevDevice, "k")}${go("next", p.next, t.nextDevice, "j")}</span>` : ""}
-    ${client ? `<div class="dtitlerow"><h1 id="dtitle" tabindex="-1">${escapeHtml(client.name)}</h1>${actionsHtml(client, t)}</div>` : ""}</div>`;
+    ${client ? `<div class="dtitlerow"><h1 id="dtitle" tabindex="-1">${escapeHtml(client.name)}</h1>${actionsHtml(client, t, ctx.trend)}</div>` : ""}</div>`;
 }
 
 export function renderDevice(client, ctx) {

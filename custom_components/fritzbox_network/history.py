@@ -25,6 +25,8 @@ STORAGE_VERSION = 1
 _HOUR = 3600
 _DAY = 86400
 _VPN_CHART_DAYS = 365  # how far back the chart of a tunnel reaches
+_BOOT_TOLERANCE = 600  # the start of the box is worked out from its uptime and moves a little
+_LOW_SECONDS = 6 * _HOUR  # how long a counter stays lower until it is taken over
 
 # one point: [epoch seconds, online 0..1, signal in dBm or None, rate in Mbit/s or None]
 type Point = list[float | None]
@@ -232,25 +234,60 @@ class DeviceHistory:
             "tracked_since": round(self._vpn["since"]) if "since" in self._vpn else None,
         }
 
-    def record_traffic(self, day: str, mac: str, received: int, sent: int) -> None:
-        """Add what a device moved since the last counters to its day; a fallen one starts anew."""
+    def record_traffic(
+        self, day: str, mac: str, received: int, sent: int, now: float, boot: float | None
+    ) -> None:
+        """Add what a device moved since the last counters to its day.
+
+        The counters of the box start anew only when the box restarts (``boot``, epoch seconds).
+        Without a restart a smaller value is a wrong reading: nothing is added and the higher one
+        stays the one to count from. A counter that stays lower for hours is taken over, again
+        without adding anything.
+        """
         entry = self._traffic.setdefault(mac, {"last": None, "days": {}})
-        last = entry["last"]
-        entry["last"] = [received, sent]
+        last, noted = entry["last"], entry.get("boot")
+        if boot is not None:
+            entry["boot"] = boot
         if last is None:
+            entry["last"] = [received, sent]
             self._schedule_save()
             return
-        delta = [
-            now - before if now >= before else now
-            for now, before in ((received, last[0]), (sent, last[1]))
-        ]
+        restarted = boot is not None and noted is not None and boot - noted > _BOOT_TOLERANCE
+        low = entry.pop("low", [None, None])
+        kept, delta = list(last), [0, 0]
+        for i, value in enumerate((received, sent)):
+            if value >= last[i]:
+                delta[i], kept[i], low[i] = value - last[i], value, None
+            elif restarted:
+                delta[i], kept[i], low[i] = value, value, None
+            elif low[i] is None:
+                low[i] = now
+            elif now - low[i] >= _LOW_SECONDS:
+                kept[i], low[i] = value, None
+        entry["last"] = kept
+        if any(low):
+            entry["low"] = low
         if any(delta):
             total = entry["days"].setdefault(day, [0, 0])
             total[0] += delta[0]
             total[1] += delta[1]
             for old in sorted(entry["days"])[:-TRAFFIC_DAYS]:
                 del entry["days"][old]
+        if kept != last or restarted or any(delta):
             self._schedule_save()
+
+    def reset_traffic(self, mac: str, since: str | None = None) -> bool:
+        """Delete the stored days of a device, all or those from a date on; counting goes on.
+
+        Returns whether there was a day to delete.
+        """
+        days = (self._traffic.get(mac) or {}).get("days") or {}
+        gone = [day for day in days if since is None or day >= since]
+        for day in gone:
+            del days[day]
+        if gone:
+            self._schedule_save()
+        return bool(gone)
 
     def traffic_all(self, days: int | None = None) -> dict[str, dict[str, list[int]]]:
         """The bytes of every device per day: {mac: {date: [received, sent]}}; days: the last."""

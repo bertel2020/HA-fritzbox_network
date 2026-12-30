@@ -18,6 +18,7 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import (
+    config_validation as cv,
     device_registry as dr,
     entity_registry as er,
     label_registry as lr,
@@ -138,6 +139,7 @@ HISTORY_COMMAND = f"{DOMAIN}/history/summary"
 HISTORY_DEVICE_COMMAND = f"{DOMAIN}/history/device"
 VPN_HISTORY_COMMAND = f"{DOMAIN}/vpn/history"
 HISTORY_TRAFFIC_COMMAND = f"{DOMAIN}/history/traffic"
+HISTORY_TRAFFIC_RESET_COMMAND = f"{DOMAIN}/history/traffic/reset"
 LATENCY_COMMAND = f"{DOMAIN}/diagnose/latency"
 LATENCY_SWITCH_COMMAND = f"{DOMAIN}/diagnose/latency/switch"
 LOG_COMMAND = f"{DOMAIN}/diagnose/log"
@@ -1362,6 +1364,28 @@ def ws_history_traffic(
 
 
 @websocket_api.websocket_command(
+    {
+        vol.Required("type"): HISTORY_TRAFFIC_RESET_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("mac"): str,
+        vol.Optional("since"): cv.date,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_reset_traffic(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Delete the stored data volume of a device, all of it or from a day on."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    history = found[1].history
+    since = msg["since"].isoformat() if "since" in msg else None
+    removed = history.reset_traffic(format_mac(msg["mac"]), since) if history else False
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
     {vol.Required("type"): VPN_HISTORY_COMMAND, vol.Required("entry_id"): str}
 )
 @websocket_api.require_admin
@@ -2542,6 +2566,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_history_device)
     websocket_api.async_register_command(hass, ws_vpn_history)
     websocket_api.async_register_command(hass, ws_history_traffic)
+    websocket_api.async_register_command(hass, ws_reset_traffic)
     websocket_api.async_register_command(hass, ws_reconnect)
     websocket_api.async_register_command(hass, ws_vpn_switch)
     websocket_api.async_register_command(hass, ws_device_action)

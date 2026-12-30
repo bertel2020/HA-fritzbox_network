@@ -862,9 +862,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             )
         if mesh:
             day = dt_util.as_local(dt_util.utcnow()).date().isoformat()
+            boot = self.box_boot.timestamp() if self.box_boot else None
             for mac in selected:
                 if counted := mesh.traffic.get(mac):
-                    self.history.record_traffic(day, mac, *counted)
+                    self.history.record_traffic(day, mac, *counted, now, boot)
         self.history.prune(now)
 
     def _record_vpn(self, vpn: list[VpnConnection] | None) -> None:

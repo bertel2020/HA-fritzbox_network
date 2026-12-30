@@ -3219,6 +3219,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._rename();
     } else if (ds.act === "res-set" || ds.act === "res-lift") {
       return this._changeReservation(ds.act === "res-lift");
+    } else if (ds.act === "traffic-reset") {
+      return this._resetTraffic();
     } else if (ds.act === "remove") {
       return this._removeDevice();
     } else if (ds.act === "remove-row") {
@@ -3883,6 +3885,34 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Removes one offline device from Home Assistant (the same as on the tidy-up page): the one of the list row, else the open one. */
+  /** Deletes the stored data volume of the open device, all of it or from a day on. */
+  async _resetTraffic() {
+    const t = this._t;
+    const client = this._selected();
+    if (!client) return;
+    const since = await openDialog(this.shadowRoot, t, {
+      title: t.trafficResetTitle,
+      body: t.trafficResetBody,
+      list: [client.name],
+      field: { label: t.trafficResetSince, type: "date", optional: true },
+      ok: t.trafficResetOk,
+      danger: true,
+    });
+    if (since === null) return;
+    try {
+      const result = await this._ws("history/traffic/reset", { mac: client.mac, ...(since ? { since } : {}) });
+      // the page of the device, the list and the year are read again
+      this._state.trend = null;
+      this._state.trafficYear = null;
+      this._historyAt = null;
+      this._maybeLoadHistory();
+      this._maybeLoadTrend();
+      showToast(this.shadowRoot, result.removed ? t.toastTrafficReset : t.toastTrafficNone);
+    } catch (err) {
+      showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
   async _removeDevice(row) {
     const t = this._t;
     const client = row ?? this._selected();
