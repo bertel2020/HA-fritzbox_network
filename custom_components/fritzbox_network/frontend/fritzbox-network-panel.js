@@ -3506,12 +3506,26 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** Forgets the channels and the networks nearby; what is still on its way, or waits to ask again, is of no use any more. */
   _dropChannel() {
     clearTimeout(this._channelTimer);
+    const drawn = this._state.channel && typeof this._state.channel === "object";
     Object.assign(this._state, { channel: null, channelError: "", channelOpen: null, channelAll: false });
+    // a page that is left is not drawn again: without this the names nearby would stay in it, out of sight
+    if (drawn) this._renderWlan();
     this._channelRun = (this._channelRun ?? 0) + 1;
     return this._channelRun;
   }
 
   /** The radio channels and the networks nearby, read once when the page opens; while the box searches, again after a moment. */
+  /** One read per box at a time: coming back while it still runs waits for that answer instead of queueing another. */
+  _readChannel(language) {
+    const entryId = this._entryId;
+    const reads = (this._channelReads ??= new Map());
+    if (!reads.has(entryId)) {
+      const read = this._hass.callWS({ type: `${DOMAIN}/wlan/environment`, entry_id: entryId, language });
+      reads.set(entryId, read.finally(() => reads.delete(entryId)));
+    }
+    return reads.get(entryId);
+  }
+
   async _loadChannel(again = 0) {
     const state = this._state;
     const run = this._channelRun;
@@ -3519,7 +3533,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     let error = "";
     try {
       const language = panelTexts(this._hass?.language) === panelTexts("de") ? "de" : "en";
-      const read = await this._ws("wlan/environment", { language });
+      const read = await this._readChannel(language);
       if (read && typeof read === "object") answer = read;
     } catch (err) {
       error = err?.message ?? "";

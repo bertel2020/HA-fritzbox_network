@@ -105,6 +105,8 @@ def _int(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int | str):
         return None
     try:
-        return int(value)
+        number = int(value)
     except ValueError:
         return None
+    # no channel, width or signal is anywhere near that; a far bigger one could not even be sent on
+    return number if 0 <= number < 100_000 else None

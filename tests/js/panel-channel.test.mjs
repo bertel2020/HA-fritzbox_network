@@ -434,6 +434,48 @@ test("an answer for a page that was left, or for another box, is dropped, and no
   delete globalThis.location;
 });
 
+test("a name of nothing but control characters is a hidden one", () => {
+  const html = renderChannel({ ...env, bands: [{ ...band24, networks: [{ name: "\u0000\u0000 \u0007", channel: 6, signal: 1 }] }] }, ctx);
+  assert.match(html, /\(verborgen\)/);
+  assert.ok(!html.includes("\u0000"));
+});
+
+test("leaving the page takes the names nearby out of what is drawn there", async () => {
+  const { p, html } = makePanel(() => env);
+  await p._loadWlan();
+  p._onChannelClick({ act: "chan-open", key: "2_4ghz" });
+  assert.match(html(), /Nachbar/);
+  globalThis.location = { hash: "#/box" };
+  p._onHash();
+  assert.ok(!html().includes("Nachbar"));
+  delete globalThis.location;
+});
+
+test("coming back while the box still answers waits for that read instead of asking again", async () => {
+  let answer;
+  const { p, calls } = makePanel(() => new Promise((resolve) => (answer = resolve)));
+  p._loadWlan();
+  await tick();
+  p._loadWlan();
+  await tick();
+  assert.equal(calls.length, 1);
+  answer(env);
+  await tick();
+  assert.equal(p._state.channel, env);
+  p._loadWlan();
+  await tick();
+  assert.equal(calls.length, 2);
+});
+
+test("a read that failed is not kept: the next one asks anew", async () => {
+  const { p, calls } = makePanel((n) => (n === 1 ? Promise.reject(new Error("timeout")) : env));
+  await p._loadWlan();
+  assert.equal(p._state.channel, "failed");
+  await p._loadWlan();
+  assert.equal(calls.length, 2);
+  assert.equal(p._state.channel, env);
+});
+
 test("the search entry goes to the card, also where the Wi-Fi page is open already", async () => {
   const { p, root } = makePanel(() => env);
   await p._loadWlan();

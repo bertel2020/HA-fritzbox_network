@@ -34,7 +34,8 @@ export function overlapping(band) {
   return (band.networks ?? []).filter((n) => Math.abs(freq(band.key, n.channel) - own.mid) < (LEAST_WIDTH + own.width) / 2).length;
 }
 
-const networkName = (network, c) => String(network.name ?? "").trim() || c.hidden;
+// some access points send a hidden name as NULs, which trim() leaves in place
+const networkName = (network, c) => String(network.name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim() || c.hidden;
 
 /** "3, 4 and 11" */
 const joined = (list, c) => (list.length > 1 ? `${list.slice(0, -1).join(", ")}${c.and}${list[list.length - 1]}` : String(list[0]));

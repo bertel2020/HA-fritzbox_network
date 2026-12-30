@@ -54,6 +54,24 @@ def test_load_takes_only_the_newest_ten_minutes():
     assert parse_environment(answer)["bands"][1]["load"] == [[30, 60]] * 20
 
 
+def test_load_of_a_box_that_has_not_run_ten_minutes():
+    answer = fixture()
+    answer["data"]["5ghz"]["airtimedata"] = "1,1,600," + ",".join(["3:6"] * 45)
+    # newest first: the oldest bucket is the one that is not full
+    assert parse_environment(answer)["bands"][1]["load"] == [[3, 6], [3, 6]]
+
+
+@pytest.mark.parametrize("number", [-1, 100_000, 10**400, "-7", "9" * 40])
+def test_a_number_no_box_means_is_left_out(number):
+    answer = fixture()
+    answer["data"]["scanlist"][1]["channel"] = number
+    for channel in answer["data"]["24ghz"]["channels"]:
+        channel["channelwidth"] = number
+    band = parse_environment(answer)["bands"][0]
+    assert band["width"] is None
+    assert [n["channel"] for n in band["networks"]] == [6, 6]
+
+
 @pytest.mark.parametrize("state", ["1", "2", 0, None, [], {}])
 def test_a_running_search_is_not_ready(state):
     assert parse_environment({"data": {"scanstate": state}}) == {"ready": False, "bands": []}
