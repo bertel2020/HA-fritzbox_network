@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from fritzconnection.core.exceptions import FritzActionError
-from homeassistant.config_entries import ConfigEntryDisabler
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
@@ -1335,3 +1335,53 @@ async def test_a_restore_at_disable_settles_an_earlier_stuck_repair(hass, fake_c
     await _disable(hass, entry)
 
     assert _stuck(hass, entry) is None
+
+
+@pytest.mark.parametrize("action", ["start", "back", "keep"])
+async def test_nothing_happens_once_the_entry_unloads_while_waiting(
+    hass, fake_client, entry, action
+):
+    coordinator = await _setup(hass, entry, fake_client)
+    if action != "start":
+        await _start(coordinator)
+    running, calls = coordinator.profile_time(WLAN), len(_sent(fake_client))
+    call = {
+        "start": lambda: _start(coordinator),
+        "back": lambda: coordinator.async_end_profile_time(WLAN),
+        "keep": lambda: coordinator.async_keep_profile(WLAN),
+    }[action]
+
+    async with coordinator._access_lock:
+        task = hass.async_create_task(call())
+        for _ in range(5):
+            await asyncio.sleep(0)
+        entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+    with pytest.raises(HomeAssistantError) as err:
+        await task
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+
+    assert err.value.translation_key == "not_loaded"
+    assert coordinator.profile_time(WLAN) == running
+    assert len(_sent(fake_client)) == calls
+
+
+@pytest.mark.parametrize("action", ["start", "back", "keep"])
+async def test_the_coordinator_of_before_a_reload_writes_nothing(hass, fake_client, entry, action):
+    old = await _setup(hass, entry, fake_client)
+    await _start(old)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    running, calls = entry.runtime_data.profile_time(WLAN), len(_sent(fake_client))
+    call = {
+        "start": lambda: _start(old, "filtprof3"),
+        "back": lambda: old.async_end_profile_time(WLAN),
+        "keep": lambda: old.async_keep_profile(WLAN),
+    }[action]
+
+    with pytest.raises(HomeAssistantError) as err:
+        await call()
+
+    assert err.value.translation_key == "not_loaded"
+    assert len(_sent(fake_client)) == calls
+    reloaded = await ProfileTimes.async_load(hass, entry.entry_id)
+    assert reloaded.get(WLAN) == running

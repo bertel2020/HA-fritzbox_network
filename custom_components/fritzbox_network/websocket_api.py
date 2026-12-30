@@ -89,6 +89,7 @@ from .models import (
     client_uid,
     is_private_mac,
     mac_id,
+    profile_names,
 )
 from .repairs import async_update_stale_issue, last_online
 from .routes import home_network
@@ -399,6 +400,19 @@ def _internet(coordinator: FritzNetworkCoordinator) -> dict[str, Any] | None:
     }
 
 
+def _profile_time(coordinator: FritzNetworkCoordinator, mac: str) -> dict[str, Any] | None:
+    """The running or pending timed access profile of a device."""
+    if (item := coordinator.profile_time(mac)) is None:
+        return None
+    return {
+        "profile": coordinator.profile_label(item.temporary),
+        "profile_id": item.temporary,
+        "previous": coordinator.profile_label(item.previous),
+        "until": item.until.isoformat(),
+        "pending": coordinator.profile_time_pending(mac),
+    }
+
+
 def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) -> dict[str, Any]:
     """The access points and the devices at them, as the card draws them."""
     captures = hass.data.get(KEY_CAPTURES, {}).get(coordinator.config_entry.entry_id)
@@ -491,8 +505,12 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 else None,
                 "release_pending": coordinator.release_pending(host.mac),
                 "priority": host.priority,
-                "filter_profile": coordinator.filter_profiles.get(host.filter_profile or ""),
+                "filter_profile": coordinator.profile_label(host.filter_profile)
+                if host.filter_profile in coordinator.filter_profiles
+                else None,
                 "filter_profile_id": host.filter_profile,
+                "profile_time_allowed": coordinator.profile_time_allowed(host),
+                "profile_time": _profile_time(coordinator, host.mac),
                 "private_mac": is_private_mac(host.mac),
                 # not ticked off yet; without a list of the known ones nothing is new
                 "new": bool(
@@ -524,7 +542,7 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
         ],
         "profiles": [
             {"id": profile_id, "name": name}
-            for profile_id, name in coordinator.filter_profiles.items()
+            for profile_id, name in profile_names(coordinator.filter_profiles).items()
         ],
         "internet": _internet(coordinator),
         "firmware": _firmware(coordinator),
@@ -1470,7 +1488,14 @@ async def ws_vpn_switch(
         vol.Required("entry_id"): str,
         vol.Required("mac"): str,
         vol.Required("action"): vol.In(
-            ["internet_access", "priority", "filter_profile", "wake_on_lan"]
+            [
+                "internet_access",
+                "priority",
+                "filter_profile",
+                "wake_on_lan",
+                "profile_back",
+                "profile_keep",
+            ]
         ),
         vol.Optional("value"): vol.Any(bool, str),
     }
@@ -1489,11 +1514,14 @@ async def ws_device_action(
             msg["id"], websocket_api.ERR_UNAUTHORIZED, "No right to change settings"
         )
         return
-    host = coordinator.all_hosts.get(format_mac(msg["mac"]))
-    if host is None:
+    mac = format_mac(msg["mac"])
+    action, value = msg["action"], msg.get("value")
+    host = coordinator.all_hosts.get(mac)
+    # the end of a timed profile needs no address, and the device need not be listed
+    ends_time = action in ("profile_back", "profile_keep")
+    if host is None and not (ends_time and coordinator.profile_time(mac)):
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such device")
         return
-    action, value = msg["action"], msg.get("value")
     if action in ("internet_access", "priority", "filter_profile") and not host.ip:
         # the box addresses these by IPv4: without one it would act on address 0
         connection.send_error(
@@ -1501,7 +1529,12 @@ async def ws_device_action(
         )
         return
     try:
-        if action == "wake_on_lan":
+        if action == "profile_back":
+            # also a success while it is pending: the topology says so
+            await coordinator.async_end_profile_time(mac)
+        elif action == "profile_keep":
+            await coordinator.async_keep_profile(mac)
+        elif action == "wake_on_lan":
             await coordinator.async_wake_on_lan(host)
         elif action == "filter_profile":
             if not isinstance(value, str) or value not in coordinator.filter_profiles:

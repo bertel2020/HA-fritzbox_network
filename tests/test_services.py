@@ -487,3 +487,170 @@ async def test_block_internet_tries_every_device_and_names_the_failed(hass, fake
     assert _switched(fake_client) == [("internet", _ip(fake_client, OTHER), False)]
     assert coordinator.blocked_until(OTHER) is not None
     assert coordinator.blocked_until(WLAN) is None
+
+
+TEST = "filtprof4963"
+GUEST = "02:00:00:00:00:0d"
+PROFILE_ACTION = "set_temporary_access_profile"
+
+
+def _with_profiles(fake_client, **more):
+    fake_client.profiles = {"filtprof1": "Standard", "filtprof2": "Gast", TEST: "TEST", **more}
+
+
+def _profiles_sent(fake_client):
+    return [call for call in fake_client.calls if call[0] == "profile"]
+
+
+async def _profile(hass, entry, *macs, profile="TEST", response=False, **data):
+    if not {"duration", "until"} & set(data):
+        data["duration"] = {"hours": 1}
+    return await hass.services.async_call(
+        DOMAIN,
+        PROFILE_ACTION,
+        {**data, "profile": profile, "device_id": [_device_id(hass, entry, m) for m in macs]},
+        blocking=True,
+        return_response=response,
+    )
+
+
+async def test_service_sets_until(hass, fake_client, entry, freezer):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+
+    response = await _profile(hass, entry, WLAN, response=True)
+
+    assert _profiles_sent(fake_client) == [("profile", _ip(fake_client, WLAN), TEST)]
+    assert coordinator.profile_time(WLAN).until == dt_util.utcnow() + timedelta(hours=1)
+    assert response == {"pending": []}
+
+
+async def test_service_reads_until_without_zone_as_ha_time(hass, fake_client, entry, freezer):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+    until = dt_util.utcnow().replace(microsecond=0) + timedelta(hours=3)
+    local = dt_util.as_local(until).strftime("%Y-%m-%d %H:%M:%S")
+
+    await _profile(hass, entry, WLAN, until=local)
+
+    assert coordinator.profile_time(WLAN).until == until
+
+
+async def test_service_limits(hass, fake_client, entry, freezer):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+    now = dt_util.utcnow()
+
+    for data, key in (
+        ({"duration": {"days": 7, "seconds": 1}}, "block_too_long"),
+        ({"until": (now + timedelta(days=8)).isoformat()}, "block_too_long"),
+        ({"duration": {"seconds": 0}}, "block_in_past"),
+        ({"until": (now - timedelta(minutes=1)).isoformat()}, "block_in_past"),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await _profile(hass, entry, WLAN, **data)
+        assert err.value.translation_key == key, data
+    assert _profiles_sent(fake_client) == []
+    assert coordinator.profile_time(WLAN) is None
+
+
+@pytest.mark.parametrize("data", [{}, {"duration": {"hours": 1}, "until": "2099-01-01 00:00:00"}])
+async def test_service_needs_exactly_one_of_duration_and_until(hass, fake_client, entry, data):
+    _with_profiles(fake_client)
+    await _setup(hass, entry)
+
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            PROFILE_ACTION,
+            {**data, "profile": "TEST", "device_id": _device_id(hass, entry, WLAN)},
+            blocking=True,
+        )
+    assert _profiles_sent(fake_client) == []
+
+
+async def test_service_unknown_profile_name(hass, fake_client, entry):
+    _with_profiles(fake_client)
+    await _setup(hass, entry)
+
+    for macs in ((WLAN,), (WLAN, LAN)):
+        with pytest.raises(ServiceValidationError) as err:
+            await _profile(hass, entry, *macs, profile="Nope")
+        assert err.value.translation_key == "unknown_profile"
+    assert _profiles_sent(fake_client) == []
+
+
+async def test_service_duplicate_names_use_the_suffix(hass, fake_client, entry):
+    _with_profiles(fake_client, filtprof9="TEST")
+    await _setup(hass, entry)
+
+    with pytest.raises(ServiceValidationError):
+        await _profile(hass, entry, WLAN)
+    await _profile(hass, entry, WLAN, profile="TEST (filtprof9)")
+
+    assert _profiles_sent(fake_client) == [("profile", _ip(fake_client, WLAN), "filtprof9")]
+
+
+async def test_service_one_failing_device_does_not_stop_the_others(hass, fake_client, entry):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+    name = coordinator.data.hosts[WLAN].name
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _profile(hass, entry, WLAN, GUEST)
+
+    assert err.value.translation_key == "profile_time_failed"
+    assert err.value.translation_placeholders == {"names": coordinator.data.hosts[GUEST].name}
+    assert name not in err.value.translation_placeholders["names"]
+    assert coordinator.profile_time(WLAN) is not None
+
+
+async def test_service_a_single_failing_device_says_why(hass, fake_client, entry):
+    _with_profiles(fake_client)
+    await _setup(hass, entry)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _profile(hass, entry, WLAN, profile="Standard")
+
+    assert err.value.translation_key == "profile_already_set"
+
+
+async def test_service_tells_about_a_way_back_that_is_pending(hass, fake_client, entry, caplog):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+    await _profile(hass, entry, WLAN)
+    working = fake_client.set_filter_profile
+
+    def _refuse_wlan(ip, profile_id):
+        if ip == _ip(fake_client, WLAN):
+            raise FritzServiceError("refused")
+        working(ip, profile_id)
+
+    fake_client.set_filter_profile = _refuse_wlan
+    # the original profile of the running time, which cannot be written now
+    response = await _profile(hass, entry, WLAN, profile="Standard", response=True)
+
+    assert response == {"pending": [coordinator.data.hosts[WLAN].name]}
+    assert coordinator.profile_time_pending(WLAN)
+    assert "not set yet" in caplog.text
+
+
+async def test_service_needs_admin_and_write_rights(hass, fake_client, entry, hass_read_only_user):
+    _with_profiles(fake_client)
+    coordinator = await _setup(hass, entry)
+    data = {"duration": {"hours": 1}, "profile": "TEST"}
+    data["device_id"] = _device_id(hass, entry, WLAN)
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            PROFILE_ACTION,
+            data,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    coordinator.can_write = False
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(DOMAIN, PROFILE_ACTION, data, blocking=True)
+    assert err.value.translation_key == "no_write_rights"
+    assert _profiles_sent(fake_client) == []

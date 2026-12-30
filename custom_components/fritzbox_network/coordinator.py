@@ -17,7 +17,7 @@ from fritzconnection.core.exceptions import (
     FritzConnectionException,
     FritzSecurityError,
 )
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -1652,6 +1652,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         """The running or pending timed access profile of a device."""
         return self.profile_times.get(mac)
 
+    def profile_label(self, profile_id: str) -> str:
+        """The name of a profile as the entity and the actions show it, also of a deleted one."""
+        return profile_names(self.filter_profiles).get(profile_id) or profile_names(
+            self._seen_profiles
+        ).get(profile_id, profile_id)
+
     def profile_time_allowed(self, host: Host) -> bool:
         """Whether a device can be given an access profile until a time.
 
@@ -1677,8 +1683,22 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # outside the lock: the poll must not hold up what is due
         await self.async_request_refresh()
 
+    def _check_in_use(self) -> None:
+        """Refuse a change of a timed profile by a box that unloads or has been reloaded.
+
+        A start would never be ended, and whatever it stores would overwrite what the reloaded
+        integration keeps. Under the lock: the entry may have gone while the caller waited.
+        """
+        entry = self.config_entry
+        if (
+            entry.state is not ConfigEntryState.LOADED
+            or getattr(entry, "runtime_data", None) is not self
+        ):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_loaded")
+
     async def _async_set_profile_until(self, host: Host, profile_id: str, until: datetime) -> None:
         async with self._access_lock:
+            self._check_in_use()
             # what it is now: the caller may have waited for another request
             host = self.data.hosts.get(host.mac, host)
             if not self.profile_time_allowed(host):
@@ -1776,6 +1796,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
     async def _async_end_profile_time(self, mac: str) -> bool:
         async with self._access_lock:
+            self._check_in_use()
             if (item := self.profile_times.get(mac)) is None:
                 return False
             return await self._async_end_profile_now(item)
@@ -1948,6 +1969,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
         async def _keep() -> None:
             async with self._access_lock:
+                self._check_in_use()
                 await self._async_forget_time(mac)
                 self._async_update_profiles_issue()
                 self.async_update_listeners()

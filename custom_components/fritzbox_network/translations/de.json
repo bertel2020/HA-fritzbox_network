@@ -586,7 +586,7 @@
   },
   "exceptions": {
     "no_ipv4_address": {
-      "message": "Das Gerät hat keine IPv4-Adresse, sein Internetzugang lässt sich nicht schalten."
+      "message": "Das Gerät hat keine IPv4-Adresse, für dieses Gerät lässt sich nichts schalten."
     },
     "unknown_profile": {
       "message": "Das Zugangsprofil ist der Box nicht bekannt."
@@ -598,7 +598,7 @@
       "message": "Nichts geändert: Das Gerät hat dieses Zugangsprofil schon."
     },
     "ip_changed": {
-      "message": "Die Adresse des Geräts hat sich geändert. Sein Internetzugang wurde nicht geschaltet, versuche es nach der nächsten Aktualisierung erneut."
+      "message": "Die Adresse des Geräts hat sich geändert oder ein anderes Gerät nutzt sie auch. Es wurde nichts geschaltet, versuche es nach der nächsten Aktualisierung erneut."
     },
     "action_failed": {
       "message": "Die FRITZ!Box hat die Aktion abgelehnt: {error}"
@@ -691,13 +691,19 @@
       "message": "Nichts wurde gesperrt: Der Internetzugang ist bereits gesperrt."
     },
     "block_too_long": {
-      "message": "Eine Zeitsperre dauert höchstens 7 Tage."
+      "message": "Höchstens 7 Tage sind möglich."
     },
     "block_in_past": {
-      "message": "Das Ende der Sperre muss in der Zukunft liegen."
+      "message": "Das Ende muss in der Zukunft liegen."
     },
     "block_failed": {
       "message": "Der Internetzugang dieser Geräte konnte nicht gesperrt werden: {names}. Die übrigen Geräte wurden bearbeitet; Einzelheiten stehen im Protokoll."
+    },
+    "profile_time_failed": {
+      "message": "Das Zugangsprofil dieser Geräte konnte nicht gesetzt werden: {names}. Die übrigen Geräte wurden bearbeitet; Einzelheiten stehen im Protokoll."
+    },
+    "not_loaded": {
+      "message": "Nichts geändert: Die Integration wird gerade neu geladen oder beendet. Versuche es gleich noch einmal."
     }
   },
   "issues": {
@@ -871,6 +877,24 @@
         "until": {
           "name": "Bis",
           "description": "Wann der Zugang wieder frei ist, höchstens 7 Tage im Voraus."
+        }
+      }
+    },
+    "set_temporary_access_profile": {
+      "name": "Zugangsprofil auf Zeit setzen",
+      "description": "Gibt Geräten für eine Weile ein anderes Zugangsprofil; danach kommt von allein das vorherige zurück. Gib genau eines an: Dauer oder Ende. Wer bei einer laufenden Zeit das vorherige Profil nennt, stellt sofort zurück; lässt sich die Box dann nicht beschreiben, wird es nach jeder Abfrage erneut versucht und die Antwort führt diese Geräte unter pending auf.",
+      "fields": {
+        "profile": {
+          "name": "Zugangsprofil",
+          "description": "Der Name, wie ihn die Auswahl „Zugangsprofil“ des Geräts zeigt."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange das Profil gilt, höchstens 7 Tage."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wann das vorherige Profil zurückkommt, höchstens 7 Tage im Voraus."
         }
       }
     },

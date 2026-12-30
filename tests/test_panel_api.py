@@ -505,3 +505,99 @@ async def test_a_refused_address_names_the_device_that_still_has_it(
             "current": holder.ip,
             "last_used": 5,
         }
+
+
+def _client(hass, coordinator, mac):
+    return next(c for c in build_topology(hass, coordinator)["clients"] if c["mac"] == mac)
+
+
+async def _timed_setup(hass, entry, fake_client, **more):
+    fake_client.profiles = {"filtprof1": "Standard", "filtprof4963": "TEST", **more}
+    return await _setup(hass, entry)
+
+
+async def test_topology_names_the_running_time(hass, fake_client, entry, freezer):
+    coordinator = await _timed_setup(hass, entry, fake_client)
+    assert _client(hass, coordinator, WLAN)["profile_time"] is None
+    assert _client(hass, coordinator, WLAN)["profile_time_allowed"] is True
+    assert _client(hass, coordinator, "02:00:00:00:00:0d")["profile_time_allowed"] is False
+    until = dt_util.utcnow() + timedelta(hours=1)
+
+    await coordinator.async_set_profile_until(coordinator.data.hosts[WLAN], "filtprof4963", until)
+
+    assert _client(hass, coordinator, WLAN)["profile_time"] == {
+        "profile": "TEST",
+        "profile_id": "filtprof4963",
+        "previous": "Standard",
+        "until": until.isoformat(),
+        "pending": False,
+    }
+    coordinator.profile_times.async_stop()
+    freezer.tick(timedelta(hours=1, seconds=1))
+    assert _client(hass, coordinator, WLAN)["profile_time"]["pending"] is True
+
+
+async def test_topology_tells_profiles_of_the_same_name_apart(hass, fake_client, entry):
+    coordinator = await _timed_setup(hass, entry, fake_client, filtprof9="TEST")
+
+    topology = build_topology(hass, coordinator)
+
+    assert [p["name"] for p in topology["profiles"]] == [
+        "Standard",
+        "TEST (filtprof4963)",
+        "TEST (filtprof9)",
+    ]
+    await coordinator.async_set_profile_until(
+        coordinator.data.hosts[WLAN], "filtprof9", dt_util.utcnow() + timedelta(hours=1)
+    )
+    client = _client(hass, coordinator, WLAN)
+    assert client["filter_profile"] == "TEST (filtprof9)"
+    assert client["profile_time"]["profile"] == "TEST (filtprof9)"
+
+
+async def test_websocket_back_and_keep(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _timed_setup(hass, entry, fake_client)
+    client = await hass_ws_client(hass)
+    host = coordinator.data.hosts[WLAN]
+    until = dt_util.utcnow() + timedelta(hours=1)
+
+    async def _do(action, mac=WLAN):
+        return await _call(client, ACTION, entry_id=entry.entry_id, mac=mac, action=action)
+
+    await coordinator.async_set_profile_until(host, "filtprof4963", until)
+    assert (await _do("profile_back"))["success"]
+    assert fake_client.calls[-1] == ("profile", host.ip, "filtprof1")
+    assert coordinator.profile_time(WLAN) is None
+
+    await coordinator.async_set_profile_until(host, "filtprof4963", until)
+    calls = len([c for c in fake_client.calls if c[0] == "profile"])
+    assert (await _do("profile_keep"))["success"]
+    assert coordinator.profile_time(WLAN) is None
+    assert len([c for c in fake_client.calls if c[0] == "profile"]) == calls
+
+    unknown = await _do("profile_keep", "02:99:99:99:99:99")
+    assert unknown["error"]["code"] == "not_found"
+
+
+@pytest.mark.parametrize("action", ["profile_back", "profile_keep"])
+@pytest.mark.parametrize("gone", ["address", "listing"])
+async def test_websocket_back_and_keep_without_address_or_listing(
+    hass, hass_ws_client, fake_client, entry, action, gone
+):
+    coordinator = await _timed_setup(hass, entry, fake_client)
+    client = await hass_ws_client(hass)
+    await coordinator.async_set_profile_until(
+        coordinator.data.hosts[WLAN], "filtprof4963", dt_util.utcnow() + timedelta(hours=1)
+    )
+    if gone == "address":
+        coordinator.all_hosts[WLAN] = replace(coordinator.all_hosts[WLAN], ip="")
+    else:
+        del coordinator.all_hosts[WLAN]
+
+    result = await _call(client, ACTION, entry_id=entry.entry_id, mac=WLAN, action=action)
+
+    assert result["success"], result
+    if action == "profile_keep":
+        assert coordinator.profile_time(WLAN) is None
+    else:
+        assert coordinator.profile_time_pending(WLAN)
