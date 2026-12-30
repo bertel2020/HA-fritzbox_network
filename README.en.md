@@ -49,21 +49,26 @@ All pictures show sample data.
       <img src="screenshots-en/net-light.png" alt="Device list" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Network map</b></p>
-      <img src="screenshots-en/map-light.png" alt="Network map" width="100%">
+      <p align="center"><b>Device page</b></p>
+      <img src="screenshots-en/device-light.png" alt="Device page" width="100%">
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <p align="center"><b>Device page</b></p>
-      <img src="screenshots-en/device-light.png" alt="Device page" width="100%">
+      <p align="center"><b>Network map: Layers</b></p>
+      <img src="screenshots-en/map-light.png" alt="Network map: Layers" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Internet</b></p>
-      <img src="screenshots-en/internet-light.png" alt="Internet" width="100%">
+      <p align="center"><b>Network map: Orbit</b></p>
+      <img src="screenshots-en/orbit-light.png" alt="Network map: Orbit" width="100%">
     </td>
   </tr>
 </table>
+
+<p align="center"><b>Internet</b></p>
+<p align="center">
+  <img src="screenshots-en/internet-light.png" alt="Internet" width="100%">
+</p>
 
 <p align="center"><b>Box: uptime, CPU, temperature and RAM with their course</b></p>
 <p align="center">
@@ -141,15 +146,20 @@ More on the page about the [ring buffer](docs/RINGBUFFER.md).
   <img src="screenshots-en/overview-dark.png" alt="Overview" width="100%">
 </p>
 
+<p align="center"><b>Device list</b></p>
+<p align="center">
+  <img src="screenshots-en/net-dark.png" alt="Device list" width="100%">
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top">
-      <p align="center"><b>Device list</b></p>
-      <img src="screenshots-en/net-dark.png" alt="Device list" width="100%">
+      <p align="center"><b>Network map: Layers</b></p>
+      <img src="screenshots-en/map-dark.png" alt="Network map: Layers" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Network map</b></p>
-      <img src="screenshots-en/map-dark.png" alt="Network map" width="100%">
+      <p align="center"><b>Network map: Orbit</b></p>
+      <img src="screenshots-en/orbit-dark.png" alt="Network map: Orbit" width="100%">
     </td>
   </tr>
 </table>

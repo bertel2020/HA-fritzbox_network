@@ -51,21 +51,26 @@ Alle Bilder zeigen Beispieldaten.
       <img src="screenshots/net-light.png" alt="Geräteliste" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Netzkarte</b></p>
-      <img src="screenshots/map-light.png" alt="Netzkarte" width="100%">
+      <p align="center"><b>Gerätedetail</b></p>
+      <img src="screenshots/device-light.png" alt="Gerätedetail" width="100%">
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <p align="center"><b>Gerätedetail</b></p>
-      <img src="screenshots/device-light.png" alt="Gerätedetail" width="100%">
+      <p align="center"><b>Netzkarte: Ebenen</b></p>
+      <img src="screenshots/map-light.png" alt="Netzkarte: Ebenen" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Internet</b></p>
-      <img src="screenshots/internet-light.png" alt="Internet" width="100%">
+      <p align="center"><b>Netzkarte: Orbit</b></p>
+      <img src="screenshots/orbit-light.png" alt="Netzkarte: Orbit" width="100%">
     </td>
   </tr>
 </table>
+
+<p align="center"><b>Internet</b></p>
+<p align="center">
+  <img src="screenshots/internet-light.png" alt="Internet" width="100%">
+</p>
 
 <p align="center"><b>Box: Laufzeit, CPU, Temperatur und RAM mit Verlauf</b></p>
 <p align="center">
@@ -143,15 +148,20 @@ Mehr dazu auf der Seite zum [Ringpuffer](docs/RINGPUFFER.de.md).
   <img src="screenshots/overview-dark.png" alt="Übersicht" width="100%">
 </p>
 
+<p align="center"><b>Geräteliste</b></p>
+<p align="center">
+  <img src="screenshots/net-dark.png" alt="Geräteliste" width="100%">
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top">
-      <p align="center"><b>Geräteliste</b></p>
-      <img src="screenshots/net-dark.png" alt="Geräteliste" width="100%">
+      <p align="center"><b>Netzkarte: Ebenen</b></p>
+      <img src="screenshots/map-dark.png" alt="Netzkarte: Ebenen" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p align="center"><b>Netzkarte</b></p>
-      <img src="screenshots/map-dark.png" alt="Netzkarte" width="100%">
+      <p align="center"><b>Netzkarte: Orbit</b></p>
+      <img src="screenshots/orbit-dark.png" alt="Netzkarte: Orbit" width="100%">
     </td>
   </tr>
 </table>
