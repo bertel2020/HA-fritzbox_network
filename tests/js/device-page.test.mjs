@@ -84,3 +84,12 @@ test("the data volume can be reset only where there is one", () => {
   assert.doesNotMatch(withTrend({}), /traffic-reset/);
   assert.doesNotMatch(page(), /traffic-reset/);
 });
+
+test("a strong signal keeps its shape on the trend chart", () => {
+  const client = { mac: "3C:00:00:00:00:01", name: "Near", online: true, link_type: "wlan", actions: {}, labels: [] };
+  const points = [[0, 1, -38, 100], [60, 1, -46, 200]];
+  const html = device.renderDevice(client, { t, now: 0, data: { clients: [], can_write: true }, hass: { states: {} }, threshold: -75, trend: { mac: client.mac, data: { day: points, week: [] } } });
+  const line = html.match(/<path d="M[\d.]+ ([\d.]+) L[\d.]+ ([\d.]+)" style="stroke:url\(#tone-day\)"/);
+  assert.ok(line, "signal line");
+  assert.ok(Number(line[1]) > 2 && Number(line[1]) < Number(line[2]), `${line[1]} above ${line[2]}, below the edge`);
+});

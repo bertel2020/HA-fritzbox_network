@@ -1587,7 +1587,8 @@ async def ws_device_action(
     if (found := _loaded_coordinator(hass, connection, msg)) is None:
         return
     coordinator = found[1]
-    if not coordinator.can_write:
+    # keeping a temporary profile writes nothing to the box
+    if not coordinator.can_write and msg["action"] != "profile_keep":
         connection.send_error(
             msg["id"], websocket_api.ERR_UNAUTHORIZED, "No right to change settings"
         )

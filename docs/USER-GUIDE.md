@@ -240,7 +240,7 @@ data:
     hours: 2
 ```
 
-While a time is running, a new call replaces profile and end; the profile remembered stays the one from before the first time. Naming exactly that previous profile goes back at once. If the box cannot be written then, that is no error: the integration tries again after every poll, and the answer names those devices as `pending` (for example `{"pending": ["Tablet"]}`, otherwise `{"pending": []}`). With several devices, a failure of one does not stop the others; the error message names those that failed. A device that has the profile already, with no time running, counts as failed.
+While a time is running, a new call replaces profile and end; the profile remembered stays the one from before the first time. Naming exactly that previous profile goes back at once. If the box cannot be written then, that is no error: the integration tries again after every successful poll, and the answer names those devices as `pending` (for example `{"pending": ["Tablet"]}`, otherwise `{"pending": []}`). With several devices, a failure of one does not stop the others; the error message names those that failed. A device that has the profile already, with no time running, counts as failed.
 
 ### Events
 
@@ -494,9 +494,9 @@ These issues can appear under **Settings → System → Repairs**:
 
 **An access profile for a while.** A device gets another access profile for a while and then the previous one again on its own, for example "one hour on TEST, then Standard again".
 
-- **Start:** on the device page, in the row **Profile for a while**, choose **For a while …**, pick the profile (all but the current one are offered) and the duration: 30 minutes, 1 hour, 2 hours, until 07:00 tomorrow or until a time, in the time zone of Home Assistant. Below the choice you see when the time ends and what applies then. 7 days are the most (longer than until tomorrow only through the [action](#actions)).
+- **Start:** on the device page, in the row **Profile for a while**, choose **For a while …**, pick the profile (all but the current one are offered) and the duration: 30 minutes, 1 hour, 2 hours, until 07:00 tomorrow or until a time, in the time zone of Home Assistant. Below the choice you see when the time ends and what applies then. 7 days are the most (the choice itself reaches no further than until tomorrow; longer through **+30 min** or the [action](#actions)).
 - **While it runs:** the row names the profile, the end, the profile after it and the time left. **+30 min** extends, **Go back now** sets the previous profile at once, **Keep it** keeps the temporary profile and forgets the end. The device list says for example "TEST until 18:30".
-- **Where it is missing:** for guests, for the box and repeaters, without access profiles of the box, without the right "FRITZ!Box settings" (a time already running stays visible, its buttons are then off). Without an IPv4 address the button to start is off.
+- **Where it is missing:** for guests, for the box and repeaters, without access profiles of the box, without the right "FRITZ!Box settings" (a time already running stays visible; only **Keep it** can still be used, as it writes nothing to the box). Without an IPv4 address the button to start is off.
 
 Rules:
 
@@ -504,7 +504,7 @@ Rules:
 - If you extend, or choose another temporary profile while the time runs, the original profile stays remembered.
 - If you choose the access profile yourself (selection in the panel or entity in Home Assistant), the time is over. If you change it in the FRITZ!Box, the integration notices shortly after and leaves your profile.
 - At the end the previous profile is only set if the device still has the temporary one, through the address it has then.
-- A device that is switched off is still set back, as long as the box lists it with an address of its own. Nothing is written when the box does not answer or refuses the change, no longer lists the device or gives no address for it, its address is also listed for another device at the moment, or the profiles cannot be read or do not show our last change yet. The page shows **Going back is pending**, and it is tried again after every poll.
+- A device that is switched off is still set back, as long as the box lists it with an address of its own. Nothing is written when the box does not answer or refuses the change, no longer lists the device or gives no address for it, its address is also listed for another device at the moment (unless only this device is online), or the profiles cannot be read or do not show our last change yet. The page shows **Going back is pending**, and it is tried again after every successful poll.
 - If the device is in the guest network at the end, nothing is written either; the integration waits until it is back in the home network.
 - If the panel no longer shows a device with an open time (for example because the box does not list it any more), it stands in the **notes on the network** at the top, with **Keep it** to forget the time.
 - If the previous profile has been deleted in the box meanwhile, the integration leaves the device alone, forgets the time and reports it under Repairs.
@@ -517,7 +517,7 @@ These issues can appear under **Settings → System → Repairs**:
 | Issue | Meaning |
 |-------|---------|
 | A previous access profile could not be set | The end is more than 10 minutes ago and going back has not worked yet. Check box and device, or choose the profile in the box; goes away once the time is dealt with. |
-| A previous access profile no longer exists | The profile from before was deleted in the box. Choose the profile the device should have. |
+| A previous access profile no longer exists | The profile from before was deleted in the box. Choose the profile the device should have; the issue goes away once it has another one. |
 | A device may still have a temporary access profile | The previous profile could not be set while the integration was disabled or removed. Choose the profile in the box; after that you can ignore the issue. |
 | A previous access profile cannot be set at the moment | The integration could not be started (box not reachable, login refused) while devices have a profile for a while. Going back happens once the integration runs again. |
 

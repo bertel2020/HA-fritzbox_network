@@ -291,7 +291,8 @@ export function openFormDialog(root, t, { title, html = "", ok = null, danger = 
         return accept();
       }
       if (event.key === "Tab") {
-        const stops = [...dialog.querySelectorAll("input, select, button:not([disabled]), a[href]")];
+        // the other choices of a radio group are reached by its arrow keys
+        const stops = [...dialog.querySelectorAll("input, select, button:not([disabled]), a[href]")].filter((el) => el.getAttribute?.("tabindex") !== "-1");
         if (!stops.length) return;
         const at = stops.indexOf(root.activeElement);
         event.preventDefault();

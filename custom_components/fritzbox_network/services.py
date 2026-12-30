@@ -331,13 +331,16 @@ async def _async_set_temporary_profile(call: ServiceCall) -> dict[str, list[str]
     """Give devices an access profile for a while; the previous one comes back on its own.
 
     Naming the profile a running time goes back to ends that time. If the box cannot be written
-    then, that is no error: the way back stays due and is tried again after every poll. The answer
+    then, that is no error: the way back stays due and is tried again after the polls. The answer
     names such devices as ``pending``.
     """
     await _require_admin(call)
     until = _end_of(call)
     name = call.data[ATTR_PROFILE]
     targets = await _async_targets(call.hass, call, by_device=True)
+    # without the right the profiles are not read: the name would look unknown
+    if targets and not any(coordinator.can_write for coordinator, _ in targets):
+        _require_rights(targets[0][0])
     if all(_profile_id(coordinator, name) is None for coordinator, _ in targets):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_profile")
     pending: list[str] = []
@@ -360,7 +363,7 @@ async def _async_set_temporary_profile(call: ServiceCall) -> dict[str, list[str]
         if (item := coordinator.profile_time(host.mac)) and item.previous == profile_id:
             _LOGGER.warning(
                 "The previous access profile of %s is not set yet; it is tried again after"
-                " every poll",
+                " every successful poll",
                 host.mac,
             )
             pending.append(host.name)

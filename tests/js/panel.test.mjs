@@ -1539,6 +1539,12 @@ test("a sparkline leaves gaps for missing values and needs two values", () => {
   assert.match(line, /^M0\.0 /);
 });
 
+test("a sparkline stays inside its box when a value lies beyond a fixed scale", () => {
+  const { line } = shared.sparkLine([-38, -95, -60], 300, 90, { min: -90, max: -50 });
+  const ys = [...line.matchAll(/[ML][\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]));
+  assert.deepEqual(ys, [2, 88, 23.5]);
+});
+
 test("the sparkline shows the signal of a Wi-Fi device, the rate of a cable and else the hours online", () => {
   const history = { w: { signal: [-60, -61], rate: [1, 2], online: [1, 1] }, x: { signal: [null, null], rate: [null, null], online: [0, 1] } };
   assert.equal(shared.historySeries({ mac: "w", online: true, link_type: "wlan" }, history).kind, "signal");

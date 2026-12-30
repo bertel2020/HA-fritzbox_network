@@ -216,3 +216,22 @@ test("the list of the settings also says when there is nothing to clean up", () 
   assert.equal(panel.sideSummaries(de, { stale: 0 }).cleanup, de.manageNoStale);
   assert.equal(panel.sideSummaries(de).cleanup, "");
 });
+
+test("Tab in a form dialog leaves out what is reached by the arrow keys", async () => {
+  const listeners = [];
+  const saved = globalThis.document;
+  globalThis.document = { addEventListener: (type, fn) => listeners.push(fn), removeEventListener() {} };
+  const root = { activeElement: null };
+  const stop = (name, tabindex = null) => ({ name, getAttribute: () => tabindex, focus() { root.activeElement = this; } });
+  const stops = [stop("select"), stop("off", "-1"), stop("on", "0"), stop("no"), stop("yes")];
+  const part = () => ({ focus() {}, classList: { add() {}, remove() {} } });
+  const dialog = { ...part(), querySelector: part, querySelectorAll: () => stops };
+  root.querySelector = (sel) => (sel === "#dialog" ? dialog : part());
+  const answer = dialogs.openFormDialog(root, de, { title: "x", ok: "ok" });
+  root.activeElement = stops[0];
+  listeners[0]({ key: "Tab", shiftKey: false, preventDefault() {} });
+  assert.equal(root.activeElement.name, "on");
+  dialogs.closeDialogs(root);
+  await answer;
+  globalThis.document = saved;
+});

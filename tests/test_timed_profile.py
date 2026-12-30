@@ -15,7 +15,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 import requests
 
-from custom_components.fritzbox_network.const import DOMAIN
+from custom_components.fritzbox_network.const import CONF_HIDDEN_MACS, DOMAIN
 from custom_components.fritzbox_network.models import profile_names
 from custom_components.fritzbox_network.timed_block import TimedBlock
 from custom_components.fritzbox_network.timed_profile import ProfileTimes, TimedProfile
@@ -150,12 +150,17 @@ async def test_drop_and_stop_cancel_the_timers(hass, hass_storage, freezer):
     await times.async_put(_item(until=until))
     await times.async_put(_item(LAN, until=until))
     await times.async_drop(WLAN)
-    times.async_stop()
-    await times.async_put(_item(until=until))
 
     await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+    assert ended == [LAN]
 
-    assert ended == []
+    later = dt_util.utcnow() + timedelta(hours=1)
+    await times.async_put(_item(until=later))
+    times.async_stop()
+    await times.async_put(_item(LAN, until=later))
+    await _pass_time(hass, freezer, timedelta(hours=1, seconds=1))
+
+    assert ended == [LAN]
     assert len(times.all()) == 2
 
 
@@ -217,14 +222,14 @@ async def test_start_remembers_the_listed_profile_and_sets_the_other(hass, fake_
     assert coordinator.data.hosts[WLAN].filter_profile == TEST
 
 
-async def test_the_entry_is_stored_before_the_box_is_told(hass, fake_client, entry):
+async def test_the_entry_is_stored_before_the_box_is_told(hass, fake_client, entry, hass_storage):
     coordinator = await _setup(hass, entry, fake_client)
     seen = []
-    fake_client.set_filter_profile = lambda ip, profile: seen.append(coordinator.profile_time(WLAN))
+    fake_client.set_filter_profile = lambda ip, profile: seen.append(_stored(hass_storage, entry))
 
     await _start(coordinator)
 
-    assert seen[0] is not None
+    assert seen == [[WLAN]]
 
 
 async def test_a_second_start_keeps_the_original_profile(hass, fake_client, entry):
@@ -238,7 +243,9 @@ async def test_a_second_start_keeps_the_original_profile(hass, fake_client, entr
     until = _later(2)
     await _start(coordinator, "filtprof3", until)
 
-    assert coordinator.profile_time(WLAN) == TimedProfile(WLAN, "filtprof3", "filtprof1", until)
+    # the list does not show the change yet, so the one before it stays ours
+    kept = TimedProfile(WLAN, "filtprof3", "filtprof1", until, (TEST,))
+    assert coordinator.profile_time(WLAN) == kept
     assert [call[2] for call in _sent(fake_client)] == [TEST, "filtprof3"]
 
 
@@ -537,12 +544,17 @@ async def test_an_unanswered_first_start_replaces_nothing(hass, fake_client, ent
     assert coordinator.profile_time(WLAN).replaced == ()
 
 
-async def test_a_confirmed_change_forgets_the_replaced_profile(hass, fake_client, entry):
+async def test_a_confirmed_change_forgets_the_replaced_profile(hass, fake_client, entry, freezer):
     coordinator = await _setup(hass, entry, fake_client)
     await _start(coordinator)
     await _unanswered(coordinator, fake_client, "filtprof3")
 
     await _start(coordinator, "filtprof2")
+
+    # the answer alone does not: the list may show the older one for a moment
+    assert coordinator.profile_time(WLAN).replaced == (TEST, "filtprof3")
+    _box_lists(fake_client, filter_profile="filtprof2")
+    await _poll(hass, coordinator, freezer)
 
     assert coordinator.profile_time(WLAN).replaced == ()
     assert coordinator.profile_time(WLAN).temporary == "filtprof2"
@@ -1103,15 +1115,211 @@ async def test_disable_leaves_a_foreign_profile(hass, fake_client, entry, freeze
 async def test_disable_right_after_a_change_names_a_third_profile(
     hass, fake_client, entry, hass_storage
 ):
-    """It may be our own earlier profile, which the list still shows: nothing is given up."""
+    """A third profile right after a change: nothing is given up."""
     await _started(hass, fake_client, entry)
     await _start(entry.runtime_data, "filtprof2")
+    _box_lists(fake_client, filter_profile="filtprof3")
 
     await _disable(hass, entry)
 
     assert len(_sent(fake_client)) == 2
     assert _stored(hass_storage, entry) == [WLAN]
     assert _stuck(hass, entry) is not None
+
+
+@pytest.mark.parametrize("going", [_disable, _remove])
+async def test_right_after_a_change_the_older_temporary_profile_is_ours(
+    hass, fake_client, entry, hass_storage, going
+):
+    await _started(hass, fake_client, entry)
+    # the box took the change, the list still shows the profile from before it
+    await _start(entry.runtime_data, "filtprof2")
+
+    await going(hass, entry)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert _stuck(hass, entry) is None
+
+
+async def test_more_time_right_after_a_change_keeps_the_older_profile_ours(
+    hass, fake_client, entry, hass_storage
+):
+    await _started(hass, fake_client, entry)
+    await _start(entry.runtime_data, "filtprof2")
+    # "+30 min": the list still shows the profile from before the change
+    await _start(entry.runtime_data, "filtprof2", _later(2))
+
+    assert entry.runtime_data.profile_time(WLAN).replaced == (TEST,)
+    await _disable(hass, entry)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    assert _stuck(hass, entry) is None
+
+
+async def test_both_profiles_deleted_is_not_a_choice_in_the_box(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    # the box moves the device to its default profile; the cached list is older than that
+    del fake_client.profiles["filtprof1"]
+    del fake_client.profiles[TEST]
+    _box_lists(fake_client, filter_profile="filtprof2")
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN) is None
+    assert _gone_issue(hass, entry) is not None
+    await _poll(hass, coordinator, freezer)
+    assert _gone_issue(hass, entry) is not None
+
+
+async def test_the_gone_repair_stays_when_the_box_takes_the_temporary_profile_away(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _started(hass, fake_client, entry)
+    del fake_client.profiles["filtprof1"]
+    coordinator.filter_profiles = dict(fake_client.profiles)
+    await _poll(hass, coordinator, freezer)
+    assert _gone_issue(hass, entry) is not None
+
+    del fake_client.profiles[TEST]
+    _box_lists(fake_client, filter_profile="filtprof2")
+    await _poll(hass, coordinator, freezer)
+
+    assert _gone_issue(hass, entry) is not None
+
+
+async def test_removal_leaves_a_foreign_profile(hass, fake_client, entry, hass_storage):
+    await _started(hass, fake_client, entry)
+    _box_lists(fake_client, filter_profile="filtprof3")
+
+    await _remove(hass, entry)
+
+    assert len(_sent(fake_client)) == 1
+    assert _stored(hass_storage, entry) == []
+    assert _stuck(hass, entry) is None
+
+
+async def test_disable_restores_the_profiles_although_lifting_the_blocks_fails(
+    hass, fake_client, entry
+):
+    coordinator = await _started(hass, fake_client, entry)
+
+    with patch.object(coordinator, "async_lift_blocks", side_effect=RuntimeError("odd")):
+        await _disable(hass, entry)
+
+    assert _sent(fake_client)[-1][2] == "filtprof1"
+    # the failed unload leaves the coordinator running
+    coordinator.update_interval = None
+    coordinator._async_unsub_refresh()
+
+
+async def test_no_choice_by_hand_once_unloaded(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_set_filter_profile(host, "filtprof3")
+
+    assert err.value.translation_key == "not_loaded"
+    assert _sent(fake_client) == []
+
+
+async def test_a_profile_chosen_in_the_box_needs_no_gone_repair(hass, fake_client, entry, freezer):
+    coordinator = await _started(hass, fake_client, entry)
+    await _poll(hass, coordinator, freezer)
+    del fake_client.profiles["filtprof1"]
+    coordinator.filter_profiles = dict(fake_client.profiles)
+    _box_lists(fake_client, filter_profile="filtprof3")
+
+    await _poll(hass, coordinator, freezer)
+
+    assert coordinator.profile_time(WLAN) is None
+    assert _gone_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("reload", [False, True])
+async def test_the_gone_repair_goes_once_a_profile_is_chosen_in_the_box(
+    hass, fake_client, entry, freezer, reload
+):
+    coordinator = await _started(hass, fake_client, entry)
+    del fake_client.profiles["filtprof1"]
+    coordinator.filter_profiles = dict(fake_client.profiles)
+    await _poll(hass, coordinator, freezer)
+    if reload:
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+    await _poll(hass, coordinator, freezer)
+    # still the temporary one: the repair is needed
+    assert _gone_issue(hass, entry) is not None
+
+    _box_lists(fake_client, filter_profile="filtprof3")
+    await _poll(hass, coordinator, freezer)
+
+    assert _gone_issue(hass, entry) is None
+
+
+async def test_the_name_of_a_deleted_previous_profile_survives_a_restart(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _started(hass, fake_client, entry)
+    await hass.config_entries.async_unload(entry.entry_id)
+    del fake_client.profiles["filtprof1"]
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.profile_label("filtprof1") == "Standard"
+
+    await _poll(hass, coordinator, freezer)
+
+    assert _gone_issue(hass, entry).translation_placeholders["profile"] == "Standard"
+
+
+async def test_removal_names_a_previous_profile_the_box_does_not_have(hass, fake_client, entry):
+    coordinator = await _started(hass, fake_client, entry)
+    name = coordinator.all_hosts[WLAN].name
+    del fake_client.profiles["filtprof1"]
+
+    await _remove(hass, entry)
+
+    assert _stuck(hass, entry).translation_placeholders == {"names": f"{name} (Standard)"}
+
+
+async def _hidden(hass, fake_client, entry):
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_HIDDEN_MACS: [WLAN]}
+    )
+    coordinator = await _setup(hass, entry, fake_client)
+    assert WLAN not in coordinator.data.hosts
+    return coordinator
+
+
+async def test_a_hidden_device_starts_from_the_profile_just_chosen(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _hidden(hass, fake_client, entry)
+    await coordinator.async_set_filter_profile(coordinator.all_hosts[WLAN], "filtprof3")
+    # the box does not list the choice yet
+    await _poll(hass, coordinator, freezer, timedelta(seconds=2))
+
+    await coordinator.async_set_profile_until(coordinator.all_hosts[WLAN], TEST, _later())
+
+    assert coordinator.profile_time(WLAN).previous == "filtprof3"
+
+
+async def test_a_hidden_device_follows_the_box_once_it_listed_the_choice(
+    hass, fake_client, entry, freezer
+):
+    coordinator = await _hidden(hass, fake_client, entry)
+    await coordinator.async_set_filter_profile(coordinator.all_hosts[WLAN], "filtprof3")
+    _box_lists(fake_client, filter_profile="filtprof3")
+    await _poll(hass, coordinator, freezer, timedelta(seconds=2))
+    _box_lists(fake_client, filter_profile="filtprof2")
+
+    await coordinator.async_set_profile_until(coordinator.all_hosts[WLAN], TEST, _later())
+
+    assert coordinator.profile_time(WLAN).previous == "filtprof2"
 
 
 @pytest.mark.parametrize(
@@ -1255,9 +1463,8 @@ async def test_what_cannot_be_restored_at_removal_is_named(
     assert f"fritzbox_network.profile_times.{entry.entry_id}" not in hass_storage
     issue = _stuck(hass, entry)
     assert issue.is_persistent
-    # without the box the name of the profile is not known
-    previous = " (Standard)" if call == "set_filter_profile" else ""
-    assert issue.translation_placeholders == {"names": name + previous}
+    # also without the box: the name of the profile is stored with the time
+    assert issue.translation_placeholders == {"names": f"{name} (Standard)"}
 
 
 @pytest.mark.parametrize("failing", ["blocks", "profiles"])

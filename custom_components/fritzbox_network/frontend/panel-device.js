@@ -335,7 +335,7 @@ function ipBadge(state, client, t) {
 }
 
 /** Signal scale of the chart: fixed, so the colour means the same strength at any time. */
-const SIGNAL_TONE = { min: -90, max: -50 };
+const SIGNAL_TONE = { min: -90, max: -30 };
 
 /** A vertical gradient that colours a signal line by strength: good from -60, medium from -70, weak from -80 dBm. */
 function signalGradient(id, { min, max }) {

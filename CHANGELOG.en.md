@@ -47,6 +47,8 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Signal chart**
+  - Strong signals above −50 dBm are no longer cut off at the top of the history; the scale now reaches −30 dBm.
 - **Data volume per device far too high** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), thanks to karlrt)
   - When a counter of the box went back a little, the whole counter was added to the day once more. It is now counted anew only after a restart of the box.
   - Wrong values already stored stay until they are reset.

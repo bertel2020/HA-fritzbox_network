@@ -579,6 +579,22 @@ async def test_websocket_back_and_keep(hass, hass_ws_client, fake_client, entry)
     assert unknown["error"]["code"] == "not_found"
 
 
+async def test_websocket_keep_needs_no_write_right(hass, hass_ws_client, fake_client, entry):
+    coordinator = await _timed_setup(hass, entry, fake_client)
+    client = await hass_ws_client(hass)
+    await coordinator.async_set_profile_until(
+        coordinator.data.hosts[WLAN], "filtprof4963", dt_util.utcnow() + timedelta(hours=1)
+    )
+    coordinator.can_write = False
+
+    back = await _call(client, ACTION, entry_id=entry.entry_id, mac=WLAN, action="profile_back")
+    assert back["error"]["code"] == "unauthorized"
+    keep = await _call(client, ACTION, entry_id=entry.entry_id, mac=WLAN, action="profile_keep")
+
+    assert keep["success"], keep
+    assert coordinator.profile_time(WLAN) is None
+
+
 @pytest.mark.parametrize("action", ["profile_back", "profile_keep"])
 @pytest.mark.parametrize("gone", ["address", "listing"])
 async def test_websocket_back_and_keep_without_address_or_listing(

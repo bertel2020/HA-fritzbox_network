@@ -240,7 +240,7 @@ data:
     hours: 2
 ```
 
-Läuft schon eine Zeit, ersetzt ein neuer Aufruf Profil und Ende; gemerkt bleibt das Profil von vor der ersten Zeit. Nennst du genau dieses vorherige Profil, wird sofort zurückgestellt. Lässt sich die Box dann nicht beschreiben, ist das kein Fehler: Die Integration versucht es nach jeder Abfrage erneut, und die Antwort nennt diese Geräte unter `pending` (zum Beispiel `{"pending": ["Tablet"]}`, sonst `{"pending": []}`). Sind mehrere Geräte Ziel und scheitert eines, werden die übrigen trotzdem gesetzt; die Fehlermeldung nennt die gescheiterten. Ein Gerät, das das Profil ohne laufende Zeit schon hat, zählt als gescheitert.
+Läuft schon eine Zeit, ersetzt ein neuer Aufruf Profil und Ende; gemerkt bleibt das Profil von vor der ersten Zeit. Nennst du genau dieses vorherige Profil, wird sofort zurückgestellt. Lässt sich die Box dann nicht beschreiben, ist das kein Fehler: Die Integration versucht es nach jeder gelungenen Abfrage erneut, und die Antwort nennt diese Geräte unter `pending` (zum Beispiel `{"pending": ["Tablet"]}`, sonst `{"pending": []}`). Sind mehrere Geräte Ziel und scheitert eines, werden die übrigen trotzdem gesetzt; die Fehlermeldung nennt die gescheiterten. Ein Gerät, das das Profil ohne laufende Zeit schon hat, zählt als gescheitert.
 
 ### Ereignisse
 
@@ -494,9 +494,9 @@ Unter **Einstellungen → System → Reparaturen** können diese Hinweise ersche
 
 **Zugangsprofil auf Zeit.** Ein Gerät bekommt für eine Weile ein anderes Zugangsprofil und danach von allein wieder das vorherige, zum Beispiel „eine Stunde auf TEST, dann wieder Standard“.
 
-- **Starten:** Auf der Geräteseite in der Zeile **Profil auf Zeit** auf **Für eine Weile …** tippen, das Profil wählen (angeboten werden alle außer dem jetzigen) und die Dauer: 30 Minuten, 1 Stunde, 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit, in der Zeitzone von Home Assistant. Unter der Auswahl steht, wann die Zeit endet und was danach gilt. Höchstens 7 Tage sind möglich (länger als bis morgen nur über die [Aktion](#aktionen)).
+- **Starten:** Auf der Geräteseite in der Zeile **Profil auf Zeit** auf **Für eine Weile …** tippen, das Profil wählen (angeboten werden alle außer dem jetzigen) und die Dauer: 30 Minuten, 1 Stunde, 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit, in der Zeitzone von Home Assistant. Unter der Auswahl steht, wann die Zeit endet und was danach gilt. Höchstens 7 Tage sind möglich (die Auswahl selbst reicht nur bis morgen; länger geht es mit **+30 Min.** oder über die [Aktion](#aktionen)).
 - **Während die Zeit läuft:** Die Zeile nennt Profil, Ende, das Profil danach und die restliche Zeit. **+30 Min.** verlängert, **Jetzt zurück** stellt sofort das vorherige Profil her, **So lassen** behält das Profil auf Zeit und vergisst das Ende. In der Geräteliste steht am Gerät zum Beispiel „TEST bis 18:30“.
-- **Wo es fehlt:** bei Gästen, bei Box und Repeatern, ohne Zugangsprofile der Box, ohne das Recht „FRITZ!Box Einstellungen“ (eine bereits laufende Zeit bleibt sichtbar, ihre Knöpfe sind dann aus). Ohne IPv4-Adresse ist der Knopf zum Starten aus.
+- **Wo es fehlt:** bei Gästen, bei Box und Repeatern, ohne Zugangsprofile der Box, ohne das Recht „FRITZ!Box Einstellungen“ (eine bereits laufende Zeit bleibt sichtbar, nur **So lassen** geht noch, weil es nichts in die Box schreibt). Ohne IPv4-Adresse ist der Knopf zum Starten aus.
 
 Regeln:
 
@@ -504,7 +504,7 @@ Regeln:
 - Verlängerst du oder wählst du während der Zeit ein anderes Profil auf Zeit, bleibt das ursprüngliche Profil gemerkt.
 - Wählst du das Zugangsprofil selbst (Auswahlfeld im Panel oder Entität in Home Assistant), ist die Zeit beendet. Änderst du es in der FRITZ!Box, erkennt die Integration das kurz darauf und lässt dein Profil stehen.
 - Zum Ende wird nur zurückgestellt, wenn das Gerät noch das Profil auf Zeit hat, und zwar über die Adresse, die es dann hat.
-- Ein ausgeschaltetes Gerät wird trotzdem zurückgestellt, solange die Box es mit einer eigenen Adresse führt. Nichts wird geschrieben, wenn die Box nicht antwortet oder die Änderung ablehnt, das Gerät nicht mehr führt oder keine Adresse dafür nennt, seine Adresse gerade auch bei einem anderen Gerät steht oder die Profile nicht zu lesen sind oder unsere letzte Änderung noch nicht zeigen. Die Seite zeigt **Zurückstellen steht aus**, und nach jeder Abfrage wird es erneut versucht.
+- Ein ausgeschaltetes Gerät wird trotzdem zurückgestellt, solange die Box es mit einer eigenen Adresse führt. Nichts wird geschrieben, wenn die Box nicht antwortet oder die Änderung ablehnt, das Gerät nicht mehr führt oder keine Adresse dafür nennt, seine Adresse gerade auch bei einem anderen Gerät steht (außer nur dieses Gerät ist online) oder die Profile nicht zu lesen sind oder unsere letzte Änderung noch nicht zeigen. Die Seite zeigt **Zurückstellen steht aus**, und nach jeder gelungenen Abfrage wird es erneut versucht.
 - Ist das Gerät zum Ende im Gastnetz, wird ebenfalls nichts geschrieben; die Integration wartet, bis es wieder im Heimnetz ist.
 - Zeigt das Panel ein Gerät mit offener Zeit nicht mehr an (zum Beispiel weil die Box es nicht mehr listet), steht es oben in den **Hinweisen zum Netz**, mit **So lassen**, um die Zeit zu vergessen.
 - Wurde das vorherige Profil inzwischen in der Box gelöscht, fasst die Integration das Gerät nicht an, vergisst die Zeit und meldet das unter Reparaturen.
@@ -517,7 +517,7 @@ Unter **Einstellungen → System → Reparaturen** können dazu diese Hinweise e
 | Hinweis | Bedeutung |
 |---------|-----------|
 | Ein vorheriges Zugangsprofil konnte nicht gesetzt werden | Das Ende liegt mehr als 10 Minuten zurück und das Zurückstellen ist noch nicht gelungen. Box und Gerät prüfen oder das Profil in der Box wählen; verschwindet, sobald die Zeit erledigt ist. |
-| Ein vorheriges Zugangsprofil gibt es nicht mehr | Das Profil von vorher wurde in der Box gelöscht. Wähle das Profil, das das Gerät haben soll. |
+| Ein vorheriges Zugangsprofil gibt es nicht mehr | Das Profil von vorher wurde in der Box gelöscht. Wähle das Profil, das das Gerät haben soll; der Hinweis verschwindet, sobald es ein anderes hat. |
 | Ein Gerät hat womöglich noch ein Zugangsprofil auf Zeit | Beim Deaktivieren oder Entfernen ließ sich das vorherige Profil nicht setzen. Wähle das Profil in der Box; danach kannst du den Hinweis ignorieren. |
 | Ein vorheriges Zugangsprofil kann gerade nicht gesetzt werden | Die Integration konnte nicht gestartet werden (Box nicht erreichbar, Anmeldung abgelehnt), während Geräte ein Profil auf Zeit haben. Es wird zurückgestellt, sobald die Integration wieder läuft. |
 

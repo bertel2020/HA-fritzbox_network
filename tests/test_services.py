@@ -569,6 +569,20 @@ async def test_service_needs_exactly_one_of_duration_and_until(hass, fake_client
     assert _profiles_sent(fake_client) == []
 
 
+async def test_service_without_write_rights_says_so(hass, fake_client, entry):
+    _with_profiles(fake_client)
+    await _setup(hass, entry)
+    coordinator = entry.runtime_data
+    # without the right the profiles are not read
+    coordinator.can_write, coordinator.filter_profiles = False, {}
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _profile(hass, entry, WLAN)
+
+    assert err.value.translation_key == "no_write_rights"
+    assert _profiles_sent(fake_client) == []
+
+
 async def test_service_unknown_profile_name(hass, fake_client, entry):
     _with_profiles(fake_client)
     await _setup(hass, entry)

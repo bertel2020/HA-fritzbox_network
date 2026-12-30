@@ -60,16 +60,20 @@ test("without an address the way back and keeping stay usable", () => {
   assert.match(button(html, "profile-more"), /disabled/);
   assert.doesNotMatch(button(html, "profile-back"), /disabled/);
   assert.doesNotMatch(button(html, "profile-keep"), /disabled/);
-  const dead = row(running, t.noRights);
-  assert.match(button(dead, "profile-back"), /disabled/);
-  assert.match(button(dead, "profile-keep"), /disabled/);
+});
+
+test("without the write right only keeping is left, whatever the reason says", () => {
+  const html = row(running, "Some other words", { ...data, can_write: false });
+  assert.match(button(html, "profile-more"), /disabled/);
+  assert.match(button(html, "profile-back"), /disabled/);
+  assert.doesNotMatch(button(html, "profile-keep"), /disabled/);
 });
 
 test("a pending way back has no more time to add", () => {
   for (const client of [pending, { ...running, profile_time: { ...run_, until: at("30", "17:00").toISOString() } }]) {
     const html = row(client);
     assert.match(html, /Zurückstellen steht aus/);
-    assert.match(html, /Die Zeit ist um\. Standard wird gesetzt, sobald es möglich ist; versucht wird es nach jeder Abfrage\./);
+    assert.match(html, /Die Zeit ist um\. Standard wird gesetzt, sobald es möglich ist; versucht wird es nach jeder gelungenen Abfrage\./);
     assert.equal(button(html, "profile-more"), undefined);
     assert.ok(button(html, "profile-back") && button(html, "profile-keep"));
   }
@@ -84,7 +88,7 @@ test("the row stands on the device page below the access profile", () => {
 
 test("the dialog offers five lengths, the other profiles and the result", () => {
   const html = pt.profileDialogHtml(free, data, t, NOW, ZONE, "1h", "18:48");
-  const radios = [...html.matchAll(/role="radio" data-choice="(\w+)" aria-checked="(\w+)">([^<]*)</g)];
+  const radios = [...html.matchAll(/role="radio" data-choice="(\w+)" aria-checked="(\w+)"[^>]*>([^<]*)</g)];
   assert.deepEqual(radios.map((m) => m[3]), ["30 Min.", "1 Std.", "2 Std.", "Bis 07:00", "Uhrzeit"]);
   assert.deepEqual(radios.filter((m) => m[2] === "true").map((m) => m[1]), ["1h"]);
   assert.match(html, /Tablet · jetzt Standard/);
@@ -123,7 +127,8 @@ test("devices that are not listed have their line in the hints, with the way to 
   assert.match(html, /TV: Zurückstellen auf Standard steht aus/);
   assert.match(html, /data-act="profile-keep" data-mac="0A"[^>]*>So lassen</);
   assert.match(html, /data-act="profile-keep" data-mac="0B"/);
-  assert.doesNotMatch(hints.renderHints({ ...d, can_write: false }, t, NOW, ZONE), /data-act="profile-keep"/);
+  // keeping writes nothing to the box
+  assert.match(hints.renderHints({ ...d, can_write: false }, t, NOW, ZONE), /data-act="profile-keep"/);
   const en = hints.renderHints(d, texts.panelTexts("en"), NOW, ZONE);
   assert.match(en, /TEST until 18:30/);
   assert.match(en, /Going back to Standard is pending/);
@@ -222,17 +227,25 @@ test("the lengths of the dialog are never cut: room for large type, else a secon
 });
 
 test("narrow, a long mark under the name wraps instead of being cut", () => {
-  assert.match(PANEL_CSS, /\.devtable:not\(\.custom\) \.chips1 \.chip \{ white-space: normal;/);
+  assert.match(PANEL_CSS, /\.devtable:not\(\.custom\):not\(\.dense\) \.chips1 \.chip \{ white-space: normal;/);
+});
+
+test("the compact table keeps its low marks on a narrow screen", () => {
+  assert.doesNotMatch(PANEL_CSS, /\.devtable:not\(\.custom\) \.chips1 \.chip \{/);
 });
 
 test("narrow and grouped, long marks go to a second line instead of squeezing the name away", () => {
   assert.match(PANEL_CSS, /@container app \(max-width: 480px\) \{ \.dev \{ flex-wrap: wrap; row-gap: 6px; \} \.dev \.who \{ flex: 1 1 130px; \} \.dev \.end \{ flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; \} \}/);
 });
 
-test("a pending way back says in both languages that it is tried after every poll", () => {
+test("a pending way back says in both languages that it is tried after every successful poll", () => {
   assert.equal(
     fill(texts.panelTexts("en").profileTime.pendingHint, { previous: "Standard" }),
-    "The time is up. Standard is set as soon as possible; it is tried after every poll."
+    "The time is up. Standard is set as soon as possible; it is tried after every successful poll."
+  );
+  assert.equal(
+    fill(t.profileTime.pendingHint, { previous: "Standard" }),
+    "Die Zeit ist um. Standard wird gesetzt, sobald es möglich ist; versucht wird es nach jeder gelungenen Abfrage."
   );
 });
 
@@ -265,4 +278,89 @@ test("the map tells of a profile for a while, and of one still to be put back", 
   assert.equal(tile({ ...pending, wan_access: false }), "Internet gesperrt, Zurückstellen steht aus");
   assert.match(tile({ ...pending, online: false, last_online: null }), /^Zurückstellen steht aus, /);
   assert.doesNotMatch(label(free), /Profil/);
+});
+
+test("a device with no current profile is named without an empty one", () => {
+  const client = { ...free, filter_profile: null, filter_profile_id: "x" };
+  const html = pt.profileDialogHtml(client, data, t, NOW, ZONE, "1h", "18:48");
+  assert.match(html, /class="hint ptwho">Tablet</);
+  assert.match(html, /<small>1 Stunde, danach wieder das jetzige Profil</);
+  assert.match(pt.profileResultHtml(client, texts.panelTexts("en"), NOW, ZONE, "1h", ""), /then the current profile again</);
+});
+
+test("only the chosen length is a tab stop", () => {
+  const html = pt.profileDialogHtml(free, data, t, NOW, ZONE, "2h", "18:48");
+  const stops = [...html.matchAll(/data-choice="(\w+)" aria-checked="\w+" tabindex="(-?\d)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(stops, [["30m", "-1"], ["1h", "-1"], ["2h", "0"], ["tomorrow7", "-1"], ["clock", "-1"]]);
+});
+
+/** Just enough of the open dialog for its wiring. */
+function fakeDialog(choice) {
+  const slots = { clock: { innerHTML: "" }, result: { innerHTML: "" } };
+  const radios = ["30m", "1h", "2h", "tomorrow7", "clock"].map((c) => {
+    const radio = {
+      dataset: { choice: c }, tabIndex: c === choice ? 0 : -1, checked: String(c === choice), focused: 0,
+      setAttribute(name, value) { if (name === "aria-checked") this.checked = value; else if (name === "tabindex") this.tabIndex = Number(value); },
+      focus() { this.focused++; },
+      closest: () => radio,
+    };
+    return radio;
+  });
+  const box = {
+    querySelector: (selector) => slots[selector.match(/data-slot="(\w+)"/)[1]],
+    querySelectorAll: () => radios,
+  };
+  const dialog = { querySelector: () => box };
+  const key = (from, name) => {
+    let prevented = false;
+    box.onkeydown({ key: name, target: radios[from], preventDefault: () => (prevented = true) });
+    return prevented;
+  };
+  return { dialog, box, slots, radios, key };
+}
+const chosen = (fake) => fake.radios.filter((r) => r.checked === "true").map((r) => r.dataset.choice);
+
+test("the arrow keys walk the lengths, around the ends", () => {
+  const fake = fakeDialog("1h");
+  const pick = { choice: "1h", clock: "18:48" };
+  const stop = pt.wireProfileDialog(fake.dialog, free, t, ZONE, pick, () => NOW);
+  assert.equal(fake.key(1, "ArrowRight"), true);
+  assert.deepEqual(chosen(fake), ["2h"]);
+  assert.equal(pick.choice, "2h");
+  assert.deepEqual(fake.radios.map((r) => r.tabIndex), [-1, -1, 0, -1, -1]);
+  assert.equal(fake.radios[2].focused, 1);
+  assert.match(fake.slots.result.innerHTML, /Bis heute 19:48/);
+  fake.key(2, "ArrowLeft");
+  fake.key(1, "ArrowUp");
+  fake.key(0, "ArrowUp");
+  assert.deepEqual(chosen(fake), ["clock"]);
+  assert.match(fake.slots.clock.innerHTML, /type="time"/);
+  fake.key(4, "ArrowDown");
+  assert.deepEqual(chosen(fake), ["30m"]);
+  fake.key(0, "End");
+  assert.deepEqual(chosen(fake), ["clock"]);
+  fake.key(4, "Home");
+  assert.deepEqual(chosen(fake), ["30m"]);
+  assert.equal(fake.key(0, "a"), false);
+  fake.box.onclick({ target: fake.radios[1] });
+  assert.equal(pick.choice, "1h");
+  stop();
+});
+
+test("the result moves on while the dialog is open, and no longer after it", (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  let now = NOW;
+  const fake = fakeDialog("1h");
+  const stop = pt.wireProfileDialog(fake.dialog, free, t, ZONE, { choice: "1h", clock: "" }, () => now);
+  now += 60000;
+  context.mock.timers.tick(15000);
+  assert.match(fake.slots.result.innerHTML, /Bis heute 18:49/);
+  stop();
+  now += 60000;
+  context.mock.timers.tick(60000);
+  assert.match(fake.slots.result.innerHTML, /Bis heute 18:49/);
+});
+
+test("narrow and compact, a mark longer than the room wraps instead of being cut", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 520px\) \{ \.devtable\.dense \.who \{[^}]*\} \.devtable\.dense \.who \.chips1:not\(:empty\) \{[^}]*min-width: 0;[^}]*\} \.devtable\.dense \.who \.chips1 \.chip \{ white-space: normal; overflow-wrap: anywhere; \} \}/);
 });

@@ -903,7 +903,9 @@ export function sparkLine(values, width, height, { min, max } = {}) {
       return;
     }
     const x = (i * step).toFixed(1);
-    const y = (height - 2 - ((v - low) / span) * (height - 4)).toFixed(1);
+    // a value beyond a fixed scale stays at its edge instead of leaving the box
+    const share = Math.min(1, Math.max(0, (v - low) / span));
+    const y = (height - 2 - share * (height - 4)).toFixed(1);
     line += `${pen}${x} ${y} `;
     pen = "L";
     first ??= x;
