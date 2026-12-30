@@ -3,6 +3,7 @@ import test from "node:test";
 
 const base = "../../custom_components/fritzbox_network/frontend/";
 const model = await import(`${base}map-model.js`);
+const icons = await import(`${base}icons.js`);
 
 const kind = (name, vendor = null) => model.deviceKind({ name, hostname: name, vendor });
 
@@ -80,4 +81,10 @@ test("the room in a name does not beat the device in it", () => {
   // with nothing but the room, it is still the best guess
   assert.equal(kind("Shelly-Garage"), "garage");
   assert.equal(kind("Shelly-Heizung"), "thermo");
+});
+
+test("every kind has its own line icon", () => {
+  const drawn = model.KIND_IDS.map((k) => icons.ic(`k-${k}`));
+  for (const svg of drawn) assert.notEqual(svg, icons.ic("help"));
+  assert.equal(new Set(drawn).size, drawn.length);
 });
