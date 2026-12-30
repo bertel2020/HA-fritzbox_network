@@ -126,6 +126,19 @@ export function paletteEntries({ clients = [], pages = [], canWrite = false, int
       hash: pageHash(id),
     });
   }
+  if (pages.some((x) => x.id === "wlan")) {
+    entries.push({
+      group: "pages",
+      id: "page-wlan-channel",
+      label: t.wlan.channel.title,
+      sub: pageName(t, "wlan", "net", tabsOf("net") > 1),
+      keywords: bothLanguages((texts) => texts.wlan.channel.title),
+      icon: "ap",
+      hash: pageHash("wlan"),
+      card: "chan",
+      searchOnly: true,
+    });
+  }
   const action = (key, extra) => ({
     group: "actions",
     id: `act-${key}`,

@@ -27,6 +27,7 @@ import {
 } from "./shared.js";
 import { fill, fillCount, panelTexts } from "./texts.js";
 import { blockEnd, untilLabel } from "./panel-block.js";
+import { profileClockHtml, profileDialogHtml, profileResultHtml } from "./panel-profile-time.js";
 import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
@@ -55,6 +56,7 @@ import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, add
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
+import { renderChannel } from "./panel-channel.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { patch } from "./patch.js";
 import { renderHints } from "./panel-hints.js";
@@ -94,6 +96,9 @@ const DOMAIN = "fritzbox_network";
 const BOX_KEY = `${DOMAIN}_panel_box`;
 const VIEW_KEY = `${DOMAIN}_panel_view`;
 const HISTORY_REFRESH_MS = 300000;
+// while the box searches for networks the Wi-Fi page asks again after this time, this many times at most
+const CHANNEL_RETRY_MS = 3000;
+const CHANNEL_RETRIES = 10;
 // the overview reads the box, the routes and the port forwardings at most this often by itself
 const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
@@ -572,6 +577,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       // the guest password: only while the Wi-Fi page shows it, never stored anywhere
       wlanSecret: null,
       wlanReveal: false,
+      // the radio channels and the networks nearby: only while the Wi-Fi page is open, never stored anywhere
+      channel: null,
+      channelError: "",
+      channelOpen: null,
+      channelAll: false,
       migrate: null,
       migrateFilter: "all",
       ...restoreMigrateFailed(),
@@ -653,7 +663,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (Boolean(history?.state?.fbnList) !== state.settingsList) this._markList(state.settingsList);
       this._toList = undefined;
       this._seenHash = globalThis.location.hash;
-      if (entered && state.tab === "wlan") this._dropSecret();
+      if (entered && state.tab === "wlan") {
+        this._dropSecret();
+        this._dropChannel();
+        this._toChannel = false;
+      }
       if (entered && state.tab === "phone") this._phoneStop();
       // a dialog left open would swallow the next Escape and be there again on return
       if (entered && state.tab === "addresses") Object.assign(state.addr, { exportOpen: false, entryOpen: false, entryDraft: null, entryMessage: "", groupsOpen: false, groupDraft: null, blockMessage: "" });
@@ -699,6 +713,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._placeFilterMenu();
       this._phoneResized();
       this._addressResized();
+      this._channelResized();
     });
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
@@ -834,6 +849,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     clearTimeout(this._latencyTimer);
     clearTimeout(this._restartTimer);
     this._dropSecret();
+    this._dropChannel();
     this._phoneStop();
     this._phoneClearTimers();
     this._resize?.disconnect();
@@ -1574,7 +1590,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // writing takes a while: who went elsewhere meanwhile stays there
     if (leave && this.isConnected !== false && this._state.tab === "filter" && this._entryId === box) return go();
     // staying: what the way out wanted to do on arrival is dropped with it
-    this._toList = this._afterNav = undefined;
+    this._toList = this._afterNav = this._toChannel = undefined;
   }
 
   _askLeave() {
@@ -1675,6 +1691,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.routesDraft = null;
     clearTimeout(this._restartTimer);
     this._dropSecret();
+    this._dropChannel();
     Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
     this._setMigrateFailed([], "run");
     this._phoneStop();
@@ -2030,10 +2047,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     dot.classList.toggle("warn", stale);
   }
 
-  /** The time left of a timed block on the open device page moves on without new data. */
+  /** The time left of a timed block or profile on the open device page moves on without new data. */
   _tickBlock() {
     const state = this._state;
-    if (state.tab === "net" && state.sel && !this._error && !this._inUse() && this._selected()?.blocked_until) this._renderDetail();
+    if (state.tab === "net" && state.sel && !this._error && !this._inUse() && (this._selected()?.blocked_until || this._selected()?.profile_time)) this._renderDetail();
   }
 
   _update() {
@@ -2133,7 +2150,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (this._mapFind !== undefined && this._mapFind !== find) state.mapOffline = null;
     this._mapFind = find;
     const shown = visibleClients(state, now);
-    this._set("hints", renderHints(state.data, t));
+    this._set("hints", renderHints(state.data, t, now, state.timeZone));
     this._set("chips", renderChips(state, t, now, shown.length));
     this._set("menuhost", renderFilterMenu(state, t, now));
     this._placeFilterMenu();
@@ -3308,6 +3325,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._onBoxClick(ds.act, ds);
     } else if (ds.act?.startsWith("wlan-")) {
       return this._onWlanClick(ds);
+    } else if (ds.act?.startsWith("chan-")) {
+      return this._onChannelClick(ds);
     } else if (ds.act?.startsWith("mig-")) {
       return this._onMigrateClick(ds);
     } else if (ds.act === "ph-hide" || ds.act === "ph-show") {
@@ -3332,6 +3351,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._rename();
     } else if (ds.act === "res-set" || ds.act === "res-lift") {
       return this._changeReservation(ds.act === "res-lift");
+    } else if (ds.act === "traffic-reset") {
+      return this._resetTraffic();
     } else if (ds.act === "remove") {
       return this._removeDevice();
     } else if (ds.act === "remove-row") {
@@ -3359,6 +3380,12 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.act === "block-lift" || ds.act === "block-forever") {
       const lift = ds.act === "block-lift";
       return this._deviceAction("internet_access", lift, fill(lift ? t.toastAllowed : t.toastBlocked, { name: this._selected()?.name }));
+    } else if (ds.act === "profile-time") {
+      return this._profileFor();
+    } else if (ds.act === "profile-more") {
+      return this._profileMore();
+    } else if (ds.act === "profile-back" || ds.act === "profile-keep") {
+      return this._profileEnd(ds.act.replace("-", "_"), ds.mac);
     } else if (ds.act === "group-bulk") {
       return this._groupBulk();
     } else if (ds.act === "logbook" || ds.act === "history") {
@@ -3580,6 +3607,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     state.wlanError = "";
     if (state.wlan === "failed") state.wlan = null;
+    const run = this._dropChannel();
     this._update();
     try {
       state.wlan = await this._ws("wlan/list");
@@ -3587,18 +3615,127 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.wlan = "failed";
       state.wlanError = err?.message ?? "";
     }
+    const current = run === this._channelRun;
+    // a box that does not answer is not asked for the environment as well, which takes it longest
+    const failed = state.wlan === "failed";
+    if (current && failed) state.channel = "failed";
     this._update();
+    if (current && !failed) await this._loadChannel();
+  }
+
+  /** Forgets the channels and the networks nearby; what is still on its way, or waits to ask again, is of no use any more. */
+  _dropChannel() {
+    clearTimeout(this._channelTimer);
+    const drawn = this._state.channel && typeof this._state.channel === "object";
+    Object.assign(this._state, { channel: null, channelError: "", channelOpen: null, channelAll: false });
+    // a page that is left is not drawn again: without this the names nearby would stay in it, out of sight
+    if (drawn) this._renderWlan();
+    this._channelRun = (this._channelRun ?? 0) + 1;
+    return this._channelRun;
+  }
+
+  /** The radio channels and the networks nearby, read once when the page opens; while the box searches, again after a moment. */
+  /** One read per box at a time: coming back while it still runs waits for that answer instead of queueing another. */
+  _readChannel(language) {
+    const entryId = this._entryId;
+    const reads = (this._channelReads ??= new Map());
+    if (!reads.has(entryId)) {
+      const read = this._hass.callWS({ type: `${DOMAIN}/wlan/environment`, entry_id: entryId, language });
+      reads.set(entryId, read.finally(() => reads.delete(entryId)));
+    }
+    return reads.get(entryId);
+  }
+
+  async _loadChannel(again = 0) {
+    const state = this._state;
+    const run = this._channelRun;
+    let answer = "failed";
+    let error = "";
+    try {
+      const language = panelTexts(this._hass?.language) === panelTexts("de") ? "de" : "en";
+      const read = await this._readChannel(language);
+      if (read && typeof read === "object") answer = read;
+    } catch (err) {
+      error = err?.message ?? "";
+    }
+    // the page was left or read anew, or another box chosen, meanwhile
+    if (run !== this._channelRun || state.tab !== "wlan") return;
+    if (answer !== "failed" && !answer.ready) {
+      if (again < CHANNEL_RETRIES) this._channelTimer = setTimeout(() => this._loadChannel(again + 1), CHANNEL_RETRY_MS);
+      else answer = "failed";
+    }
+    state.channel = answer;
+    state.channelError = error;
+    this._update();
+  }
+
+  _onChannelClick(ds) {
+    const state = this._state;
+    if (ds.act === "chan-retry") {
+      this._dropChannel();
+      this._renderWlan();
+      return this._loadChannel();
+    }
+    if (ds.act === "chan-all") state.channelAll = !state.channelAll;
+    else if (ds.act === "chan-band" || ds.act === "chan-open") {
+      state.channelOpen = ds.act === "chan-band" && state.channelOpen === ds.key ? null : ds.key;
+      state.channelAll = false;
+    }
+    this._renderWlan();
+    if (ds.act === "chan-open") this._showChannel(ds.key);
+  }
+
+  /** Brings a band of the channel card into view with the focus on it; the card itself where that band is not there (yet). */
+  _showChannel(key) {
+    const root = this.shadowRoot;
+    const band = key ? root.querySelector(`[data-k="chan-${CSS.escape(key)}"]`) : null;
+    (band ?? root.querySelector("#chan"))?.scrollIntoView?.({ block: "start" });
+    (band ?? root.querySelector('[data-k="chan-head"]'))?.focus?.({ preventScroll: true });
+  }
+
+  /** The charts of the open band are drawn as wide as the card is: another width needs another drawing. */
+  _channelResized() {
+    const state = this._state;
+    if (state.tab !== "wlan" || !state.channelOpen) return;
+    const width = this.shadowRoot.querySelector("#wlan-view")?.clientWidth;
+    if (width && Math.abs(width - (this._channelWidth ?? 0)) > 2) this._renderWlan();
+  }
+
+  /** The web interface of the box, from its own device in Home Assistant; null where that names none. */
+  _boxUrl() {
+    const box = Object.values(this._hass?.devices ?? {}).find(
+      (d) => !d.via_device_id && d.configuration_url && d.config_entries?.includes(this._entryId) && d.identifiers?.some(([domain]) => domain === DOMAIN)
+    );
+    return box?.configuration_url ?? null;
   }
 
   _renderWlan() {
     const state = this._state;
     const t = this._t;
+    const master = (state.data?.nodes ?? []).find((n) => n.role === "master");
+    this._channelWidth = this.shadowRoot.querySelector("#wlan-view")?.clientWidth;
     // the radio check reads what the subscription brings: it is there even where wlan/list failed
     this._set(
       "wlan-view",
       renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [] }) +
-        renderRadio(state.data, { t, language: this._hass?.language })
+        renderRadio(state.data, { t, language: this._hass?.language }) +
+        renderChannel(state.channel, {
+          t,
+          open: state.channelOpen,
+          all: state.channelAll,
+          width: this._channelWidth || 800,
+          networks: state.wlan?.networks,
+          canWrite: state.wlan?.can_write,
+          boxUrl: this._boxUrl(),
+          name: master?.model || master?.name || "",
+          error: state.channelError,
+        })
     );
+    // the search asked for the card: what stands above it is there now
+    if (this._toChannel && state.wlan !== null) {
+      this._toChannel = false;
+      this._showChannel();
+    }
   }
 
   /** Forgets the guest password and draws the page without it, so that it is not kept in the page either. */
@@ -3996,6 +4133,34 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Removes one offline device from Home Assistant (the same as on the tidy-up page): the one of the list row, else the open one. */
+  /** Deletes the stored data volume of the open device, all of it or from a day on. */
+  async _resetTraffic() {
+    const t = this._t;
+    const client = this._selected();
+    if (!client) return;
+    const since = await openDialog(this.shadowRoot, t, {
+      title: t.trafficResetTitle,
+      body: t.trafficResetBody,
+      list: [client.name],
+      field: { label: t.trafficResetSince, type: "date", optional: true },
+      ok: t.trafficResetOk,
+      danger: true,
+    });
+    if (since === null) return;
+    try {
+      const result = await this._ws("history/traffic/reset", { mac: client.mac, ...(since ? { since } : {}) });
+      // the page of the device, the list and the year are read again
+      this._state.trend = null;
+      this._state.trafficYear = null;
+      this._historyAt = null;
+      this._maybeLoadHistory();
+      this._maybeLoadTrend();
+      showToast(this.shadowRoot, result.removed ? t.toastTrafficReset : t.toastTrafficNone);
+    } catch (err) {
+      showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
   async _removeDevice(row) {
     const t = this._t;
     const client = row ?? this._selected();
@@ -4297,12 +4462,16 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (item.hash) {
       const same = item.hash === globalThis.location.hash;
       this._closePalette(same);
-      if (same) return;
+      if (same) {
+        if (item.card === "chan") this._showChannel();
+        return;
+      }
+      this._toChannel = item.card === "chan";
       if (item.hash.startsWith("#/device/")) {
         // back from the device leads to the list, not out of the panel
         this._listScroll = 0;
         this._openedHere = false;
-      } else this._afterNav = "page";
+      } else this._afterNav = this._toChannel ? null : "page";
       globalThis.location.hash = item.hash;
       return;
     }
@@ -4620,6 +4789,88 @@ class FritzboxNetworkPanel extends HTMLElement {
     try {
       await this._blockUntil(client, until);
       this._toast(fill(t.timed.toastOne, { name: client.name, when: untilLabel(until, this._now(), t, this._hass?.config?.time_zone) }));
+    } catch (err) {
+      this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  /** Asks for the profile and how long the open device gets it; null when cancelled. */
+  _askProfile(client) {
+    const t = this._t;
+    const timeZone = this._hass?.config?.time_zone;
+    const now = this._now();
+    let choice = "1h";
+    let clock = untilLabel(now + 3600000, now + 3600000, t, timeZone);
+    return openFormDialog(this.shadowRoot, t, {
+      title: t.profileTime.title,
+      html: profileDialogHtml(client, this._state.data, t, now, timeZone, choice, clock),
+      ok: t.profileTime.ok,
+      focus: "#pt-profile",
+      onOpen: (dialog) => {
+        const box = dialog.querySelector(".ptbox");
+        const slot = (name) => box.querySelector(`[data-slot="${name}"]`);
+        const result = () => (slot("result").innerHTML = profileResultHtml(client, t, this._now(), timeZone, choice, clock));
+        box.onclick = (event) => {
+          const picked = event.target.closest("[data-choice]");
+          if (!picked) return;
+          choice = picked.dataset.choice;
+          for (const b of box.querySelectorAll("[data-choice]")) b.setAttribute("aria-checked", String(b === picked));
+          slot("clock").innerHTML = profileClockHtml(t, choice, clock);
+          result();
+        };
+        box.oninput = (event) => {
+          if (event.target.id !== "pt-clock") return;
+          clock = event.target.value;
+          result();
+        };
+      },
+      validate: () => (choice === "clock" && !clock ? t.timed.clockMissing : ""),
+      read: (dialog) => ({ profile: dialog.querySelector("#pt-profile").value, choice, clock }),
+    });
+  }
+
+  /** The action that gives a device a profile until a time. */
+  async _setProfile(client, profile, until) {
+    const t = this._t;
+    try {
+      await this._hass.callService(DOMAIN, "set_temporary_access_profile", { device_id: client.device_id, profile, until: until.toISOString() });
+      const when = untilLabel(until, this._now(), t, this._hass?.config?.time_zone);
+      this._toast(fill(t.profileTime.toastSet, { name: client.name, profile, when }));
+    } catch (err) {
+      this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
+    }
+  }
+
+  /** Gives the open device another access profile for the chosen while. */
+  async _profileFor() {
+    const client = this._selected();
+    if (!client) return;
+    const answer = await this._askProfile(client);
+    if (!answer) return;
+    const until = blockEnd(answer.choice, this._now(), answer.clock, this._hass?.config?.time_zone);
+    await this._setProfile(client, answer.profile, until);
+  }
+
+  /** Half an hour on top of the end of the running profile. */
+  async _profileMore() {
+    const client = this._selected();
+    const time = client?.profile_time;
+    if (!time) return;
+    await this._setProfile(client, time.profile, new Date(Date.parse(time.until) + 30 * 60000));
+  }
+
+  /** Goes back now, or keeps the profile: of the open device, or by the MAC of one that is not shown. */
+  async _profileEnd(action, mac) {
+    const t = this._t;
+    const device = mac
+      ? this._state.data?.profile_times_elsewhere?.find((d) => d.mac === mac)
+      : this._selected();
+    if (!device) return;
+    const previous = (mac ? device : device.profile_time)?.previous;
+    try {
+      const answer = await this._ws("device/action", { mac: device.mac, action });
+      const back = { pending: "toastBackPending", dropped: "toastBackDropped" }[answer?.result] ?? "toastBack";
+      this._toast(fill(t.profileTime[action === "profile_back" ? back : "toastKeep"], { name: device.name, previous }));
     } catch (err) {
       this._toast(fill(t.toastFailed, { error: err?.message ?? err }));
     }

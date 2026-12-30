@@ -168,6 +168,22 @@ class TimedBlocks:
         await self._store.async_save({"blocks": [_as_dict(block) for block in self.all()]})
 
 
+def listed_address(mac: str, hosts: Mapping[str, Host]) -> str | None:
+    """The address the box lists for a device, if it is safe to write to it; else None.
+
+    A listed device can have a stale address: it does not count while another device carries it,
+    unless only this one is online.
+    """
+    if (host := hosts.get(mac)) is None:
+        return None
+    taken = any(
+        other.ip == host.ip and not (host.active and not other.active)
+        for other_mac, other in hosts.items()
+        if other_mac != mac
+    )
+    return None if taken else host.ip or None
+
+
 def release_target(block: TimedBlock, hosts: Mapping[str, Host]) -> tuple[str | None, bool]:
     """The address to allow to lift a block, and whether the remembered one is another device's.
 
@@ -177,13 +193,8 @@ def release_target(block: TimedBlock, hosts: Mapping[str, Host]) -> tuple[str | 
     device carries it, unless only the blocked one is online; (None, False) means to try again.
     ``hosts`` is the whole list of the box and must not be empty.
     """
-    if (host := hosts.get(block.mac)) is not None:
-        taken = any(
-            other.ip == host.ip and not (host.active and not other.active)
-            for mac, other in hosts.items()
-            if mac != block.mac
-        )
-        return (None if taken else host.ip or None), False
+    if block.mac in hosts:
+        return listed_address(block.mac, hosts), False
     if any(other.ip == block.ip for other in hosts.values()):
         return None, True
     return block.ip, False

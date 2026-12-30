@@ -586,13 +586,19 @@
   },
   "exceptions": {
     "no_ipv4_address": {
-      "message": "The device has no IPv4 address, its internet access cannot be switched."
+      "message": "The device has no IPv4 address, so nothing can be switched for it."
     },
     "unknown_profile": {
       "message": "The access profile is not known to the box."
     },
+    "profile_time_not_possible": {
+      "message": "Nothing was changed: an access profile until a time is not possible for this device."
+    },
+    "profile_already_set": {
+      "message": "Nothing was changed: the device already has this access profile."
+    },
     "ip_changed": {
-      "message": "The address of the device changed. Its internet access was not switched, try again after the next update."
+      "message": "The address of the device changed or another device uses it too. Nothing was switched, try again after the next update."
     },
     "action_failed": {
       "message": "The FRITZ!Box rejected the action: {error}"
@@ -685,13 +691,19 @@
       "message": "Nothing was blocked: the internet access is already blocked."
     },
     "block_too_long": {
-      "message": "A timed block lasts 7 days at most."
+      "message": "At most 7 days are possible."
     },
     "block_in_past": {
-      "message": "The end of the block has to be in the future."
+      "message": "The end has to be in the future."
     },
     "block_failed": {
       "message": "The internet access of these devices could not be blocked: {names}. The other devices were handled; details are in the log."
+    },
+    "profile_time_failed": {
+      "message": "The access profile of these devices could not be set: {names}. The other devices were handled; details are in the log."
+    },
+    "not_loaded": {
+      "message": "Nothing was changed: the integration is being reloaded or stopped. Try again in a moment."
     }
   },
   "issues": {
@@ -706,6 +718,22 @@
     "timed_block_foreign_ip": {
       "title": "An internet block was not lifted automatically",
       "description": "The device {mac} had a timed internet block and is no longer listed by the box. Its address {ip} belongs to another device now, so it was left as it is. If the device is still blocked, allow its access in the FRITZ!Box."
+    },
+    "timed_profile_stuck": {
+      "title": "A device may still have a temporary access profile",
+      "description": "The previous access profile of {names} could not be set while the integration was disabled or removed. It will not come back on its own. Choose the access profile the device should have in the FRITZ!Box; after that you can ignore this issue. If you had only disabled the integration and enable it again, it sets the previous profile at the end, as long as that profile still exists."
+    },
+    "timed_profile_unconnected": {
+      "title": "A previous access profile cannot be set at the moment",
+      "description": "The integration could not be started, for example because the FRITZ!Box did not answer or refused the login. These devices have a temporary access profile: {names}. As long as the integration is not running, the previous profile is not set at the end; it is set once the integration runs again. If you disable the integration before that, it will not come back on its own: choose the access profile in the FRITZ!Box."
+    },
+    "timed_profile_overdue": {
+      "title": "A previous access profile could not be set",
+      "description": "The time of a temporary access profile is over, but the previous profile is not set yet: {names}. The integration keeps trying after every poll. Check that the box is reachable and the device is listed and not in the guest network, or set the profile in the FRITZ!Box."
+    },
+    "timed_profile_gone": {
+      "title": "A previous access profile no longer exists",
+      "description": "{name} had a temporary access profile, but the profile it had before ({profile}) was deleted in the FRITZ!Box. The device was left as it is. Choose the access profile it should have."
     },
     "missing_rights": {
       "title": "Missing rights for the FRITZ!Box user",
@@ -849,6 +877,24 @@
         "until": {
           "name": "Until",
           "description": "When to allow the access again, 7 days ahead at most."
+        }
+      }
+    },
+    "set_temporary_access_profile": {
+      "name": "Set an access profile for a while",
+      "description": "Gives devices another access profile for a while; the previous one comes back on its own. Give exactly one of duration or end. Naming the previous profile of a running time goes back at once; if the box cannot be written then, it is tried again after every poll and the response lists those devices as pending.",
+      "fields": {
+        "profile": {
+          "name": "Access profile",
+          "description": "The name as the access profile selection of the device shows it."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the profile applies, 7 days at most."
+        },
+        "until": {
+          "name": "Until",
+          "description": "When the previous profile comes back, 7 days ahead at most."
         }
       }
     },

@@ -57,7 +57,7 @@ export function radioCheck(data) {
   const findings = [...lost, ...nodes.flatMap((n) => [
     ...(n.uplinkWeak ? [{ kind: "uplink", node: n.name, dbm: n.uplink.signal_dbm }] : []),
     ...n.radios.flatMap((r) => [
-      ...(r.level !== "ok" ? [{ kind: "busy", node: n.name, band: r.band, percent: r.utilization }] : []),
+      ...(r.level !== "ok" ? [{ kind: "busy", node: n.name, band: r.band, percent: r.utilization, own: n.role === "master" }] : []),
       ...(r.weak > 0 ? [{ kind: "weak", node: n.name, band: r.band, n: r.weak }] : []),
     ]),
   ])];
@@ -115,10 +115,11 @@ export function renderRadio(data, ctx) {
         <span class="chip ${node.uplinkWeak ? "warn" : ""}">${escapeHtml(uplinkText(node, t, language))}</span>${wired ? `<small>${escapeHtml(wired)}</small>` : ""}</div>${lines}</div>`;
     })
     .join("");
-  const finding = (f) => radioFindingText(f, t);
+  // the box tells the channels of its own radios only: a busy one leads to its band in the card below
+  const finding = (f) => `<li><span class="pdesc">${escapeHtml(radioFindingText(f, t))}</span>${f.kind === "busy" && f.own ? `<button class="tlink" data-act="chan-open" data-key="${escapeHtml(f.band)}" data-k="chan-open-${escapeHtml(f.band)}">${escapeHtml(t.wlan.channel.show)} ›</button>` : ""}</li>`;
   const verdict = check.issues
     ? `<p class="hintline warn"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(fillCount(r, "issues", check.issues))}</span></p>
-      <ul class="ports">${check.findings.map((f) => `<li><span class="pdesc">${escapeHtml(finding(f))}</span></li>`).join("")}</ul>`
+      <ul class="ports">${check.findings.map(finding).join("")}</ul>`
     : `<p class="hintline info"><span aria-hidden="true">${ic("check")}</span><span>${escapeHtml(r.ok)}</span></p>`;
   return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(r.title)}</span></div>
     ${verdict}${blocks}

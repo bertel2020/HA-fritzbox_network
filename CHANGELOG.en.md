@@ -13,12 +13,26 @@ All notable changes to this integration are recorded here.
   - Pointing at or focusing something shows a short info and highlights the way to the internet; the arrow keys go from device to device.
   - Offline devices are collapsed into a bar below the map, sorted into "Today", "This week" and "Longer ago".
   - In "Layers" the groups per kind of link can be collapsed, and "Cards | Compact" chooses the size of the tiles.
+- **Reset the data volume** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
+  - On the device page of the panel, "⋯" deletes the stored daily values of a device, all of them or from a date on.
+- **An access profile for a while**
+  - "For a while …" on the device page: another access profile for 30 minutes, 1 or 2 hours, until 07:00 tomorrow or until a time; the previous one comes back on its own afterwards.
+  - "+30 min", "Go back now" and "Keep it" change the running time; the device list shows for example "TEST until 18:30".
+  - New action `fritzbox_network.set_temporary_access_profile` with `profile` and `duration` or `until`, 7 days at most.
+  - A profile you choose yourself or in the box is not overwritten. If the box does not answer or the device is in the guest network, going back waits; if it stays away, a repair appears.
+  - The end survives restarts; when the integration is disabled or removed, the previous profile is set as far as the box answers.
+  - Not for guests, the box and repeaters.
 - **Device page in the panel**
   - MAC and IP address can be copied with one click.
   - "Open web page" leads to the page of a device that is online.
 - **Firmware updates of network devices**
   - When the box reports an update for a device, its page shows "Firmware update available".
   - The new filter "Firmware update" lists all these devices.
+- **Wi-Fi: radio channel and environment**
+  - New card on the Wi-Fi page, one row per band with channel, automatic or fixed, width, interference and the number of overlapping networks ("at least", because the box does not tell the width of foreign networks).
+  - Opened: a channel chart with the time of the box's last search, the networks nearby, the load of the last 10 minutes and the way to the web interface of the FRITZ!Box.
+  - The card only shows: it changes nothing and starts no new search.
+  - When the Wi-Fi check reports a busy radio of the box, "View channel" leads to its band. The panel search finds the card too.
 
 ### Changed
 
@@ -29,6 +43,9 @@ All notable changes to this integration are recorded here.
 
 ### Fixed
 
+- **Data volume per device far too high** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), thanks to karlrt)
+  - When a counter of the box went back a little, the whole counter was added to the day once more. It is now counted anew only after a restart of the box.
+  - Wrong values already stored stay until they are reset.
 - **Login**
   - "Re-authenticate" appears only once the box has refused the login three times in a row, no longer after a single error.
 

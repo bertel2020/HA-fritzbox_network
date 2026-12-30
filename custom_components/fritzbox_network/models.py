@@ -1148,6 +1148,14 @@ def parse_filter_profiles(xml: str | None) -> dict[str, str]:
     return profiles
 
 
+def profile_names(profiles: dict[str, str]) -> dict[str, str]:
+    """Profile id -> name shown; a name two profiles share gets the id added."""
+    counts = list(profiles.values())
+    return {
+        pid: f"{name} ({pid})" if counts.count(name) > 1 else name for pid, name in profiles.items()
+    }
+
+
 def parse_rights(xml: str | None) -> dict[str, str]:
     """Parse ``NewX_AVM-DE_CurrentUserRights`` into {path: access}."""
     if not xml:

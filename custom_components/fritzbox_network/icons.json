@@ -329,6 +329,9 @@
   "services": {
     "block_internet": {
       "service": "mdi:web-clock"
+    },
+    "set_temporary_access_profile": {
+      "service": "mdi:account-clock-outline"
     }
   }
 }

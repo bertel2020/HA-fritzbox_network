@@ -155,3 +155,57 @@ async def test_box_info_is_an_error_while_the_box_does_not_answer(
 
     assert not result["success"]
     assert result["error"]["code"] == "unknown_error"
+
+
+async def test_the_wifi_environment_is_read_only_when_asked_for(
+    hass, hass_ws_client, fake_client, entry
+):
+    coordinator = await _setup(hass, entry)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not any(call[0] == "wifi_environment" for call in fake_client.calls)
+    client = await hass_ws_client(hass)
+
+    result = (await _call(client, entry, "wlan/environment", language="de"))["result"]
+
+    assert [band["key"] for band in result["bands"]] == ["2_4ghz", "5ghz"]
+    assert result["supported"] is True and result["ready"] is True
+    assert fake_client.calls.count(("wifi_environment", "de")) == 1
+
+
+async def test_the_wifi_environment_is_for_admins_and_in_a_known_language(
+    hass, hass_ws_client, hass_read_only_access_token, fake_client, entry
+):
+    await _setup(hass, entry)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+
+    refused = await _call(guest, entry, "wlan/environment", language="de")
+    assert refused["error"]["code"] == "unauthorized"
+    admin = await hass_ws_client(hass)
+    wrong = await _call(admin, entry, "wlan/environment", language="xx")
+    assert not wrong["success"]
+    assert not any(call[0] == "wifi_environment" for call in fake_client.calls)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError("the box did not accept the login to the web interface"),
+        ValueError("the login page did not answer with XML"),
+    ],
+)
+async def test_a_failed_login_is_an_error_of_the_environment_command(
+    hass, hass_ws_client, fake_client, entry, error
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    def refuse(language):
+        raise error
+
+    fake_client.get_wifi_environment = refuse
+
+    answer = await _call(client, entry, "wlan/environment", language="en")
+
+    assert answer["success"] is False
+    assert answer["error"]["message"] == str(error)

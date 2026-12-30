@@ -25,6 +25,7 @@ const SINGULAR = [
   ["map.bus", "{name}, 1 Gerät", "{name}, 1 device", "panel-map-layers.js", "m"],
   ["diag.radio.issues", "1 Sache fällt auf:", "1 thing stands out:", "panel-radio.js", "r"],
   ["diag.radio.issuesShort", "Auf den Funkmodulen fällt 1 Sache auf.", "1 thing stands out on the radios.", "panel-radio.js", "r"],
+  ["wlan.channel.overlaps", "Mindestens 1 Netz überlappt", "At least 1 network overlaps", "panel-channel.js", "c"],
   ["inet.trafficSinceDays", "seit {date} (1 Tag)", "since {date} (1 day)", "panel-internet.js", "i"],
   ["inet.topMore", "und 1 weiteres Gerät mit {size}", "and 1 more device with {size}", "panel-internet.js", "i"],
   ["inet.capture.packets", "1 Paket", "1 packet", "panel-capture.js", "c"],

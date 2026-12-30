@@ -396,6 +396,8 @@ export const PANEL_CSS = `
   @media (hover: none) { .devrow .rn { opacity: 1; } }
   .dev.off .who b { color: var(--muted); }
   @container app (max-width: 480px) { .dev .rate, .dev .link { display: none; } }
+  /* marks as long as that of a profile for a while get a line of their own rather than hide the name */
+  @container app (max-width: 480px) { .dev { flex-wrap: wrap; row-gap: 6px; } .dev .who { flex: 1 1 130px; } .dev .end { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; } }
   .empty { display: grid; justify-items: center; gap: 6px; padding: 48px 16px; text-align: center; color: var(--muted); }
   .empty b { color: var(--text); font-weight: 500; }
   /* the one card of every page while its data is read */
@@ -1336,6 +1338,7 @@ export const PANEL_CSS = `
   @container app (max-width: 760px) { .devtable:not(.custom) .wide { display: none; } }
   @container app (max-width: 520px) { .devtable:not(.custom) .hist, .devtable:not(.custom) .chips2 { display: none; }
     .devtable:not(.custom) .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .devtable:not(.custom) .chips1 .chip { white-space: normal; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
     .devtable:not(.custom) { table-layout: fixed; } .devtable:not(.custom) th:nth-child(4), .devtable:not(.custom) td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable:not(.custom) td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
 
   /* chosen columns all stay: nothing wraps, the table scrolls sideways when it must; only the line under the name may wrap */
@@ -2185,8 +2188,29 @@ export const PANEL_CSS = `
   .ph-player input[type=range] { width: 100%; accent-color: var(--accent); }
   .ph-player .t { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .ph-cbody { min-width: 0; padding: 4px 0; }
-  .dialog input[type="text"], .dialog input[type="tel"], .dialog input[type="email"], .dialog select { width: 100%; height: 42px; box-sizing: border-box; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: var(--text); padding: 0 12px; min-width: 0; font: inherit; }
-  .dialog input[type="text"]:focus-visible, .dialog input[type="tel"]:focus-visible, .dialog input[type="email"]:focus-visible, .dialog select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
+  /* an access profile for a while: the fields of its dialog, the lengths in one field and the end it gives */
+  .dialog .pfield { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+  .dialog .pl2 { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .dialog .ptwho { margin: 0 0 16px; }
+  .dialog .seg.dur { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .dialog .seg.dur button { min-width: 0; padding: 0 4px; text-align: center; white-space: normal; line-height: 1.2; }
+  /* five lengths side by side need a little more room than other dialogs, more so with large type */
+  .dialog:has(.ptbox) { width: min(480px, 100%); }
+  .dialog .pfield select { height: 44px; }
+  /* the dialog is not in the container of the panel: the width of the window decides; three lengths, then two */
+  @media (max-width: 600px) {
+    .dialog .seg.dur { grid-auto-flow: row; grid-template-columns: repeat(6, 1fr); }
+    .dialog .seg.dur button { grid-column: span 2; min-height: 44px; }
+    .dialog .seg.dur button:nth-child(n+4) { grid-column: span 3; }
+  }
+  .dialog input[type="time"].until-in { width: 140px; min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--input-line); border-radius: var(--control-radius); background: var(--surface); color: var(--text); font: inherit; }
+  .dialog input[type="time"].until-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
+  .ptresult { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+  .ptresult svg.i { width: 22px; height: 22px; color: var(--accent); flex: none; }
+  .ptresult b { display: block; font-size: 15px; }
+  .ptresult small { display: block; color: var(--muted); }
+  .dialog input[type="text"], .dialog input[type="tel"], .dialog input[type="email"], .dialog input[type="date"], .dialog select { width: 100%; height: 42px; box-sizing: border-box; border-radius: var(--control-radius); border: 1px solid var(--input-line); background: var(--surface); color: var(--text); padding: 0 12px; min-width: 0; font: inherit; }
+  .dialog input[type="text"]:focus-visible, .dialog input[type="tel"]:focus-visible, .dialog input[type="email"]:focus-visible, .dialog input[type="date"]:focus-visible, .dialog select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
   .ph-ct-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) 36px; gap: 8px; align-items: center; margin-bottom: 8px; }
   .ph-ct-row .icon-btn { width: 36px; height: 36px; }
   .ph-ct-row[data-kind="email"] { grid-template-columns: minmax(0, 1fr) 36px; }
@@ -2438,4 +2462,80 @@ export const PANEL_CSS = `
   .facts .checktile .ico { background: color-mix(in srgb, var(--tone) 14%, var(--surface)); }
   .facts .checktile.bad .ico { background: var(--bad-soft); }
   .facts .checktile.bad b { color: var(--bad); }
+  /* the card "radio channel and environment": a row per band, one of them open. Its own names (cn-):
+     .plot, .bars, .badge and .list mean something else on other pages. The width of the card decides,
+     not that of the page: the charts are drawn for it (NARROW in panel-channel.js) */
+  .chan { container: chan / inline-size; overflow: hidden; }
+  #chan, .cn-band > button { scroll-margin-top: 120px; }
+  .card + #chan:not(.card) { margin-top: var(--gap); }
+  .cn-head { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+  .cn-head .ico { width: 40px; height: 40px; border-radius: 12px; }
+  .cn-head > div { min-width: 0; }
+  .cn-head h2:focus { outline: none; }
+  .cn-head small { display: block; font-size: 13px; color: var(--muted); }
+  .cn-wait { display: grid; gap: 12px; padding: 4px 18px 20px; }
+  .cn-band { border-top: 1px solid var(--line); }
+  .cn-band > button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px 16px; align-items: center; width: 100%; padding: 14px 18px; text-align: left; }
+  .cn-band > button:hover { background: var(--soft); }
+  .cn-band > button:focus-visible { outline-offset: -3px; }
+  .cn-badge { width: 52px; height: 52px; border-radius: 14px; display: grid; place-content: center; text-align: center; background: var(--neutral-soft); line-height: 1.05; }
+  .cn-badge b { font-size: 17px; font-weight: 600; }
+  .cn-badge span { font-size: 11px; color: var(--muted); }
+  [aria-expanded="true"] > .cn-badge { background: var(--accent); color: var(--on-accent); }
+  [aria-expanded="true"] > .cn-badge span { color: inherit; }
+  .cn-t { min-width: 0; }
+  .cn-t b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 500; }
+  .cn-t small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .cn-t small.warn { color: var(--warn); }
+  .cn-tag { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 9px; background: var(--neutral-soft); color: var(--neutral-text); }
+  .cn-chev { grid-column: 4; grid-row: 1; display: inline-grid; color: var(--muted); transition: transform .15s; }
+  [aria-expanded="true"] > .cn-chev { transform: rotate(90deg); }
+  .cn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 4px 18px 18px; }
+  .cn-body h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .cn-body h3 span { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .cn-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 22px; align-items: start; }
+  .cn-plot { padding: 8px 8px 6px; border-radius: 14px; background: var(--soft); }
+  .chan .chart { display: block; width: 100%; height: auto; }
+  .chan .chart text { fill: var(--muted); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
+  .chan .chart .axis { stroke: var(--input-line); }
+  .chan .chart .grid { stroke: var(--line); stroke-dasharray: 2 4; }
+  .chan .chart .own { fill: url(#chan-own); stroke: var(--accent); stroke-width: 2.5; }
+  .chan .chart .og1 { stop-color: var(--accent); stop-opacity: .28; }
+  .chan .chart .og2 { stop-color: var(--accent); stop-opacity: .05; }
+  .chan .chart .ownt { fill: var(--accent-hover); font-size: 12px; font-weight: 600; }
+  .chan .chart .nb { fill: var(--muted); fill-opacity: .07; stroke: var(--muted); stroke-opacity: .7; stroke-width: 1.2; stroke-dasharray: 4 3; }
+  .chan .chart .pill { fill: var(--accent); }
+  .chan .chart .pillt { fill: var(--on-accent); font-weight: 600; }
+  .chan .chart .ifz { fill: var(--warn); fill-opacity: .08; }
+  .chan .chart .ifb { fill: var(--warn); fill-opacity: .85; }
+  .chan .chart .ift { fill: var(--warn); font-weight: 500; }
+  .chan .chart .tx { fill: var(--ok); }
+  .chan .chart .rx { fill: var(--accent); }
+  .cn-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .cn-key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+  .cn-key .tx { background: var(--ok); }
+  .cn-key .rx { background: var(--accent); }
+  .cn-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .cn-list li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 12px; border-top: 1px solid var(--line); }
+  .cn-list li:first-child { border-top: 0; }
+  .cn-list b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; flex: none; }
+  .cn-bars i { width: 4px; border-radius: 1px; background: var(--input-line); }
+  .cn-bars i.on { background: var(--text); }
+  .cn-ch { position: relative; flex: none; display: grid; place-items: center; min-width: 34px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--neutral-soft); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cn-ch.same { background: var(--warn-soft); color: var(--warn); }
+  .cn-more { min-height: 44px; font-size: 13px; font-weight: 500; color: var(--accent); }
+  .cn-more:hover { color: var(--accent-hover); }
+  .cn-quiet { padding: 18px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; font-size: 13px; color: var(--muted); }
+  .cn-quiet a { color: var(--accent); text-underline-offset: 2px; }
+  @container chan (max-width: 600px) {
+    .cn-head { padding: 14px; }
+    .cn-wait { padding: 4px 14px 18px; }
+    .cn-band > button { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 14px; }
+    .cn-over { grid-column: 2 / -1; grid-row: 2; }
+    .cn-chev { grid-column: 3; }
+    .cn-body { padding: 4px 14px 14px; }
+    .cn-split { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .cn-chev { transition: none; } }
 ${MAP_CSS}`;

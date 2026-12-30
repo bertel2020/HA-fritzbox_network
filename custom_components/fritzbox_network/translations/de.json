@@ -586,13 +586,19 @@
   },
   "exceptions": {
     "no_ipv4_address": {
-      "message": "Das Gerät hat keine IPv4-Adresse, sein Internetzugang lässt sich nicht schalten."
+      "message": "Das Gerät hat keine IPv4-Adresse, für dieses Gerät lässt sich nichts schalten."
     },
     "unknown_profile": {
       "message": "Das Zugangsprofil ist der Box nicht bekannt."
     },
+    "profile_time_not_possible": {
+      "message": "Nichts geändert: Für dieses Gerät ist kein Zugangsprofil auf Zeit möglich."
+    },
+    "profile_already_set": {
+      "message": "Nichts geändert: Das Gerät hat dieses Zugangsprofil schon."
+    },
     "ip_changed": {
-      "message": "Die Adresse des Geräts hat sich geändert. Sein Internetzugang wurde nicht geschaltet, versuche es nach der nächsten Aktualisierung erneut."
+      "message": "Die Adresse des Geräts hat sich geändert oder ein anderes Gerät nutzt sie auch. Es wurde nichts geschaltet, versuche es nach der nächsten Aktualisierung erneut."
     },
     "action_failed": {
       "message": "Die FRITZ!Box hat die Aktion abgelehnt: {error}"
@@ -685,13 +691,19 @@
       "message": "Nichts wurde gesperrt: Der Internetzugang ist bereits gesperrt."
     },
     "block_too_long": {
-      "message": "Eine Zeitsperre dauert höchstens 7 Tage."
+      "message": "Höchstens 7 Tage sind möglich."
     },
     "block_in_past": {
-      "message": "Das Ende der Sperre muss in der Zukunft liegen."
+      "message": "Das Ende muss in der Zukunft liegen."
     },
     "block_failed": {
       "message": "Der Internetzugang dieser Geräte konnte nicht gesperrt werden: {names}. Die übrigen Geräte wurden bearbeitet; Einzelheiten stehen im Protokoll."
+    },
+    "profile_time_failed": {
+      "message": "Das Zugangsprofil dieser Geräte konnte nicht gesetzt werden: {names}. Die übrigen Geräte wurden bearbeitet; Einzelheiten stehen im Protokoll."
+    },
+    "not_loaded": {
+      "message": "Nichts geändert: Die Integration wird gerade neu geladen oder beendet. Versuche es gleich noch einmal."
     }
   },
   "issues": {
@@ -706,6 +718,22 @@
     "timed_block_foreign_ip": {
       "title": "Eine Internetsperre wurde nicht selbsttätig aufgehoben",
       "description": "Das Gerät {mac} hatte eine Zeitsperre und wird von der Box nicht mehr gelistet. Seine Adresse {ip} gehört jetzt einem anderen Gerät und wurde deshalb nicht angefasst. Falls das Gerät noch gesperrt ist, gib den Zugang in der FRITZ!Box frei."
+    },
+    "timed_profile_stuck": {
+      "title": "Ein Gerät hat womöglich noch ein Zugangsprofil auf Zeit",
+      "description": "Das vorherige Zugangsprofil von {names} konnte beim Deaktivieren oder Entfernen der Integration nicht gesetzt werden. Es kommt nicht von allein zurück. Wähle in der FRITZ!Box das Zugangsprofil, das das Gerät haben soll; danach kannst du diesen Hinweis ignorieren. Hattest du die Integration nur deaktiviert und aktivierst sie wieder, setzt sie das vorherige Profil am Ende, sofern es dieses noch gibt."
+    },
+    "timed_profile_unconnected": {
+      "title": "Ein vorheriges Zugangsprofil kann gerade nicht gesetzt werden",
+      "description": "Die Integration konnte nicht gestartet werden, zum Beispiel weil die FRITZ!Box nicht geantwortet oder die Anmeldung abgelehnt hat. Diese Geräte haben ein Zugangsprofil auf Zeit: {names}. Solange die Integration nicht läuft, wird am Ende nicht das vorherige Profil gesetzt; das geschieht, sobald sie wieder läuft. Deaktivierst du die Integration vorher, kommt es nicht von allein zurück: Wähle das Zugangsprofil dann in der FRITZ!Box."
+    },
+    "timed_profile_overdue": {
+      "title": "Ein vorheriges Zugangsprofil konnte nicht gesetzt werden",
+      "description": "Die Zeit eines Zugangsprofils auf Zeit ist abgelaufen, aber das vorherige Profil ist noch nicht gesetzt: {names}. Die Integration versucht es nach jeder Abfrage erneut. Prüfe, ob die Box erreichbar ist und das Gerät gelistet wird und nicht im Gastnetz ist, oder stelle das Profil in der FRITZ!Box ein."
+    },
+    "timed_profile_gone": {
+      "title": "Ein vorheriges Zugangsprofil gibt es nicht mehr",
+      "description": "{name} hatte ein Zugangsprofil auf Zeit, aber das Profil von vorher ({profile}) wurde in der FRITZ!Box gelöscht. Das Gerät wurde nicht angefasst. Wähle das Zugangsprofil, das es haben soll."
     },
     "missing_rights": {
       "title": "Fehlende Rechte des FRITZ!Box-Benutzers",
@@ -849,6 +877,24 @@
         "until": {
           "name": "Bis",
           "description": "Wann der Zugang wieder frei ist, höchstens 7 Tage im Voraus."
+        }
+      }
+    },
+    "set_temporary_access_profile": {
+      "name": "Zugangsprofil auf Zeit setzen",
+      "description": "Gibt Geräten für eine Weile ein anderes Zugangsprofil; danach kommt von allein das vorherige zurück. Gib genau eines an: Dauer oder Ende. Wer bei einer laufenden Zeit das vorherige Profil nennt, stellt sofort zurück; lässt sich die Box dann nicht beschreiben, wird es nach jeder Abfrage erneut versucht und die Antwort führt diese Geräte unter pending auf.",
+      "fields": {
+        "profile": {
+          "name": "Zugangsprofil",
+          "description": "Der Name, wie ihn die Auswahl „Zugangsprofil“ des Geräts zeigt."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange das Profil gilt, höchstens 7 Tage."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wann das vorherige Profil zurückkommt, höchstens 7 Tage im Voraus."
         }
       }
     },

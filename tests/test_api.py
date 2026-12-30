@@ -1,6 +1,8 @@
 """The client against a mocked fritzconnection."""
 
 import contextlib
+import json
+from pathlib import Path
 import threading
 import time
 from unittest.mock import MagicMock, patch
@@ -13,6 +15,7 @@ from fritzconnection.core.exceptions import (
     FritzServiceError,
 )
 import pytest
+import requests
 
 from custom_components.fritzbox_network.api import (
     LIST_READ_TIMEOUT,
@@ -1338,3 +1341,200 @@ def test_other_wifi_errors_and_those_of_the_main_box_are_raised(action, optional
 
     with pytest.raises(type(error)):
         client.get_wifi_networks()
+
+
+def _environment_client() -> FritzNetworkClient:
+    """A box with a guest network and two bands whose channel it tells."""
+    client = _wifi_client(
+        {
+            "WLANConfiguration1": ("normal", "5000"),
+            "WLANConfiguration2": ("normal", "2400"),
+            "WLANConfiguration3": ("guest", "2400"),
+        }
+    )
+    base = client._fc.call_action.side_effect
+    channels = {"WLANConfiguration1": (36, False), "WLANConfiguration2": (11, True)}
+
+    def call(service, action, **args):
+        if action == "GetChannelInfo":
+            channel, auto = channels[service]
+            return {"NewChannel": channel, "NewX_AVM-DE_AutoChannelEnabled": auto}
+        return base(service, action, **args)
+
+    client._fc.call_action.side_effect = call
+    return client
+
+
+def _environment_page() -> dict:
+    return json.loads((Path(__file__).parent / "fixtures" / "wifi_environment.json").read_text())
+
+
+def test_the_wifi_environment_is_asked_of_the_page_and_gets_the_channel_of_each_band():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value=_environment_page())
+
+    result = client.get_wifi_environment("de")
+
+    client._web_data.assert_called_once_with(
+        read_timeout=25,
+        page="chan",
+        xhrId="environment",
+        requestCount="0",
+        useajax="1",
+        lang="de",
+    )
+    assert result["supported"] is True and result["ready"] is True
+    assert {b["key"]: (b["channel"], b["auto"]) for b in result["bands"]} == {
+        "2_4ghz": (11, True),
+        "5ghz": (36, False),
+    }
+    assert all("networks" in band for band in result["bands"])
+
+
+@pytest.mark.parametrize("page", [json.JSONDecodeError("no JSON", "", 0), {"data": {}}])
+def test_without_an_environment_the_channels_are_still_told(page):
+    client = _environment_client()
+    client._web_data = MagicMock(
+        side_effect=page if isinstance(page, Exception) else None, return_value=page
+    )
+
+    assert client.get_wifi_environment("en") == {
+        "supported": False,
+        "ready": True,
+        "bands": [
+            {"key": "2_4ghz", "channel": 11, "auto": True},
+            {"key": "5ghz", "channel": 36, "auto": False},
+        ],
+    }
+
+
+def test_a_running_search_is_passed_on_as_not_ready():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value={"data": {"scanstate": "1"}})
+
+    assert client.get_wifi_environment("en") == {"supported": True, "ready": False, "bands": []}
+
+
+def test_a_band_whose_channel_cannot_be_read_does_not_fail_the_environment():
+    client = _environment_client()
+    base = client._fc.call_action.side_effect
+
+    def call(service, action, **args):
+        if action == "GetChannelInfo" and service == "WLANConfiguration1":
+            raise FritzActionError("refused")
+        return base(service, action, **args)
+
+    client._fc.call_action.side_effect = call
+    client._web_data = MagicMock(return_value=_environment_page())
+
+    bands = {b["key"]: b for b in client.get_wifi_environment("en")["bands"]}
+
+    assert (bands["5ghz"]["channel"], bands["5ghz"]["auto"]) == (None, None)
+    assert bands["2_4ghz"]["channel"] == 11
+
+
+def test_a_refused_login_is_no_box_without_an_environment():
+    client = _environment_client()
+    client._web_data = MagicMock(side_effect=PermissionError("refused"))
+
+    with pytest.raises(PermissionError):
+        client.get_wifi_environment("en")
+
+
+def _web_box(client, *answers, sid="old"):
+    """Let data.lua give these answers (text, status or error) and count its posts and logins."""
+    posts, logins = [], []
+    left = list(answers)
+
+    def post(url, data=None, timeout=None, **kwargs):
+        posts.append((data["sid"], timeout))
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        response = requests.Response()
+        response.status_code = answer if isinstance(answer, int) else 200
+        response._content = b"" if isinstance(answer, int) else answer.encode()
+        return response
+
+    def login():
+        logins.append(1)
+        client._web_sid = f"new{len(logins)}"
+        return client._web_sid
+
+    client._fc.session.post = post
+    client._web_login = login
+    client._web_sid = sid
+    return posts, logins
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_page_refused_to_the_user_leaves_the_channels_and_the_session(status):
+    client = _environment_client()
+    posts, logins = _web_box(client, status, status)
+
+    result = client.get_wifi_environment("en")
+
+    assert result["supported"] is False
+    assert [band["channel"] for band in result["bands"]] == [11, 36]
+    # the old session may have ended: one new login, which then stays for the other requests
+    assert [sid for sid, _ in posts] == ["old", "new1"]
+    assert client._web_sid == "new1"
+
+
+def test_a_page_refused_to_a_new_session_is_not_asked_again():
+    client = _environment_client()
+    posts, logins = _web_box(client, 403, sid=None)
+
+    assert client.get_wifi_environment("en")["supported"] is False
+    assert (len(posts), len(logins)) == (1, 1)
+
+
+def test_an_ended_session_is_renewed_for_the_environment():
+    client = _environment_client()
+    _web_box(client, 403, json.dumps(_environment_page()))
+
+    assert client.get_wifi_environment("en")["supported"] is True
+
+
+def test_the_environment_has_its_own_timeout_and_is_not_repeated_after_it():
+    client = _environment_client()
+    posts, logins = _web_box(client, requests.ReadTimeout("slow"))
+
+    with pytest.raises(requests.Timeout):
+        client.get_wifi_environment("en")
+
+    assert posts == [("old", (10, 25))]
+    assert not logins
+    assert client._web_sid == "old"
+
+
+def test_other_web_requests_are_still_repeated_after_a_timeout():
+    client = _environment_client()
+    posts, logins = _web_box(client, requests.ReadTimeout("slow"), "{}")
+
+    assert client._web_data(page="netDev") == {}
+    assert posts == [("old", 10), ("new1", 10)]
+
+
+def test_another_http_error_of_the_environment_is_an_error():
+    client = _environment_client()
+    _web_box(client, 500, 500)
+
+    with pytest.raises(requests.HTTPError):
+        client.get_wifi_environment("en")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("the login page did not answer with XML"),
+        requests.HTTPError(response=MagicMock(status_code=403)),
+    ],
+)
+def test_a_broken_login_is_no_box_without_an_environment(error):
+    client = _environment_client()
+    _web_box(client, sid=None)
+    client._web_login = MagicMock(side_effect=error)
+
+    with pytest.raises(type(error)):
+        client.get_wifi_environment("en")

@@ -353,7 +353,7 @@ test("a switch calls wlan/switch and takes the answer as the new list; the guest
   const { p, calls } = makePanel({ "wlan/list": wlan, "wlan/switch": (msg) => ({ ...wlan, guest: { ...wlan.guest, enabled: msg.enabled } }) }, "wlan");
   await p._loadWlan();
   await p._switchWlan("guest", false);
-  assert.deepEqual(calls[1], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "guest", enabled: false });
+  assert.deepEqual(calls[2], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "guest", enabled: false });
   assert.equal(p._state.wlan.guest.enabled, false);
   assert.match(p._html["wlan-view"], /aria-checked="false"[^>]*data-key="guest"/);
   assert.match(p._html["wlan-view"], /<small><span>aus<\/span><\/small>/);
@@ -374,14 +374,14 @@ test("switching a network off asks; the last one says that the panel and the rep
   assert.match(dialog.innerHTML, /verlierst du die Verbindung zu diesem Panel/);
   dialog.querySelector("#dlg-no").onclick();
   await asked;
-  assert.deepEqual(typesOf(calls), ["wlan/list"]);
+  assert.deepEqual(typesOf(calls), ["wlan/list", "wlan/environment"]);
   const again = p._switchWlan("2_4ghz", false);
   dialog.querySelector("#dlg-yes").onclick();
   await again;
-  assert.deepEqual(calls[1], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "2_4ghz", enabled: false });
+  assert.deepEqual(calls[2], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "2_4ghz", enabled: false });
   // switching on asks nothing
   await p._switchWlan("5ghz", true);
-  assert.deepEqual(calls[2], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "5ghz", enabled: true });
+  assert.deepEqual(calls[3], { type: "fritzbox_network/wlan/switch", entry_id: "e1", key: "5ghz", enabled: true });
 });
 
 test("the QR code and the password are only read on request, shown in a dialog, masked, and dropped when the page is left", async () => {
@@ -389,7 +389,7 @@ test("the QR code and the password are only read on request, shown in a dialog, 
   await p._loadWlan();
   assert.ok(!typesOf(calls).includes("wlan/guest/secret"));
   await p._onWlanClick({ act: "wlan-qr" });
-  assert.deepEqual(typesOf(calls), ["wlan/list", "wlan/guest/secret"]);
+  assert.deepEqual(typesOf(calls), ["wlan/list", "wlan/environment", "wlan/guest/secret"]);
   const dialog = root.els["#dialog"];
   const body = () => dialog.querySelector(".dlg-body").innerHTML;
   assert.match(dialog.innerHTML, /Mit Gäste &lt;i&gt; verbinden/);

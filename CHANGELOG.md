@@ -13,12 +13,26 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Überfahren oder Fokus zeigt eine Kurzinfo und hebt den Weg bis zum Internet hervor; die Pfeiltasten gehen von Gerät zu Gerät.
   - Offline-Geräte stehen eingeklappt in einer Leiste unter der Karte, nach „Heute“, „Diese Woche“ und „Länger her“ sortiert.
   - In „Ebenen“ lassen sich die Gruppen je Verbindungsart einklappen, und „Karten | Kompakt“ wählt die Größe der Kacheln.
+- **Datenvolumen zurücksetzen** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22))
+  - Auf der Geräteseite im Panel lassen sich unter „⋯“ die gespeicherten Tageswerte eines Geräts löschen, ganz oder erst ab einem Datum.
+- **Zugangsprofil auf Zeit**
+  - Auf der Geräteseite „Für eine Weile …“: Ein anderes Zugangsprofil für 30 Minuten, 1 oder 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit; danach kommt von allein das vorherige zurück.
+  - „+30 Min.“, „Jetzt zurück“ und „So lassen“ ändern die laufende Zeit; die Geräteliste zeigt zum Beispiel „TEST bis 18:30“.
+  - Neue Aktion `fritzbox_network.set_temporary_access_profile` mit `profile` und `duration` oder `until`, höchstens 7 Tage.
+  - Ein selbst oder in der Box gewähltes Profil wird nicht überschrieben. Antwortet die Box nicht oder ist das Gerät im Gastnetz, wartet das Zurückstellen; bleibt es aus, erscheint ein Hinweis unter Reparaturen.
+  - Das Ende übersteht Neustarts; beim Deaktivieren oder Entfernen der Integration wird zurückgestellt, soweit die Box antwortet.
+  - Nicht für Gäste, Box und Repeater.
 - **Geräteseite im Panel**
   - MAC- und IP-Adresse lassen sich mit einem Klick kopieren.
   - „Weboberfläche öffnen“ führt bei einem Gerät, das online ist, zu dessen Seite.
 - **Firmware-Update der Netzwerkgeräte**
   - Meldet die Box ein Update für ein Gerät, zeigt dessen Seite „Firmware-Update verfügbar“.
   - Der neue Filter „Firmware-Update“ listet alle diese Geräte.
+- **WLAN: Funkkanal und Umgebung**
+  - Neue Karte auf der WLAN-Seite, je Band eine Zeile mit Kanal, automatisch oder fest, Breite, Störung und der Zahl der überlappenden Netze („mindestens“, weil die Box die Breite fremder Netze nicht nennt).
+  - Aufgeklappt: Kanaldiagramm mit dem Zeitpunkt der letzten Suche der Box, die Netze in der Umgebung, die Auslastung der letzten 10 Minuten und der Weg zur Oberfläche der FRITZ!Box.
+  - Die Karte zeigt nur an: Sie ändert nichts und startet keine neue Suche.
+  - Meldet der Funk-Check ein ausgelastetes Funkmodul der Box, führt „Kanal ansehen“ zum Band. Auch die Suche des Panels findet die Karte.
 
 ### Geändert
 
@@ -29,6 +43,9 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **Datenvolumen je Gerät viel zu hoch** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), Dank an karlrt)
+  - Lief ein Zähler der Box ein wenig zurück, wurde der ganze Zählerstand noch einmal zum Tag addiert. Neu gezählt wird jetzt nur nach einem Neustart der Box.
+  - Bereits falsch gespeicherte Werte bleiben, bis sie zurückgesetzt werden.
 - **Anmeldung**
   - „Neu anmelden“ erscheint erst, wenn die Box die Anmeldung dreimal hintereinander abgelehnt hat, nicht mehr nach einem einzelnen Fehler.
 
