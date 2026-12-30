@@ -476,7 +476,7 @@ These issues can appear under **Settings → System → Repairs**:
 
 **An access profile for a while.** A device gets another access profile for a while and then the previous one again on its own, for example "one hour on TEST, then Standard again".
 
-- **Start:** on the device page, in the row **Profile for a while**, choose **For a while …**, pick the profile (all but the current one are offered) and the duration: 30 minutes, 1 hour, 2 hours, until 07:00 (the next one) or until a time, in the time zone of Home Assistant. Below the choice you see when the time ends and what applies then. 7 days are the most (longer than until tomorrow only through the [action](#actions)).
+- **Start:** on the device page, in the row **Profile for a while**, choose **For a while …**, pick the profile (all but the current one are offered) and the duration: 30 minutes, 1 hour, 2 hours, until 07:00 tomorrow or until a time, in the time zone of Home Assistant. Below the choice you see when the time ends and what applies then. 7 days are the most (longer than until tomorrow only through the [action](#actions)).
 - **While it runs:** the row names the profile, the end, the profile after it and the time left. **+30 min** extends, **Go back now** sets the previous profile at once, **Keep it** keeps the temporary profile and forgets the end. The device list says for example "TEST until 18:30".
 - **Where it is missing:** for guests, for the box and repeaters, without access profiles of the box, without the right "FRITZ!Box settings" (a time already running stays visible, its buttons are then off). Without an IPv4 address the button to start is off.
 
@@ -486,7 +486,7 @@ Rules:
 - If you extend, or choose another temporary profile while the time runs, the original profile stays remembered.
 - If you choose the access profile yourself (selection in the panel or entity in Home Assistant), the time is over. If you change it in the FRITZ!Box, the integration notices shortly after and leaves your profile.
 - At the end the previous profile is only set if the device still has the temporary one, through the address it has then.
-- If the box or the device cannot be reached, the box no longer lists the device, or its address also belongs to another device at the moment, nothing is written. The page shows **Going back is pending**, and it is tried again after every poll.
+- A device that is switched off is still set back, as long as the box lists it with an address of its own. Nothing is written when the box does not answer or refuses the change, no longer lists the device or gives no address for it, its address is also listed for another device at the moment, or the profiles cannot be read or do not show our last change yet. The page shows **Going back is pending**, and it is tried again after every poll.
 - If the device is in the guest network at the end, nothing is written either; the integration waits until it is back in the home network.
 - If the panel no longer shows a device with an open time (for example because the box does not list it any more), it stands in the **notes on the network** at the top, with **Keep it** to forget the time.
 - If the previous profile has been deleted in the box meanwhile, the integration leaves the device alone, forgets the time and reports it under Repairs.

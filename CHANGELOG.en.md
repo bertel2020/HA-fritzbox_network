@@ -7,10 +7,10 @@ All notable changes to this integration are recorded here.
 ### New
 
 - **An access profile for a while**
-  - "For a while …" on the device page: another access profile for 30 minutes, 1 or 2 hours, until 07:00 or until a time; the previous one comes back on its own afterwards.
+  - "For a while …" on the device page: another access profile for 30 minutes, 1 or 2 hours, until 07:00 tomorrow or until a time; the previous one comes back on its own afterwards.
   - "+30 min", "Go back now" and "Keep it" change the running time; the device list shows for example "TEST until 18:30".
   - New action `fritzbox_network.set_temporary_access_profile` with `profile` and `duration` or `until`, 7 days at most.
-  - A profile you choose yourself or in the box is not overwritten. If the device cannot be reached or is in the guest network, going back waits; if it stays away, a repair appears.
+  - A profile you choose yourself or in the box is not overwritten. If the box does not answer or the device is in the guest network, going back waits; if it stays away, a repair appears.
   - The end survives restarts; when the integration is disabled or removed, the previous profile is set as far as the box answers.
   - Not for guests, the box and repeaters.
 - **Device page in the panel**

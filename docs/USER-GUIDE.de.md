@@ -476,7 +476,7 @@ Unter **Einstellungen → System → Reparaturen** können diese Hinweise ersche
 
 **Zugangsprofil auf Zeit.** Ein Gerät bekommt für eine Weile ein anderes Zugangsprofil und danach von allein wieder das vorherige, zum Beispiel „eine Stunde auf TEST, dann wieder Standard“.
 
-- **Starten:** Auf der Geräteseite in der Zeile **Profil auf Zeit** auf **Für eine Weile …** tippen, das Profil wählen (angeboten werden alle außer dem jetzigen) und die Dauer: 30 Minuten, 1 Stunde, 2 Stunden, bis 07:00 (die nächste) oder bis zu einer Uhrzeit, in der Zeitzone von Home Assistant. Unter der Auswahl steht, wann die Zeit endet und was danach gilt. Höchstens 7 Tage sind möglich (länger als bis morgen nur über die [Aktion](#aktionen)).
+- **Starten:** Auf der Geräteseite in der Zeile **Profil auf Zeit** auf **Für eine Weile …** tippen, das Profil wählen (angeboten werden alle außer dem jetzigen) und die Dauer: 30 Minuten, 1 Stunde, 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit, in der Zeitzone von Home Assistant. Unter der Auswahl steht, wann die Zeit endet und was danach gilt. Höchstens 7 Tage sind möglich (länger als bis morgen nur über die [Aktion](#aktionen)).
 - **Während die Zeit läuft:** Die Zeile nennt Profil, Ende, das Profil danach und die restliche Zeit. **+30 Min.** verlängert, **Jetzt zurück** stellt sofort das vorherige Profil her, **So lassen** behält das Profil auf Zeit und vergisst das Ende. In der Geräteliste steht am Gerät zum Beispiel „TEST bis 18:30“.
 - **Wo es fehlt:** bei Gästen, bei Box und Repeatern, ohne Zugangsprofile der Box, ohne das Recht „FRITZ!Box Einstellungen“ (eine bereits laufende Zeit bleibt sichtbar, ihre Knöpfe sind dann aus). Ohne IPv4-Adresse ist der Knopf zum Starten aus.
 
@@ -486,7 +486,7 @@ Regeln:
 - Verlängerst du oder wählst du während der Zeit ein anderes Profil auf Zeit, bleibt das ursprüngliche Profil gemerkt.
 - Wählst du das Zugangsprofil selbst (Auswahlfeld im Panel oder Entität in Home Assistant), ist die Zeit beendet. Änderst du es in der FRITZ!Box, erkennt die Integration das kurz darauf und lässt dein Profil stehen.
 - Zum Ende wird nur zurückgestellt, wenn das Gerät noch das Profil auf Zeit hat, und zwar über die Adresse, die es dann hat.
-- Ist die Box oder das Gerät nicht erreichbar, führt die Box das Gerät nicht mehr oder gehört seine Adresse gerade auch einem anderen Gerät, wird nichts geschrieben. Die Seite zeigt **Zurückstellen steht aus**, und nach jeder Abfrage wird es erneut versucht.
+- Ein ausgeschaltetes Gerät wird trotzdem zurückgestellt, solange die Box es mit einer eigenen Adresse führt. Nichts wird geschrieben, wenn die Box nicht antwortet oder die Änderung ablehnt, das Gerät nicht mehr führt oder keine Adresse dafür nennt, seine Adresse gerade auch bei einem anderen Gerät steht oder die Profile nicht zu lesen sind oder unsere letzte Änderung noch nicht zeigen. Die Seite zeigt **Zurückstellen steht aus**, und nach jeder Abfrage wird es erneut versucht.
 - Ist das Gerät zum Ende im Gastnetz, wird ebenfalls nichts geschrieben; die Integration wartet, bis es wieder im Heimnetz ist.
 - Zeigt das Panel ein Gerät mit offener Zeit nicht mehr an (zum Beispiel weil die Box es nicht mehr listet), steht es oben in den **Hinweisen zum Netz**, mit **So lassen**, um die Zeit zu vergessen.
 - Wurde das vorherige Profil inzwischen in der Box gelöscht, fasst die Integration das Gerät nicht an, vergisst die Zeit und meldet das unter Reparaturen.

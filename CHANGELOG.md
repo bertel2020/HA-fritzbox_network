@@ -7,10 +7,10 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Neu
 
 - **Zugangsprofil auf Zeit**
-  - Auf der Geräteseite „Für eine Weile …“: Ein anderes Zugangsprofil für 30 Minuten, 1 oder 2 Stunden, bis 07:00 oder bis zu einer Uhrzeit; danach kommt von allein das vorherige zurück.
+  - Auf der Geräteseite „Für eine Weile …“: Ein anderes Zugangsprofil für 30 Minuten, 1 oder 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit; danach kommt von allein das vorherige zurück.
   - „+30 Min.“, „Jetzt zurück“ und „So lassen“ ändern die laufende Zeit; die Geräteliste zeigt zum Beispiel „TEST bis 18:30“.
   - Neue Aktion `fritzbox_network.set_temporary_access_profile` mit `profile` und `duration` oder `until`, höchstens 7 Tage.
-  - Ein selbst oder in der Box gewähltes Profil wird nicht überschrieben. Ist das Gerät nicht erreichbar oder im Gastnetz, wartet das Zurückstellen; bleibt es aus, erscheint ein Hinweis unter Reparaturen.
+  - Ein selbst oder in der Box gewähltes Profil wird nicht überschrieben. Antwortet die Box nicht oder ist das Gerät im Gastnetz, wartet das Zurückstellen; bleibt es aus, erscheint ein Hinweis unter Reparaturen.
   - Das Ende übersteht Neustarts; beim Deaktivieren oder Entfernen der Integration wird zurückgestellt, soweit die Box antwortet.
   - Nicht für Gäste, Box und Repeater.
 - **Geräteseite im Panel**
