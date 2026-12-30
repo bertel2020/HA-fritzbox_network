@@ -68,7 +68,8 @@ function channelChart(band, ctx, W) {
   const networks = band.networks ?? [];
   const known = [...(band.channels ?? []), ...(band.own ?? []), ...networks.map((n) => n.channel)];
   if (!known.length) return "";
-  if (typeof band.channel === "number") known.push(band.channel);
+  // a radio that is off or still looking for its channel may say 0
+  if (band.channel > 0) known.push(band.channel);
   const axis = [...new Set(known)].sort((a, b) => a - b);
   const left = 8;
   const top = 30;
@@ -100,7 +101,7 @@ function channelChart(band, ctx, W) {
   const mine = own ? fill(c.own, { w: own.width }) : "";
   const middle = own ? (x(own.mid - own.width / 2) + x(own.mid + own.width / 2)) / 2 : 0;
   const runs = noiseRuns(axis, band.noise ?? []);
-  const label = fill(own ? c.chartLabel : c.chartLabelOff, { band: ctx.t.bandGroups[band.key] ?? band.key, channel: band.channel ?? "–", w: own?.width, n: networks.length });
+  const label = fill(own ? c.chartLabel : c.chartLabelOff, { band: ctx.t.bandGroups[band.key] ?? band.key, channel: band.channel || "–", w: own?.width, n: networks.length });
   let noted = -Infinity;
   const marks = runs.map(([from, to]) => {
     const start = left + step * from + 2;
@@ -170,13 +171,16 @@ function networkList(band, ctx) {
 function boxNote(ctx) {
   const c = ctx.t.wlan.channel;
   const label = escapeHtml(c.changeLink);
-  const link = /^https?:\/\//i.test(ctx.boxUrl ?? "") ? `<a href="${escapeHtml(ctx.boxUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+  const link = /^https?:\/\//i.test(ctx.boxUrl ?? "") ? `<a data-k="chan-box" href="${escapeHtml(ctx.boxUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
   return `<div class="cn-quiet">${fill(escapeHtml(c.change), { link })}</div>`;
 }
 
+/** What stands in place of the environment: the box has none to tell, or refuses it to its user. */
+const noEnvironment = (ctx) => escapeHtml(ctx.canWrite === false ? ctx.t.wlan.channel.noRight : ctx.t.wlan.channel.unsupported);
+
 function bandBody(band, env, ctx) {
   const c = ctx.t.wlan.channel;
-  if (!env.supported) return `<div class="cn-quiet">${escapeHtml(c.unsupported)}</div>${boxNote(ctx)}`;
+  if (!env.supported) return `<div class="cn-quiet">${noEnvironment(ctx)}</div>${boxNote(ctx)}`;
   // the card without its lines, less the padding of the page and of the plot
   const inner = ctx.width - 2;
   const narrow = inner <= NARROW;
@@ -192,7 +196,10 @@ function bandBody(band, env, ctx) {
     ${boxNote(ctx)}`;
 }
 
-function bandRow(band, env, ctx) {
+function bandRow(told, env, ctx) {
+  // switched off after the read, or the box still tells the channel: it sends on none
+  const off = (ctx.networks ?? []).some((n) => n.key === told.key && n.enabled === false);
+  const band = off ? { ...told, channel: null, auto: null, width: null, own: [] } : told;
   const c = ctx.t.wlan.channel;
   const open = ctx.open === band.key;
   const [number, unit = ""] = (ctx.t.bandGroups[band.key] ?? band.key).split(" ");
@@ -205,19 +212,20 @@ function bandRow(band, env, ctx) {
   // without a block of its own (the band is off) there is nothing to overlap
   const n = overlapping(band);
   const chip = env.supported && ownBlock(band)
-    ? `<span class="cn-over"><span class="chip ${n === 0 ? "ok" : n >= CROWDED ? "warn" : ""}">${escapeHtml(n ? fillCount(c, "overlaps", n) : c.overlapsNone)}</span></span>`
+    ? `<span class="cn-over"><span class="chip ${n >= CROWDED ? "warn" : ""}">${escapeHtml(n ? fillCount(c, "overlaps", n) : c.overlapsNone)}</span></span>`
     : "";
   const id = escapeHtml(band.key);
   return `<div class="cn-band"><button aria-expanded="${open}"${open ? ` aria-controls="chan-body"` : ""} data-act="chan-band" data-key="${id}" data-k="chan-${id}">
       <span class="cn-badge"><b>${escapeHtml(number)}</b><span>${escapeHtml(unit)}</span></span>
-      <span class="cn-t"><b>${escapeHtml(band.channel ? fill(c.channel, { n: band.channel }) : c.noChannel)}${tags.map((tag) => `<span class="cn-tag">${escapeHtml(tag)}</span>`).join("")}</b><small${noise.length ? ' class="warn"' : ""}>${escapeHtml(state)}</small></span>
+      <span class="cn-t"><b>${escapeHtml(band.channel ? fill(c.channel, { n: band.channel }) : off ? c.off : c.noChannel)}${tags.map((tag) => `<span class="cn-tag">${escapeHtml(tag)}</span>`).join("")}</b><small${noise.length ? ' class="warn"' : ""}>${escapeHtml(state)}</small></span>
       ${chip}<span class="cn-chev">${ic("right")}</span></button>${open ? `<div class="cn-body" id="chan-body">${bandBody(band, env, ctx)}</div>` : ""}</div>`;
 }
 
 /**
  * The card. env is what wlan/environment answered: null while it is read, "failed" where that did
  * not work. ctx: t, open (the key of the open band), all (every network, not the first four), width
- * (of the card in px: the charts are drawn for it), boxUrl (the web interface of the box), name (of
+ * (of the card in px: the charts are drawn for it), networks and canWrite (of wlan/list: which bands
+ * are switched off, and whether the box user has the right the environment needs), boxUrl (the web interface of the box), name (of
  * the box) and error (what the failed call said).
  */
 export function renderChannel(env, ctx) {
@@ -229,6 +237,6 @@ export function renderChannel(env, ctx) {
   const bands = waiting ? [] : env.bands ?? [];
   const body = waiting
     ? `<div class="cn-wait skel"><i></i><i></i><i></i></div>`
-    : bands.map((band) => bandRow(band, env, ctx)).join("") || `<div class="cn-body"><div class="cn-quiet">${escapeHtml(c.unsupported)}</div></div>`;
+    : bands.map((band) => bandRow(band, env, ctx)).join("") || `<div class="cn-body"><div class="cn-quiet">${noEnvironment(ctx)}</div></div>`;
   return `<section class="card chan" id="chan"${waiting ? ' aria-busy="true"' : ""}>${head}${body}</section>`;
 }

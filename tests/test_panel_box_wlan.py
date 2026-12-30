@@ -187,18 +187,25 @@ async def test_the_wifi_environment_is_for_admins_and_in_a_known_language(
     assert not any(call[0] == "wifi_environment" for call in fake_client.calls)
 
 
-async def test_a_refused_login_is_an_error_of_the_environment_command(
-    hass, hass_ws_client, fake_client, entry
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError("the box did not accept the login to the web interface"),
+        ValueError("the login page did not answer with XML"),
+    ],
+)
+async def test_a_failed_login_is_an_error_of_the_environment_command(
+    hass, hass_ws_client, fake_client, entry, error
 ):
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
 
     def refuse(language):
-        raise PermissionError("the box did not accept the login to the web interface")
+        raise error
 
     fake_client.get_wifi_environment = refuse
 
     answer = await _call(client, entry, "wlan/environment", language="en")
 
     assert answer["success"] is False
-    assert "did not accept the login" in answer["error"]["message"]
+    assert answer["error"]["message"] == str(error)

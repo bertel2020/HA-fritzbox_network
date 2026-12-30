@@ -1531,7 +1531,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // writing takes a while: who went elsewhere meanwhile stays there
     if (leave && this.isConnected !== false && this._state.tab === "filter" && this._entryId === box) return go();
     // staying: what the way out wanted to do on arrival is dropped with it
-    this._toList = this._afterNav = undefined;
+    this._toList = this._afterNav = this._toChannel = undefined;
   }
 
   _askLeave() {
@@ -3495,8 +3495,12 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.wlan = "failed";
       state.wlanError = err?.message ?? "";
     }
+    const current = run === this._channelRun;
+    // a box that does not answer is not asked for the environment as well, which takes it longest
+    const failed = state.wlan === "failed";
+    if (current && failed) state.channel = "failed";
     this._update();
-    if (run === this._channelRun) await this._loadChannel();
+    if (current && !failed) await this._loadChannel();
   }
 
   /** Forgets the channels and the networks nearby; what is still on its way, or waits to ask again, is of no use any more. */
@@ -3586,6 +3590,8 @@ class FritzboxNetworkPanel extends HTMLElement {
           open: state.channelOpen,
           all: state.channelAll,
           width: this._channelWidth || 800,
+          networks: state.wlan?.networks,
+          canWrite: state.wlan?.can_write,
           boxUrl: this._boxUrl(),
           name: master?.model || master?.name || "",
           error: state.channelError,

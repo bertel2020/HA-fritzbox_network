@@ -1733,7 +1733,7 @@ async def ws_wlan_environment(
         result = await hass.async_add_executor_job(
             found[1].client.get_wifi_environment, msg["language"]
         )
-    except ACTION_ERRORS as err:
+    except (*ACTION_ERRORS, ValueError) as err:  # ValueError: a login page that is no XML
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], result)

@@ -94,6 +94,10 @@ def _login_xml(text: str) -> ET.Element:
         raise ValueError(f"the login page did not answer with XML: {err}") from None
 
 
+class _PageRefusedError(requests.HTTPError):
+    """The web interface refuses a page to a session it has just opened: the user lacks a right."""
+
+
 class _RedactSecrets(logging.Filter):
     """Keep the Wi-Fi passwords and session IDs out of the debug log of fritzconnection.
 
@@ -163,6 +167,8 @@ REQUEST_TIMEOUT = 10
 # seconds to wait for the answer of a list the box builds on request (mesh, hosts, event log):
 # a FRITZ!Box 7590 with a second box in the mesh took more than 10 s for the mesh list (issue #10)
 LIST_READ_TIMEOUT = 60
+# the Wi-Fi environment: 6 s were measured on a FRITZ!Box 7590 AX, a slower box takes longer
+ENVIRONMENT_READ_TIMEOUT = 25
 # seconds without a byte from a capture before it counts as ended: a quiet line sends nothing
 CAPTURE_READ_TIMEOUT = 20
 # with a packet filter silence is normal: the box sends nothing until a packet matches. A capture
@@ -437,12 +443,12 @@ class FritzNetworkClient:
     def _web_base(self) -> str:
         return f"{'https' if self._use_tls else 'http'}://{self._host}"
 
-    def _web_post(self, path: str, data: dict[str, str]) -> str:
+    def _web_post(self, path: str, data: dict[str, str], read_timeout: int | None = None) -> str:
         session = self._connection.session
         response = session.post(
             f"{self._web_base()}{path}",
             data=data,
-            timeout=REQUEST_TIMEOUT,
+            timeout=(REQUEST_TIMEOUT, read_timeout) if read_timeout else REQUEST_TIMEOUT,
             verify=self._verify_tls,
         )
         response.raise_for_status()
@@ -528,15 +534,32 @@ class FritzNetworkClient:
         self._web_sid = sid
         return sid
 
-    def _web_data(self, **fields: str) -> Any:
-        """One answer of data.lua; the session is renewed once when the box has dropped it."""
+    def _web_data(self, *, read_timeout: int | None = None, **fields: str) -> Any:
+        """One answer of data.lua; the session is renewed once when the box has dropped it.
+
+        A page the box takes long for gets its own ``read_timeout``. Such a read is not repeated
+        after a timeout, and a page refused to a new session raises ``_PageRefusedError``; the
+        session is good in both cases and is kept for the other requests.
+        """
         for attempt in (0, 1):
+            renewed = not self._web_sid
             sid = self._web_sid or self._web_login()
             try:
                 return json.loads(
-                    self._web_post("/data.lua", {"sid": sid, "xhr": "1", "lang": "en", **fields})
+                    self._web_post(
+                        "/data.lua",
+                        {"sid": sid, "xhr": "1", "lang": "en", **fields},
+                        read_timeout=read_timeout,
+                    )
                 )
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as err:
+                if read_timeout is not None:
+                    if isinstance(err, requests.Timeout):
+                        raise
+                    status = getattr(getattr(err, "response", None), "status_code", None)
+                    # an old session may just have ended, which the box answers the same way
+                    if renewed and status in (401, 403):
+                        raise _PageRefusedError(str(err), response=err.response) from None
                 self._web_sid = None
                 if attempt:
                     raise
@@ -1537,19 +1560,22 @@ class FritzNetworkClient:
     def get_wifi_environment(self, language: str) -> dict[str, Any]:
         """The channels and the foreign networks as the box sees them; only read, on demand.
 
-        ``supported`` is False where the box has no such page: then only the channel of each
-        network is told. The names of the foreign networks go to the caller and nowhere else.
+        ``supported`` is False where the box has no such page or refuses it to the user: then only
+        the channel of each network is told. The names of the foreign networks go to the caller
+        and nowhere else.
         """
         with self._lock:
             try:
                 page = self._web_data(
+                    read_timeout=ENVIRONMENT_READ_TIMEOUT,
                     page="chan",
                     xhrId="environment",
                     requestCount="0",
                     useajax="1",
                     lang=language,
                 )
-            except ValueError:  # a box without the page answers with something that is no JSON
+            except (json.JSONDecodeError, _PageRefusedError):
+                # a box without the page answers with something that is no JSON
                 page = None
             environment = parse_environment(page)
             services = self._find_wifi_services()

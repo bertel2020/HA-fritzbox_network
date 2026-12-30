@@ -87,7 +87,7 @@ test("the row of a band names channel, width and overlap; the open one draws cha
   assert.match(html, /Kanal 11<span class="cn-tag">automatisch<\/span><span class="cn-tag">40 MHz<\/span>/);
   assert.match(html, /Kanal 36<span class="cn-tag">fest<\/span><span class="cn-tag">160 MHz<\/span>/);
   assert.match(html, /Mindestens 3 Netze überlappen/);
-  assert.match(html, /Kein Netz überlappt/);
+  assert.match(html, /<span class="chip ">Keine Überlappung erkannt</);
   assert.match(renderChannel({ ...env, bands: [{ ...band24, networks: band24.networks.slice(1, 2) }] }, ctx), /Mindestens 1 Netz überlappt/);
   assert.equal(count(html, /aria-expanded="true"/g), 1);
   assert.match(html, /data-act="chan-band" data-key="2_4ghz" data-k="chan-2_4ghz"/);
@@ -157,6 +157,33 @@ test("a band that is off has no width, no block and no verdict", () => {
   assert.match(bare, /Keine fremden Netze/);
 });
 
+test("a band switched off says so: no channel, no verdict, no block, whatever the read told", () => {
+  const networks = [{ key: "2_4ghz", enabled: false }, { key: "5ghz", enabled: true }];
+  const html = renderChannel({ ...env, bands: [band24] }, { ...ctx, networks });
+  assert.match(html, /<b>WLAN aus<\/b>/);
+  assert.match(html, /<svg class="chart"/);
+  assert.doesNotMatch(html, /class="own"|class="pill"|cn-over|cn-tag|Kanal 11<|NaN|undefined/);
+  const both = renderChannel(env, { ...ctx, networks });
+  assert.match(both, /Kanal 36/);
+  assert.match(renderChannel(env, { ...ctx, t: en, networks }), /Wi-Fi off/);
+});
+
+test("channel 0 is none: it gets no place in the chart", () => {
+  const html = renderChannel({ ...env, bands: [{ ...band24, channel: 0 }] }, ctx);
+  assert.doesNotMatch(html, />0<\/text>|class="pill"|Kanal 0/);
+});
+
+test("a box user without the right is told so where the environment is missing", () => {
+  const plain = { supported: false, ready: true, bands: [{ key: "2_4ghz", channel: 11, auto: true }] };
+  for (const bands of [plain.bands, []]) {
+    const html = renderChannel({ ...plain, bands }, { ...ctx, canWrite: false });
+    assert.match(html, /fehlt das Recht „FRITZ!Box Einstellungen“/);
+    assert.doesNotMatch(html, /Diese Box liefert/);
+  }
+  assert.match(renderChannel(plain, { ...ctx, canWrite: true }), /Diese Box liefert/);
+  assert.match(renderChannel(plain, { ...ctx, t: en, canWrite: false }), /lacks the right “FRITZ!Box settings”/);
+});
+
 test("noise is named in the row and marked in the chart, each run of channels on its own", () => {
   const html = renderChannel({ ...env, bands: [{ ...band24, noise: [3, 4, 11] }] }, ctx);
   assert.match(html, /Störung auf Kanal 3, 4 und 11/);
@@ -208,7 +235,7 @@ test("a network on a channel the box does not list still has its place in the ch
 });
 
 test("the way to the box is a link only where its address is known and one of the web", () => {
-  assert.match(renderChannel(env, ctx), /<a href="http:\/\/fritz\.box" target="_blank" rel="noopener noreferrer">Oberfläche der FRITZ!Box<\/a>/);
+  assert.match(renderChannel(env, ctx), /<a data-k="chan-box" href="http:\/\/fritz\.box" target="_blank" rel="noopener noreferrer">Oberfläche der FRITZ!Box<\/a>/);
   for (const boxUrl of [null, "javascript:alert(1)"]) {
     const html = renderChannel(env, { ...ctx, boxUrl });
     assert.doesNotMatch(html, /<a |javascript:/);
@@ -254,7 +281,7 @@ const wlan = { can_write: true, networks: [], guest: null };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const searching = { supported: true, ready: false, bands: [] };
 
-function makePanel(environment, language = "de") {
+function makePanel(environment, language = "de", list = () => structuredClone(wlan)) {
   const p = new FritzboxNetworkPanel();
   const calls = [];
   p._entryId = "e1";
@@ -262,7 +289,8 @@ function makePanel(environment, language = "de") {
     language,
     callWS: async (msg) => {
       const type = msg.type.replace("fritzbox_network/", "");
-      if (type === "wlan/list") return structuredClone(wlan);
+      if (type === "wlan/list") return list(msg);
+      if (type === "wlan/switch") return { ...wlan, networks: [{ key: msg.key, band: "5", ssid: "Heim", enabled: msg.enabled }] };
       if (type !== "wlan/environment") return {};
       calls.push(msg);
       return environment(calls.length);
@@ -340,6 +368,42 @@ test("the search ends: the card shows what came; a refused call shows the error,
   assert.match(refused.html(), /box away/);
   await refused.p._onChannelClick({ act: "chan-retry" });
   assert.match(refused.html(), /Kanal 11/);
+});
+
+test("the card follows the switch of the band on the same page without a new read", async () => {
+  const on = { ...wlan, networks: [{ key: "5ghz", band: "5", ssid: "Heim", enabled: false }] };
+  const { p, calls, html } = makePanel(() => env, "de", () => on);
+  await p._loadWlan();
+  const title = () => html().match(/data-k="chan-5ghz"[\s\S]*?<span class="cn-t"><b>([^<]*)/)[1];
+  assert.equal(title(), "WLAN aus");
+  await p._switchWlan("5ghz", true);
+  assert.equal(title(), "Kanal 36");
+  assert.equal(calls.length, 1);
+});
+
+test("the missing right comes from what the page knows of the box user", async () => {
+  const { p, html } = makePanel(() => ({ supported: false, ready: true, bands: [] }), "de", () => ({ ...wlan, can_write: false }));
+  await p._loadWlan();
+  assert.match(html(), /Ohne dieses Recht liefert die Box keine WLAN-Umgebung/);
+});
+
+test("where the Wi-Fi settings failed the environment is not read; Try again reads it", async () => {
+  const { p, calls, html } = makePanel(() => env, "de", () => Promise.reject(new Error("box away")));
+  await p._loadWlan();
+  assert.equal(calls.length, 0);
+  assert.equal(p._state.channel, "failed");
+  assert.match(html(), /data-act="chan-retry"/);
+  await p._onChannelClick({ act: "chan-retry" });
+  assert.equal(calls.length, 1);
+  assert.match(html(), /Kanal 11/);
+});
+
+test("staying on the filter page forgets the way to the card", async () => {
+  const { p } = makePanel(() => env);
+  p._toChannel = true;
+  p._askLeave = async () => null;
+  await p._askBeforeLeaving(() => assert.fail("left"));
+  assert.ok(!p._toChannel);
 });
 
 test("an answer for a page that was left, or for another box, is dropped, and nothing is asked again", async (context) => {

@@ -23,7 +23,7 @@ def test_web_data_renews_the_session_once_and_then_gives_up():
     client._web_sid = "old"
     calls = []
 
-    def post(path, data):
+    def post(path, data, **_):
         calls.append(data["sid"])
         raise requests.ConnectionError("gone")
 
@@ -40,7 +40,7 @@ def test_web_data_renews_the_session_once_and_then_gives_up():
 def test_web_data_parses_the_answer():
     client = _client()
     client._web_sid = "sid"
-    client._web_post = lambda path, data: json.dumps({"pid": "x"})
+    client._web_post = lambda path, data, **_: json.dumps({"pid": "x"})
 
     assert client._web_data(page="x") == {"pid": "x"}
 
