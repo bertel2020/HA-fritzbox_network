@@ -12,6 +12,7 @@ import {
   uplinkStyle,
 } from "./shared.js";
 import { ic } from "./icons.js";
+import { mapModel } from "./map-model.js";
 import { fill, fillCount } from "./texts.js";
 import { isPending, untilLabel } from "./panel-block.js";
 import { whenText } from "./panel-network.js";
@@ -55,7 +56,8 @@ export function nodeLabel(client, t, now, threshold, timeZone) {
 
 /** The devices in the order of the map: the order for paging when the device was opened there. */
 export function mapOrder(data, shown) {
-  return browseOrder(mapIslands(data, shown));
+  const { islands, offline } = mapModel(data, shown);
+  return [...browseOrder(islands), ...offline];
 }
 
 function nodeHtml(client, state, t, now) {

@@ -428,13 +428,13 @@ test("the islands keep their access point and count what the filter hides", () =
 
 test("paging follows the order of the view and skips nothing, each device once", () => {
   const order = map.mapOrder(mapData, mapData.clients).map((c) => c.name);
-  assert.deepEqual(order, ["Zeta TV", "Beta phone", "alpha phone", "Odd", "Plug", "Mystery"]);
+  assert.deepEqual(order, ["Zeta TV", "Beta phone", "Odd", "Plug", "alpha phone", "Mystery"]);
   const list = network.listOrder({ ...mapState, group: "label", data: { ...mapData, labels: [{ id: "a", name: "A" }, { id: "b", name: "B" }], clients: mapData.clients.map((c, i) => ({ ...c, labels: i < 2 ? ["a", "b"] : [] })) } }, NOW);
   assert.equal(list.length, mapData.clients.length);
   const pager = shared.pagerFor(map.mapOrder(mapData, mapData.clients), "000000000012");
-  assert.equal(pager.index, 2);
-  assert.equal(pager.prev.name, "Beta phone");
-  assert.equal(pager.next.name, "Odd");
+  assert.equal(pager.index, 4);
+  assert.equal(pager.prev.name, "Plug");
+  assert.equal(pager.next.name, "Mystery");
   assert.deepEqual(shared.pagerFor([], "x"), { index: -1, total: 0, prev: null, next: null });
 });
 
