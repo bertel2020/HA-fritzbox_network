@@ -2500,4 +2500,80 @@ export const PANEL_CSS = `
   .facts .checktile .ico { background: color-mix(in srgb, var(--tone) 14%, var(--surface)); }
   .facts .checktile.bad .ico { background: var(--bad-soft); }
   .facts .checktile.bad b { color: var(--bad); }
+  /* the card "radio channel and environment": a row per band, one of them open. Its own names (cn-):
+     .plot, .bars, .badge and .list mean something else on other pages. The width of the card decides,
+     not that of the page: the charts are drawn for it (NARROW in panel-channel.js) */
+  .chan { container: chan / inline-size; overflow: hidden; }
+  #chan, .cn-band > button { scroll-margin-top: 120px; }
+  .card + #chan:not(.card) { margin-top: var(--gap); }
+  .cn-head { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+  .cn-head .ico { width: 40px; height: 40px; border-radius: 12px; }
+  .cn-head > div { min-width: 0; }
+  .cn-head h2:focus { outline: none; }
+  .cn-head small { display: block; font-size: 13px; color: var(--muted); }
+  .cn-wait { display: grid; gap: 12px; padding: 4px 18px 20px; }
+  .cn-band { border-top: 1px solid var(--line); }
+  .cn-band > button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px 16px; align-items: center; width: 100%; padding: 14px 18px; text-align: left; }
+  .cn-band > button:hover { background: var(--soft); }
+  .cn-band > button:focus-visible { outline-offset: -3px; }
+  .cn-badge { width: 52px; height: 52px; border-radius: 14px; display: grid; place-content: center; text-align: center; background: var(--neutral-soft); line-height: 1.05; }
+  .cn-badge b { font-size: 17px; font-weight: 600; }
+  .cn-badge span { font-size: 11px; color: var(--muted); }
+  [aria-expanded="true"] > .cn-badge { background: var(--accent); color: var(--on-accent); }
+  [aria-expanded="true"] > .cn-badge span { color: inherit; }
+  .cn-t { min-width: 0; }
+  .cn-t b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 500; }
+  .cn-t small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .cn-t small.warn { color: var(--warn); }
+  .cn-tag { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 9px; background: var(--neutral-soft); color: var(--neutral-text); }
+  .cn-chev { grid-column: 4; grid-row: 1; display: inline-grid; color: var(--muted); transition: transform .15s; }
+  [aria-expanded="true"] > .cn-chev { transform: rotate(90deg); }
+  .cn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 4px 18px 18px; }
+  .cn-body h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .cn-body h3 span { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .cn-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 22px; align-items: start; }
+  .cn-plot { padding: 8px 8px 6px; border-radius: 14px; background: var(--soft); }
+  .chan .chart { display: block; width: 100%; height: auto; }
+  .chan .chart text { fill: var(--muted); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
+  .chan .chart .axis { stroke: var(--input-line); }
+  .chan .chart .grid { stroke: var(--line); stroke-dasharray: 2 4; }
+  .chan .chart .own { fill: url(#chan-own); stroke: var(--accent); stroke-width: 2.5; }
+  .chan .chart .og1 { stop-color: var(--accent); stop-opacity: .28; }
+  .chan .chart .og2 { stop-color: var(--accent); stop-opacity: .05; }
+  .chan .chart .ownt { fill: var(--accent-hover); font-size: 12px; font-weight: 600; }
+  .chan .chart .nb { fill: var(--muted); fill-opacity: .07; stroke: var(--muted); stroke-opacity: .7; stroke-width: 1.2; stroke-dasharray: 4 3; }
+  .chan .chart .pill { fill: var(--accent); }
+  .chan .chart .pillt { fill: var(--on-accent); font-weight: 600; }
+  .chan .chart .ifz { fill: var(--warn); fill-opacity: .08; }
+  .chan .chart .ifb { fill: var(--warn); fill-opacity: .85; }
+  .chan .chart .ift { fill: var(--warn); font-weight: 500; }
+  .chan .chart .tx { fill: var(--ok); }
+  .chan .chart .rx { fill: var(--accent); }
+  .cn-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .cn-key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+  .cn-key .tx { background: var(--ok); }
+  .cn-key .rx { background: var(--accent); }
+  .cn-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .cn-list li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 12px; border-top: 1px solid var(--line); }
+  .cn-list li:first-child { border-top: 0; }
+  .cn-list b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; flex: none; }
+  .cn-bars i { width: 4px; border-radius: 1px; background: var(--input-line); }
+  .cn-bars i.on { background: var(--text); }
+  .cn-ch { position: relative; flex: none; display: grid; place-items: center; min-width: 34px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--neutral-soft); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cn-ch.same { background: var(--warn-soft); color: var(--warn); }
+  .cn-more { min-height: 44px; font-size: 13px; font-weight: 500; color: var(--accent); }
+  .cn-more:hover { color: var(--accent-hover); }
+  .cn-quiet { padding: 18px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; font-size: 13px; color: var(--muted); }
+  .cn-quiet a { color: var(--accent); text-underline-offset: 2px; }
+  @container chan (max-width: 600px) {
+    .cn-head { padding: 14px; }
+    .cn-wait { padding: 4px 14px 18px; }
+    .cn-band > button { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 14px; }
+    .cn-over { grid-column: 2 / -1; grid-row: 2; }
+    .cn-chev { grid-column: 3; }
+    .cn-body { padding: 4px 14px 14px; }
+    .cn-split { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .cn-chev { transition: none; } }
 `;

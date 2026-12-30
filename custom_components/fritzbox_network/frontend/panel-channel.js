@@ -1,0 +1,234 @@
+/* The card "radio channel and environment" of the Wi-Fi page: per band the channel of the box, the foreign networks around it and how busy the channel is. It only shows; nothing here changes the box. */
+
+import { errorCard, escapeHtml } from "./shared.js";
+import { ic } from "./icons.js";
+import { fill, fillCount } from "./texts.js";
+
+/** Networks of a band shown before "show all". */
+const SHOWN = 4;
+/** The box does not tell the width of a foreign network: it is drawn and counted with the least there is. */
+const LEAST_WIDTH = 20;
+/** From this many networks over the own block on, the chip warns. */
+const CROWDED = 3;
+/** The load comes in steps of half a minute, ten minutes at most. */
+const LOAD_STEPS = 20;
+/** Up to this inner width the card is laid out for a phone; the container query in panel-styles.js has the same. */
+const NARROW = 600;
+
+const BASE = { "2_4ghz": 2407, "5ghz": 5000, "6ghz": 5950 };
+
+/** The middle of a channel in MHz. */
+const freq = (key, channel) => (BASE[key] ?? BASE["5ghz"]) + 5 * channel;
+const round = (n) => Math.round(n * 10) / 10;
+
+/** The block the box sends on: { mid, width } in MHz, or null where it tells none (the band is off). */
+function ownBlock(band) {
+  if (!band.own?.length || !band.width) return null;
+  return { mid: (freq(band.key, Math.min(...band.own)) + freq(band.key, Math.max(...band.own))) / 2, width: band.width };
+}
+
+/** How many foreign networks reach into the block of the box, each taken as 20 MHz wide: "at least" that many. */
+export function overlapping(band) {
+  const own = ownBlock(band);
+  if (!own) return 0;
+  return (band.networks ?? []).filter((n) => Math.abs(freq(band.key, n.channel) - own.mid) < (LEAST_WIDTH + own.width) / 2).length;
+}
+
+const networkName = (network, c) => String(network.name ?? "").trim() || c.hidden;
+
+/** "3, 4 and 11" */
+const joined = (list, c) => (list.length > 1 ? `${list.slice(0, -1).join(", ")}${c.and}${list[list.length - 1]}` : String(list[0]));
+
+/** The channels that get a label: all where there is room, else the current one and the first of each block of 80 or 160 MHz. */
+function labelled(axis, band, step) {
+  if (step >= (axis.some((c) => c > 99) ? 26 : 20)) return axis;
+  const starts = band.key === "6ghz" ? axis.filter((c) => c % 32 === 1) : band.key === "5ghz" ? axis.filter((c) => [36, 52, 100, 116, 132, 149].includes(c)) : axis.filter((c) => c % 2 === 1);
+  const kept = axis.includes(band.channel) ? [band.channel] : [];
+  for (const c of starts) {
+    if (kept.every((k) => Math.abs(axis.indexOf(k) - axis.indexOf(c)) * step >= 26)) kept.push(c);
+  }
+  return kept;
+}
+
+/** The runs of neighbouring channels with noise, as [first, last] on the axis. */
+function noiseRuns(axis, noise) {
+  const runs = [];
+  axis.forEach((channel, i) => {
+    if (!noise.includes(channel)) return;
+    const last = runs[runs.length - 1];
+    if (last && last[1] === i - 1) last[1] = i;
+    else runs.push([i, i]);
+  });
+  return runs;
+}
+
+/** Who sends where: the own block, the foreign networks as high as their signal, the noise. Nothing where the box tells no channel at all. */
+function channelChart(band, ctx, W) {
+  const c = ctx.t.wlan.channel;
+  const networks = band.networks ?? [];
+  const known = [...(band.channels ?? []), ...(band.own ?? []), ...networks.map((n) => n.channel)];
+  if (!known.length) return "";
+  if (typeof band.channel === "number") known.push(band.channel);
+  const axis = [...new Set(known)].sort((a, b) => a - b);
+  const left = 8;
+  const top = 30;
+  const base = 170;
+  const n = axis.length;
+  const step = (W - 2 * left) / n;
+  const unit = band.key === "2_4ghz" ? 5 : 20;
+  const fs = axis.map((channel) => freq(band.key, channel));
+  // between two channels of the axis by frequency, beyond its ends as if it went on
+  const x = (f) => {
+    let i;
+    if (f <= fs[0]) i = (f - fs[0]) / unit;
+    else if (f >= fs[n - 1]) i = n - 1 + (f - fs[n - 1]) / unit;
+    else {
+      const j = fs.findIndex((v) => v >= f);
+      i = j - 1 + (f - fs[j - 1]) / (fs[j] - fs[j - 1]);
+    }
+    return round(Math.min(W - 1, Math.max(1, left + step * (i + 0.5))));
+  };
+  const at = (channel) => x(freq(band.key, channel));
+  const shape = (mid, width, height, cls, title) => {
+    const a = x(mid - width / 2);
+    const z = x(mid + width / 2);
+    const s = Math.min(10, (z - a) * 0.14);
+    const y = round(base - (base - top) * height);
+    return `<path class="${cls}" d="M${a} ${base}C${round(a + s * 0.6)} ${base} ${round(a + s * 0.4)} ${y} ${round(a + s * 1.4)} ${y}H${round(z - s * 1.4)}C${round(z - s * 0.4)} ${y} ${round(z - s * 0.6)} ${base} ${z} ${base}"><title>${escapeHtml(title)}</title></path>`;
+  };
+  const own = ownBlock(band);
+  const mine = own ? fill(c.own, { w: own.width }) : "";
+  const middle = own ? (x(own.mid - own.width / 2) + x(own.mid + own.width / 2)) / 2 : 0;
+  const runs = noiseRuns(axis, band.noise ?? []);
+  const label = fill(own ? c.chartLabel : c.chartLabelOff, { band: ctx.t.bandGroups[band.key] ?? band.key, channel: band.channel ?? "–", w: own?.width, n: networks.length });
+  let noted = -Infinity;
+  const marks = runs.map(([from, to]) => {
+    const start = left + step * from + 2;
+    const width = step * (to - from + 1) - 4;
+    const mid = Math.min(W - 26, Math.max(26, start + width / 2));
+    const text = mid - noted >= 56;
+    if (text) noted = mid;
+    return `<rect class="ifb" x="${round(start)}" y="${base + 29}" width="${round(width)}" height="3" rx="1.5"/>${text ? `<text class="ift" x="${round(mid)}" y="${base + 46}" text-anchor="middle">${escapeHtml(c.noiseMark)}</text>` : ""}`;
+  });
+  const zones = runs.flatMap(([from, to]) => axis.slice(from, to + 1).map((_, i) => `<rect class="ifz" x="${round(left + step * (from + i))}" y="${top - 6}" width="${round(step)}" height="${base - top + 6}"/>`));
+  const ticks = labelled(axis, band, step).map((channel) => `<text class="${channel === band.channel ? "pillt" : "tick"}" x="${at(channel)}" y="${base + 18.5}" text-anchor="middle">${channel}</text>`);
+  const pill = band.channel > 99 ? 32 : 24;
+  return `<svg class="chart" viewBox="0 0 ${W} ${runs.length ? 222 : 196}" role="img" aria-label="${escapeHtml(label)}">
+    <defs><linearGradient id="chan-own" x1="0" y1="0" x2="0" y2="1"><stop class="og1" offset="0"/><stop class="og2" offset="1"/></linearGradient></defs>
+    ${zones.join("")}
+    ${own ? shape(own.mid, own.width, 1, "own", mine) : ""}
+    ${networks.map((net) => shape(freq(band.key, net.channel), LEAST_WIDTH, Math.max(net.signal, 0.4) / 5, "nb", fill(c.netTitle, { name: networkName(net, c), channel: net.channel, n: net.signal }))).join("")}
+    ${own ? `<text class="ownt" x="${round(Math.min(W - 70, Math.max(70, middle)))}" y="${top - 8}" text-anchor="middle">${escapeHtml(mine)}</text>` : ""}
+    <line class="axis" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
+    ${axis.includes(band.channel) ? `<rect class="pill" x="${round(at(band.channel) - pill / 2)}" y="${base + 6}" width="${pill}" height="17" rx="8.5"/>` : ""}
+    ${ticks.join("")}${marks.join("")}
+  </svg>`;
+}
+
+/** The load of the last ten minutes, stacked: what the box sent, on it what it received. The scale follows the highest value. */
+function loadChart(load, ctx, W) {
+  const c = ctx.t.wlan.channel;
+  const steps = load.slice(-LOAD_STEPS);
+  const peak = Math.max(...steps.map(([rx, tx]) => rx + tx));
+  const top = [1, 2, 5, 10, 20, 50].find((v) => v >= peak) ?? 100;
+  const decimal = (v) => String(round(v)).replace(".", c.decimal);
+  const w = W / LOAD_STEPS;
+  const height = (v) => round((Math.min(v, top) * 56) / top);
+  const bars = steps.map(([rx, tx], i) => {
+    const x = round((LOAD_STEPS - steps.length + i) * w + 1);
+    const sent = height(tx);
+    const received = round(Math.min(height(rx), 56 - sent));
+    const width = round(w - 2);
+    return `<g><title>${escapeHtml(fill(c.loadTitle, { tx: decimal(tx), rx: decimal(rx) }))}</title><rect class="tx" x="${x}" y="${round(72 - sent)}" width="${width}" height="${sent}"/><rect class="rx" x="${x}" y="${round(72 - sent - received)}" width="${width}" height="${received}"/></g>`;
+  });
+  return `<svg class="chart cn-air" viewBox="0 0 ${W} 88" role="img" aria-label="${escapeHtml(fill(c.loadLabel, { n: decimal(peak) }))}">
+    <text x="${W}" y="10" text-anchor="end">${top} %</text><line class="grid" x1="0" x2="${W}" y1="16" y2="16"/>
+    ${bars.join("")}
+    <line class="axis" x1="0" x2="${W}" y1="72" y2="72"/><text x="0" y="85">${escapeHtml(c.loadFrom)}</text><text x="${W}" y="85" text-anchor="end">${escapeHtml(c.loadTo)}</text></svg>`;
+}
+
+function signalBars(signal, c) {
+  const label = escapeHtml(fill(c.signal, { n: signal }));
+  return `<span class="cn-bars" role="img" aria-label="${label}" title="${label}">${[5, 8, 10, 13, 16].map((h, i) => `<i class="${i < signal ? "on" : ""}" style="height:${h}px"></i>`).join("")}</span>`;
+}
+
+function networkList(band, ctx) {
+  const c = ctx.t.wlan.channel;
+  const list = [...(band.networks ?? [])].sort((a, b) => b.signal - a.signal);
+  if (!list.length) return `<div><h3>${escapeHtml(c.networks)}</h3><div class="cn-quiet">${escapeHtml(c.noNetworks)}</div></div>`;
+  const rows = (ctx.all ? list : list.slice(0, SHOWN)).map((net) => {
+    const name = escapeHtml(networkName(net, c));
+    return `<li>${signalBars(net.signal, c)}<b title="${name}">${name}</b><span class="cn-ch${net.channel === band.channel ? " same" : ""}"><span class="sr">${escapeHtml(fill(c.channel, { n: "" }))}</span>${escapeHtml(net.channel)}</span></li>`;
+  });
+  const more = list.length > SHOWN
+    ? `<button class="cn-more" data-act="chan-all" data-k="chan-all" aria-expanded="${Boolean(ctx.all)}">${escapeHtml(ctx.all ? c.fewer : fill(c.all, { n: list.length }))}</button>`
+    : "";
+  return `<div><h3>${escapeHtml(c.networks)}<span>${list.length}</span></h3><ul class="cn-list">${rows.join("")}</ul>${more}</div>`;
+}
+
+/** Where the channel is changed for now: the web interface of the box, as a link where its address is known. */
+function boxNote(ctx) {
+  const c = ctx.t.wlan.channel;
+  const label = escapeHtml(c.changeLink);
+  const link = /^https?:\/\//i.test(ctx.boxUrl ?? "") ? `<a href="${escapeHtml(ctx.boxUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+  return `<div class="cn-quiet">${fill(escapeHtml(c.change), { link })}</div>`;
+}
+
+function bandBody(band, env, ctx) {
+  const c = ctx.t.wlan.channel;
+  if (!env.supported) return `<div class="cn-quiet">${escapeHtml(c.unsupported)}</div>${boxNote(ctx)}`;
+  // the card without its lines, less the padding of the page and of the plot
+  const inner = ctx.width - 2;
+  const narrow = inner <= NARROW;
+  const room = Math.max(200, inner - (narrow ? 28 : 36));
+  const chart = channelChart(band, ctx, room - 16);
+  const load = band.load?.length
+    ? `<div class="cn-plot">${loadChart(band.load, ctx, round(narrow ? room - 16 : (room - 22) * 0.4 - 16))}</div>
+      <div class="cn-key"><span><i class="tx"></i>${escapeHtml(c.sent)}</span><span><i class="rx"></i>${escapeHtml(c.received)}</span></div>`
+    : `<div class="cn-quiet">${escapeHtml(c.noLoad)}</div>`;
+  const note = band.last_scan ? fill(c.scan, { when: band.last_scan }) : c.scanNone;
+  return `<div><h3>${escapeHtml(c.usage)}<span>${escapeHtml(note)}</span></h3>${chart ? `<div class="cn-plot">${chart}</div>` : `<div class="cn-quiet">${escapeHtml(c.noChannels)}</div>`}</div>
+    <div class="cn-split">${networkList(band, ctx)}<div><h3>${escapeHtml(c.load)}${band.channel ? `<span>${escapeHtml(fill(c.channel, { n: band.channel }))}</span>` : ""}</h3>${load}</div></div>
+    ${boxNote(ctx)}`;
+}
+
+function bandRow(band, env, ctx) {
+  const c = ctx.t.wlan.channel;
+  const open = ctx.open === band.key;
+  const [number, unit = ""] = (ctx.t.bandGroups[band.key] ?? band.key).split(" ");
+  const tags = [
+    typeof band.auto === "boolean" ? (band.auto ? c.auto : c.fixed) : "",
+    band.width ? fill(c.width, { w: band.width }) : "",
+  ].filter(Boolean);
+  const noise = band.noise ?? [];
+  const state = !env.supported ? c.unknown : noise.length ? fill(c.noise, { list: joined(noise, c) }) : c.noNoise;
+  // without a block of its own (the band is off) there is nothing to overlap
+  const n = overlapping(band);
+  const chip = env.supported && ownBlock(band)
+    ? `<span class="cn-over"><span class="chip ${n === 0 ? "ok" : n >= CROWDED ? "warn" : ""}">${escapeHtml(n ? fillCount(c, "overlaps", n) : c.overlapsNone)}</span></span>`
+    : "";
+  const id = escapeHtml(band.key);
+  return `<div class="cn-band"><button aria-expanded="${open}"${open ? ` aria-controls="chan-body"` : ""} data-act="chan-band" data-key="${id}" data-k="chan-${id}">
+      <span class="cn-badge"><b>${escapeHtml(number)}</b><span>${escapeHtml(unit)}</span></span>
+      <span class="cn-t"><b>${escapeHtml(band.channel ? fill(c.channel, { n: band.channel }) : c.noChannel)}${tags.map((tag) => `<span class="cn-tag">${escapeHtml(tag)}</span>`).join("")}</b><small${noise.length ? ' class="warn"' : ""}>${escapeHtml(state)}</small></span>
+      ${chip}<span class="cn-chev">${ic("right")}</span></button>${open ? `<div class="cn-body" id="chan-body">${bandBody(band, env, ctx)}</div>` : ""}</div>`;
+}
+
+/**
+ * The card. env is what wlan/environment answered: null while it is read, "failed" where that did
+ * not work. ctx: t, open (the key of the open band), all (every network, not the first four), width
+ * (of the card in px: the charts are drawn for it), boxUrl (the web interface of the box), name (of
+ * the box) and error (what the failed call said).
+ */
+export function renderChannel(env, ctx) {
+  const c = ctx.t.wlan.channel;
+  if (env === "failed") return `<div id="chan">${errorCard(ctx.t, c.failed, { retry: "chan-retry", detail: ctx.error })}</div>`;
+  const waiting = !env || !env.ready;
+  const sub = waiting ? (env ? c.searching : c.reading) : ctx.name;
+  const head = `<div class="cn-head"><span class="ico">${ic("ap")}</span><div><h2 tabindex="-1" data-k="chan-head">${escapeHtml(c.title)}</h2>${sub ? `<small${waiting ? ' role="status"' : ""}>${escapeHtml(sub)}</small>` : ""}</div></div>`;
+  const bands = waiting ? [] : env.bands ?? [];
+  const body = waiting
+    ? `<div class="cn-wait skel"><i></i><i></i><i></i></div>`
+    : bands.map((band) => bandRow(band, env, ctx)).join("") || `<div class="cn-body"><div class="cn-quiet">${escapeHtml(c.unsupported)}</div></div>`;
+  return `<section class="card chan" id="chan"${waiting ? ' aria-busy="true"' : ""}>${head}${body}</section>`;
+}

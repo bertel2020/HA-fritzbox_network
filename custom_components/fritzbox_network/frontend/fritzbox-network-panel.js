@@ -53,6 +53,7 @@ import { captureDefaults, captureForDevice, captureRefreshMs, captureSource, add
 import { diagHead, renderConnection } from "./panel-check.js";
 import { renderLog } from "./panel-log.js";
 import { renderRadio, renderRadioVerdict } from "./panel-radio.js";
+import { renderChannel } from "./panel-channel.js";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, renderTable } from "./panel-table.js";
 import { patch } from "./patch.js";
 import { renderHints } from "./panel-hints.js";
@@ -91,6 +92,9 @@ const DOMAIN = "fritzbox_network";
 const BOX_KEY = `${DOMAIN}_panel_box`;
 const VIEW_KEY = `${DOMAIN}_panel_view`;
 const HISTORY_REFRESH_MS = 300000;
+// while the box searches for networks the Wi-Fi page asks again after this time, this many times at most
+const CHANNEL_RETRY_MS = 3000;
+const CHANNEL_RETRIES = 10;
 // the overview reads the box, the routes and the port forwardings at most this often by itself
 const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
@@ -524,6 +528,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       // the guest password: only while the Wi-Fi page shows it, never stored anywhere
       wlanSecret: null,
       wlanReveal: false,
+      // the radio channels and the networks nearby: only while the Wi-Fi page is open, never stored anywhere
+      channel: null,
+      channelError: "",
+      channelOpen: null,
+      channelAll: false,
       migrate: null,
       migrateFilter: "all",
       ...restoreMigrateFailed(),
@@ -605,7 +614,11 @@ class FritzboxNetworkPanel extends HTMLElement {
       if (Boolean(history?.state?.fbnList) !== state.settingsList) this._markList(state.settingsList);
       this._toList = undefined;
       this._seenHash = globalThis.location.hash;
-      if (entered && state.tab === "wlan") this._dropSecret();
+      if (entered && state.tab === "wlan") {
+        this._dropSecret();
+        this._dropChannel();
+        this._toChannel = false;
+      }
       if (entered && state.tab === "phone") this._phoneStop();
       // a dialog left open would swallow the next Escape and be there again on return
       if (entered && state.tab === "addresses") Object.assign(state.addr, { exportOpen: false, entryOpen: false, entryDraft: null, entryMessage: "", groupsOpen: false, groupDraft: null, blockMessage: "" });
@@ -645,6 +658,7 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._placeFilterMenu();
       this._phoneResized();
       this._addressResized();
+      this._channelResized();
     });
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
@@ -776,6 +790,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     clearTimeout(this._latencyTimer);
     clearTimeout(this._restartTimer);
     this._dropSecret();
+    this._dropChannel();
     this._phoneStop();
     this._phoneClearTimers();
     this._resize?.disconnect();
@@ -1617,6 +1632,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._state.routesDraft = null;
     clearTimeout(this._restartTimer);
     this._dropSecret();
+    this._dropChannel();
     Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
     this._setMigrateFailed([], "run");
     this._phoneStop();
@@ -3195,6 +3211,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return this._onBoxClick(ds.act, ds);
     } else if (ds.act?.startsWith("wlan-")) {
       return this._onWlanClick(ds);
+    } else if (ds.act?.startsWith("chan-")) {
+      return this._onChannelClick(ds);
     } else if (ds.act?.startsWith("mig-")) {
       return this._onMigrateClick(ds);
     } else if (ds.act === "ph-hide" || ds.act === "ph-show") {
@@ -3469,6 +3487,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     state.wlanError = "";
     if (state.wlan === "failed") state.wlan = null;
+    const run = this._dropChannel();
     this._update();
     try {
       state.wlan = await this._ws("wlan/list");
@@ -3477,17 +3496,106 @@ class FritzboxNetworkPanel extends HTMLElement {
       state.wlanError = err?.message ?? "";
     }
     this._update();
+    if (run === this._channelRun) await this._loadChannel();
+  }
+
+  /** Forgets the channels and the networks nearby; what is still on its way, or waits to ask again, is of no use any more. */
+  _dropChannel() {
+    clearTimeout(this._channelTimer);
+    Object.assign(this._state, { channel: null, channelError: "", channelOpen: null, channelAll: false });
+    this._channelRun = (this._channelRun ?? 0) + 1;
+    return this._channelRun;
+  }
+
+  /** The radio channels and the networks nearby, read once when the page opens; while the box searches, again after a moment. */
+  async _loadChannel(again = 0) {
+    const state = this._state;
+    const run = this._channelRun;
+    let answer = "failed";
+    let error = "";
+    try {
+      const language = panelTexts(this._hass?.language) === panelTexts("de") ? "de" : "en";
+      const read = await this._ws("wlan/environment", { language });
+      if (read && typeof read === "object") answer = read;
+    } catch (err) {
+      error = err?.message ?? "";
+    }
+    // the page was left or read anew, or another box chosen, meanwhile
+    if (run !== this._channelRun || state.tab !== "wlan") return;
+    if (answer !== "failed" && !answer.ready) {
+      if (again < CHANNEL_RETRIES) this._channelTimer = setTimeout(() => this._loadChannel(again + 1), CHANNEL_RETRY_MS);
+      else answer = "failed";
+    }
+    state.channel = answer;
+    state.channelError = error;
+    this._update();
+  }
+
+  _onChannelClick(ds) {
+    const state = this._state;
+    if (ds.act === "chan-retry") {
+      this._dropChannel();
+      this._renderWlan();
+      return this._loadChannel();
+    }
+    if (ds.act === "chan-all") state.channelAll = !state.channelAll;
+    else if (ds.act === "chan-band" || ds.act === "chan-open") {
+      state.channelOpen = ds.act === "chan-band" && state.channelOpen === ds.key ? null : ds.key;
+      state.channelAll = false;
+    }
+    this._renderWlan();
+    if (ds.act === "chan-open") this._showChannel(ds.key);
+  }
+
+  /** Brings a band of the channel card into view with the focus on it; the card itself where that band is not there (yet). */
+  _showChannel(key) {
+    const root = this.shadowRoot;
+    const band = key ? root.querySelector(`[data-k="chan-${CSS.escape(key)}"]`) : null;
+    (band ?? root.querySelector("#chan"))?.scrollIntoView?.({ block: "start" });
+    (band ?? root.querySelector('[data-k="chan-head"]'))?.focus?.({ preventScroll: true });
+  }
+
+  /** The charts of the open band are drawn as wide as the card is: another width needs another drawing. */
+  _channelResized() {
+    const state = this._state;
+    if (state.tab !== "wlan" || !state.channelOpen) return;
+    const width = this.shadowRoot.querySelector("#wlan-view")?.clientWidth;
+    if (width && Math.abs(width - (this._channelWidth ?? 0)) > 2) this._renderWlan();
+  }
+
+  /** The web interface of the box, from its own device in Home Assistant; null where that names none. */
+  _boxUrl() {
+    const box = Object.values(this._hass?.devices ?? {}).find(
+      (d) => !d.via_device_id && d.configuration_url && d.config_entries?.includes(this._entryId) && d.identifiers?.some(([domain]) => domain === DOMAIN)
+    );
+    return box?.configuration_url ?? null;
   }
 
   _renderWlan() {
     const state = this._state;
     const t = this._t;
+    const master = (state.data?.nodes ?? []).find((n) => n.role === "master");
+    this._channelWidth = this.shadowRoot.querySelector("#wlan-view")?.clientWidth;
     // the radio check reads what the subscription brings: it is there even where wlan/list failed
     this._set(
       "wlan-view",
       renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [] }) +
-        renderRadio(state.data, { t, language: this._hass?.language })
+        renderRadio(state.data, { t, language: this._hass?.language }) +
+        renderChannel(state.channel, {
+          t,
+          open: state.channelOpen,
+          all: state.channelAll,
+          width: this._channelWidth || 800,
+          boxUrl: this._boxUrl(),
+          name: master?.model || master?.name || "",
+          error: state.channelError,
+        })
     );
+    // the search asked for the card: what stands above it is there now
+    if (this._toChannel && state.wlan !== null) {
+      this._toChannel = false;
+      this._showChannel();
+    }
   }
 
   /** Forgets the guest password and draws the page without it, so that it is not kept in the page either. */
@@ -4214,12 +4322,16 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (item.hash) {
       const same = item.hash === globalThis.location.hash;
       this._closePalette(same);
-      if (same) return;
+      if (same) {
+        if (item.card === "chan") this._showChannel();
+        return;
+      }
+      this._toChannel = item.card === "chan";
       if (item.hash.startsWith("#/device/")) {
         // back from the device leads to the list, not out of the panel
         this._listScroll = 0;
         this._openedHere = false;
-      } else this._afterNav = "page";
+      } else this._afterNav = this._toChannel ? null : "page";
       globalThis.location.hash = item.hash;
       return;
     }

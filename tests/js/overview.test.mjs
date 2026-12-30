@@ -181,6 +181,8 @@ test("the palette finds devices by name, address and MAC, pages and actions in b
   // "ann": both devices of Anna, the one whose name starts with it first; the best brings its capture
   assert.deepEqual(labels("ann"), [
     ["devices", ["Annas MacBook", "Pixel 9 Anna"]],
+    // "ann" is also inside "channel", the English name of the card
+    ["pages", ["Funkkanal und Umgebung"]],
     ["actions", ["Verkehr von „Annas MacBook“ mitschneiden"]],
   ]);
   assert.deepEqual(labels("178.20")[0], ["devices", ["NAS"]]);
