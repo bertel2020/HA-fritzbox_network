@@ -20,6 +20,7 @@ import {
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 import { blockMark, renderBlockMenu } from "./panel-block.js";
+import { profileMark } from "./panel-profile-time.js";
 
 /** Calendar days between a time and now in local time (yesterday 22:00 is one day at 08:00); null without a time. */
 export function calendarDaysSince(iso, now) {
@@ -255,7 +256,7 @@ export function deviceRow(client, state, t, now) {
     <span class="dot ${client.online ? "on" : ""}"></span>
     <span class="link">${ic(link)}</span>
     <span class="who"><b>${escapeHtml(client.name)}</b><small>${escapeHtml(line2)}</small></span>
-    <span class="end">${blockMark(client, t, now, state.timeZone)}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
+    <span class="end">${profileMark(client, t, now, state.timeZone)}${blockMark(client, t, now, state.timeZone)}${client.guest ? `<span class="chip info">${escapeHtml(t.guestChip)}</span>` : ""}<span class="rate">${escapeHtml(rateText(client))}</span>${weak ? `<span class="warnIcon" title="${escapeHtml(fill(t.weakTitle, { dbm: client.signal_dbm }))}">${ic("alert")}</span>` : ""}${signal}</span></button>${known || acts ? `<span class="acts">${known}${acts}</span>` : ""}</div>`;
 }
 
 

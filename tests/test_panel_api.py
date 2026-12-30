@@ -601,3 +601,33 @@ async def test_websocket_back_and_keep_without_address_or_listing(
         assert coordinator.profile_time(WLAN) is None
     else:
         assert coordinator.profile_time_pending(WLAN)
+
+
+@pytest.mark.parametrize("gone", ["unlisted", "filtered"])
+async def test_topology_names_the_time_of_a_device_that_is_not_shown(
+    hass, fake_client, entry, gone
+):
+    coordinator = await _timed_setup(hass, entry, fake_client)
+    until = dt_util.utcnow() + timedelta(hours=1)
+    assert build_topology(hass, coordinator)["profile_times_elsewhere"] == []
+    await coordinator.async_set_profile_until(coordinator.data.hosts[WLAN], "filtprof4963", until)
+    assert build_topology(hass, coordinator)["profile_times_elsewhere"] == []
+    name = coordinator.data.hosts[WLAN].name
+    del coordinator.data.hosts[WLAN]
+    if gone == "unlisted":
+        del coordinator.all_hosts[WLAN]
+
+    topology = build_topology(hass, coordinator)
+
+    assert WLAN not in [c["mac"] for c in topology["clients"]]
+    assert topology["profile_times_elsewhere"] == [
+        {
+            "mac": WLAN,
+            "name": name,
+            "profile": "TEST",
+            "profile_id": "filtprof4963",
+            "previous": "Standard",
+            "until": until.isoformat(),
+            "pending": False,
+        }
+    ]

@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+globalThis.HTMLElement = class {};
+
+const base = "../../custom_components/fritzbox_network/frontend/";
+const pt = await import(`${base}panel-profile-time.js`);
+const device = await import(`${base}panel-device.js`);
+const network = await import(`${base}panel-network.js`);
+const table = await import(`${base}panel-table.js`);
+const hints = await import(`${base}panel-hints.js`);
+const overview = await import(`${base}panel-overview.js`);
+const texts = await import(`${base}texts.js`);
+const { FritzboxNetworkPanel } = await import(`${base}fritzbox-network-panel.js`);
+
+const t = texts.panelTexts("de");
+const ZONE = "Europe/Berlin";
+const at = (day, time) => new Date(`2026-12-${day}T${time}:00+01:00`);
+const NOW = at("30", "17:48").getTime();
+const END = at("30", "18:30").toISOString();
+
+const free = {
+  mac: "01", id: "000000000001", name: "Tablet", ip: "192.0.2.1", online: true, link_type: "lan", device_id: "d1",
+  wan_access: true, blocked_until: null, release_pending: false, labels: [], actions: {},
+  filter_profile: "Standard", filter_profile_id: "f1", profile_time_allowed: true, profile_time: null,
+};
+const run_ = { profile: "TEST", profile_id: "f2", previous: "Standard", until: END, pending: false };
+const running = { ...free, filter_profile: "TEST", filter_profile_id: "f2", profile_time: run_ };
+const pending = { ...running, profile_time: { ...run_, pending: true } };
+
+const data = { can_write: true, nodes: [], profiles: [{ id: "f1", name: "Standard" }, { id: "f2", name: "TEST" }] };
+const row = (client, reason = "", d = data) => pt.profileTimeRow(client, d, t, NOW, ZONE, reason);
+const button = (html, act) => html.match(new RegExp(`<button[^>]*data-act="${act}"[^>]*>`))?.[0];
+
+test("a free device offers another profile for a while", () => {
+  const html = row(free);
+  assert.match(html, /Profil auf Zeit<small>Danach wieder das jetzige Profil</);
+  assert.match(html, /Für eine Weile …/);
+  assert.doesNotMatch(button(html, "profile-time"), /disabled/);
+});
+
+test("no row where it is not offered, a dead button without an address", () => {
+  assert.equal(row({ ...free, profile_time_allowed: false }), "");
+  assert.equal(row(free, "", { ...data, profiles: [] }), "");
+  assert.equal(row(free, "", { ...data, profiles: [{ id: "f1", name: "Standard" }] }), "");
+  assert.match(button(row({ ...free, ip: null }, t.noIp), "profile-time"), /disabled/);
+  assert.match(button(row({ ...free, device_id: null }), "profile-time"), /disabled/);
+});
+
+test("a running time says its end and what can be done with it", () => {
+  const html = row(running);
+  assert.match(html, /TEST bis 18:30, danach Standard · noch 42 Minuten/);
+  for (const act of ["profile-more", "profile-back", "profile-keep"]) assert.doesNotMatch(button(html, act), /disabled/);
+  assert.equal(button(html, "profile-time"), undefined);
+});
+
+test("without an address the way back and keeping stay usable", () => {
+  const html = row(running, t.noIp);
+  assert.match(button(html, "profile-more"), /disabled/);
+  assert.doesNotMatch(button(html, "profile-back"), /disabled/);
+  assert.doesNotMatch(button(html, "profile-keep"), /disabled/);
+  const dead = row(running, t.noRights);
+  assert.match(button(dead, "profile-back"), /disabled/);
+  assert.match(button(dead, "profile-keep"), /disabled/);
+});
+
+test("a pending way back has no more time to add", () => {
+  for (const client of [pending, { ...running, profile_time: { ...run_, until: at("30", "17:00").toISOString() } }]) {
+    const html = row(client);
+    assert.match(html, /Zurückstellen steht aus/);
+    assert.match(html, /Standard wird gesetzt, sobald es wieder da ist/);
+    assert.equal(button(html, "profile-more"), undefined);
+    assert.ok(button(html, "profile-back") && button(html, "profile-keep"));
+  }
+});
+
+test("the row stands on the device page below the access profile", () => {
+  const html = device.renderDevice(free, {
+    t, now: NOW, timeZone: ZONE, data: { ...data, clients: [free] }, hass: { states: {} }, threshold: -75, view: "list", language: "de",
+  });
+  assert.match(html, /data-profile [\s\S]*data-act="profile-time"[\s\S]*data-sw="priority"/);
+});
+
+test("the dialog offers five lengths, the other profiles and the result", () => {
+  const html = pt.profileDialogHtml(free, data, t, NOW, ZONE, "1h", "18:48");
+  const radios = [...html.matchAll(/role="radio" data-choice="(\w+)" aria-checked="(\w+)">([^<]*)</g)];
+  assert.deepEqual(radios.map((m) => m[3]), ["30 Min.", "1 Std.", "2 Std.", "Bis 07:00", "Uhrzeit"]);
+  assert.deepEqual(radios.filter((m) => m[2] === "true").map((m) => m[1]), ["1h"]);
+  assert.match(html, /Tablet · jetzt Standard/);
+  assert.match(html, /<option value="TEST">TEST<\/option>/);
+  assert.doesNotMatch(html, /<option[^>]*>Standard</);
+  assert.match(html, /<b>Bis heute 18:48<\/b><small>1 Stunde, danach wieder Standard</);
+  assert.doesNotMatch(html, /type="time"/);
+});
+
+test("a clock time shows the field, and the time left", () => {
+  const html = pt.profileDialogHtml(free, data, t, NOW, ZONE, "clock", "20:15");
+  assert.match(html, /<input type="time" id="pt-clock" class="until-in" value="20:15">/);
+  assert.match(html, /<b>Bis heute 20:15<\/b><small>noch 2 Std\. 27 Min\., danach wieder Standard</);
+  assert.match(pt.profileResultHtml(free, t, NOW, ZONE, "tomorrow7"), /<b>Bis morgen 07:00</);
+  assert.equal(pt.profileResultHtml(free, t, NOW, ZONE, "clock", ""), "");
+});
+
+test("the list says the running time", () => {
+  assert.equal(pt.profileMark(free, t, NOW, ZONE), "");
+  assert.match(pt.profileMark(running, t, NOW, ZONE), /<span class="chip info">TEST bis 18:30<\/span>/);
+  assert.match(pt.profileMark(pending, t, NOW, ZONE), /<span class="chip warn">Zurückstellen steht aus<\/span>/);
+  const state = { data: { clients: [running] }, filter: "all", query: "", sort: "name", group: "flat", pageSize: 25, page: 0, columns: null, timeZone: ZONE, picked: new Set() };
+  assert.match(table.renderTable(state, t, NOW, [running]), /TEST bis 18:30/);
+  assert.match(network.renderGroups({ ...state, group: "ap", closed: new Set(), data: { clients: [running], nodes: [] } }, t, NOW), /TEST bis 18:30/);
+});
+
+const elsewhere = [
+  { mac: "0A", name: "Laptop <1>", ...run_ },
+  { mac: "0B", name: "TV", ...run_, pending: true },
+];
+
+test("devices that are not listed have their line in the hints, with the way to keep the profile", () => {
+  const d = { can_write: true, nodes: [], profile_times_elsewhere: elsewhere };
+  const html = hints.renderHints(d, t, NOW, ZONE);
+  assert.match(html, /Laptop &lt;1&gt;: TEST bis 18:30/);
+  assert.match(html, /TV: Zurückstellen auf Standard steht aus/);
+  assert.match(html, /data-act="profile-keep" data-mac="0A"[^>]*>So lassen</);
+  assert.match(html, /data-act="profile-keep" data-mac="0B"/);
+  assert.doesNotMatch(hints.renderHints({ ...d, can_write: false }, t, NOW, ZONE), /data-act="profile-keep"/);
+  const en = hints.renderHints(d, texts.panelTexts("en"), NOW, ZONE);
+  assert.match(en, /TEST until 18:30/);
+  assert.match(en, /Going back to Standard is pending/);
+});
+
+test("the overview leaves those lines to the hints card", () => {
+  const d = { nodes: [], clients: [], profile_times_elsewhere: elsewhere };
+  assert.doesNotMatch(JSON.stringify(overview.collectIssues({ data: d }, t, NOW)), /profileElsewhere|Laptop/);
+});
+
+test("both languages have the same texts", () => {
+  const de = texts.panelTexts("de").profileTime;
+  const en = texts.panelTexts("en").profileTime;
+  assert.deepEqual(Object.keys(de), Object.keys(en));
+  assert.deepEqual(Object.keys(de.choices), Object.keys(en.choices));
+});
+
+function fakePanel(client, { fail, answer } = {}) {
+  const calls = [];
+  const toasts = [];
+  const panel = {
+    _t: t,
+    _state: { data: { ...data, clients: [client], profile_times_elsewhere: elsewhere } },
+    _hass: {
+      config: { time_zone: ZONE },
+      callService: async (domain, service, d) => {
+        calls.push([domain, service, d]);
+        if (fail) throw new Error(fail);
+      },
+    },
+    _ws: async (command, d) => calls.push([command, d]),
+    _selected: () => client,
+    _toast: (message) => toasts.push(message),
+    _askProfile: async () => answer,
+    _now: () => NOW,
+    _setProfile: FritzboxNetworkPanel.prototype._setProfile,
+  };
+  return { panel, calls, toasts };
+}
+const call = (name, fake, ...args) => FritzboxNetworkPanel.prototype[name].apply(fake.panel, args);
+const SERVICE = "set_temporary_access_profile";
+
+test("the chosen profile is set until the chosen time", async () => {
+  const fake = fakePanel(free, { answer: { profile: "TEST", choice: "1h", clock: "" } });
+  await call("_profileFor", fake);
+  assert.deepEqual(fake.calls, [["fritzbox_network", SERVICE, { device_id: "d1", profile: "TEST", until: at("30", "18:48").toISOString() }]]);
+  assert.deepEqual(fake.toasts, ["Tablet: TEST bis 18:48"]);
+});
+
+test("a cancelled dialog sets nothing; a refusal is said", async () => {
+  const none = fakePanel(free, { answer: null });
+  await call("_profileFor", none);
+  assert.equal(none.calls.length, 0);
+  const refused = fakePanel(free, { answer: { profile: "TEST", choice: "30m" }, fail: "no" });
+  await call("_profileFor", refused);
+  assert.match(refused.toasts[0], /no/);
+});
+
+test("30 minutes more is added to the old end", async () => {
+  const fake = fakePanel(running);
+  await call("_profileMore", fake);
+  assert.deepEqual(fake.calls, [["fritzbox_network", SERVICE, { device_id: "d1", profile: "TEST", until: at("30", "19:00").toISOString() }]]);
+});
+
+test("back and keep go to the box by the MAC, also for an unlisted device", async () => {
+  const fake = fakePanel(running);
+  await call("_profileEnd", fake, "profile_back");
+  await call("_profileEnd", fake, "profile_keep");
+  await call("_profileEnd", fake, "profile_keep", "0B");
+  assert.deepEqual(fake.calls, [
+    ["device/action", { mac: "01", action: "profile_back" }],
+    ["device/action", { mac: "01", action: "profile_keep" }],
+    ["device/action", { mac: "0B", action: "profile_keep" }],
+  ]);
+  assert.deepEqual(fake.toasts, ["Tablet: Zurückstellen auf Standard", "Tablet: Das Profil bleibt", "TV: Das Profil bleibt"]);
+});
+
+test("the tick moves the time left on", () => {
+  let drawn = 0;
+  FritzboxNetworkPanel.prototype._tickBlock.apply({
+    _state: { tab: "net", sel: "1" }, _selected: () => running, _inUse: () => false, _renderDetail: () => drawn++,
+  });
+  assert.equal(drawn, 1);
+});

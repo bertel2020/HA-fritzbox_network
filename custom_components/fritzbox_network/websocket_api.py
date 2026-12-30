@@ -93,6 +93,7 @@ from .models import (
 )
 from .repairs import async_update_stale_issue, last_online
 from .routes import home_network
+from .timed_block import block_name
 from .utilization import INTERVAL as UTILIZATION_INTERVAL, RANGES as HISTORY_RANGES, day_points
 from .wifi_qr import wifi_qr_png
 
@@ -413,6 +414,24 @@ def _profile_time(coordinator: FritzNetworkCoordinator, mac: str) -> dict[str, A
     }
 
 
+def _profile_times_elsewhere(
+    hass: HomeAssistant, coordinator: FritzNetworkCoordinator, shown: set[str]
+) -> list[dict[str, Any]]:
+    """The running or pending times of devices the panel does not show: they can be kept there."""
+    entry_id = coordinator.config_entry.entry_id
+    return [
+        {
+            "mac": item.mac,
+            "name": host.name
+            if (host := coordinator.all_hosts.get(item.mac))
+            else block_name(hass, entry_id, item.mac),
+            **_profile_time(coordinator, item.mac),
+        }
+        for item in coordinator.profile_times.all()
+        if item.mac not in shown
+    ]
+
+
 def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) -> dict[str, Any]:
     """The access points and the devices at them, as the card draws them."""
     captures = hass.data.get(KEY_CAPTURES, {}).get(coordinator.config_entry.entry_id)
@@ -571,6 +590,9 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
             {"mac": mac, "name": name} for mac, name in coordinator.lost_repeaters()
         ],
         "clients": clients,
+        "profile_times_elsewhere": _profile_times_elsewhere(
+            hass, coordinator, {client["mac"] for client in clients}
+        ),
     }
 
 
