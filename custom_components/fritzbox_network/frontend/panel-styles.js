@@ -2532,7 +2532,8 @@ export const PANEL_CSS = `
   .card + #chan:not(.card) { margin-top: var(--gap); }
   .cn-head { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
   .cn-head .ico { width: 40px; height: 40px; border-radius: 12px; }
-  .cn-head > div { min-width: 0; }
+  .cn-head { flex-wrap: wrap; }
+  .cn-head > div { flex: 1 1 180px; min-width: 0; }
   .cn-head h2:focus { outline: none; }
   .cn-head small { display: block; font-size: 13px; color: var(--muted); }
   .cn-wait { display: grid; gap: 12px; padding: 4px 18px 20px; }
@@ -2590,6 +2591,25 @@ export const PANEL_CSS = `
   .cn-more:hover { color: var(--accent-hover); }
   .cn-quiet { padding: 18px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; font-size: 13px; color: var(--muted); }
   .cn-quiet a { color: var(--accent); text-underline-offset: 2px; }
+  .cn-quiet p { margin: 0 0 8px; }
+  .cn-head .spin { flex: none; }
+  .cn-set { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+  .cn-body .cn-set h3 { margin: 0; }
+  .cn-auto { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .cn-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; }
+  .cn-picker button { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 48px; padding: 7px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .cn-picker button:hover:not([disabled]) { border-color: var(--accent); }
+  .cn-picker button.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .cn-picker button.bad { border-color: var(--warn); background: var(--warn-soft); }
+  .cn-picker button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+  .cn-picker button[disabled] { opacity: .55; cursor: default; }
+  .cn-picker button small { font-size: 11px; line-height: 1; color: var(--muted); }
+  .cn-picker button small.hi { font-weight: 600; color: var(--warn); }
+  .cn-picker button[aria-pressed="true"] small { color: inherit; }
+  .cn-picker .dfs::before { content: ""; position: absolute; top: 5px; left: 5px; width: 5px; height: 5px; border: 1px solid currentColor; border-radius: 50%; opacity: .6; }
+  .cn-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: -4px -18px -18px; padding: 12px 18px; background: var(--accent-soft); }
+  .cn-apply b { font-weight: 600; }
+  .cn-actions { display: flex; gap: 8px; margin-left: auto; }
   @container chan (max-width: 600px) {
     .cn-head { padding: 14px; }
     .cn-wait { padding: 4px 14px 18px; }
@@ -2597,6 +2617,7 @@ export const PANEL_CSS = `
     .cn-over { grid-column: 2 / -1; grid-row: 2; }
     .cn-chev { grid-column: 3; }
     .cn-body { padding: 4px 14px 14px; }
+    .cn-apply { margin: -4px -14px -14px; padding: 12px 14px; }
     .cn-split { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) { .cn-chev { transition: none; } }

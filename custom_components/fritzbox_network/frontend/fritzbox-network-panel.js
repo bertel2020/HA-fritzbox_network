@@ -96,6 +96,8 @@ const HISTORY_REFRESH_MS = 300000;
 // while the box searches for networks the Wi-Fi page asks again after this time, this many times at most
 const CHANNEL_RETRY_MS = 3000;
 const CHANNEL_RETRIES = 10;
+/** Reads after a change or a new search until the box tells the environment again. */
+const CHANNEL_FOLLOW_READS = 60;
 // the overview reads the box, the routes and the port forwardings at most this often by itself
 const OVERVIEW_REFRESH_MS = 300000;
 const VPN_HISTORY_REFRESH_MS = 60000;
@@ -534,6 +536,9 @@ class FritzboxNetworkPanel extends HTMLElement {
       channelError: "",
       channelOpen: null,
       channelAll: false,
+      // the channel chosen in the open band and not applied yet, and what is still being read back
+      channelPick: null,
+      channelFollow: null,
       migrate: null,
       migrateFilter: "all",
       ...restoreMigrateFailed(),
@@ -3514,7 +3519,7 @@ class FritzboxNetworkPanel extends HTMLElement {
   _dropChannel() {
     clearTimeout(this._channelTimer);
     const drawn = this._state.channel && typeof this._state.channel === "object";
-    Object.assign(this._state, { channel: null, channelError: "", channelOpen: null, channelAll: false });
+    Object.assign(this._state, { channel: null, channelError: "", channelOpen: null, channelAll: false, channelPick: null, channelFollow: null });
     // a page that is left is not drawn again: without this the names nearby would stay in it, out of sight
     if (drawn) this._renderWlan();
     this._channelRun = (this._channelRun ?? 0) + 1;
@@ -3522,13 +3527,19 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** The radio channels and the networks nearby, read once when the page opens; while the box searches, again after a moment. */
-  /** One read per box at a time: coming back while it still runs waits for that answer instead of queueing another. */
-  _readChannel(language) {
+  /** One read per box at a time: coming back while it still runs waits for that answer instead of queueing
+   * another. fresh: a read that is under way was asked before a change and does not tell it. */
+  _readChannel(fresh = false) {
     const entryId = this._entryId;
     const reads = (this._channelReads ??= new Map());
+    if (fresh) reads.delete(entryId);
     if (!reads.has(entryId)) {
+      const language = panelTexts(this._hass?.language) === panelTexts("de") ? "de" : "en";
       const read = this._hass.callWS({ type: `${DOMAIN}/wlan/environment`, entry_id: entryId, language });
-      reads.set(entryId, read.finally(() => reads.delete(entryId)));
+      const tracked = read.finally(() => {
+        if (reads.get(entryId) === tracked) reads.delete(entryId);
+      });
+      reads.set(entryId, tracked);
     }
     return reads.get(entryId);
   }
@@ -3539,8 +3550,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     let answer = "failed";
     let error = "";
     try {
-      const language = panelTexts(this._hass?.language) === panelTexts("de") ? "de" : "en";
-      const read = await this._readChannel(language);
+      const read = await this._readChannel();
       if (read && typeof read === "object") answer = read;
     } catch (err) {
       error = err?.message ?? "";
@@ -3563,13 +3573,138 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._renderWlan();
       return this._loadChannel();
     }
+    if (ds.act === "chan-apply") return this._applyChannel();
+    if (ds.act === "chan-scan") return this._scanChannels();
     if (ds.act === "chan-all") state.channelAll = !state.channelAll;
     else if (ds.act === "chan-band" || ds.act === "chan-open") {
       state.channelOpen = ds.act === "chan-band" && state.channelOpen === ds.key ? null : ds.key;
       state.channelAll = false;
+      state.channelPick = null;
+    } else if (ds.act === "chan-pick") state.channelPick = Number(ds.ch);
+    else if (ds.act === "chan-reset") state.channelPick = null;
+    else if (ds.act === "chan-auto") {
+      const band = this._openChannelBand();
+      if (!band) return;
+      // off again: the channel set before, or the one the box sends on just now
+      const fixed = band.set || (band.channels.includes(band.channel) ? band.channel : band.channels[0]);
+      state.channelPick = (state.channelPick ?? band.set) === 0 ? fixed : 0;
     }
     this._renderWlan();
     if (ds.act === "chan-open") this._showChannel(ds.key);
+  }
+
+  _openChannelBand() {
+    const { channel, channelOpen } = this._state;
+    return channel?.bands?.find((band) => band.key === channelOpen);
+  }
+
+  /** What keeps the controls locked: a call to this box that is not answered yet, or the reading after it. */
+  _channelBusy() {
+    return this._channelCalls?.get(this._entryId) ?? this._state.channelFollow;
+  }
+
+  async _applyChannel() {
+    const c = this._t.wlan.channel;
+    const band = this._openChannelBand();
+    const channel = this._state.channelPick;
+    if (!band || channel === null || channel === band.set || this._channelBusy()) return;
+    const run = this._channelRun;
+    const name = this._t.bandGroups[band.key] ?? band.key;
+    const list = [
+      channel && band.set === 0 ? c.askAutoOff : "",
+      band.weather?.includes(channel) ? c.askWeather : band.radar?.includes(channel) ? c.askRadar : "",
+      c.askReload,
+    ].filter(Boolean);
+    const ok = await this._ask({ title: fill(channel ? c.askSetTitle : c.askAutoTitle, { band: name, n: channel }), body: c.askSetBody, list, ok: c.askSetOk });
+    // the page was left or read anew, or another box chosen, while the question was open
+    if (!ok || run !== this._channelRun || this._channelBusy()) return;
+    this._refocusKey = "chan-auto";
+    await this._writeChannel("set", "wlan/channel/set", { band: band.key, channel });
+  }
+
+  async _scanChannels() {
+    const c = this._t.wlan.channel;
+    if (this._channelBusy()) return;
+    const run = this._channelRun;
+    const ok = await this._ask({ title: c.askScanTitle, body: c.askScanBody, list: [c.askReload], ok: c.askScanOk });
+    if (!ok || run !== this._channelRun || this._channelBusy()) return;
+    // the button is locked while the box searches and loses the focus: it gets it back when it is free again
+    this._refocusKey = "chan-scan";
+    await this._writeChannel("scan", "wlan/scan", {});
+  }
+
+  /**
+   * Sends one write, never again, says what came of it and reads the environment anew. Not through
+   * _ws: the lock is to be taken off also where another box was chosen meanwhile.
+   */
+  async _writeChannel(kind, command, data) {
+    const state = this._state;
+    const entryId = this._entryId;
+    const run = this._channelRun;
+    const calls = (this._channelCalls ??= new Map());
+    calls.set(entryId, kind);
+    clearTimeout(this._channelTimer);
+    this._channelFollows = (this._channelFollows ?? 0) + 1;
+    state.channelFollow = null;
+    this._renderWlan();
+    let error = null;
+    try {
+      await this._hass.callWS({ type: `${DOMAIN}/${command}`, entry_id: entryId, ...data });
+    } catch (err) {
+      error = err ?? {};
+    }
+    calls.delete(entryId);
+    // left, read anew or another box: the answer changes nothing there, only the lock is gone
+    if (run !== this._channelRun || state.tab !== "wlan") {
+      if (state.tab === "wlan") this._renderWlan();
+      return;
+    }
+    const t = this._t;
+    const c = t.wlan.channel;
+    // Home Assistant names every refusal by a code; a call that ends without one lost its connection
+    const lost = Boolean(error) && typeof error.code !== "string";
+    const unclear = error?.code === "channel_not_confirmed";
+    if (!error) {
+      if (kind === "set") this._toast(data.channel ? fill(c.toastSet, { n: data.channel }) : c.toastAuto);
+    } else if (lost) this._toast(c.lost);
+    else if (unclear && kind === "scan") this._toast(c.scanUnclear);
+    else this._toast(c.errors[error.code] ?? fill(t.toastFailed, { error: error.message ?? error.code }));
+    // a search that may have started takes a moment to show
+    const searching = kind === "scan" && (!error || lost || unclear);
+    await this._followChannel({
+      wait: searching,
+      lock: !lost && (!error || searching) ? kind : null,
+      done: kind === "scan" && !error ? c.toastScanned : "",
+    });
+  }
+
+  /** Reads the environment until the box tells it again, every 3 s; a read that fails means "not yet". */
+  async _followChannel({ wait, lock, done }) {
+    const state = this._state;
+    const run = this._channelRun;
+    const follow = (this._channelFollows = (this._channelFollows ?? 0) + 1);
+    const current = () => run === this._channelRun && follow === this._channelFollows && state.tab === "wlan";
+    state.channelFollow = lock;
+    this._renderWlan();
+    const read = async (n) => {
+      let answer = null;
+      try {
+        answer = await this._readChannel(true);
+      } catch {
+        // the box is busy with its radios, or the connection is not back yet
+      }
+      if (!current()) return;
+      const told = Boolean(answer?.ready && answer.supported);
+      if (!told && n < CHANNEL_FOLLOW_READS) {
+        this._channelTimer = setTimeout(() => read(n + 1), CHANNEL_RETRY_MS);
+        return;
+      }
+      Object.assign(state, { channel: told ? answer : "failed", channelError: "", channelFollow: null, channelPick: null });
+      this._renderWlan();
+      if (told && done) this._toast(done);
+    };
+    if (wait) this._channelTimer = setTimeout(() => read(1), CHANNEL_RETRY_MS);
+    else await read(1);
   }
 
   /** Brings a band of the channel card into view with the focus on it; the card itself where that band is not there (yet). */
@@ -3616,6 +3751,8 @@ class FritzboxNetworkPanel extends HTMLElement {
           boxUrl: this._boxUrl(),
           name: master?.model || master?.name || "",
           error: state.channelError,
+          pick: state.channelPick,
+          busy: this._channelBusy() ?? null,
         })
     );
     // the search asked for the card: what stands above it is there now
