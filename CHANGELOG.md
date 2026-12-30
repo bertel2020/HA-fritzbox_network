@@ -29,6 +29,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### Behoben
 
+- **Signaldiagramm**
+  - Starke Signale über −50 dBm werden im Verlauf nicht mehr oben abgeschnitten; die Skala reicht jetzt bis −30 dBm.
 - **Datenvolumen je Gerät viel zu hoch** ([#22](https://github.com/bertel2020/HA-fritzbox_network/issues/22), Dank an karlrt)
   - Lief ein Zähler der Box ein wenig zurück, wurde der ganze Zählerstand noch einmal zum Tag addiert. Neu gezählt wird jetzt nur nach einem Neustart der Box.
   - Bereits falsch gespeicherte Werte bleiben, bis sie zurückgesetzt werden.
