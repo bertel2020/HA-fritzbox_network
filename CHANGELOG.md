@@ -69,7 +69,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### UI-Kosmetik
 
 - **Kompakte Liste**
-  - Passt bei 1280 px ohne seitliches Scrollen: engere Spalten, eine lange „Verbindung“ und ein langer Profilname werden gekürzt und stehen beim Darüberfahren ganz da.
+  - Passt bei 1280 px ohne seitliches Scrollen: engere Spalten, und Chips stehen in einer zweiten Zeile unter der Rate.
 
 ## 1.32.0 – 2026-12-29
 

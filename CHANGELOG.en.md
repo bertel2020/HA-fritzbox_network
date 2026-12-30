@@ -69,7 +69,7 @@ All notable changes to this integration are recorded here.
 ### UI polish
 
 - **Compact list**
-  - Fits at 1280 px without scrolling sideways: tighter columns, a long connection and a long profile name are shortened and shown in full on hover.
+  - Fits at 1280 px without scrolling sideways: tighter columns, and chips take a second line under the rate.
 
 ## 1.32.0 – 2026-12-29
 
