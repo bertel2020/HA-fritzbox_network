@@ -1709,13 +1709,13 @@ def test_a_second_write_is_refused(quick_confirm):
     assert codes == ["busy", "busy"]
     assert len(_writes(posts)) == 1
     # free again afterwards
-    _chan_box(client, _chan_page(), {"sid": "fresh"})
+    _chan_box(client, _chan_page(), {"data": {"refresh": ""}})
     client.start_wifi_scan()
 
 
 def test_a_scan_sends_the_form_with_refresh():
     client = _environment_client()
-    posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {}})
+    posts = _chan_box(client, _chan_page(), {"sid": "fresh", "data": {"refresh": ""}})
 
     client.start_wifi_scan()
 
@@ -1831,8 +1831,19 @@ def test_the_form_arrives_once_even_where_requests_would_send_it_again(monkeypat
     assert len(received) == 1
 
 
-@pytest.mark.parametrize("answer", [{"data": {}}, {"sid": "0000000000000000"}, {"sid": 1}])
-def test_a_scan_answered_without_a_new_session_is_not_a_success(answer):
+def test_a_scan_is_taken_by_what_the_box_answers_not_by_a_new_session():
+    client = _environment_client()
+    _chan_box(client, _chan_page(), {"data": {"refresh": "", "scanstate": "1"}})
+
+    client.start_wifi_scan()
+
+    assert client._web_sid is None
+
+
+@pytest.mark.parametrize(
+    "answer", [{"data": {}}, {"sid": "fresh", "data": {"scanstate": "0"}}, {"sid": "fresh"}]
+)
+def test_a_scan_answered_without_a_refresh_is_not_a_success(answer):
     client = _environment_client()
     posts = _chan_box(client, _chan_page(), answer)
 
@@ -1841,7 +1852,6 @@ def test_a_scan_answered_without_a_new_session_is_not_a_success(answer):
 
     assert raised.value.code == "not_confirmed"
     assert len(posts) == 2
-    assert client._web_sid is None
 
 
 def test_without_an_environment_the_settings_are_not_read():

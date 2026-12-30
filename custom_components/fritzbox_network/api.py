@@ -1693,7 +1693,11 @@ class FritzNetworkClient:
         """
         with self._one_channel_write(), self._lock:
             _answer, fields = self._read_channel_form()
-            if not self._post_channel_form(fields, "refresh"):
+            answer = self._post_channel_form(fields, "refresh")
+            data = answer.get("data") if answer else None
+            # what the box answers a search it takes; whether it also hands out a new session
+            # then was never measured
+            if not isinstance(data, dict) or "refresh" not in data:
                 raise ChannelError("not_confirmed")
 
     @contextlib.contextmanager
@@ -1706,10 +1710,8 @@ class FritzNetworkClient:
         finally:
             self._channel_lock.release()
 
-    def _post_channel_form(self, fields: dict[str, str], button: str) -> bool:
-        """Send the form once, never again; False where the answer does not show it was taken.
-
-        That is one that cannot be read or brings no new session: the box had dropped ours.
+    def _post_channel_form(self, fields: dict[str, str], button: str) -> dict[str, Any] | None:
+        """Send the form once, never again; None where the box gave no readable answer.
 
         The caller holds _lock. The box hands out a new session with its answer.
         """
@@ -1727,13 +1729,13 @@ class FritzNetworkClient:
             answer = None
         if not isinstance(answer, dict):
             self._web_sid = None
-            return False
+            return None
         new = answer.get("sid")
         self._web_sid = new if isinstance(new, str) and new.strip("0") else None
         data = answer.get("data")
         if isinstance(data, dict) and "twofactor" in data:
             raise ChannelError("confirmation")
-        return self._web_sid is not None
+        return answer
 
     def _confirm_channel(self, band: str, channel: int) -> None:
         """Read until the box holds the channel; raises ChannelError when it does not in time."""
