@@ -463,3 +463,158 @@ def test_profiles_with_the_same_name_get_the_id():
         "b": "Kids (b)",
         "c": "TEST",
     }
+
+
+def _contest_address(fake_client):
+    """The offline device keeps the address that an online one carries now."""
+    taken = next(h.ip for h in fake_client.hosts if h.mac == LAN)
+    fake_client.hosts = [replace(h, ip=taken) if h.mac == OFFLINE else h for h in fake_client.hosts]
+
+
+async def test_start_on_a_contested_address_writes_nothing(hass, fake_client, entry):
+    _contest_address(fake_client)
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _start(coordinator, mac=OFFLINE)
+
+    assert err.value.translation_key == "ip_changed"
+    assert _sent(fake_client) == []
+    assert coordinator.profile_time(OFFLINE) is None
+
+
+async def test_choice_by_hand_on_a_contested_address_writes_nothing(hass, fake_client, entry):
+    _contest_address(fake_client)
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_set_filter_profile(coordinator.data.hosts[OFFLINE], TEST)
+
+    assert err.value.translation_key == "ip_changed"
+    assert _sent(fake_client) == []
+
+
+def _listed(coordinator, profile):
+    """What the list shows for the WLAN device from now on."""
+    hosts = coordinator.data.hosts
+    hosts[WLAN] = replace(hosts[WLAN], filter_profile=profile)
+
+
+async def _unanswered(coordinator, fake_client, profile):
+    working = fake_client.set_filter_profile
+    fake_client.set_filter_profile = _raising(requests.Timeout("no answer"))
+    with pytest.raises(requests.Timeout):
+        await _start(coordinator, profile)
+    fake_client.set_filter_profile = working
+
+
+async def test_an_unanswered_change_remembers_the_replaced_profile(
+    hass, fake_client, entry, hass_storage
+):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+
+    await _unanswered(coordinator, fake_client, "filtprof3")
+
+    item = coordinator.profile_time(WLAN)
+    assert (item.temporary, item.replaced, item.previous) == ("filtprof3", TEST, "filtprof1")
+    reloaded = await ProfileTimes.async_load(hass, entry.entry_id)
+    assert reloaded.get(WLAN) == item
+
+
+async def test_an_unanswered_first_start_replaces_nothing(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+
+    await _unanswered(coordinator, fake_client, TEST)
+
+    assert coordinator.profile_time(WLAN).replaced is None
+
+
+async def test_a_confirmed_change_forgets_the_replaced_profile(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+
+    await _start(coordinator, "filtprof2")
+
+    assert coordinator.profile_time(WLAN).replaced is None
+    assert coordinator.profile_time(WLAN).temporary == "filtprof2"
+
+
+@pytest.mark.parametrize(
+    ("listed", "replaced"),
+    [
+        # the list does not show the unanswered change: the device most likely still has TEST
+        (TEST, TEST),
+        ("filtprof1", TEST),
+        # it arrived: that is what the device has
+        ("filtprof3", "filtprof3"),
+    ],
+)
+async def test_two_unanswered_changes_keep_the_likely_profile(
+    hass, fake_client, entry, listed, replaced
+):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+    _listed(coordinator, listed)
+
+    await _unanswered(coordinator, fake_client, "filtprof2")
+
+    item = coordinator.profile_time(WLAN)
+    assert (item.temporary, item.replaced) == ("filtprof2", replaced)
+
+
+async def test_going_back_to_the_replaced_profile_is_sent(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+    _listed(coordinator, TEST)
+
+    # unanswered again: the device has one of the two, neither may be lost
+    await _unanswered(coordinator, fake_client, TEST)
+
+    item = coordinator.profile_time(WLAN)
+    assert (item.temporary, item.replaced) == (TEST, "filtprof3")
+
+
+async def test_a_listed_change_needs_no_call_and_replaces_nothing(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+    _listed(coordinator, "filtprof3")
+    calls = len(_sent(fake_client))
+
+    await _start(coordinator, "filtprof3", _later(2))
+
+    assert len(_sent(fake_client)) == calls
+    assert coordinator.profile_time(WLAN).replaced is None
+
+
+async def test_a_refused_change_keeps_what_was_replaced(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _unanswered(coordinator, fake_client, "filtprof3")
+    running = coordinator.profile_time(WLAN)
+    fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+
+    with pytest.raises(FritzActionError):
+        await _start(coordinator, "filtprof2")
+
+    assert coordinator.profile_time(WLAN) == running
+
+
+@pytest.mark.parametrize(("stored", "loaded"), [({}, None), ({"replaced": 7}, None)])
+async def test_replaced_of_old_or_damaged_entries(hass, hass_storage, stored, loaded):
+    item = {
+        "mac": WLAN,
+        "temporary": TEST,
+        "previous": "filtprof1",
+        "until": UNTIL.isoformat(),
+        **stored,
+    }
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"times": [item]}}
+
+    times = await ProfileTimes.async_load(hass, "e1")
+
+    assert times.get(WLAN).replaced == loaded

@@ -22,16 +22,24 @@ STORAGE_VERSION = 1
 
 @dataclass(frozen=True)
 class TimedProfile:
-    """A device with the profile ``temporary`` until a time, ``previous`` again after it."""
+    """A device with the profile ``temporary`` until a time, ``previous`` again after it.
+
+    ``replaced`` is the temporary profile before ``temporary``, kept while the box has not
+    confirmed the change: the device may still have it.
+    """
 
     mac: str
     temporary: str
     previous: str
     until: datetime
+    replaced: str | None = None
 
 
 def _as_dict(item: TimedProfile) -> dict[str, Any]:
-    return {**asdict(item), "until": item.until.isoformat()}
+    data = {**asdict(item), "until": item.until.isoformat()}
+    if item.replaced is None:
+        del data["replaced"]
+    return data
 
 
 def _from_dict(item: Any) -> TimedProfile | None:
@@ -46,7 +54,10 @@ def _from_dict(item: Any) -> TimedProfile | None:
         return None
     if not all(isinstance(value, str) for value in (mac, temporary, previous)):
         return None
-    return TimedProfile(mac, temporary, previous, until)
+    replaced = item.get("replaced")
+    if not isinstance(replaced, str):
+        replaced = None
+    return TimedProfile(mac, temporary, previous, until, replaced)
 
 
 class ProfileTimes:

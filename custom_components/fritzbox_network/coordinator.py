@@ -149,6 +149,18 @@ def login_accepted(hass: HomeAssistant, entry_id: str) -> None:
     hass.data.get(_REFUSALS, {}).pop(entry_id, None)
 
 
+def _replaced_profile(running: TimedProfile, new: str, listed: str | None) -> str | None:
+    """The temporary profile a device most likely still has while ``new`` is not confirmed.
+
+    After an unanswered change that is the one replaced then, unless the list shows that the
+    change arrived. The new one itself says nothing, so the other one is kept instead.
+    """
+    likely = [running.replaced, running.temporary]
+    if listed == running.temporary:
+        likely.reverse()
+    return next((profile for profile in likely if profile not in (None, new)), None)
+
+
 class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
     """Polls the host list and the mesh topology of the box."""
 
@@ -1575,12 +1587,18 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
         async def _switch() -> None:
             async with self._access_lock:
+                self._check_address_is_own(host)
                 await self._async_call_by_ip(host, profile_id, self.client.set_filter_profile)
                 await self.profile_times.async_drop(host.mac)
                 await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
 
         await self._async_shielded(_switch(), "filter_profile")
         await self.async_request_refresh()
+
+    def _check_address_is_own(self, host: Host) -> None:
+        """Refuse an address another device carries: its profile would be changed instead."""
+        if listed_address(host.mac, self.all_hosts) != host.ip:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ip_changed")
 
     async def async_load_profile_times(self) -> None:
         """Read the timed access profiles."""
@@ -1641,8 +1659,14 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="no_ipv4_address"
                 )
+            self._check_address_is_own(host)
             if running is not None:
-                item = replace(running, temporary=profile_id, until=until)
+                item = replace(
+                    running,
+                    temporary=profile_id,
+                    until=until,
+                    replaced=_replaced_profile(running, profile_id, host.filter_profile),
+                )
             elif not host.filter_profile:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="profile_time_not_possible"
@@ -1653,10 +1677,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 )
             else:
                 item = TimedProfile(host.mac, profile_id, host.filter_profile, until)
+            # only the end is new; not after an unanswered change away from a listed profile,
+            # which may still arrive
+            listed = host.filter_profile == profile_id and (
+                running is None or running.replaced is None or running.temporary == profile_id
+            )
+            if listed:
+                item = replace(item, replaced=None)
             # stored first: a profile the box has but nobody remembers would never go back
             await self.profile_times.async_put(item)
-            if host.filter_profile == profile_id:
-                # only the end is new
+            if listed:
                 self.async_update_listeners()
                 return
             sent = False
@@ -1681,6 +1711,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                     self._note_profile_sent(host.mac)
                 raise
             self._note_profile_sent(host.mac)
+            if item.replaced is not None:
+                await self.profile_times.async_put(replace(item, replaced=None))
             await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
 
     async def async_end_profile_time(self, mac: str) -> bool:
