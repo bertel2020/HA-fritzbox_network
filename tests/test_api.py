@@ -1,6 +1,7 @@
 """The client against a mocked fritzconnection."""
 
 import contextlib
+import http.server
 import json
 from pathlib import Path
 import threading
@@ -1786,3 +1787,84 @@ def test_the_settings_are_not_read_while_the_box_searches():
 
     assert result == {"supported": True, "ready": False, "bands": []}
     assert client._web_data.call_count == 1
+
+
+@pytest.mark.usefixtures("socket_enabled")
+@pytest.mark.parametrize("status", [401, 307])
+def test_the_form_arrives_once_even_where_requests_would_send_it_again(monkeypatch, status):
+    """A digest challenge or a redirect makes requests repeat a POST on its own."""
+    received = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            received.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(status)
+            if status == 401:
+                self.send_header("WWW-Authenticate", 'Digest realm="box", nonce="n", qop="auth"')
+            else:
+                self.send_header("Location", "/data.lua")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(api, "CHANNEL_CONFIRM_SECONDS", 0)
+    client = _environment_client()
+    client._host = f"127.0.0.1:{server.server_port}"
+    # as fritzconnection sets it up: the session signs a request anew after a 401
+    with requests.Session() as session:
+        session.trust_env = False
+        session.auth = requests.auth.HTTPDigestAuth("user", "secret")
+        client._fc.session = session
+        client._web_sid = "old"
+        client._web_data = MagicMock(return_value=_chan_page())
+        try:
+            with pytest.raises(ChannelError):
+                client.set_wifi_channel("2_4ghz", 6)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    assert len(received) == 1
+
+
+@pytest.mark.parametrize("answer", [{"data": {}}, {"sid": "0000000000000000"}, {"sid": 1}])
+def test_a_scan_answered_without_a_new_session_is_not_a_success(answer):
+    client = _environment_client()
+    posts = _chan_box(client, _chan_page(), answer)
+
+    with pytest.raises(ChannelError) as raised:
+        client.start_wifi_scan()
+
+    assert raised.value.code == "not_confirmed"
+    assert len(posts) == 2
+    assert client._web_sid is None
+
+
+def test_without_an_environment_the_settings_are_not_read():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value={"data": {}})
+
+    result = client.get_wifi_environment("de", settings=True)
+
+    assert result["change"] == "unsupported"
+    assert [b["set"] for b in result["bands"]] == [None, None]
+    assert client._web_data.call_count == 1
+
+
+def test_no_read_back_is_started_that_would_end_past_the_time(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(api.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(api.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    client = _environment_client()
+    client._web_data = MagicMock(return_value=_chan_page())
+
+    with pytest.raises(ChannelError):
+        client._confirm_channel("2_4ghz", 6)
+
+    # one at once and one after each pause that ends before the 90 s are over
+    assert client._web_data.call_count == 18
+    assert now[0] == 85

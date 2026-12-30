@@ -470,15 +470,22 @@ class FritzNetworkClient:
         path: str,
         data: dict[str, str],
         read_timeout: int | None = None,
-        allow_redirects: bool = True,
+        once: bool = False,
     ) -> str:
+        """POST to the web interface; with ``once`` requests may not send it a second time."""
+        options: dict[str, Any] = {}
+        if once:
+            # the session signs a request anew after a digest challenge (fritzconnection sets
+            # that up), and a redirect may repeat it: a no-op in place of the auth, as None would
+            # fall back to the one of the session
+            options = {"auth": lambda request: request, "allow_redirects": False}
         session = self._connection.session
         response = session.post(
             f"{self._web_base()}{path}",
             data=data,
             timeout=(REQUEST_TIMEOUT, read_timeout) if read_timeout else REQUEST_TIMEOUT,
             verify=self._verify_tls,
-            allow_redirects=allow_redirects,
+            **options,
         )
         response.raise_for_status()
         return response.text
@@ -1628,14 +1635,19 @@ class FritzNetworkClient:
         return result
 
     def _add_channel_settings(self, result: dict[str, Any]) -> None:
-        """Add what can be set to the environment; a failed read offers nothing."""
-        try:
-            _answer, fields = self._read_channel_form()
-            reason = None
-        except ChannelError as err:
-            fields, reason = None, err.reason
-        except (requests.RequestException, ValueError, PermissionError):
-            fields, reason = None, "unsupported"
+        """Add what can be set to the environment; a failed read offers nothing.
+
+        Where the box has no environment the settings are not asked for at all.
+        """
+        fields, reason = None, "unsupported"
+        if result["supported"]:
+            try:
+                _answer, fields = self._read_channel_form()
+                reason = None
+            except ChannelError as err:
+                reason = err.reason
+            except (requests.RequestException, ValueError, PermissionError):
+                pass
         result["change"] = reason
         for band in result["bands"]:
             value = (fields or {}).get(FIELD.get(band["key"], ""), "")
@@ -1695,7 +1707,9 @@ class FritzNetworkClient:
             self._channel_lock.release()
 
     def _post_channel_form(self, fields: dict[str, str], button: str) -> bool:
-        """Send the form once, never again; False where the box gave no readable answer.
+        """Send the form once, never again; False where the answer does not show it was taken.
+
+        That is one that cannot be read or brings no new session: the box had dropped ours.
 
         The caller holds _lock. The box hands out a new session with its answer.
         """
@@ -1706,8 +1720,7 @@ class FritzNetworkClient:
                     "/data.lua",
                     {"xhr": "1", "sid": sid, "lang": "de", "page": "chan", **fields, button: ""},
                     read_timeout=CHANNEL_WRITE_TIMEOUT,
-                    # a redirect could send the form a second time
-                    allow_redirects=False,
+                    once=True,
                 )
             )
         except (requests.RequestException, ValueError):
@@ -1720,7 +1733,7 @@ class FritzNetworkClient:
         data = answer.get("data")
         if isinstance(data, dict) and "twofactor" in data:
             raise ChannelError("confirmation")
-        return True
+        return self._web_sid is not None
 
     def _confirm_channel(self, band: str, channel: int) -> None:
         """Read until the box holds the channel; raises ChannelError when it does not in time."""
@@ -1736,7 +1749,8 @@ class FritzNetworkClient:
                     )
                 if str(page["data"][BOX_BANDS[band]]["currentChannel"]) == str(channel):
                     return
-            if time.monotonic() >= deadline:
+            # no further read where the pause before it would already take up the time
+            if time.monotonic() + CHANNEL_CONFIRM_PAUSE >= deadline:
                 raise ChannelError("not_confirmed")
             time.sleep(CHANNEL_CONFIRM_PAUSE)
 
