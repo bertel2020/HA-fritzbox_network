@@ -1,11 +1,14 @@
 """The icon chosen by hand for a device: kept per box, in the topology of the panel and card."""
 
+from unittest.mock import patch
+
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.fritzbox_network.const import DOMAIN
 from custom_components.fritzbox_network.websocket_api import build_topology
 
-from .conftest import LAN, WLAN
+from .conftest import LAN, WLAN, FakeClient
 from .test_panel_api import _call
 
 KIND = f"{DOMAIN}/device_kind"
@@ -95,6 +98,45 @@ async def test_a_kind_that_is_no_identifier_is_refused(
     assert _kind(hass, entry) is None
 
 
+@pytest.mark.parametrize(
+    "mac", ["", "speaker", "x" * 5000, LAN + ":01", LAN + "\n", "02:00:00:00:00:0g"]
+)
+async def test_what_is_no_mac_is_refused(
+    hass, hass_ws_client, hass_storage, fake_client, entry, mac
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    result = await _choose(client, entry, "speaker", mac=mac)
+
+    assert result["error"]["code"] == "invalid_format"
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert _key(entry) not in hass_storage
+
+
+async def test_a_choice_touches_only_its_box(hass, hass_ws_client, fake_client, entry):
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="SERIAL2",
+        title="Box B",
+        data={"host": "192.168.2.1", "username": "u", "password": "p"},
+    )
+    second.add_to_hass(hass)
+    other = FakeClient()
+    other.serial_number = "SERIAL2"
+    with patch(
+        "custom_components.fritzbox_network.FritzNetworkClient",
+        side_effect=lambda **kw: other if kw["host"] == "192.168.2.1" else fake_client,
+    ):
+        await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    await _choose(client, second, "speaker")
+
+    assert _kind(hass, second) == "speaker"
+    assert _kind(hass, entry) is None
+
+
 async def test_an_unknown_box_is_refused(hass, hass_ws_client, fake_client, entry):
     await _setup(hass, entry)
     client = await hass_ws_client(hass)
@@ -125,6 +167,17 @@ async def test_a_broken_store_does_not_stop_the_setup(hass, hass_storage, fake_c
 
     assert _kind(hass, entry) is None
     assert _kind(hass, entry, WLAN) is None
+
+
+async def test_the_store_loads_only_macs(hass, hass_storage, fake_client, entry):
+    kinds = {LAN.upper().replace(":", "-"): "speaker", "no mac": "tv", "x" * 5000: "tv"}
+    hass_storage[_key(entry)] = {"version": 1, "key": _key(entry), "data": {"kinds": kinds}}
+
+    coordinator = await _setup(hass, entry)
+
+    assert _kind(hass, entry) == "speaker"
+    assert coordinator.device_kinds.get("no mac") is None
+    assert coordinator.device_kinds.get("x" * 5000) is None
 
 
 async def test_removing_the_entry_deletes_the_choices(

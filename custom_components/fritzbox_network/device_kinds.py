@@ -19,6 +19,8 @@ STORAGE_VERSION = 1
 SAVE_DELAY = 10
 # the panel knows which kinds there are; here only what may be stored
 KIND_PATTERN = re.compile(r"[a-z0-9-]{1,24}")
+# format_mac leaves what it does not know as it is
+MAC_PATTERN = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
 class DeviceKinds:
@@ -37,7 +39,9 @@ class DeviceKinds:
             kinds = {
                 format_mac(mac): kind
                 for mac, kind in (stored["kinds"].items() if stored is not None else ())
-                if isinstance(kind, str) and KIND_PATTERN.fullmatch(kind)
+                if MAC_PATTERN.fullmatch(format_mac(mac))
+                and isinstance(kind, str)
+                and KIND_PATTERN.fullmatch(kind)
             }
         except Exception:  # noqa: BLE001 - whatever is wrong with the file, the setup goes on
             _LOGGER.warning("The chosen device icons could not be read; all are automatic again")

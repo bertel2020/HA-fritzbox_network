@@ -77,7 +77,7 @@ from .const import (
     options_reload_signal,
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
-from .device_kinds import KIND_PATTERN
+from .device_kinds import KIND_PATTERN, MAC_PATTERN
 from .filters import FILTER_OPTIONS, select_hosts
 from .latency import INTERVAL, KEPT_SECONDS, STEPS
 from .models import (
@@ -791,7 +791,7 @@ def ws_known_devices(
     {
         vol.Required("type"): DEVICE_KIND_COMMAND,
         vol.Required("entry_id"): str,
-        vol.Required("mac"): str,
+        vol.Required("mac"): vol.All(str, _mac, vol.Match(rf"^{MAC_PATTERN.pattern}\Z")),
         vol.Required("kind"): vol.Any(None, vol.All(str, vol.Match(rf"^{KIND_PATTERN.pattern}\Z"))),
     }
 )
