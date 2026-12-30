@@ -1,13 +1,20 @@
-"""Timed access profiles: what is kept in the store."""
+"""Timed access profiles: what is kept in the store, and the rules of start and end."""
 
+import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from fritzconnection.core.exceptions import FritzActionError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+import requests
 
+from custom_components.fritzbox_network.models import profile_names
 from custom_components.fritzbox_network.timed_profile import ProfileTimes, TimedProfile
 
-from .conftest import LAN, WLAN
+from .conftest import BOX, LAN, OFFLINE, WLAN
 
 UNTIL = datetime(2026, 12, 30, 18, 30, tzinfo=UTC)
 KEY = "fritzbox_network.profile_times.e1"
@@ -153,3 +160,306 @@ async def test_no_timer_for_an_end_in_the_past(hass, hass_storage, freezer):
     await _pass_time(hass, freezer, timedelta(minutes=1))
 
     assert ended == []
+
+
+GUEST = "02:00:00:00:00:0d"
+TEST = "filtprof4963"
+
+
+async def _setup(hass, entry, fake_client):
+    fake_client.profiles = {
+        "filtprof1": "Standard",
+        "filtprof2": "Gast",
+        "filtprof3": "Kinder",
+        TEST: "TEST",
+    }
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry.runtime_data
+
+
+def _sent(fake_client):
+    return [call for call in fake_client.calls if call[0] == "profile"]
+
+
+def _later(hours=1):
+    return dt_util.utcnow() + timedelta(hours=hours)
+
+
+def _raising(error):
+    def _set(*args):
+        raise error
+
+    return _set
+
+
+async def _start(coordinator, profile=TEST, until=None, mac=WLAN):
+    await coordinator.async_set_profile_until(
+        coordinator.data.hosts[mac], profile, until or _later()
+    )
+
+
+async def test_start_remembers_the_listed_profile_and_sets_the_other(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    until = _later()
+
+    await coordinator.async_set_profile_until(host, TEST, until)
+
+    assert _sent(fake_client) == [("profile", host.ip, TEST)]
+    assert coordinator.profile_time(WLAN) == TimedProfile(WLAN, TEST, "filtprof1", until)
+    assert coordinator.data.hosts[WLAN].filter_profile == TEST
+
+
+async def test_the_entry_is_stored_before_the_box_is_told(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    seen = []
+    fake_client.set_filter_profile = lambda ip, profile: seen.append(coordinator.profile_time(WLAN))
+
+    await _start(coordinator)
+
+    assert seen[0] is not None
+
+
+async def test_a_second_start_keeps_the_original_profile(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    await _start(coordinator, "filtprof3")
+
+    assert coordinator.profile_time(WLAN).previous == "filtprof1"
+    assert coordinator.profile_time(WLAN).temporary == "filtprof3"
+
+    until = _later(2)
+    await _start(coordinator, "filtprof3", until)
+
+    assert coordinator.profile_time(WLAN) == TimedProfile(WLAN, "filtprof3", "filtprof1", until)
+    assert [call[2] for call in _sent(fake_client)] == [TEST, "filtprof3"]
+
+
+async def test_the_original_profile_ends_the_time_at_once(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    await _start(coordinator)
+
+    await _start(coordinator, "filtprof1")
+
+    assert _sent(fake_client)[-1] == ("profile", host.ip, "filtprof1")
+    assert coordinator.profile_time(WLAN) is None
+    assert coordinator.data.hosts[WLAN].filter_profile == "filtprof1"
+
+
+async def test_the_present_profile_is_refused(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _start(coordinator, "filtprof1")
+
+    assert err.value.translation_key == "profile_already_set"
+    assert _sent(fake_client) == []
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_a_device_without_a_listed_profile_is_refused(hass, fake_client, entry):
+    fake_client.hosts = [
+        replace(h, filter_profile=None) if h.mac == WLAN else h for h in fake_client.hosts
+    ]
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _start(coordinator)
+
+    assert err.value.translation_key == "profile_time_not_possible"
+    assert _sent(fake_client) == []
+
+
+async def test_an_unknown_profile_is_refused(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _start(coordinator, "filtprof99")
+
+    assert err.value.translation_key == "unknown_profile"
+    assert _sent(fake_client) == []
+
+
+@pytest.mark.parametrize("mac", [GUEST, BOX])
+async def test_guest_and_mesh_node_are_refused(hass, fake_client, entry, mac):
+    coordinator = await _setup(hass, entry, fake_client)
+
+    # the box is not among the selected hosts
+    host = coordinator.all_hosts[mac]
+
+    assert not coordinator.profile_time_allowed(host)
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_set_profile_until(host, TEST, _later())
+
+    assert err.value.translation_key == "profile_time_not_possible"
+    assert _sent(fake_client) == []
+    assert coordinator.profile_time(mac) is None
+
+
+async def test_not_offered_without_rights_or_profiles(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    assert coordinator.profile_time_allowed(host)
+
+    coordinator.can_write = False
+    assert not coordinator.profile_time_allowed(host)
+    coordinator.can_write = True
+    coordinator.filter_profiles = {}
+    assert not coordinator.profile_time_allowed(host)
+
+
+async def test_a_device_without_an_address_is_refused(hass, fake_client, entry):
+    fake_client.hosts = [replace(h, ip=None) if h.mac == WLAN else h for h in fake_client.hosts]
+    coordinator = await _setup(hass, entry, fake_client)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _start(coordinator)
+
+    assert err.value.translation_key == "no_ipv4_address"
+    assert coordinator.profile_time(WLAN) is None
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        ("set_filter_profile", FritzActionError("refused")),
+        ("get_host_ip", OSError("box is away")),
+    ],
+)
+async def test_a_refused_call_forgets_the_entry(hass, fake_client, entry, call, error):
+    coordinator = await _setup(hass, entry, fake_client)
+    setattr(fake_client, call, _raising(error))
+
+    with pytest.raises(type(error)):
+        await _start(coordinator)
+
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_a_call_without_answer_keeps_the_entry(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    fake_client.set_filter_profile = _raising(requests.Timeout("no answer"))
+
+    with pytest.raises(requests.Timeout):
+        await _start(coordinator)
+
+    assert coordinator.profile_time(WLAN).previous == "filtprof1"
+
+
+async def test_a_failed_change_of_a_running_time_keeps_the_old_one(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    running = coordinator.profile_time(WLAN)
+    fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+
+    with pytest.raises(FritzActionError):
+        await _start(coordinator, "filtprof3", _later(2))
+
+    assert coordinator.profile_time(WLAN) == running
+
+
+async def test_back_now(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    await _start(coordinator)
+
+    assert await coordinator.async_end_profile_time(WLAN) is True
+
+    assert _sent(fake_client)[-1] == ("profile", host.ip, "filtprof1")
+    assert coordinator.profile_time(WLAN) is None
+    assert await coordinator.async_end_profile_time(WLAN) is False
+
+
+@pytest.mark.parametrize("why", ["unlisted", "contested", "moved", "refused"])
+async def test_back_now_that_cannot_write_stays_due(hass, fake_client, entry, why):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    hosts = coordinator.all_hosts
+    if why == "unlisted":
+        del hosts[WLAN]
+    elif why == "contested":
+        hosts[LAN] = replace(hosts[LAN], ip=hosts[WLAN].ip)
+    elif why == "moved":
+        fake_client.get_host_ip = lambda mac: "192.0.2.99"
+    else:
+        fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+    calls = len(_sent(fake_client))
+
+    assert await coordinator.async_end_profile_time(WLAN) is False
+
+    assert len(_sent(fake_client)) == calls
+    assert coordinator.profile_time(WLAN).until <= dt_util.utcnow()
+
+
+async def test_choosing_a_profile_by_hand_ends_the_time(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    await _start(coordinator)
+
+    await coordinator.async_set_filter_profile(host, "filtprof3")
+
+    assert coordinator.profile_time(WLAN) is None
+    assert [call[2] for call in _sent(fake_client)] == [TEST, "filtprof3"]
+
+
+async def test_a_failed_choice_by_hand_keeps_the_time(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    await _start(coordinator)
+    fake_client.set_filter_profile = _raising(FritzActionError("refused"))
+
+    with pytest.raises(FritzActionError):
+        await coordinator.async_set_filter_profile(host, "filtprof3")
+
+    assert coordinator.profile_time(WLAN) is not None
+
+
+async def test_keep_forgets_without_writing(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    calls = list(fake_client.calls)
+
+    await coordinator.async_keep_profile(WLAN)
+    await coordinator.async_keep_profile(OFFLINE)
+
+    assert coordinator.profile_time(WLAN) is None
+    assert fake_client.calls == calls
+
+
+async def test_start_and_choice_by_hand_wait_for_the_lock(hass, fake_client, entry):
+    coordinator = await _setup(hass, entry, fake_client)
+    host = coordinator.data.hosts[WLAN]
+    async with coordinator._access_lock:
+        tasks = [
+            hass.async_create_task(_start(coordinator)),
+            hass.async_create_task(coordinator.async_set_filter_profile(host, "filtprof3")),
+        ]
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert _sent(fake_client) == []
+    await asyncio.gather(*tasks)
+
+    assert [call[2] for call in _sent(fake_client)] == [TEST, "filtprof3"]
+    assert coordinator.profile_time(WLAN) is None
+
+
+async def test_the_entry_survives_a_reload(hass, fake_client, entry, hass_storage):
+    coordinator = await _setup(hass, entry, fake_client)
+    await _start(coordinator)
+    running = coordinator.profile_time(WLAN)
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data is not coordinator
+    assert entry.runtime_data.profile_time(WLAN) == running
+
+
+def test_profiles_with_the_same_name_get_the_id():
+    assert profile_names({"a": "Kids", "b": "Kids", "c": "TEST"}) == {
+        "a": "Kids (a)",
+        "b": "Kids (b)",
+        "c": "TEST",
+    }

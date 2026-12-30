@@ -107,8 +107,10 @@ from .timed_block import (
     async_delete_settled_issues,
     async_lift_all,
     async_update_overdue_issue,
+    listed_address,
     release_target,
 )
+from .timed_profile import ProfileTimes, TimedProfile
 from .utilization import UtilizationMonitor
 from .vendor import vendor_of
 
@@ -188,6 +190,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self._polls_started = 0
         self._hosts_poll = 0  # the poll that read all_hosts
         self._block_sent: dict[str, tuple[int, float]] = {}
+        # the timed access profiles; set up with the entry, switched under the same lock.
+        # mac -> the same pair as above, for a profile that was just sent
+        self.profile_times: ProfileTimes | None = None
+        self._profile_sent: dict[str, tuple[int, float]] = {}
         self.utilization_history: UtilizationMonitor | None = None
         # Unfiltered host list: the options flow offers it for selection.
         self.all_hosts: dict[str, Host] = {}
@@ -1565,9 +1571,165 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         await self._async_set_by_ip(host, "priority", enabled, self.client.set_priority)
 
     async def async_set_filter_profile(self, host: Host, profile_id: str) -> None:
-        await self._async_set_by_ip(
-            host, "filter_profile", profile_id, self.client.set_filter_profile
+        """Choose the access profile for good: a timed one of the device is over."""
+
+        async def _switch() -> None:
+            async with self._access_lock:
+                await self._async_call_by_ip(host, profile_id, self.client.set_filter_profile)
+                await self.profile_times.async_drop(host.mac)
+                await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
+
+        await self._async_shielded(_switch(), "filter_profile")
+        await self.async_request_refresh()
+
+    async def async_load_profile_times(self) -> None:
+        """Read the timed access profiles."""
+        self.profile_times = await ProfileTimes.async_load(self.hass, self.config_entry.entry_id)
+        # a reload may come right after a start: the box gets the same time to list it
+        for item in self.profile_times.all():
+            self._note_profile_sent(item.mac)
+
+    def _note_profile_sent(self, mac: str) -> None:
+        self._profile_sent[mac] = (self._polls_started, time.monotonic() + WAN_OVERRIDE_SECONDS)
+
+    def profile_time(self, mac: str) -> TimedProfile | None:
+        """The running or pending timed access profile of a device."""
+        return self.profile_times.get(mac)
+
+    def profile_time_allowed(self, host: Host) -> bool:
+        """Whether a device can be given an access profile until a time.
+
+        Not guests, and not the box and the repeaters, which are no clients.
+        """
+        mesh = self.data.mesh
+        return (
+            self.can_write
+            and bool(self.filter_profiles)
+            and not host.guest
+            and not (mesh and mesh.node_of(host) is not None)
         )
+
+    async def async_set_profile_until(self, host: Host, profile_id: str, until: datetime) -> None:
+        """Give a device an access profile until a time; the previous one comes back after it.
+
+        While a time runs, the profile remembered stays the original one; choosing that one ends
+        the time at once.
+        """
+        await self._async_shielded(
+            self._async_set_profile_until(host, profile_id, until), "set_profile_until"
+        )
+        # outside the lock: the poll must not hold up what is due
+        await self.async_request_refresh()
+
+    async def _async_set_profile_until(self, host: Host, profile_id: str, until: datetime) -> None:
+        async with self._access_lock:
+            # what it is now: the caller may have waited for another request
+            host = self.data.hosts.get(host.mac, host)
+            if not self.profile_time_allowed(host):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="profile_time_not_possible"
+                )
+            if profile_id not in self.filter_profiles:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="unknown_profile"
+                )
+            running = self.profile_times.get(host.mac)
+            if running is not None and profile_id == running.previous:
+                await self._async_end_profile_now(running)
+                return
+            if not host.ip:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="no_ipv4_address"
+                )
+            if running is not None:
+                item = replace(running, temporary=profile_id, until=until)
+            elif not host.filter_profile:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="profile_time_not_possible"
+                )
+            elif host.filter_profile == profile_id:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="profile_already_set"
+                )
+            else:
+                item = TimedProfile(host.mac, profile_id, host.filter_profile, until)
+            # stored first: a profile the box has but nobody remembers would never go back
+            await self.profile_times.async_put(item)
+            if host.filter_profile == profile_id:
+                # only the end is new
+                self.async_update_listeners()
+                return
+            sent = False
+
+            def _set(ip: str, profile: str) -> None:
+                nonlocal sent
+                sent = True
+                self.client.set_filter_profile(ip, profile)
+
+            try:
+                await self._async_call_by_ip(host, profile_id, _set)
+            except Exception as err:
+                refused = isinstance(err, (FritzConnectionException, HomeAssistantError))
+                if not sent or refused:
+                    # never sent, or the box said no
+                    if running is not None:
+                        await self.profile_times.async_put(running)
+                    else:
+                        await self.profile_times.async_drop(host.mac)
+                else:
+                    # no answer (a timeout, say): the box may have the profile
+                    self._note_profile_sent(host.mac)
+                raise
+            self._note_profile_sent(host.mac)
+            await self._async_show_now(host.mac, "filter_profile", profile_id, refresh=False)
+
+    async def async_end_profile_time(self, mac: str) -> bool:
+        """Go back to the previous access profile now.
+
+        False if no time runs or the box could not be told; then the entry stays, as due.
+        """
+        ended = await self._async_shielded(self._async_end_profile_time(mac), "end_profile_time")
+        if ended:
+            await self.async_request_refresh()
+        return ended
+
+    async def _async_end_profile_time(self, mac: str) -> bool:
+        async with self._access_lock:
+            if (item := self.profile_times.get(mac)) is None:
+                return False
+            return await self._async_end_profile_now(item)
+
+    async def _async_end_profile_now(self, item: TimedProfile) -> bool:
+        """Make an entry due and set the previous profile; under the lock."""
+        now = dt_util.utcnow()
+        if item.until > now:
+            item = replace(item, until=now)
+            await self.profile_times.async_put(item)
+        # only to an address that is the device's now
+        if listed_address(item.mac, self.all_hosts) is None:
+            self.async_update_listeners()
+            return False
+        try:
+            await self._async_call_by_ip(
+                self.all_hosts[item.mac], item.previous, self.client.set_filter_profile
+            )
+        except (HomeAssistantError, *ACTION_ERRORS) as err:
+            _LOGGER.debug("Setting the previous access profile of %s failed: %s", item.mac, err)
+            self.async_update_listeners()
+            return False
+        await self.profile_times.async_drop(item.mac)
+        await self._async_show_now(item.mac, "filter_profile", item.previous, refresh=False)
+        return True
+
+    async def async_keep_profile(self, mac: str) -> None:
+        """Keep the temporary access profile: forget the end, write nothing."""
+
+        async def _keep() -> None:
+            async with self._access_lock:
+                await self.profile_times.async_drop(mac)
+                self.async_update_listeners()
+
+        await self._async_shielded(_keep(), "keep_profile")
 
     async def async_set_wifi(self, key: str, enabled: bool) -> None:
         """Switch the Wi-Fi network of a band, show it at once and read the box at the next poll."""

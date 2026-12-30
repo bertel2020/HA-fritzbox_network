@@ -236,6 +236,8 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     )
     await coordinator.async_load_blocks()
     entry.async_on_unload(coordinator.blocks.async_stop)
+    await coordinator.async_load_profile_times()
+    entry.async_on_unload(coordinator.profile_times.async_stop)
     entry.async_on_unload(lambda: async_update_overdue_issue(hass, entry.entry_id, []))
     entry.runtime_data = coordinator
     captures = await CaptureManager.async_load(hass, entry.entry_id, client)

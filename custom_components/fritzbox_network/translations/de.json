@@ -591,6 +591,12 @@
     "unknown_profile": {
       "message": "Das Zugangsprofil ist der Box nicht bekannt."
     },
+    "profile_time_not_possible": {
+      "message": "Nichts geändert: Für dieses Gerät ist kein Zugangsprofil auf Zeit möglich."
+    },
+    "profile_already_set": {
+      "message": "Nichts geändert: Das Gerät hat dieses Zugangsprofil schon."
+    },
     "ip_changed": {
       "message": "Die Adresse des Geräts hat sich geändert. Sein Internetzugang wurde nicht geschaltet, versuche es nach der nächsten Aktualisierung erneut."
     },

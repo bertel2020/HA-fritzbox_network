@@ -591,6 +591,12 @@
     "unknown_profile": {
       "message": "The access profile is not known to the box."
     },
+    "profile_time_not_possible": {
+      "message": "Nothing was changed: an access profile until a time is not possible for this device."
+    },
+    "profile_already_set": {
+      "message": "Nothing was changed: the device already has this access profile."
+    },
     "ip_changed": {
       "message": "The address of the device changed. Its internet access was not switched, try again after the next update."
     },
