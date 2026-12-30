@@ -65,6 +65,7 @@ from .coordinator import (
     FritzNetworkCoordinator,
     login_refused_for_good,
 )
+from .device_kinds import DeviceKinds
 from .history import DeviceHistory
 from .known_devices import KnownDevices
 from .latency import LatencyMonitor
@@ -227,6 +228,7 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     # before the first refresh: what the box lists then is the baseline of the known devices
     coordinator.known_devices = await KnownDevices.async_load(hass, entry.entry_id)
     await coordinator.async_config_entry_first_refresh()
+    coordinator.device_kinds = await DeviceKinds.async_load(hass, entry.entry_id)
     coordinator.addresses = await AddressNotes.async_load(hass, entry.entry_id)
     coordinator.latency = await LatencyMonitor.async_load(
         hass, entry.entry_id, entry.data[CONF_HOST], box_port(entry.data)
@@ -270,6 +272,7 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     entry.async_on_unload(history.async_flush)
     entry.async_on_unload(coordinator.addresses.async_flush)
     entry.async_on_unload(coordinator.known_devices.async_flush)
+    entry.async_on_unload(coordinator.device_kinds.async_flush)
     entry.async_on_unload(coordinator.latency.async_flush)
     entry.async_on_unload(coordinator.utilization_history.async_flush)
     # before the update listener is there: dropping a login must not load the entry once more
@@ -466,7 +469,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
     """Lift the timed blocks, then delete what the integration kept for the box: histories,
-    address notes, known devices and captures."""
+    address notes, known devices, icons, captures."""
     async_remove_repeater_issues(hass, entry.entry_id)
     async_remove_block_issues(hass, entry.entry_id)
     await _async_lift_blocks_of_removed(hass, entry)
@@ -476,6 +479,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         "utilization",
         "addresses",
         "known",
+        "kinds",
         "capture",
         "core_migration",
         "mesh",

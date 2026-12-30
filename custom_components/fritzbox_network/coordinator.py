@@ -75,6 +75,7 @@ from .const import (
     WAN_OVERRIDE_SECONDS,
     vpn_identifier,
 )
+from .device_kinds import DeviceKinds
 from .filters import select_hosts
 from .history import DeviceHistory
 from .known_devices import KnownDevices
@@ -177,6 +178,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.addresses: AddressNotes | None = None
         # the devices the user ticked off; set up with the entry, before the first poll
         self.known_devices: KnownDevices | None = None
+        self.device_kinds: DeviceKinds | None = None
         self.latency: LatencyMonitor | None = None
         # the timed internet blocks; set up with the entry. One lock for all that switches the
         # internet access, so that of two requests the last one wins

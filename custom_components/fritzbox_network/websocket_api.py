@@ -77,6 +77,7 @@ from .const import (
     options_reload_signal,
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
+from .device_kinds import KIND_PATTERN
 from .filters import FILTER_OPTIONS, select_hosts
 from .latency import INTERVAL, KEPT_SECONDS, STEPS
 from .models import (
@@ -103,6 +104,7 @@ CLEANUP_LIST_COMMAND = f"{DOMAIN}/cleanup/list"
 HIDE_COMMAND = f"{DOMAIN}/devices/hide"
 UNHIDE_COMMAND = f"{DOMAIN}/devices/unhide"
 KNOWN_COMMAND = f"{DOMAIN}/known_devices"
+DEVICE_KIND_COMMAND = f"{DOMAIN}/device_kind"
 BOX_STATE_COMMAND = f"{DOMAIN}/devices/box_state"
 BOX_DELETE_COMMAND = f"{DOMAIN}/devices/box_delete"
 RESERVATION_COMMAND = f"{DOMAIN}/device/reservation"
@@ -494,6 +496,10 @@ def build_topology(hass: HomeAssistant, coordinator: FritzNetworkCoordinator) ->
                 "filter_profile": coordinator.filter_profiles.get(host.filter_profile or ""),
                 "filter_profile_id": host.filter_profile,
                 "private_mac": is_private_mac(host.mac),
+                # chosen by hand; None lets the panel tell by itself
+                "icon_kind": coordinator.device_kinds.get(host.mac)
+                if coordinator.device_kinds
+                else None,
                 # not ticked off yet; without a list of the known ones nothing is new
                 "new": bool(
                     coordinator.known_devices and coordinator.known_devices.is_new(host.mac)
@@ -779,6 +785,28 @@ def ws_known_devices(
     # the open panels and cards show it at once, not with the next poll
     coordinator.async_update_listeners()
     connection.send_result(msg["id"], {"changed": changed})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): DEVICE_KIND_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("mac"): str,
+        vol.Required("kind"): vol.Any(None, vol.All(str, vol.Match(rf"^{KIND_PATTERN.pattern}\Z"))),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_device_kind(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Choose the icon of a device, or leave it to the panel again. Nothing changes on the box."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    _, coordinator = found
+    coordinator.device_kinds.async_set(msg["mac"], msg["kind"])
+    coordinator.async_update_listeners()
+    connection.send_result(msg["id"])
 
 
 def _box_target(coordinator: FritzNetworkCoordinator, mac: str) -> tuple[Any, str | None]:
@@ -2523,6 +2551,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_hide_devices)
     websocket_api.async_register_command(hass, ws_unhide_devices)
     websocket_api.async_register_command(hass, ws_known_devices)
+    websocket_api.async_register_command(hass, ws_device_kind)
     websocket_api.async_register_command(hass, ws_box_device_state)
     websocket_api.async_register_command(hass, ws_box_delete_device)
     websocket_api.async_register_command(hass, ws_device_reservation)
