@@ -207,3 +207,23 @@ test("the tick moves the time left on", () => {
   });
   assert.equal(drawn, 1);
 });
+
+const { PANEL_CSS } = await import(`${base}panel-styles.js`);
+
+test("the profile select of the dialog is as high as the time input", () => {
+  assert.match(PANEL_CSS, /\.dialog \.pfield select \{[^}]*height: 44px/);
+  assert.match(PANEL_CSS, /\.dialog input\[type="time"\]\.until-in \{[^}]*min-height: 44px/);
+});
+
+test("the lengths of the dialog are never cut: room for large type, else a second line", () => {
+  assert.match(PANEL_CSS, /\.dialog:has\(\.ptbox\) \{ width: min\(480px, 100%\); \}/);
+  assert.match(PANEL_CSS, /\.dialog \.seg\.dur button \{[^}]*white-space: normal/);
+});
+
+test("narrow, a long mark under the name wraps instead of being cut", () => {
+  assert.match(PANEL_CSS, /\.devtable:not\(\.custom\) \.chips1 \.chip \{ white-space: normal;/);
+});
+
+test("narrow and grouped, long marks go to a second line instead of squeezing the name away", () => {
+  assert.match(PANEL_CSS, /@container app \(max-width: 480px\) \{ \.dev \{ flex-wrap: wrap; row-gap: 6px; \} \.dev \.who \{ flex: 1 1 130px; \} \.dev \.end \{ flex-wrap: wrap; justify-content: flex-end; margin-left: auto; max-width: 100%; \} \}/);
+});
