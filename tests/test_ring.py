@@ -851,7 +851,7 @@ async def test_the_old_options_stay_where_they_cannot_be_stored(
     hass.config_entries.async_update_entry(entry, options={**entry.options, **OLD_OPTIONS})
 
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
     assert {key: entry.options[key] for key in OLD_OPTIONS} == OLD_OPTIONS

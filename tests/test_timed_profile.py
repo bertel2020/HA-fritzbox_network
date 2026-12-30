@@ -185,7 +185,7 @@ async def _setup(hass, entry, fake_client):
         TEST: "TEST",
     }
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry.runtime_data
 
 
@@ -947,7 +947,7 @@ async def test_an_end_missed_while_off_is_caught_up(
     freezer.tick(timedelta(hours=2))
 
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     coordinator = entry.runtime_data
     await _poll(hass, coordinator, freezer)
 
@@ -1267,7 +1267,7 @@ async def test_the_name_of_a_deleted_previous_profile_survives_a_restart(
     await hass.config_entries.async_unload(entry.entry_id)
     del fake_client.profiles["filtprof1"]
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     coordinator = entry.runtime_data
     assert coordinator.profile_label("filtprof1") == "Standard"
 
@@ -1497,7 +1497,7 @@ async def test_a_failed_setup_names_open_devices(hass, hass_storage, fake_client
     setattr(fake_client, call, _raising(OSError("box is away")))
 
     assert not await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     issue = _issue(hass, entry, "timed_profile_unconnected")
     assert issue.is_persistent
@@ -1523,7 +1523,7 @@ async def test_removing_a_never_connected_entry_drops_the_unconnected_repair(
     hass_storage[key] = {"version": 1, "key": key, "data": {"times": [item]}}
     fake_client.connect = _raising(OSError("box is away"))
     assert not await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     await _remove(hass, entry)
 

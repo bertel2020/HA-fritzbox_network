@@ -155,7 +155,7 @@ async def test_reauth_and_reconfigure_show_connection_errors(hass, fake_client, 
 
 async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
@@ -171,7 +171,7 @@ async def test_options_flow_saves_and_lists_known_devices(hass, fake_client, ent
 
 async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     voluptuous_serialize.convert(result["data_schema"], custom_serializer=cv.custom_serializer)
@@ -180,7 +180,7 @@ async def test_options_form_can_be_serialized_for_the_frontend(hass, fake_client
 
 async def test_the_options_hold_nothing_about_the_ring_buffer(hass, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
@@ -340,7 +340,7 @@ async def test_the_options_are_grouped_and_saved_without_the_groups(hass, fake_c
     before = {"scan_interval": 120, "stale_days": 90, "ignore_guests": True, "switch_areas": []}
     hass.config_entries.async_update_entry(entry, options=before)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     form = voluptuous_serialize.convert(

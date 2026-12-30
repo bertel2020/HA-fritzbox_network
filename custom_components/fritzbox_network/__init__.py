@@ -36,6 +36,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .addresses import AddressNotes
 from .api import FritzNetworkClient
+from .api_cache import async_cache_directory, entry_directory
 from .capture import (
     DIR_NAME,
     KEY_CAPTURES,
@@ -158,7 +159,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntr
     return True
 
 
-def _client_of(entry: FritzNetworkConfigEntry) -> FritzNetworkClient:
+def _client_of(entry: FritzNetworkConfigEntry, cache_dir: Path | None = None) -> FritzNetworkClient:
     return FritzNetworkClient(
         host=entry.data[CONF_HOST],
         port=entry.data.get(CONF_PORT),
@@ -166,6 +167,7 @@ def _client_of(entry: FritzNetworkConfigEntry) -> FritzNetworkClient:
         password=entry.data[CONF_PASSWORD],
         use_tls=entry.data.get(CONF_USE_TLS, False),
         verify_tls=entry.data.get(CONF_VERIFY_TLS, False),
+        cache_dir=cache_dir,
     )
 
 
@@ -205,7 +207,8 @@ async def _async_warn_open(hass: HomeAssistant, entry: FritzNetworkConfigEntry) 
 
 
 async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> None:
-    client = _client_of(entry)
+    cache_dir = await async_cache_directory(hass, entry.entry_id)
+    client = _client_of(entry, cache_dir)
 
     def _connect() -> tuple[str | None, bool]:
         client.connect()
@@ -317,6 +320,7 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
         # the repeaters the user chose to control: each asks its own repeater, slowly, on its own
         for mac in repeater_macs(entry):
             repeater = RepeaterCoordinator(hass, entry, coordinator, mac)
+            repeater.cache_dir = cache_dir
             coordinator.repeaters[mac] = repeater
             recorder = captures.add_repeater(
                 mac,
@@ -337,7 +341,9 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
             f"fritzbox_network_repeater_{repeater.mac}",
         )
     # the first poll left out what the web interface of the box tells; read it now, not 30 s later
-    entry.async_create_task(hass, coordinator.async_refresh(), "fritzbox_network_second_poll")
+    entry.async_create_background_task(
+        hass, coordinator.async_refresh(), "fritzbox_network_second_poll"
+    )
     _setup_stale_check(hass, entry)
 
 
@@ -514,6 +520,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
     await hass.async_add_executor_job(shutil.rmtree, captures, True)
+    await hass.async_add_executor_job(shutil.rmtree, entry_directory(hass, entry.entry_id), True)
 
 
 async def _async_lift_blocks_of_removed(

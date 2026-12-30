@@ -117,8 +117,10 @@ class FritzNetworkRingInterface(FritzNetworkRingEntity, SelectEntity):
         self.async_on_remove(
             async_track_time_interval(self.hass, self._async_read, RING_INTERFACES_EVERY)
         )
-        # not waited for: a slow box must not hold the setup up
-        self.hass.async_create_task(self._async_read(), eager_start=False)
+        # in the background: a slow box must hold up neither the setup nor the start
+        self._entry.async_create_background_task(
+            self.hass, self._async_read(), "fritzbox_network_ring_interfaces", eager_start=False
+        )
 
     async def _async_read(self, _now: datetime | None = None) -> None:
         self._found = await self.hass.async_add_executor_job(self._manager.interfaces)

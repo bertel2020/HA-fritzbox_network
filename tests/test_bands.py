@@ -124,7 +124,7 @@ async def test_the_bands_are_found_on_request_kept_and_shown_in_the_list(
 
     monkeypatch.setattr(capture_module, "detect_wifi_bands", fake_detect)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     client = await hass_ws_client(hass)
 
     result = (await _call(client, f"{DOMAIN}/capture/bands", entry_id=entry.entry_id))["result"]
@@ -141,7 +141,7 @@ async def test_the_bands_are_found_on_request_kept_and_shown_in_the_list(
 
 async def test_the_bands_are_refused_while_a_capture_runs(hass, hass_ws_client, fake_client, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     client = await hass_ws_client(hass)
     manager = hass.data[capture_module.KEY_CAPTURES][entry.entry_id]
     manager.detecting = True  # as while the box is being listened to

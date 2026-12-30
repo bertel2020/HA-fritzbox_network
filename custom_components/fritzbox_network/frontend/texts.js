@@ -1,5 +1,9 @@
 /* The texts of the panel, German and English. */
 
+import { fill } from "./fill.js";
+
+export { fill };
+
 const en = {
   title: "FRITZ!Box Cockpit",
   live: "updated {n} s ago",
@@ -4533,9 +4537,4 @@ export function panelTexts(language) {
 /** A counted text: the "…One" form of the key for exactly one, where there is one; {n} is the number. */
 export function fillCount(texts, key, n, values = {}) {
   return fill((n === 1 && texts[`${key}One`]) || texts[key], { n, ...values });
-}
-
-/** Fills the {name} placeholders of a text. */
-export function fill(text, values = {}) {
-  return String(text).replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
 }

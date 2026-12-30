@@ -29,7 +29,7 @@ def _device(hass, entry, mac):
 
 async def _setup(hass, entry):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry.runtime_data
 
 
@@ -800,7 +800,7 @@ async def test_unique_ids_from_before_they_carried_the_box_are_renamed_in_place(
     )
 
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     # the entity ids stay, the unique ids carry the box now
     assert registry.async_get(made["device_tracker"]).unique_id == f"SERIAL1_{WLAN}"
@@ -824,7 +824,7 @@ async def test_with_tracking_turned_off_there_are_no_trackers_and_the_old_ones_g
     hass, fake_client, entry
 ):
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     registry = er.async_get(hass)
     assert registry.async_get("device_tracker.fritz_020000000003") is not None
 

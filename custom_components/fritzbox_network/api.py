@@ -13,11 +13,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import contextlib
+from functools import partial
 import hashlib
 import http.client
 import ipaddress
 import json
 import logging
+from pathlib import Path
 import re
 import secrets
 import socket
@@ -46,6 +48,7 @@ from homeassistant.helpers.device_registry import format_mac
 import requests
 
 from . import pcap
+from .api_cache import open_connection
 from .const import (
     HOST_FILTER_SERVICE_PREFIX,
     HOSTS_SERVICE,
@@ -366,9 +369,12 @@ class FritzNetworkClient:
         use_tls: bool = False,
         verify_tls: bool = False,
         optional_wifi: bool = False,
+        cache_dir: Path | None = None,
     ) -> None:
         # a repeater may refuse its WLAN reads while all else answers: then they are left out
         self._optional_wifi = optional_wifi
+        # where the description of the services is kept; None: read at every connect
+        self._cache_dir = cache_dir
         self._host = host
         self._port = port
         self._username = username
@@ -408,15 +414,20 @@ class FritzNetworkClient:
     def connect(self) -> None:
         """Open the connection; raises fritzconnection exceptions on failure."""
         with self._lock:
-            self._fc = FritzConnection(
-                address=self._host,
-                port=self._port,
-                user=self._username,
-                password=self._password,
-                use_tls=self._use_tls,
-                timeout=REQUEST_TIMEOUT,
-                use_cache=False,  # the cache is a pickle in the home folder, outside of /config
-                redact_debug_log=True,
+            # they are looked for anew: a new FRITZ!OS may offer them elsewhere
+            self._wifi_services = self._port_service_name = None
+            self._fc = open_connection(
+                partial(
+                    FritzConnection,
+                    address=self._host,
+                    port=self._port,
+                    user=self._username,
+                    password=self._password,
+                    use_tls=self._use_tls,
+                    timeout=REQUEST_TIMEOUT,
+                    redact_debug_log=True,
+                ),
+                self._cache_dir and self._cache_dir / re.sub(r"\W", "_", self._host),
             )
             # fritzconnection turns the check off for its session; every request follows this
             self._fc.session.verify = self._verify_tls
