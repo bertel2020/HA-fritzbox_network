@@ -118,6 +118,7 @@ BOX_INFO_COMMAND = f"{DOMAIN}/box/info"
 BOX_HISTORY_COMMAND = f"{DOMAIN}/box/history"
 BOX_HISTORY_SWITCH_COMMAND = f"{DOMAIN}/box/history/switch"
 WLAN_LIST_COMMAND = f"{DOMAIN}/wlan/list"
+WLAN_ENVIRONMENT_COMMAND = f"{DOMAIN}/wlan/environment"
 WLAN_SWITCH_COMMAND = f"{DOMAIN}/wlan/switch"
 WLAN_SECRET_COMMAND = f"{DOMAIN}/wlan/guest/secret"
 WLAN_PASSWORD_COMMAND = f"{DOMAIN}/wlan/guest/password"
@@ -1714,6 +1715,32 @@ async def ws_wlan_list(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): WLAN_ENVIRONMENT_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("language"): vol.In(["de", "en"]),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_box_errors
+async def ws_wlan_environment(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The radio channels and the Wi-Fi environment, read from the box for this answer only."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    try:
+        result = await hass.async_add_executor_job(
+            found[1].client.get_wifi_environment, msg["language"]
+        )
+    except ACTION_ERRORS as err:
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): WLAN_SWITCH_COMMAND,
         vol.Required("entry_id"): str,
         vol.Required("key"): vol.In(["2_4ghz", "5ghz", "6ghz", "guest"]),
@@ -2576,6 +2603,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_migrate_undo)
     websocket_api.async_register_command(hass, ws_box_info)
     websocket_api.async_register_command(hass, ws_wlan_list)
+    websocket_api.async_register_command(hass, ws_wlan_environment)
     websocket_api.async_register_command(hass, ws_wlan_switch)
     websocket_api.async_register_command(hass, ws_wlan_secret)
     websocket_api.async_register_command(hass, ws_wlan_password)

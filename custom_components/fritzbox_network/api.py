@@ -71,6 +71,7 @@ from .models import (
     parse_rights,
     port_rule_key,
 )
+from .wifi_environment import parse_environment
 from .wifi_qr import security_of, wifi_qr_png
 
 _LOGGER = logging.getLogger(__name__)
@@ -1532,6 +1533,48 @@ class FritzNetworkClient:
                     standard=info.get("NewStandard") or None,
                 )
         return networks
+
+    def get_wifi_environment(self, language: str) -> dict[str, Any]:
+        """The channels and the foreign networks as the box sees them; only read, on demand.
+
+        ``supported`` is False where the box has no such page: then only the channel of each
+        network is told. The names of the foreign networks go to the caller and nowhere else.
+        """
+        with self._lock:
+            try:
+                page = self._web_data(
+                    page="chan",
+                    xhrId="environment",
+                    requestCount="0",
+                    useajax="1",
+                    lang=language,
+                )
+            except ValueError:  # a box without the page answers with something that is no JSON
+                page = None
+            environment = parse_environment(page)
+            services = self._find_wifi_services()
+            if environment is None:
+                bands = [{"key": key} for key in sorted(services) if key != "guest"]
+            else:
+                bands = environment["bands"]
+            for band in bands:
+                band["channel"], band["auto"] = self._channel_of(services.get(band["key"]))
+        return {
+            "supported": environment is not None,
+            "ready": environment is None or environment["ready"],
+            "bands": bands,
+        }
+
+    def _channel_of(self, service: str | None) -> tuple[int | None, bool | None]:
+        """The channel of a network and whether the box picks it itself; None where not told."""
+        if service is None:
+            return None, None
+        try:
+            info = self._connection.call_action(service, "GetChannelInfo")
+        except (FritzConnectionException, KeyError):
+            return None, None
+        auto = info.get("NewX_AVM-DE_AutoChannelEnabled")
+        return info.get("NewChannel"), None if auto is None else bool(auto)
 
     def set_wifi_enabled(self, key: str, enabled: bool) -> None:
         """Switch the Wi-Fi network of a band on or off."""

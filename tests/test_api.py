@@ -1,6 +1,8 @@
 """The client against a mocked fritzconnection."""
 
 import contextlib
+import json
+from pathlib import Path
 import threading
 import time
 from unittest.mock import MagicMock, patch
@@ -1338,3 +1340,96 @@ def test_other_wifi_errors_and_those_of_the_main_box_are_raised(action, optional
 
     with pytest.raises(type(error)):
         client.get_wifi_networks()
+
+
+def _environment_client() -> FritzNetworkClient:
+    """A box with a guest network and two bands whose channel it tells."""
+    client = _wifi_client(
+        {
+            "WLANConfiguration1": ("normal", "5000"),
+            "WLANConfiguration2": ("normal", "2400"),
+            "WLANConfiguration3": ("guest", "2400"),
+        }
+    )
+    base = client._fc.call_action.side_effect
+    channels = {"WLANConfiguration1": (36, False), "WLANConfiguration2": (11, True)}
+
+    def call(service, action, **args):
+        if action == "GetChannelInfo":
+            channel, auto = channels[service]
+            return {"NewChannel": channel, "NewX_AVM-DE_AutoChannelEnabled": auto}
+        return base(service, action, **args)
+
+    client._fc.call_action.side_effect = call
+    return client
+
+
+def _environment_page() -> dict:
+    return json.loads((Path(__file__).parent / "fixtures" / "wifi_environment.json").read_text())
+
+
+def test_the_wifi_environment_is_asked_of_the_page_and_gets_the_channel_of_each_band():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value=_environment_page())
+
+    result = client.get_wifi_environment("de")
+
+    client._web_data.assert_called_once_with(
+        page="chan", xhrId="environment", requestCount="0", useajax="1", lang="de"
+    )
+    assert result["supported"] is True and result["ready"] is True
+    assert {b["key"]: (b["channel"], b["auto"]) for b in result["bands"]} == {
+        "2_4ghz": (11, True),
+        "5ghz": (36, False),
+    }
+    assert all("networks" in band for band in result["bands"])
+
+
+@pytest.mark.parametrize("page", [ValueError("no JSON"), {"data": {}}])
+def test_without_an_environment_the_channels_are_still_told(page):
+    client = _environment_client()
+    client._web_data = MagicMock(
+        side_effect=page if isinstance(page, Exception) else None, return_value=page
+    )
+
+    assert client.get_wifi_environment("en") == {
+        "supported": False,
+        "ready": True,
+        "bands": [
+            {"key": "2_4ghz", "channel": 11, "auto": True},
+            {"key": "5ghz", "channel": 36, "auto": False},
+        ],
+    }
+
+
+def test_a_running_search_is_passed_on_as_not_ready():
+    client = _environment_client()
+    client._web_data = MagicMock(return_value={"data": {"scanstate": "1"}})
+
+    assert client.get_wifi_environment("en") == {"supported": True, "ready": False, "bands": []}
+
+
+def test_a_band_whose_channel_cannot_be_read_does_not_fail_the_environment():
+    client = _environment_client()
+    base = client._fc.call_action.side_effect
+
+    def call(service, action, **args):
+        if action == "GetChannelInfo" and service == "WLANConfiguration1":
+            raise FritzActionError("refused")
+        return base(service, action, **args)
+
+    client._fc.call_action.side_effect = call
+    client._web_data = MagicMock(return_value=_environment_page())
+
+    bands = {b["key"]: b for b in client.get_wifi_environment("en")["bands"]}
+
+    assert (bands["5ghz"]["channel"], bands["5ghz"]["auto"]) == (None, None)
+    assert bands["2_4ghz"]["channel"] == 11
+
+
+def test_a_refused_login_is_no_box_without_an_environment():
+    client = _environment_client()
+    client._web_data = MagicMock(side_effect=PermissionError("refused"))
+
+    with pytest.raises(PermissionError):
+        client.get_wifi_environment("en")
