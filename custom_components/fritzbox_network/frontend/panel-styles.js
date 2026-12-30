@@ -1400,7 +1400,7 @@ export const PANEL_CSS = `
   @container app (max-width: 760px) { .devtable:not(.custom) .wide { display: none; } }
   @container app (max-width: 520px) { .devtable:not(.custom) .hist, .devtable:not(.custom) .chips2 { display: none; }
     .devtable:not(.custom) .chips1:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-    .devtable:not(.custom) .chips1 .chip { white-space: normal; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
+    .devtable:not(.custom):not(.dense) .chips1 .chip { white-space: normal; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
     .devtable:not(.custom) { table-layout: fixed; } .devtable:not(.custom) th:nth-child(4), .devtable:not(.custom) td.num { width: 134px; } .devtable td { padding-left: 8px; padding-right: 8px; } .devtable:not(.custom) td:first-child { overflow: hidden; } .devtable .who2 { min-width: 0; } .devtable .who { min-width: 0; } .devtable .who small { white-space: normal; overflow-wrap: anywhere; } .devtable td.num { white-space: nowrap; font-size: 12px; } }
 
   /* chosen columns all stay: nothing wraps, the table scrolls sideways when it must; only the line under the name may wrap */

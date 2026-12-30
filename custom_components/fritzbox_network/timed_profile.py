@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 import logging
 from typing import Any
@@ -34,7 +34,8 @@ class TimedProfile:
     """A device with the profile ``temporary`` until a time, ``previous`` again after it.
 
     ``replaced`` are the temporary profiles sent before ``temporary``, kept while the box has not
-    confirmed a change: the device may have any of them.
+    confirmed a change by listing it: the device may have any of them. ``previous_name`` names
+    ``previous`` after a restart if the box does not have it any more.
     """
 
     mac: str
@@ -42,6 +43,7 @@ class TimedProfile:
     previous: str
     until: datetime
     replaced: tuple[str, ...] = ()
+    previous_name: str = field(default="", compare=False)
 
 
 def _as_dict(item: TimedProfile) -> dict[str, Any]:
@@ -50,6 +52,8 @@ def _as_dict(item: TimedProfile) -> dict[str, Any]:
         data["replaced"] = list(item.replaced)
     else:
         del data["replaced"]
+    if not item.previous_name:
+        del data["previous_name"]
     return data
 
 
@@ -72,7 +76,9 @@ def _from_dict(item: Any) -> TimedProfile | None:
     elif not isinstance(replaced, list):
         replaced = []
     replaced = tuple(value for value in replaced if isinstance(value, str))
-    return TimedProfile(mac, temporary, previous, until, replaced)
+    name = item.get("previous_name")
+    name = name if isinstance(name, str) else ""
+    return TimedProfile(mac, temporary, previous, until, replaced, name)
 
 
 class ProfileTimes:
@@ -276,7 +282,8 @@ def _async_create_stuck_issue(
     Kept over restarts: no integration is left running that would raise it again.
     """
     name = block_name(hass, entry_id, item.mac)
-    if previous := profile_names(dict(known)).get(item.previous):
+    known = {item.previous: item.previous_name, **known}
+    if previous := profile_names(known).get(item.previous):
         name = f"{name} ({previous})"
     ir.async_create_issue(
         hass,
@@ -352,11 +359,17 @@ def async_update_profile_overdue_issue(
 
 @callback
 def async_create_gone_issue(
-    hass: HomeAssistant, entry_id: str, mac: str, name: str, profile: str
+    hass: HomeAssistant,
+    entry_id: str,
+    mac: str,
+    name: str,
+    profile: str,
+    had: tuple[str, ...],
 ) -> None:
     """A repair for a time given up because the previous profile was deleted in the box.
 
-    Kept over restarts: nothing is stored that would raise it again.
+    Kept over restarts: nothing is stored that would raise it again. ``had`` are the profiles the
+    device may have had then; any other one was chosen since.
     """
     ir.async_create_issue(
         hass,
@@ -367,7 +380,29 @@ def async_create_gone_issue(
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_GONE,
         translation_placeholders={"name": name, "profile": profile},
+        data={"mac": mac, "had": ",".join(had)},
     )
+
+
+@callback
+def async_delete_chosen_gone_issues(
+    hass: HomeAssistant,
+    entry_id: str,
+    hosts: Mapping[str, Host],
+    settled: Callable[[str], bool],
+) -> None:
+    """Take away the repairs about a gone previous profile of devices that got another one in the
+    box meanwhile. ``settled`` says whether the list can be trusted for a device."""
+    prefix = f"{ISSUE_GONE}_{entry_id}_"
+    for (domain, issue_id), issue in list(ir.async_get(hass).issues.items()):
+        if domain != DOMAIN or not issue_id.startswith(prefix) or not issue.data:
+            continue
+        mac = str(issue.data.get("mac"))
+        host = hosts.get(mac)
+        if host is None or host.guest or not host.filter_profile or not settled(mac):
+            continue
+        if host.filter_profile not in str(issue.data.get("had")).split(","):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @callback

@@ -39,7 +39,8 @@ export function networkHints(data, t, now = Date.now(), timeZone) {
       level: pending ? "warn" : "info",
       key: pending ? "profileElsewherePending" : "profileElsewhere",
       values: { name: time.name, profile: time.profile, previous: time.previous, when: untilLabel(time.until, now, t, timeZone) },
-      keep: data.can_write ? time.mac : null,
+      // writes nothing to the box, so it needs no right
+      keep: time.mac,
     });
   }
   const firmware = data?.firmware;

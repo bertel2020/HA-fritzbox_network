@@ -729,7 +729,7 @@
     },
     "timed_profile_overdue": {
       "title": "Ein vorheriges Zugangsprofil konnte nicht gesetzt werden",
-      "description": "Die Zeit eines Zugangsprofils auf Zeit ist abgelaufen, aber das vorherige Profil ist noch nicht gesetzt: {names}. Die Integration versucht es nach jeder Abfrage erneut. Prüfe, ob die Box erreichbar ist und das Gerät gelistet wird und nicht im Gastnetz ist, oder stelle das Profil in der FRITZ!Box ein."
+      "description": "Die Zeit eines Zugangsprofils auf Zeit ist abgelaufen, aber das vorherige Profil ist noch nicht gesetzt: {names}. Die Integration versucht es nach jeder gelungenen Abfrage erneut. Prüfe, ob die Box erreichbar ist und das Gerät gelistet wird und nicht im Gastnetz ist, oder stelle das Profil in der FRITZ!Box ein."
     },
     "timed_profile_gone": {
       "title": "Ein vorheriges Zugangsprofil gibt es nicht mehr",

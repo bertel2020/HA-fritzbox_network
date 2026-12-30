@@ -27,7 +27,7 @@ import {
 } from "./shared.js";
 import { fill, fillCount, panelTexts } from "./texts.js";
 import { blockEnd, untilLabel } from "./panel-block.js";
-import { profileClockHtml, profileDialogHtml, profileResultHtml } from "./panel-profile-time.js";
+import { profileDialogHtml, wireProfileDialog } from "./panel-profile-time.js";
 import { defaultColumns, dropIndex, moveColumn, readColumns, renderColumnMenu, toggleColumn } from "./panel-columns.js";
 import { PANEL_CSS } from "./panel-styles.js";
 import { ic } from "./icons.js";
@@ -4683,34 +4683,17 @@ class FritzboxNetworkPanel extends HTMLElement {
     const t = this._t;
     const timeZone = this._hass?.config?.time_zone;
     const now = this._now();
-    let choice = "1h";
-    let clock = untilLabel(now + 3600000, now + 3600000, t, timeZone);
+    const pick = { choice: "1h", clock: untilLabel(now + 3600000, now + 3600000, t, timeZone) };
+    let stop = () => {};
     return openFormDialog(this.shadowRoot, t, {
       title: t.profileTime.title,
-      html: profileDialogHtml(client, this._state.data, t, now, timeZone, choice, clock),
+      html: profileDialogHtml(client, this._state.data, t, now, timeZone, pick.choice, pick.clock),
       ok: t.profileTime.ok,
       focus: "#pt-profile",
-      onOpen: (dialog) => {
-        const box = dialog.querySelector(".ptbox");
-        const slot = (name) => box.querySelector(`[data-slot="${name}"]`);
-        const result = () => (slot("result").innerHTML = profileResultHtml(client, t, this._now(), timeZone, choice, clock));
-        box.onclick = (event) => {
-          const picked = event.target.closest("[data-choice]");
-          if (!picked) return;
-          choice = picked.dataset.choice;
-          for (const b of box.querySelectorAll("[data-choice]")) b.setAttribute("aria-checked", String(b === picked));
-          slot("clock").innerHTML = profileClockHtml(t, choice, clock);
-          result();
-        };
-        box.oninput = (event) => {
-          if (event.target.id !== "pt-clock") return;
-          clock = event.target.value;
-          result();
-        };
-      },
-      validate: () => (choice === "clock" && !clock ? t.timed.clockMissing : ""),
-      read: (dialog) => ({ profile: dialog.querySelector("#pt-profile").value, choice, clock }),
-    });
+      onOpen: (dialog) => (stop = wireProfileDialog(dialog, client, t, timeZone, pick, () => this._now())),
+      validate: () => (pick.choice === "clock" && !pick.clock ? t.timed.clockMissing : ""),
+      read: (dialog) => ({ profile: dialog.querySelector("#pt-profile").value, ...pick }),
+    }).finally(() => stop());
   }
 
   /** The action that gives a device a profile until a time. */
