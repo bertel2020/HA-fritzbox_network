@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 - **Firmware-Update der Netzwerkgeräte**
   - Meldet die Box ein Update für ein Gerät, zeigt dessen Seite „Firmware-Update verfügbar“.
   - Der neue Filter „Firmware-Update“ listet alle diese Geräte.
+- **WLAN: Funkkanal und Umgebung**
+  - Neue Karte auf der WLAN-Seite, je Band eine Zeile mit Kanal, automatisch oder fest, Breite, Störung und der Zahl der überlappenden Netze („mindestens“, weil die Box die Breite fremder Netze nicht nennt).
+  - Aufgeklappt: Kanaldiagramm mit dem Zeitpunkt der letzten Suche der Box, die Netze in der Umgebung, die Auslastung der letzten 10 Minuten und der Weg zur Oberfläche der FRITZ!Box.
+  - Die Karte zeigt nur an: Sie ändert nichts und startet keine neue Suche.
+  - Meldet der Funk-Check ein ausgelastetes Funkmodul der Box, führt „Kanal ansehen“ zum Band. Auch die Suche des Panels findet die Karte.
 
 ### Behoben
 

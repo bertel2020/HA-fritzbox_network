@@ -14,6 +14,11 @@ All notable changes to this integration are recorded here.
 - **Firmware updates of network devices**
   - When the box reports an update for a device, its page shows "Firmware update available".
   - The new filter "Firmware update" lists all these devices.
+- **Wi-Fi: radio channel and environment**
+  - New card on the Wi-Fi page, one row per band with channel, automatic or fixed, width, interference and the number of overlapping networks ("at least", because the box does not tell the width of foreign networks).
+  - Opened: a channel chart with the time of the box's last search, the networks nearby, the load of the last 10 minutes and the way to the web interface of the FRITZ!Box.
+  - The card only shows: it changes nothing and starts no new search.
+  - When the Wi-Fi check reports a busy radio of the box, "View channel" leads to its band. The panel search finds the card too.
 
 ### Fixed
 
