@@ -748,6 +748,13 @@ def test_get_button_lock(value, locked):
     assert client.get_button_lock() is locked
 
 
+@pytest.mark.parametrize("answer", [None, []])
+def test_get_button_lock_of_an_odd_answer(answer):
+    client = _client()
+    client._web_rest = lambda method, path, body=None: Mock(json=lambda: answer)
+    assert client.get_button_lock() is None
+
+
 def test_set_button_lock_writes_only_the_lock():
     client, writes = _lock_client()
     assert client.set_button_lock(True) is True

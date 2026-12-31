@@ -12,6 +12,8 @@ export const RESTART_GIVE_UP_MS = 600000;
 export const RESTART_POLL_MS = 5000;
 /** How often the panel asks whether WPS still runs. */
 export const WPS_POLL_MS = 3000;
+/** How long the box keeps WPS open. */
+export const WPS_MS = 120000;
 
 /** A span of milliseconds as "3:18". */
 export function minSec(ms) {
@@ -146,9 +148,6 @@ function restartBlock(restart, ctx) {
 }
 
 /** The LED display with its brightness; nothing for a box that has no such setting. */
-// how long the box keeps WPS open
-const WPS_MS = 120000;
-
 function ledRows(info, locked, ctx) {
   const l = ctx.t.boxPage.led;
   const led = info.led;

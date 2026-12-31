@@ -1043,7 +1043,7 @@ const en = {
     led: { name: "LED display", sub: "The lights on the FRITZ!Box", brightness: "Brightness" },
     actionsTitle: "Actions",
     controlsTitle: "Buttons and LEDs",
-    lock: { name: "Button lock", sub: "The buttons on the box do not react." },
+    lock: { name: "Button lock", sub: "Locks the buttons on the box." },
     wps: {
       name: "Connect a device by WPS",
       sub: "For two minutes a device can join without the password.",
@@ -3323,7 +3323,7 @@ const de = {
     led: { name: "LED-Anzeige", sub: "Die Lampen an der FRITZ!Box", brightness: "Helligkeit" },
     actionsTitle: "Aktionen",
     controlsTitle: "Tasten und LEDs",
-    lock: { name: "Tastensperre", sub: "Die Tasten an der Box reagieren nicht." },
+    lock: { name: "Tastensperre", sub: "Sperrt die Tasten an der Box." },
     wps: {
       name: "Gerät per WPS verbinden",
       sub: "Zwei Minuten lang kann ein Gerät ohne Passwort beitreten.",

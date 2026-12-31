@@ -66,7 +66,7 @@ import { deviceEntities, offRows, usesOf } from "./panel-entities.js";
 import { closeDialogs, openDialog, openFormDialog, openPasswordDialog, showToast } from "./panel-dialogs.js";
 import { sinceText } from "./panel-phone.js";
 import { WS_PARTS, localStore, readTimers } from "./phone-model.js";
-import { RESTART_POLL_MS, WPS_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
+import { RESTART_POLL_MS, WPS_MS, WPS_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
 import { isLastNetwork, passwordRules, qrContent, randomPassword, bandNumber, renderWlan } from "./panel-wlan.js";
 import { bannerHidden, hasCore, hideBanner, renderBanner, renderMigrate } from "./panel-migrate.js";
 
@@ -3515,8 +3515,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     this._update();
     if (state.box !== "failed") this._loadBoxHistory();
-    if (state.box?.wps?.state === "active") this._pollWps();
-    else state.wpsSince = null;
+    const active = state.box?.wps?.state === "active";
+    // a start longer ago than WPS stays open belongs to an earlier run
+    if (!active || Date.now() - state.wpsSince > WPS_MS) state.wpsSince = null;
+    if (active) this._pollWps();
   }
 
   /** The course of load, temperature and RAM of the span chosen: the day from the box, week and month recorded. */
@@ -3581,7 +3583,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     // the question was about the box chosen then
     if (!ok || entryId !== this._entryId) return;
     const since = Date.now();
-    if (!(await this._writeBox("_wpsBusy", "box/wps", { action: "start" }, "box-wps"))) return;
+    if (!(await this._writeBox("_wpsBusy", "box/wps", { action: "start" }, "box-wps"))) {
+      // the box may have started it all the same, and that must not stay unseen
+      if (entryId === this._entryId) await this._followWps();
+      return;
+    }
     this._state.wpsSince = since;
     this._update();
     this._pollWps();

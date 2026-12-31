@@ -1296,7 +1296,8 @@ class FritzNetworkClient:
     def get_button_lock(self) -> bool | None:
         """Whether the buttons of the box are locked; None where it does not say."""
         with self._lock:
-            value = self._web_rest("GET", BOX_PATH).json().get(BUTTON_LOCK_FIELD)
+            answer = self._web_rest("GET", BOX_PATH).json()
+        value = answer.get(BUTTON_LOCK_FIELD) if isinstance(answer, dict) else None
         return value == "1" if value in ("0", "1") else None
 
     def set_button_lock(self, locked: bool) -> bool:

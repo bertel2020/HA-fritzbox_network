@@ -823,6 +823,22 @@ test("the button lock is written and shown as the box answers; a refusal is told
   assert.ok(!p._lockBusy);
 });
 
+test("a start whose answer got lost is asked about: the box may have opened all the same", async (context) => {
+  const { p } = boxPanel({ "box/wps": (msg) => { if (msg.action === "start") throw new Error("late"); return { wps: { state: "active" } }; } }, { wps: { state: "off" } });
+  context.after(() => clearTimeout(p._wpsTimer));
+  p._ask = async () => true;
+  await p._startWps();
+  assert.equal(p._state.box.wps.state, "active");
+});
+
+test("a start time older than the two minutes does not count for a later run", async (context) => {
+  const { p } = boxPanel({ "box/info": { wps: { state: "active" } }, "box/history": {} }, null);
+  context.after(() => clearTimeout(p._wpsTimer));
+  p._state.wpsSince = Date.now() - 121000;
+  await p._loadBox();
+  assert.equal(p._state.wpsSince, null);
+});
+
 test("another box starts without the capture device and the busy marks of the old one", async () => {
   const { p, calls } = makePanel({ "capture/start": { interfaces: [] } }, "capture");
   p._subscribe = async () => false;
