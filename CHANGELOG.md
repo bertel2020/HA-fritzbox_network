@@ -8,8 +8,14 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - **LED-Anzeige der FRITZ!Box**
   - Schalter „LED-Anzeige“ und Regler „LED-Helligkeit“ (Stufe 1 bis 3, also 20, 50 und 100 %) am Gerät der Box, zum Beispiel um die LEDs nachts auszuschalten ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)). Beide sind standardmäßig aus.
-  - Im Panel stehen beide auf der Seite Box in der Karte „Aktionen“.
+  - Im Panel stehen beide auf der Seite Box in der Karte „Tasten und LEDs“.
   - Sie brauchen das Recht „FRITZ!Box Einstellungen“ und laufen über die nicht dokumentierte Weboberfläche der Box. Geprüft an einer FRITZ!Box 7590 AX.
+- **WPS und Tastensperre**
+  - Button „WPS starten“ am Gerät der Box: Zwei Minuten lang kann ein Gerät ohne Passwort ins WLAN.
+  - Schalter „Tastensperre“: Die Tasten an der Box reagieren nicht.
+  - Beide sind standardmäßig aus und brauchen das Recht „FRITZ!Box Einstellungen“.
+  - Im Panel fragt WPS vor dem Start, zeigt, solange es läuft, und lässt sich abbrechen; die Tastensperre steht in der Karte „Tasten und LEDs“.
+  - Geprüft an einer FRITZ!Box 7590 AX.
 
 ### UI-Kosmetik
 

@@ -8,8 +8,14 @@ All notable changes to this integration are recorded here.
 
 - **LED display of the FRITZ!Box**
   - A switch "LED display" and a number "LED brightness" (step 1 to 3, that is 20, 50 and 100 %) on the box device, for example to switch the LEDs off at night ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)). Both are off by default.
-  - In the panel both are on the Box page, in the "Actions" card.
+  - In the panel both are on the Box page, in the "Buttons and LEDs" card.
   - They need the right "FRITZ!Box settings" and use the undocumented web interface of the box. Tried on a FRITZ!Box 7590 AX.
+- **WPS and button lock**
+  - Button “Start WPS” on the box device: for two minutes a device can join the Wi-Fi without the password.
+  - Switch “Button lock”: the buttons on the box do not react.
+  - Both are off by default and need the right “FRITZ!Box settings”.
+  - In the panel, WPS asks before it starts, shows while it runs and can be cancelled; the button lock is in the card “Buttons and LEDs”.
+  - Checked on a FRITZ!Box 7590 AX.
 
 ### UI polish
 
