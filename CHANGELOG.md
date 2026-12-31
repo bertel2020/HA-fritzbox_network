@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Behoben
+
+- **LED-Anzeige an Boxen ohne Dimmer**
+  - Boxen, deren LEDs sich nicht dimmen lassen (etwa die FRITZ!Box 6670 Cable), bekommen jetzt den Schalter **LED-Anzeige** ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)).
+
 ## 1.34.1 – 2026-12-31
 
 ### Neu

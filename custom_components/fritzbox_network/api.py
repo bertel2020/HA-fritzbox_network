@@ -301,18 +301,22 @@ def parse_wps(answer: Any) -> dict[str, str] | None:
 
 
 def parse_led(page: Any) -> dict[str, Any] | None:
-    """The LED display from the page ``led``; None where the box has none or says it otherwise."""
+    """The LED display from the page ``led``; None where the box has none or says it otherwise.
+
+    A box that cannot dim may send no brightness step; it is None then.
+    """
     data = page.get("data") if isinstance(page, dict) else None
     settings = data.get("ledSettings") if isinstance(data, dict) else None
     if not isinstance(settings, dict):
         return None
     display, step = str(settings.get("ledDisplay")), str(settings.get("dimValue"))
-    if display not in (LED_ON, LED_OFF) or step not in LED_STEPS:
+    can_dim = str(settings.get("canDim")) == "1"
+    if display not in (LED_ON, LED_OFF) or (can_dim and step not in LED_STEPS):
         return None
     return {
         "on": display == LED_ON,
-        "step": int(step),
-        "can_dim": str(settings.get("canDim")) == "1",
+        "step": int(step) if step in LED_STEPS else None,
+        "can_dim": can_dim,
     }
 
 
@@ -1296,18 +1300,21 @@ class FritzNetworkClient:
     def set_led(self, on: bool | None = None, step: int | None = None) -> dict[str, Any]:
         """Set the LED display, the brightness or both, and return what the box then says.
 
-        The page takes both values together, so what is not given is sent as it is.
+        The page takes both values together, so what is not given is sent as it is. A box that
+        sends no step takes the display alone.
         """
         with self._lock:
             now = parse_led(self._web_data(page="led"))
             if now is None:
                 raise ValueError("this box offers no setting of its LED display")
+            if step is not None and not now["can_dim"]:
+                raise ValueError("this box cannot dim its LEDs")
             lit = now["on"] if on is None else on
             wanted = now["step"] if step is None else step
             answer = self._web_data(
                 page="led",
                 ledDisplay=LED_ON if lit else LED_OFF,
-                dimValue=str(wanted),
+                **({} if wanted is None else {"dimValue": str(wanted)}),
                 apply="",
             )
             # the answer of a write may carry a new session

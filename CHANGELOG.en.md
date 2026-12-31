@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### Fixed
+
+- **LED display on boxes without a dimmer**
+  - Boxes whose LEDs cannot be dimmed (such as the FRITZ!Box 6670 Cable) now get the **LED display** switch ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)).
+
 ## 1.34.1 – 2026-12-31
 
 ### New

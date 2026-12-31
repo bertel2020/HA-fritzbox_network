@@ -59,3 +59,44 @@ async def test_the_diagnostics_have_the_web_interface(hass, fake_client, entry):
     assert web["led"]["last"] == {"page": "led", "understood": False}
     assert set(web) == {"led", "button_lock", "wps", "utilization"}
     assert web["button_lock"]["state"] in ("supported", "not offered", "not read")
+
+
+def _led_client(*settings):
+    """A client whose box answers the page ``led`` with these settings, one per request."""
+    client = _client()
+    answers = [{"pid": "led", "data": {"ledSettings": s}} for s in settings]
+    sent = []
+
+    def _data(**fields):
+        sent.append(fields)
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+    client._web_data = _data
+    return client, sent
+
+
+# as a FRITZ!Box 6670 Cable answers (issue #24): no brightness, so no step either
+NO_DIMMER = {"ledDisplay": "0", "canDim": "0", "hasEnv": "0"}
+
+
+def test_a_box_that_cannot_dim_has_the_switch_without_a_step():
+    client, _ = _led_client(NO_DIMMER)
+    assert client.get_led() == {"on": True, "step": None, "can_dim": False}
+
+
+def test_a_box_that_can_dim_still_needs_the_step():
+    client, _ = _led_client({"ledDisplay": "0", "canDim": "1"})
+    assert client.get_led() is None
+
+
+def test_switching_without_a_dimmer_sends_no_step():
+    client, sent = _led_client(NO_DIMMER, {}, {**NO_DIMMER, "ledDisplay": "2"})
+    assert client.set_led(on=False) == {"on": False, "step": None, "can_dim": False}
+    assert sent[1] == {"page": "led", "ledDisplay": "2", "apply": ""}
+
+
+def test_a_step_for_a_box_without_a_dimmer_is_refused():
+    client, sent = _led_client(NO_DIMMER)
+    with pytest.raises(ValueError):
+        client.set_led(step=2)
+    assert len(sent) == 1
