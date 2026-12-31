@@ -115,3 +115,29 @@ async def test_a_refused_write_is_an_error(hass, fake_client, entry):
     with pytest.raises(HomeAssistantError):
         await _turn(hass, entity_id, "turn_off")
     assert hass.states.get(entity_id).state == "on"
+
+
+async def test_the_brightness_is_one_of_three_steps(hass, fake_client, entry):
+    fake_client.led = _box_led()
+    _enable(hass, entry, "number", NUMBER_UID)
+    await _setup(hass, entry)
+    entity_id = _entity_id(hass, "number", NUMBER_UID)
+
+    state = hass.states.get(entity_id)
+    assert state.state == "3"
+    limits = [state.attributes[key] for key in ("min", "max", "step")]
+    assert limits == [1, 3, 1]
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": 1}, blocking=True
+    )
+    assert hass.states.get(entity_id).state == "1"
+    assert ("led", None, 1) in fake_client.calls
+
+
+async def test_a_box_that_cannot_dim_has_no_brightness(hass, fake_client, entry):
+    fake_client.led = _box_led(can_dim=False)
+    await _setup(hass, entry)
+
+    assert _entity_id(hass, "switch", SWITCH_UID) is not None
+    assert _entity_id(hass, "number", NUMBER_UID) is None

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import UnitOfInformation, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EntityCategory, UnitOfInformation, UnitOfTime
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .capture import RING_MAX_MB, RING_MAX_MINUTES, RING_MIN_MINUTES
-from .const import KEY_RING_MINUTES, KEY_RING_SIZE
-from .coordinator import FritzNetworkConfigEntry
+from .const import DOMAIN, KEY_LED_BRIGHTNESS, KEY_RING_MINUTES, KEY_RING_SIZE
+from .coordinator import FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import FritzNetworkRingEntity, async_ring_sources, ring_refusal
 from .repeater import RepeaterCoordinator
 
@@ -21,6 +23,7 @@ async def async_setup_entry(
     entry: FritzNetworkConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    _async_setup_led(entry, async_add_entities)
     for key, entity in (
         (KEY_RING_MINUTES, FritzNetworkRingMinutes),
         (KEY_RING_SIZE, FritzNetworkRingSize),
@@ -28,6 +31,59 @@ async def async_setup_entry(
         async_add_entities(
             entity(hass, entry, source) for source in async_ring_sources(hass, entry, "number", key)
         )
+
+
+@callback
+def _async_setup_led(
+    entry: FritzNetworkConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """The brightness of the LEDs, once the box has told that it can dim them."""
+    coordinator = entry.runtime_data
+    if not coordinator.can_write:
+        return
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and coordinator.led is not None and coordinator.led["can_dim"]:
+            added = True
+            async_add_entities([FritzNetworkLedBrightness(coordinator)])
+
+    _add()
+    entry.async_on_unload(coordinator.async_add_listener(_add))
+
+
+class FritzNetworkLedBrightness(CoordinatorEntity[FritzNetworkCoordinator], NumberEntity):
+    """The brightness step of the LEDs: 1, 2 and 3 are 20, 50 and 100 % on the box."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = KEY_LED_BRIGHTNESS
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 1
+    _attr_native_max_value = 3
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: FritzNetworkCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.serial}_{KEY_LED_BRIGHTNESS}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.serial)})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.async_want_led())
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.led is not None
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.led["step"] if self.coordinator.led else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.async_set_led(step=int(value))
 
 
 class _RingNumber(FritzNetworkRingEntity, NumberEntity):
