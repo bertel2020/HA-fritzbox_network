@@ -86,7 +86,11 @@ export function lookVars(look, dark) {
 /** Puts a look on an element; the properties of the element win over the defaults of the style sheet. */
 export function applyLook(el, look, haDark, systemDark = false) {
   const dark = isDark(look.mode, haDark, systemDark);
-  for (const [name, value] of lookVars(look, dark)) el.style.setProperty(name, value);
+  // the page has the ground of Home Assistant's theme, unless light or dark is chosen against it
+  const asHa = haDark === undefined || dark === haDark;
+  for (const [name, value] of lookVars(look, dark)) {
+    el.style.setProperty(name, name === "--bg" && asHa ? `var(--primary-background-color, ${value})` : value);
+  }
   el.style.colorScheme = dark ? "dark" : "light";
   return dark;
 }

@@ -26,6 +26,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ### UI-Kosmetik
 
+- **Seitenhintergrund**
+  - Das Panel übernimmt den Hintergrund des Home-Assistant-Themes, außer Hell oder Dunkel ist abweichend von Home Assistant gewählt.
 - **Heller Modus**
   - Hintergrund und Rahmen sind in allen drei Farbwelten etwas dunkler, damit sich die weißen Karten abheben.
 

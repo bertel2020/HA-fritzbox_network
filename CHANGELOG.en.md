@@ -26,6 +26,8 @@ All notable changes to this integration are recorded here.
 
 ### UI polish
 
+- **Page background**
+  - The panel takes the background of the Home Assistant theme, unless light or dark is chosen differently from Home Assistant.
 - **Light mode**
   - Background and borders are a little darker in all three colour themes, so that the white cards stand out.
 

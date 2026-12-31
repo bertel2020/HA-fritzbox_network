@@ -61,3 +61,18 @@ test("the page lists the three themes, modes and sizes in both languages", () =>
     assert.match(html, /data-value="forest"[^>]*>|aria-checked="true" data-look="theme" data-value="forest"/);
   }
 });
+
+test("the page takes the ground of Home Assistant as long as both are light or both dark", () => {
+  const bg = (mode, haDark) => {
+    const set = {};
+    const el = { style: { setProperty: (name, value) => { set[name] = value; } } };
+    theme.applyLook(el, { theme: "ocean", mode, size: "m" }, haDark);
+    return set["--bg"];
+  };
+  assert.equal(bg("ha", false), "var(--primary-background-color, #ebeef3)");
+  assert.equal(bg("ha", true), "var(--primary-background-color, #0f1216)");
+  assert.equal(bg("light", false), "var(--primary-background-color, #ebeef3)");
+  // chosen against Home Assistant: its ground would be the wrong one
+  assert.equal(bg("dark", false), "#0f1216");
+  assert.equal(bg("light", true), "#ebeef3");
+});
