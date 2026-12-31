@@ -827,7 +827,7 @@
     },
     "timed_guest_stuck": {
       "title": "Das Gast-WLAN ist vielleicht noch an",
-      "description": "Das Gast-WLAN war auf Zeit eingeschaltet und konnte beim Entfernen der Integration nicht ausgeschaltet werden. Schalte es in der FRITZ!Box aus; danach kannst du den Hinweis ignorieren."
+      "description": "Das Gast-WLAN war auf Zeit eingeschaltet und konnte beim Deaktivieren oder Entfernen der Integration nicht ausgeschaltet werden. Schalte es in der FRITZ!Box aus; danach kannst du den Hinweis ignorieren."
     }
   },
   "services": {

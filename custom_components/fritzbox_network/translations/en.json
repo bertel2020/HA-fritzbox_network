@@ -827,7 +827,7 @@
     },
     "timed_guest_stuck": {
       "title": "The guest Wi-Fi may still be on",
-      "description": "The guest Wi-Fi was switched on for a while and could not be switched off when the integration was removed. Switch it off in the FRITZ!Box; after that you can ignore this notice."
+      "description": "The guest Wi-Fi was switched on for a while and could not be switched off when the integration was disabled or removed. Switch it off in the FRITZ!Box; after that you can ignore this notice."
     }
   },
   "services": {

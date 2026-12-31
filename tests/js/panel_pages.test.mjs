@@ -394,6 +394,24 @@ test("the chosen while is sent to Home Assistant and the card is read again", as
   assert.equal(calls[1][2].until, "2026-12-31T11:30:00.000Z");
 });
 
+test("a guest access whose time is over is said to be pending, without a button that lengthens it", () => {
+  const html = guestOf({ enabled: true, ssid: "Gast", until: "2026-12-31T09:59:00+00:00" });
+  assert.match(html, /Ausschalten steht aus/);
+  assert.doesNotMatch(html, /data-act="wlan-more"|data-act="wlan-keep"|1 Min/);
+});
+
+test("the Wi-Fi page reads the guest access again once its time is over", async () => {
+  const { p, calls } = boxPanel({ "wlan/list": { ...wlan, guest: { enabled: false, ssid: "Gast", until: null } } }, null);
+  p._now = () => Date.parse("2026-12-31T10:00:00Z");
+  p._state.tab = "wlan";
+  p._state.wlan = { ...wlan, guest: { enabled: true, ssid: "Gast", until: "2026-12-31T09:59:00+00:00" } };
+  p._renderWlan();
+  p._renderWlan();
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(calls.filter((c) => String(c.type ?? c[0] ?? c).includes("wlan/list")).length, 1);
+  assert.equal(p._state.wlan.guest.enabled, false);
+});
+
 test("the Wi-Fi page lists the networks with a switch each and the guest access, escaped", () => {
   const html = wlanPage.renderWlan(wlan, { t, busy: new Set(), secret: null });
   assert.match(html, /role="switch" aria-checked="true" aria-label="WLAN FRITZ-RM, 2.4 GHz" data-act="wlan-switch" data-key="2_4ghz" data-on="0"/);

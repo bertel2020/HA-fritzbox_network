@@ -116,6 +116,7 @@ from .timed_block import (
 )
 from .timed_guest import (
     ISSUE_OVERDUE as ISSUE_GUEST_OVERDUE,
+    ISSUE_STUCK as ISSUE_GUEST_STUCK,
     ISSUE_UNCONNECTED as ISSUE_GUEST_UNCONNECTED,
     TimedGuest,
     async_set_guest_issue,
@@ -229,6 +230,10 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.blocks: TimedBlocks | None = None
         self.timed_guest: TimedGuest | None = None
         self._guest_lock = asyncio.Lock()
+        # as for the blocks: when the box was last told to switch on for a while, and by which poll
+        self._guest_sent: tuple[int, float] = (0, 0.0)
+        # what the last poll read, without what is only shown until the box shows it
+        self._guest_polled: bool | None = None
         self._access_lock = asyncio.Lock()
         # polls are numbered as they start: a list read before a block was sent does not show it.
         # mac -> (the number of the last poll started before the block, monotonic deadline): until
@@ -1002,7 +1007,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             except _FETCH_ERRORS as err:
                 _LOGGER.debug("Access profiles unavailable: %s", err)
         internet = self._fetch_internet()
-        guest = self._fetch_guest_wifi()
+        guest = self._guest_polled = self._fetch_guest_wifi()
         if lean:
             # the VPN, the routes, the firmware, the DHCP range and the fixed addresses wait for the
             # poll that follows; it counts as the first, so everything that is due then is read
@@ -1657,8 +1662,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         """Read the end of a guest access that was switched on for a while and wait for it."""
         self.timed_guest = await TimedGuest.async_load(self.hass, self.config_entry.entry_id)
         self.timed_guest.async_watch(self._async_end_guest, self._async_update_guest_issue)
+        # a reload may come right after switching: the box gets the same time to show it
+        self._note_guest_sent()
         self._async_update_guest_issue()
-        async_set_guest_issue(self.hass, self.config_entry.entry_id, ISSUE_GUEST_UNCONNECTED, False)
+        for key in (ISSUE_GUEST_UNCONNECTED, ISSUE_GUEST_STUCK):
+            async_set_guest_issue(self.hass, self.config_entry.entry_id, key, False)
 
     @property
     def guest_until(self) -> datetime | None:
@@ -1671,49 +1679,108 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         overdue = until is not None and until + OVERDUE_AFTER <= dt_util.utcnow()
         async_set_guest_issue(self.hass, self.config_entry.entry_id, ISSUE_GUEST_OVERDUE, overdue)
 
+    def _note_guest_sent(self) -> None:
+        self._guest_sent = (self._polls_started, time.monotonic() + WAN_OVERRIDE_SECONDS)
+
+    def _guest_confirmed_off(self) -> bool:
+        """Whether a poll since the last switching on, with time for the box, read it off."""
+        poll, deadline = self._guest_sent
+        return (
+            self._guest_polled is False and self._hosts_poll > poll and time.monotonic() >= deadline
+        )
+
     async def async_guest_wifi_until(self, until: datetime) -> bool:
         """Switch the guest Wi-Fi on until a time.
 
         False, with nothing done, where it is on without an end: that must not be switched off.
         """
+        switched = await self._async_shielded(self._async_guest_until(until), "guest_until")
+        if switched:
+            await self.async_request_refresh()
+        return switched
+
+    async def _async_guest_until(self, until: datetime) -> bool:
         async with self._guest_lock:
             if self.data.guest_wifi is None:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="no_guest_wifi"
                 )
             previous = self.guest_until
-            if previous is None and self.data.guest_wifi:
-                return False
+            if previous is None:
+                # read now: it may have been switched on in the box since the last poll
+                on = self.data.guest_wifi
+                if self._guest_override is None:
+                    on = await self.hass.async_add_executor_job(self.client.get_guest_wifi)
+                if on:
+                    return False
             # stored first: an open guest network nobody remembers would never be closed
             await self.timed_guest.async_set(until)
+            self._note_guest_sent()
             try:
                 await self._async_switch_guest_wifi(True)
-            except Exception:
-                # without an earlier end the new one stays: the poll forgets it if the box is off
+            except Exception as err:
                 if previous is not None:
                     await self.timed_guest.async_set(previous)
+                elif isinstance(err, FritzConnectionException):
+                    # the box said no
+                    await self.timed_guest.async_set(None)
+                # else the answer may just be lost: the end stays, a poll forgets it if need be
                 raise
+            finally:
+                # the time for the box counts from when the call is over
+                self._note_guest_sent()
         self.async_update_listeners()
-        await self.async_request_refresh()
         return True
 
     async def _async_end_guest(self) -> None:
         """Switch the guest Wi-Fi off if its time is over; called by the timer and after polls."""
+        if await self._async_shielded(self._async_guest_ended(), "end_guest"):
+            await self.async_request_refresh()
+
+    async def _async_guest_ended(self) -> bool:
         async with self._guest_lock:
             # replaced or gone while this waited
             if not self.timed_guest.over:
-                return
+                return False
             try:
                 await self._async_switch_guest_wifi(False)
-            except ACTION_ERRORS as err:
+            except (HomeAssistantError, *ACTION_ERRORS) as err:
                 _LOGGER.warning(
                     "The guest Wi-Fi could not be switched off at the end of its time: %s", err
                 )
+                return False
+            await self.timed_guest.async_set(None)
+        self._async_update_guest_issue()
+        self.async_update_listeners()
+        return True
+
+    async def _async_forget_guest(self) -> None:
+        async with self._guest_lock:
+            # switched on again while this waited
+            if not self._guest_confirmed_off():
                 return
             await self.timed_guest.async_set(None)
         self._async_update_guest_issue()
         self.async_update_listeners()
-        await self.async_request_refresh()
+
+    async def async_close_guest(self) -> None:
+        """Before the integration stops for longer: nothing would switch it off then."""
+        await self._async_shielded(self._async_close_guest(), "close_guest")
+
+    async def _async_close_guest(self) -> None:
+        async with self._guest_lock:
+            if self.timed_guest is None or self.timed_guest.until is None:
+                return
+            try:
+                await self._async_switch_guest_wifi(False)
+            except (HomeAssistantError, *ACTION_ERRORS) as err:
+                _LOGGER.warning("The guest Wi-Fi could not be switched off: %s", err)
+                async_set_guest_issue(
+                    self.hass, self.config_entry.entry_id, ISSUE_GUEST_STUCK, True
+                )
+                return
+            await self.timed_guest.async_set(None)
+        self._async_update_guest_issue()
 
     @callback
     def _async_look_after_guest(self) -> None:
@@ -1721,16 +1788,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         if self.timed_guest is None or self.guest_until is None:
             return
         self._async_update_guest_issue()
-        if not self.last_update_success:
+        if not self.last_update_success or self._guest_lock.locked():
             return
-        if self.timed_guest.over:
-            self.config_entry.async_create_task(
-                self.hass, self._async_end_guest(), f"{DOMAIN}_end_guest"
-            )
-        elif self.data.guest_wifi is False and not self._guest_lock.locked():
+        if self._guest_confirmed_off():
             # switched off in the box
             self.config_entry.async_create_task(
-                self.hass, self.timed_guest.async_set(None), f"{DOMAIN}_forget_guest"
+                self.hass, self._async_forget_guest(), f"{DOMAIN}_forget_guest"
+            )
+        elif self.timed_guest.over:
+            self.config_entry.async_create_task(
+                self.hass, self._async_end_guest(), f"{DOMAIN}_end_guest"
             )
 
     def _note_block_sent(self, mac: str) -> None:
@@ -2454,12 +2521,16 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
 
     async def async_set_guest_wifi(self, enabled: bool) -> None:
         """Switch the guest Wi-Fi for good: an end it was given no longer counts."""
-        async with self._guest_lock:
-            await self._async_switch_guest_wifi(enabled)
-            if self.timed_guest is not None:
-                await self.timed_guest.async_set(None)
-        self._async_update_guest_issue()
-        self.async_update_listeners()
+
+        async def _switch() -> None:
+            async with self._guest_lock:
+                await self._async_switch_guest_wifi(enabled)
+                if self.timed_guest is not None:
+                    await self.timed_guest.async_set(None)
+            self._async_update_guest_issue()
+            self.async_update_listeners()
+
+        await self._async_shielded(_switch(), "guest_wifi")
         await self.async_request_refresh()
 
     async def _async_switch_guest_wifi(self, enabled: bool) -> None:

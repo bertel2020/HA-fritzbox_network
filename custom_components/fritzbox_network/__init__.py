@@ -497,11 +497,15 @@ async def _async_update_listener(hass: HomeAssistant, entry: FritzNetworkConfigE
 async def async_unload_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and entry.disabled_by:
-        # a disabled integration would never end a timed block or profile; a reload keeps them
+        # a disabled integration would never end a timed block, profile or guest access; a reload
+        # keeps them
         try:
             await entry.runtime_data.async_lift_blocks()
         finally:
-            await entry.runtime_data.async_restore_profiles()
+            try:
+                await entry.runtime_data.async_restore_profiles()
+            finally:
+                await entry.runtime_data.async_close_guest()
     if unloaded:
         # the panel is told: its subscription belongs to the coordinator that goes,
         # whatever the reason (options, reload by hand, reauth, reconfigure)

@@ -131,6 +131,10 @@ function guestTimed(guest, ctx, busy) {
   if (!ctx.canWrite) return "";
   const { t } = ctx;
   const g = t.wlan.guest;
+  if (guest.until && Date.parse(guest.until) <= ctx.now) {
+    // the time is over: nothing here may lengthen it, the switch is enough
+    return `<div class="action"><div>${escapeHtml(g.pending)}<small>${escapeHtml(g.pendingHint)}</small></div></div>`;
+  }
   if (guest.until) {
     const button = (act, label) => `<button type="button" class="btn sm" data-act="${act}" data-k="${act}"${busy ? " disabled" : ""}>${escapeHtml(label)}</button>`;
     return `<div class="action"><div>${escapeHtml(g.timed)}<small>${escapeHtml(fill(g.thenOff, { left: remainingText(guest.until, ctx.now, t) }))}</small></div><div class="ctl">${button("wlan-more", t.timed.more)}${button("wlan-keep", g.keep)}</div></div>`;
@@ -156,7 +160,7 @@ function guestCard(guest, ctx) {
   const security = securityLabel(guest.beacon, g);
   const online = guestOnline(ctx);
   const count = guest.enabled ? (online.length === 1 ? g.devicesOne : online.length ? fill(g.devices, { n: online.length }) : g.noneConnected) : "";
-  const until = guest.until ? fill(t.timed.until, { when: untilLabel(guest.until, ctx.now, t, ctx.timeZone) }) : "";
+  const until = guest.until && Date.parse(guest.until) > ctx.now ? fill(t.timed.until, { when: untilLabel(guest.until, ctx.now, t, ctx.timeZone) }) : "";
   const facts = [guest.enabled ? "" : t.wlan.off, until, security, count].filter(Boolean);
   const loading = secret === "loading";
   const actions = ctx.canWrite
