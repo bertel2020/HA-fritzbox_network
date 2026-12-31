@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### UI-Kosmetik
+
+- **Heller Modus**
+  - Hintergrund und Rahmen sind in allen drei Farbwelten etwas dunkler, damit sich die weißen Karten abheben.
+
 ## 1.33.0 – 2026-12-30
 
 ### Neu

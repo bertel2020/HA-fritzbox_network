@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### UI polish
+
+- **Light mode**
+  - Background and borders are a little darker in all three colour themes, so that the white cards stand out.
+
 ## 1.33.0 – 2026-12-30
 
 ### New

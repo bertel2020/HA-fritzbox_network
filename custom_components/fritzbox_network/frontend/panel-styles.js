@@ -4,10 +4,10 @@ import { MAP_CSS } from "./panel-map-styles.js";
 
 export const PANEL_CSS = `
   :host {
-    --bg: light-dark(#f4f6f9, #0f1216);
+    --bg: light-dark(#ebeef3, #0f1216);
     --surface: light-dark(#fff, #1b1f24);
     --soft: light-dark(#f5f7f9, #22272e);
-    --line: light-dark(#e1e5ea, #2d333b);
+    --line: light-dark(#d9dfe7, #2d333b);
     --line-2: light-dark(#eef0f3, #262c33);
     --input-line: light-dark(#c3cbd5, #3a424c);
     --text: light-dark(#1b1f24, #e6e9ed);
