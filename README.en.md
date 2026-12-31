@@ -216,11 +216,6 @@ Both can run side by side, but then every device exists twice; to switch, let th
 - Packet captures can contain passwords and other private data; they are in the configuration folder and so in backups.
 - The diagnostics remove the MAC and IP addresses and names of the devices, credentials and the address of the box. Your own settings (such as a capture filter) and Wi-Fi names may be in it; look through the file before you share it.
 
-## Roadmap
-
-- **Planned**: optional fiber telemetry (GPON/SFP) for FRITZ!Boxes on a fiber line: optical transmit and receive power, data of the SFP module and of the PON connection.
-- **Later, only if it is needed**: a course of roaming of its own on the device page.
-
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

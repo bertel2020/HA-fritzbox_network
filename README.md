@@ -218,11 +218,6 @@ Voraussetzung ist **Home Assistant 2026.8 oder neuer**. Alles Weitere (Installat
 - Paketmitschnitte können Passwörter und andere private Daten enthalten; sie liegen im Konfigurationsordner und damit in Backups.
 - Die Diagnosedaten entfernen MAC- und IP-Adressen und Namen der Geräte, Zugangsdaten und die Adresse der Box. Eigene Einstellungen (etwa ein Mitschnittfilter) und WLAN-Namen können enthalten sein; sieh die Datei vor dem Teilen durch.
 
-## Ausblick
-
-- **Geplant**: eine zuschaltbare Glasfaser-Auswertung (GPON/SFP) für FRITZ!Boxen am Glasfaseranschluss: optische Sende- und Empfangsleistung, Daten zum SFP-Modul und zur PON-Verbindung.
-- **Später, nur bei Bedarf**: ein eigener Verlauf für Roaming in der Detailseite.
-
 ## Mitwirken
 
 Siehe [CONTRIBUTING.md](CONTRIBUTING.md).
