@@ -1850,7 +1850,7 @@ export const PANEL_CSS = `
   dl.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: baseline; font-size: 13px; }
   dl.kv dd { text-align: right; }
   .act { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-  .sec > .label + .act { border-top: 0; padding-top: 0; }
+  .sec > .label + .act, .sec > .chead + .act { border-top: 0; padding-top: 0; }
   .act .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--muted); }
   .act b { font-weight: 500; display: block; }
   .act small { color: var(--muted); font-size: 12px; display: block; }

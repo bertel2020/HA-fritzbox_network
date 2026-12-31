@@ -253,6 +253,8 @@ KEY_CLEANUP = "cleanup"
 
 # Keys of the Wi-Fi radio sensors of an access point; the band is added to the unique id.
 KEY_RADIO_CHANNEL = "radio_channel"
+KEY_BUTTON_LOCK = "button_lock"
+KEY_WPS = "wps"
 KEY_LED_DISPLAY = "led_display"
 KEY_LED_BRIGHTNESS = "led_brightness"
 KEY_RADIO_UTILIZATION = "radio_utilization"

@@ -10,6 +10,10 @@ import { renderHistory } from "./panel-box-history.js";
 export const RESTART_GIVE_UP_MS = 600000;
 /** How often the panel asks the box during a restart. */
 export const RESTART_POLL_MS = 5000;
+/** How often the panel asks whether WPS still runs. */
+export const WPS_POLL_MS = 3000;
+/** How long the box keeps WPS open. */
+export const WPS_MS = 120000;
 
 /** A span of milliseconds as "3:18". */
 export function minSec(ms) {
@@ -158,18 +162,55 @@ function ledRows(info, locked, ctx) {
       <div class="seg" role="group" aria-label="${escapeHtml(l.brightness)}">${steps}</div></div>`;
 }
 
+function wpsRow(info, locked, ctx) {
+  if (!info.wps) return "";
+  const w = ctx.t.boxPage.wps;
+  const off = locked || ctx.wpsBusy ? " disabled" : "";
+  const running = info.wps.state === "active";
+  // the two minutes of the box; how long it has run is known only for a start from here
+  const left = running && ctx.wpsSince ? Math.max(0, ctx.wpsSince + WPS_MS - ctx.now) : null;
+  const sub = running ? `${w.press}${left === null ? "" : ` · ${fill(w.left, { time: minSec(left) })}`}` : w.sub;
+  const button = running
+    ? `<button class="btn" data-act="box-wps-stop" data-k="box-wps"${off}>${escapeHtml(w.stop)}</button>`
+    : `<button class="btn" data-act="box-wps-start" data-k="box-wps" aria-haspopup="dialog"${off}>${escapeHtml(w.start)}</button>`;
+  return `<div class="act wps${running ? " running" : ""}"><span class="ico">${ic("wifi")}</span><div><b>${escapeHtml(running ? w.running : w.name)}</b><small>${escapeHtml(sub)}</small></div>
+      ${button}</div>`;
+}
+
+function lockRow(info, locked, ctx) {
+  if (typeof info.button_lock !== "boolean") return "";
+  const l = ctx.t.boxPage.lock;
+  const off = locked || ctx.lockBusy ? " disabled" : "";
+  return `<div class="act led"><span class="ico">${ic("lock")}</span><div><b>${escapeHtml(l.name)}</b><small>${escapeHtml(l.sub)}</small></div>
+      <button class="switch" role="switch" aria-checked="${info.button_lock}" aria-label="${escapeHtml(l.name)}" data-act="box-lock" data-k="box-lock" data-on="${info.button_lock ? "0" : "1"}"${off}></button></div>`;
+}
+
+/** Why the actions are locked: no right to change settings, or the box restarts. */
+function lockedBy(info, ctx) {
+  const a = ctx.t.boxPage.actions;
+  if (!info.can_write) return a.noRights;
+  return ctx.restart && ctx.restart.phase === "down" ? a.busy : "";
+}
+
+/** The settings of the box that stay; empty where it tells none of them. */
+function controlsCard(info, ctx) {
+  const locked = Boolean(lockedBy(info, ctx));
+  const rows = `${ledRows(info, locked, ctx)}${lockRow(info, locked, ctx)}`;
+  if (!rows) return "";
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(ctx.t.boxPage.controlsTitle)}</span></div>
+    ${rows}</section>`;
+}
+
 function actionsCard(info, ctx) {
   const { t, restart } = ctx;
   const a = t.boxPage.actions;
-  const canWrite = Boolean(info.can_write);
-  const down = restart && restart.phase === "down";
-  const off = !canWrite || down ? " disabled" : "";
-  const why = !canWrite ? a.noRights : down ? a.busy : "";
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(info.led ? t.boxPage.led.title : a.title)}</span></div>
+  const why = lockedBy(info, ctx);
+  const off = why ? " disabled" : "";
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(info.wps ? t.boxPage.actionsTitle : a.title)}</span></div>
     <div class="act"><span class="ico">${ic("restart")}</span><div><b>${escapeHtml(a.rebootName)}</b><small>${escapeHtml(a.rebootSub)}</small></div>
       <button class="btn dp" data-act="reboot" data-k="reboot" aria-haspopup="dialog"${off}>${escapeHtml(a.reboot)}</button></div>
     ${restart ? restartBlock(restart, ctx) : ""}
-    ${ledRows(info, Boolean(off), ctx)}
+    ${wpsRow(info, Boolean(why), ctx)}
     ${why ? `<p class="hint">${escapeHtml(why)}</p>` : ""}</section>`;
 }
 
@@ -186,5 +227,10 @@ export function renderBoxPage(info, ctx) {
   const late = ctx.restart?.phase === "late"
     ? `<section class="card sec hints" aria-label="${escapeHtml(b.hintsLabel)}"><p class="hintline bad"><span aria-hidden="true">${ic("alert")}</span><span>${escapeHtml(b.restart.late)}</span></p></section>`
     : "";
-  return `${head}${late}${hero(info, ctx)}${renderHistory(ctx.history, ctx)}<div class="two">${actionsCard(info, ctx)}${lineCard(info, ctx)}</div>`;
+  const controls = controlsCard(info, ctx);
+  // with a second card of the box's own, the connection moves below the two
+  const cards = controls
+    ? `<div class="two">${actionsCard(info, ctx)}${controls}</div><div class="section">${lineCard(info, ctx)}</div>`
+    : `<div class="two">${actionsCard(info, ctx)}${lineCard(info, ctx)}</div>`;
+  return `${head}${late}${hero(info, ctx)}${renderHistory(ctx.history, ctx)}${cards}`;
 }

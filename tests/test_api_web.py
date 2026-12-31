@@ -2,8 +2,9 @@
 
 import asyncio
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
+from fritzconnection.core.exceptions import FritzActionError
 import pytest
 import requests
 from requests.auth import HTTPDigestAuth
@@ -677,3 +678,93 @@ def test_set_led_takes_over_the_new_session():
     client.set_led(on=False)
 
     assert client._web_sid == "fresh"
+
+
+def _wps_client(status="off", after=None):
+    """A client whose box has WPS; returns it and what it was sent."""
+    client = _client()
+    state = {"status": status}
+    sent = []
+
+    def call(service, action, arguments=None):
+        if arguments:
+            sent.append(arguments["NewX_AVM-DE_WPSMode"])
+            state["status"] = after or ("active" if sent[-1] == "pbc" else "err_abort")
+        return {"NewX_AVM-DE_WPSStatus": state["status"]}
+
+    client._connection.call_action = call
+    return client, sent
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [("active", "active"), ("err_common", "off"), ("err_abort", "off"), ("success", "off")],
+)
+def test_get_wps(status, state):
+    client, _ = _wps_client(status)
+    assert client.get_wps() == {"state": state}
+
+
+def test_get_wps_without_the_action():
+    client = _client()
+    client._connection.call_action = Mock(side_effect=FritzActionError("no such action"))
+    assert client.get_wps() is None
+
+
+def test_start_and_stop_wps():
+    client, sent = _wps_client()
+    assert client.start_wps() == {"state": "active"}
+    assert client.stop_wps() == {"state": "off"}
+    assert sent == ["pbc", "stop"]
+
+
+def test_start_wps_not_taken():
+    client, _ = _wps_client(after="err_common")
+    with pytest.raises(ValueError):
+        client.start_wps()
+
+
+def _lock_client(value="0", taken=True):
+    client = _client()
+    state = {"value": value}
+    writes = []
+
+    def rest(method, path, body=None):
+        assert path == "/api/v0/generic/box"
+        if method == "PUT":
+            writes.append(body)
+            if taken:
+                state["value"] = body["button_events_disable"]
+        answer = {} if method == "PUT" else {"button_events_disable": state["value"]}
+        return Mock(json=lambda: answer)
+
+    client._web_rest = rest
+    return client, writes
+
+
+@pytest.mark.parametrize(("value", "locked"), [("0", False), ("1", True), ("", None)])
+def test_get_button_lock(value, locked):
+    client, _ = _lock_client(value)
+    assert client.get_button_lock() is locked
+
+
+@pytest.mark.parametrize("answer", [None, []])
+def test_get_button_lock_of_an_odd_answer(answer):
+    client = _client()
+    client._web_rest = lambda method, path, body=None: Mock(json=lambda: answer)
+    assert client.get_button_lock() is None
+
+
+def test_set_button_lock_writes_only_the_lock():
+    client, writes = _lock_client()
+    assert client.set_button_lock(True) is True
+    assert writes == [{"button_events_disable": "1"}]
+
+
+def test_set_button_lock_not_taken():
+    client, _ = _lock_client(taken=False)
+    with (
+        patch("custom_components.fritzbox_network.api.time.sleep"),
+        pytest.raises(ValueError),
+    ):
+        client.set_button_lock(True)

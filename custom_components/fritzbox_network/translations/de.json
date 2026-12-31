@@ -456,6 +456,9 @@
       },
       "ring_save_on_end": {
         "name": "Ringpuffer: beim Neuladen und Stopp sichern"
+      },
+      "button_lock": {
+        "name": "Tastensperre"
       }
     },
     "button": {
@@ -479,6 +482,9 @@
       },
       "repeater_reboot": {
         "name": "Neu starten"
+      },
+      "wps": {
+        "name": "WPS starten"
       }
     },
     "binary_sensor": {

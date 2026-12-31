@@ -283,6 +283,23 @@ LED_STEPS = ("1", "2", "3")
 LED_VERIFY_WAITS = (0, 1, 2)
 
 
+BOX_PATH = "/api/v0/generic/box"
+BUTTON_LOCK_FIELD = "button_events_disable"
+
+# WPS is a matter of the whole box; the first Wi-Fi service speaks for it
+WPS_SERVICE = "WLANConfiguration1"
+WPS_MODE = "NewX_AVM-DE_WPSMode"
+WPS_STATUS = "NewX_AVM-DE_WPSStatus"
+
+
+def parse_wps(answer: Any) -> dict[str, str] | None:
+    """Whether WPS runs; every status but "active" means it does not."""
+    status = answer.get(WPS_STATUS) if isinstance(answer, dict) else None
+    if status is None:
+        return None
+    return {"state": "active" if status == "active" else "off"}
+
+
 def parse_led(page: Any) -> dict[str, Any] | None:
     """The LED display from the page ``led``; None where the box has none or says it otherwise."""
     data = page.get("data") if isinstance(page, dict) else None
@@ -1245,6 +1262,54 @@ class FritzNetworkClient:
             if found and (found["on"], found["step"]) == (lit, wanted):
                 return found
         raise ValueError("the box did not take the setting of the LED display")
+
+    def get_wps(self) -> dict[str, str] | None:
+        """Whether WPS runs; None where the box has no WPS over TR-064."""
+        with self._lock:
+            try:
+                answer = self._connection.call_action(WPS_SERVICE, "X_AVM-DE_GetWPSInfo")
+            except (FritzActionError, FritzServiceError, KeyError):
+                return None
+        return parse_wps(answer)
+
+    def _set_wps(self, mode: str) -> dict[str, str] | None:
+        with self._lock:
+            return parse_wps(
+                self._connection.call_action(
+                    WPS_SERVICE, "X_AVM-DE_SetWPSConfig", arguments={WPS_MODE: mode}
+                )
+            )
+
+    def start_wps(self) -> dict[str, str]:
+        """Let a device join by the push of its WPS button, for the two minutes of the box."""
+        found = self._set_wps("pbc")
+        if not found or found["state"] != "active":
+            raise ValueError("the box did not start WPS")
+        return found
+
+    def stop_wps(self) -> dict[str, str]:
+        found = self._set_wps("stop")
+        if not found or found["state"] == "active":
+            raise ValueError("the box did not stop WPS")
+        return found
+
+    def get_button_lock(self) -> bool | None:
+        """Whether the buttons of the box are locked; None where it does not say."""
+        with self._lock:
+            answer = self._web_rest("GET", BOX_PATH).json()
+        value = answer.get(BUTTON_LOCK_FIELD) if isinstance(answer, dict) else None
+        return value == "1" if value in ("0", "1") else None
+
+    def set_button_lock(self, locked: bool) -> bool:
+        """Lock or free the buttons of the box, and return what the box then says."""
+        with self._lock:
+            self._web_rest("PUT", BOX_PATH, {BUTTON_LOCK_FIELD: "1" if locked else "0"})
+        for wait in LED_VERIFY_WAITS:
+            if wait:
+                time.sleep(wait)
+            if self.get_button_lock() is locked:
+                return locked
+        raise ValueError("the box did not take the button lock")
 
     def set_vpn(self, uid: str, enabled: bool) -> None:
         """Switch a WireGuard connection on or off, as the web interface of the box does.

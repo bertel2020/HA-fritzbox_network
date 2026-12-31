@@ -121,6 +121,8 @@ MIGRATE_RUN_COMMAND = f"{DOMAIN}/migrate/run"
 MIGRATE_UNDO_COMMAND = f"{DOMAIN}/migrate/undo"
 BOX_INFO_COMMAND = f"{DOMAIN}/box/info"
 BOX_LED_COMMAND = f"{DOMAIN}/box/led"
+BOX_WPS_COMMAND = f"{DOMAIN}/box/wps"
+BOX_BUTTON_LOCK_COMMAND = f"{DOMAIN}/box/button_lock"
 BOX_HISTORY_COMMAND = f"{DOMAIN}/box/history"
 BOX_HISTORY_SWITCH_COMMAND = f"{DOMAIN}/box/history/switch"
 WLAN_LIST_COMMAND = f"{DOMAIN}/wlan/list"
@@ -1675,6 +1677,8 @@ async def ws_box_info(
         except (FritzConnectionException, OSError, ValueError, PermissionError):
             utilization = {}
     led = await coordinator.async_read_led()
+    wps = await coordinator.async_read_wps()
+    button_lock = await coordinator.async_read_button_lock()
     boot = coordinator.box_boot
     internet = coordinator.data.internet
     connection.send_result(
@@ -1695,6 +1699,8 @@ async def ws_box_info(
             "bytes_sent": internet.bytes_sent if internet else None,
             "can_write": coordinator.can_write,
             "led": led,
+            "wps": wps,
+            "button_lock": button_lock,
         },
     )
 
@@ -1725,6 +1731,63 @@ async def ws_box_led(
         connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
     connection.send_result(msg["id"], {"led": coordinator.led})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): BOX_WPS_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("action"): vol.In(("start", "stop", "status")),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_box_wps(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start or stop WPS, or say whether it still runs."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    if not coordinator.can_write:
+        _no_rights(connection, msg)
+        return
+    if msg["action"] == "status":
+        await coordinator.async_read_wps()
+    else:
+        try:
+            await coordinator.async_set_wps(msg["action"] == "start")
+        except HomeAssistantError as err:
+            connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+            return
+    connection.send_result(msg["id"], {"wps": coordinator.wps})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): BOX_BUTTON_LOCK_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Required("locked"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_box_button_lock(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Lock or free the buttons of the box."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    if not coordinator.can_write:
+        _no_rights(connection, msg)
+        return
+    try:
+        await coordinator.async_set_button_lock(msg["locked"])
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+        return
+    connection.send_result(msg["id"], {"button_lock": coordinator.button_lock})
 
 
 def _history_state(coordinator: FritzNetworkCoordinator) -> dict[str, Any]:
@@ -2785,6 +2848,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_migrate_undo)
     websocket_api.async_register_command(hass, ws_box_info)
     websocket_api.async_register_command(hass, ws_box_led)
+    websocket_api.async_register_command(hass, ws_box_wps)
+    websocket_api.async_register_command(hass, ws_box_button_lock)
     websocket_api.async_register_command(hass, ws_wlan_list)
     websocket_api.async_register_command(hass, ws_wlan_environment)
     websocket_api.async_register_command(hass, ws_wlan_switch)

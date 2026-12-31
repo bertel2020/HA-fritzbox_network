@@ -88,6 +88,14 @@ class FakeClient:
     led_error: Exception | None = None
     led_refused: Exception | None = None
     led_reads = 0
+    wps: dict | None = None
+    wps_error: Exception | None = None
+    wps_refused: Exception | None = None
+    wps_reads = 0
+    button_lock: bool | None = None
+    button_lock_error: Exception | None = None
+    button_lock_refused: Exception | None = None
+    button_lock_reads = 0
     # the picture of the guest QR code (not a real PNG: the entity passes the bytes on)
     qr = b"\x89PNG-1"
 
@@ -176,6 +184,39 @@ class FakeClient:
         if step is not None:
             self.led["step"] = step
         return dict(self.led)
+
+    def get_wps(self) -> dict | None:
+        self.wps_reads += 1
+        if self.wps_error:
+            raise self.wps_error
+        return dict(self.wps) if self.wps else None
+
+    def start_wps(self) -> dict:
+        self.calls.append(("wps", "start"))
+        if self.wps_refused:
+            raise self.wps_refused
+        self.wps = {"state": "active"}
+        return dict(self.wps)
+
+    def stop_wps(self) -> dict:
+        self.calls.append(("wps", "stop"))
+        if self.wps_refused:
+            raise self.wps_refused
+        self.wps = {"state": "off"}
+        return dict(self.wps)
+
+    def get_button_lock(self) -> bool | None:
+        self.button_lock_reads += 1
+        if self.button_lock_error:
+            raise self.button_lock_error
+        return self.button_lock
+
+    def set_button_lock(self, locked: bool) -> bool:
+        self.calls.append(("button_lock", locked))
+        if self.button_lock_refused:
+            raise self.button_lock_refused
+        self.button_lock = locked
+        return locked
 
     def set_vpn(self, uid: str, enabled: bool) -> None:
         self.calls.append(("vpn", uid, enabled))

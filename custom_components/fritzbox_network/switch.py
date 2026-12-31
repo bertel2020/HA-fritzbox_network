@@ -25,6 +25,7 @@ from .const import (
     AREA_WIFI,
     DOMAIN,
     KEY_AUTO_WOL,
+    KEY_BUTTON_LOCK,
     KEY_GUEST_WIFI,
     KEY_INTERNET_ACCESS,
     KEY_LED_DISPLAY,
@@ -74,6 +75,7 @@ async def async_setup_entry(
     if not entry.runtime_data.can_write:
         return
     _async_setup_led(entry, async_add_entities)
+    _async_setup_button_lock(entry, async_add_entities)
     areas = switch_areas(entry)
     serial = entry.runtime_data.serial
     for area, prefix in (
@@ -146,6 +148,25 @@ def _async_setup_led(
         if not added and coordinator.led is not None:
             added = True
             async_add_entities([FritzNetworkLed(coordinator)])
+
+    _add()
+    entry.async_on_unload(coordinator.async_add_listener(_add))
+
+
+@callback
+def _async_setup_button_lock(
+    entry: FritzNetworkConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """The switch of the button lock, once the box has told that it has one."""
+    coordinator = entry.runtime_data
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and coordinator.button_lock is not None:
+            added = True
+            async_add_entities([FritzNetworkButtonLock(coordinator)])
 
     _add()
     entry.async_on_unload(coordinator.async_add_listener(_add))
@@ -729,6 +750,39 @@ class FritzNetworkLed(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_led(on=False)
+
+
+class FritzNetworkButtonLock(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):
+    """The buttons of the box, locked or free; off by default like the LEDs."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = KEY_BUTTON_LOCK
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: FritzNetworkCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.serial}_{KEY_BUTTON_LOCK}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.serial)})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # an entity that is off costs no request: only an entity that is on asks for the value
+        self.async_on_remove(self.coordinator.async_want_button_lock())
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.button_lock is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.button_lock
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_button_lock(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_button_lock(False)
 
 
 class _HostSwitch(FritzNetworkClientEntity, SwitchEntity):
