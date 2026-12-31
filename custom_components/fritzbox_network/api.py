@@ -276,6 +276,23 @@ def _refuse_while_searching(answer: Any) -> None:
         raise ChannelError("busy")
 
 
+# what the page "led" calls the LEDs lit and dark; its brightness steps are 20, 50 and 100 %
+LED_ON, LED_OFF = "0", "2"
+LED_STEPS = ("1", "2", "3")
+
+
+def parse_led(page: Any) -> dict[str, Any] | None:
+    """The LED display from the page ``led``; None where the box has none or says it otherwise."""
+    data = page.get("data") if isinstance(page, dict) else None
+    settings = data.get("ledSettings") if isinstance(data, dict) else None
+    if not isinstance(settings, dict):
+        return None
+    display, step = str(settings.get("ledDisplay")), str(settings.get("dimValue"))
+    if display not in (LED_ON, LED_OFF) or step not in LED_STEPS:
+        return None
+    return {"on": display == LED_ON, "step": int(step), "can_dim": str(settings.get("canDim")) == "1"}
+
+
 def parse_utilization(page: Any) -> dict[str, int] | None:
     """CPU load and RAM use in percent from the page ``ecoStat``; None where it has neither.
 
@@ -1186,6 +1203,38 @@ class FritzNetworkClient:
         except (KeyError, TypeError):
             return None
         return {"data": {"init": {"boxConnections": connections}}}
+
+    def get_led(self) -> dict[str, Any] | None:
+        """The LED display of the box; None where it has no such setting."""
+        with self._lock:
+            return parse_led(self._web_data(page="led"))
+
+    def set_led(self, on: bool | None = None, step: int | None = None) -> dict[str, Any]:
+        """Set the LED display, the brightness or both, and return what the box then says.
+
+        The page takes both values together, so what is not given is sent as it is.
+        """
+        with self._lock:
+            now = parse_led(self._web_data(page="led"))
+            if now is None:
+                raise ValueError("this box offers no setting of its LED display")
+            lit = now["on"] if on is None else on
+            wanted = now["step"] if step is None else step
+            answer = self._web_data(
+                page="led",
+                ledDisplay=LED_ON if lit else LED_OFF,
+                dimValue=str(wanted),
+                apply="",
+            )
+            # the answer of a write may carry a new session
+            self._web_sid = answer.get("sid") or self._web_sid
+            data = answer.get("data") or {}
+            if "twofactor" in data or data.get("apply") == "twofactor":
+                raise PermissionError("the box asks for a second confirmation")
+            found = parse_led(self._web_data(page="led"))
+        if found is None or (found["on"], found["step"]) != (lit, wanted):
+            raise ValueError("the box did not take the setting of the LED display")
+        return found
 
     def set_vpn(self, uid: str, enabled: bool) -> None:
         """Switch a WireGuard connection on or off, as the web interface of the box does.

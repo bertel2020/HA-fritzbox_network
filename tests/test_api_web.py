@@ -9,7 +9,7 @@ import requests
 from requests.auth import HTTPDigestAuth
 
 from custom_components.fritzbox_network import connection_check
-from custom_components.fritzbox_network.api import FritzNetworkClient
+from custom_components.fritzbox_network.api import FritzNetworkClient, parse_led
 
 
 def _client(tls: bool = False) -> FritzNetworkClient:
@@ -589,3 +589,76 @@ def test_a_box_that_does_not_tell_is_left_alone_for_a_while():
     assert client.get_old_addresses() is None
     assert client.get_old_addresses(0) is None
     assert client._web_get.call_count == 2
+
+
+def _led_page(display="0", step="3", dim="1"):
+    return {"data": {"ledSettings": {"ledDisplay": display, "dimValue": step, "canDim": dim}}}
+
+
+def _led_client(taken=True, answer=None, **start):
+    """A client whose box holds the two LED settings; returns it and the writes it got."""
+    client = _client()
+    client._web_sid = "sid"
+    state = {"display": "0", "step": "3", **start}
+    writes = []
+
+    def data(**fields):
+        if "apply" not in fields:
+            return _led_page(state["display"], state["step"])
+        writes.append(fields)
+        if taken:
+            state.update(display=fields["ledDisplay"], step=fields["dimValue"])
+        return answer or {"data": {"apply": "ok"}}
+
+    client._web_data = data
+    return client, writes
+
+
+def test_parse_led():
+    assert parse_led(_led_page("2")) == {"on": False, "step": 3, "can_dim": True}
+    assert parse_led(_led_page("0", "1", "0")) == {"on": True, "step": 1, "can_dim": False}
+
+
+@pytest.mark.parametrize(
+    "page",
+    [None, {}, {"data": {}}, _led_page("1"), _led_page("0", ""), _led_page("0", "4")],
+)
+def test_parse_led_unknown(page):
+    assert parse_led(page) is None
+
+
+def test_set_led_brightness_keeps_the_leds_off():
+    client, writes = _led_client(display="2")
+
+    assert client.set_led(step=1) == {"on": False, "step": 1, "can_dim": True}
+    assert writes == [{"page": "led", "ledDisplay": "2", "dimValue": "1", "apply": ""}]
+
+
+def test_set_led_switches_and_keeps_the_brightness():
+    client, writes = _led_client(step="2")
+
+    assert client.set_led(on=False)["on"] is False
+    assert writes[0]["ledDisplay"] == "2"
+    assert writes[0]["dimValue"] == "2"
+
+
+def test_set_led_second_factor():
+    client, _ = _led_client(taken=False, answer={"data": {"twofactor": "button"}})
+
+    with pytest.raises(PermissionError):
+        client.set_led(on=False)
+
+
+def test_set_led_not_taken():
+    client, _ = _led_client(taken=False)
+
+    with pytest.raises(ValueError):
+        client.set_led(on=False)
+
+
+def test_set_led_takes_over_the_new_session():
+    client, _ = _led_client(answer={"sid": "fresh", "data": {"apply": "ok"}})
+
+    client.set_led(on=False)
+
+    assert client._web_sid == "fresh"
