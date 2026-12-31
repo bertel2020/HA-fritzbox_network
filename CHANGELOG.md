@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **LED-Anzeige der FRITZ!Box**
+  - Schalter „LED-Anzeige“ und Regler „LED-Helligkeit“ (Stufe 1 bis 3, also 20, 50 und 100 %) am Gerät der Box, zum Beispiel um die LEDs nachts auszuschalten ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)). Beide sind standardmäßig aus.
+  - Im Panel stehen beide auf der Seite Box in der Karte „Aktionen“.
+  - Sie brauchen das Recht „FRITZ!Box Einstellungen“ und laufen über die nicht dokumentierte Weboberfläche der Box. Geprüft an einer FRITZ!Box 7590 AX.
+
 ### UI-Kosmetik
 
 - **Heller Modus**

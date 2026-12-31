@@ -451,6 +451,9 @@
       "port": {
         "name": "Port forwarding {name}"
       },
+      "led_display": {
+        "name": "LED display"
+      },
       "ring_save_on_end": {
         "name": "Ring buffer: save on reload and stop"
       }
@@ -568,6 +571,9 @@
     "number": {
       "ring_minutes": {
         "name": "Ring buffer duration"
+      },
+      "led_brightness": {
+        "name": "LED brightness"
       },
       "ring_size": {
         "name": "Ring buffer size limit"

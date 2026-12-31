@@ -275,6 +275,11 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.utilization: dict[str, int] = {}
         self._util_demand = 0
         self._util_stale = False
+        # the LED display of the box; None while nothing is known
+        self.led: dict[str, Any] | None = None
+        self.led_supported: bool | None = None
+        self._led_demand = 0
+        self._led_stale = False
         self.note_uptime(getattr(client, "uptime", None))
         # The first poll reads only what the devices and the internet card need, so the setup is
         # not held up by the web interface of the box; a second poll right after it reads the rest.
@@ -493,6 +498,65 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return
         self.util_supported = True
         self.utilization = found
+
+    @callback
+    def async_want_led(self) -> Callable[[], None]:
+        """An entity wants the LED display: read from the next poll on, until it is gone."""
+        self._led_demand += 1
+        self._led_stale = True
+
+        @callback
+        def _release() -> None:
+            self._led_demand -= 1
+
+        return _release
+
+    def _fetch_led(self) -> None:
+        """The LED display: asked once, then only while an entity wants it (as the load).
+
+        The setting is changed with the right to do so only, so without it nothing is asked.
+        """
+        if not self.can_write or self.led_supported is False:
+            return
+        probing = self.led_supported is None
+        if not probing and not (
+            self._led_demand and (self._led_stale or self._polls % INTERNET_DETAIL_POLLS == 0)
+        ):
+            return
+        try:
+            found = self._read_web(self.client.get_led)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("LED display unavailable: %s", err)
+            return
+        self._led_stale = False
+        if probing:
+            self.led_supported = found is not None
+        self.led = found
+
+    async def async_read_led(self) -> dict[str, Any] | None:
+        """The LED display as the box has it now, for the panel; the last known if it fails."""
+        if not self.led_supported:
+            return self.led
+        try:
+            self.led = await self.hass.async_add_executor_job(self.client.get_led)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("LED display unavailable: %s", err)
+        else:
+            self.async_update_listeners()
+        return self.led
+
+    async def async_set_led(self, on: bool | None = None, step: int | None = None) -> None:
+        """Set the LED display or its brightness and show what the box then says."""
+        try:
+            found = await self.hass.async_add_executor_job(self.client.set_led, on, step)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        self.led = found
+        self.async_update_listeners()
 
     def _fetch_cpu_temperature(self) -> None:
         """The CPU temperature, if the box has the sensor and an entity wants it.
@@ -828,6 +892,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self._fetch_port_rules()
             self._fetch_cpu_temperature()
             self._fetch_utilization()
+            self._fetch_led()
             self._fetch_reservations([h for h in hosts if h.ip and not h.guest])
             self._polls += 1
         return hosts, mesh, internet, guest, vpn, routes

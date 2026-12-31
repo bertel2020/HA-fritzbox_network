@@ -231,6 +231,12 @@
           "off": "mdi:lan-disconnect"
         }
       },
+      "led_display": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
+        }
+      },
       "ring_save_on_end": {
         "default": "mdi:content-save-alert-outline"
       }
@@ -315,6 +321,9 @@
     "number": {
       "ring_minutes": {
         "default": "mdi:timer-outline"
+      },
+      "led_brightness": {
+        "default": "mdi:brightness-6"
       },
       "ring_size": {
         "default": "mdi:database-outline"

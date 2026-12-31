@@ -1040,6 +1040,7 @@ const en = {
       toastReconnect: "The connection is being set up again.",
       toastReboot: "The box is restarting.",
     },
+    led: { title: "Actions", name: "LED display", sub: "The lights on the FRITZ!Box", brightness: "Brightness" },
     restart: {
       requested: "Restart requested",
       unreachable: "Box not reachable",
@@ -3304,6 +3305,7 @@ const de = {
       toastReconnect: "Die Verbindung wird neu aufgebaut.",
       toastReboot: "Die Box startet neu.",
     },
+    led: { title: "Aktionen", name: "LED-Anzeige", sub: "Die Lampen an der FRITZ!Box", brightness: "Helligkeit" },
     restart: {
       requested: "Neustart angefordert",
       unreachable: "Box nicht erreichbar",

@@ -143,6 +143,21 @@ function restartBlock(restart, ctx) {
     ${buttons ? `<div class="btn-row tight">${buttons}</div>` : ""}</div>`;
 }
 
+/** The LED display with its brightness; nothing for a box that has no such setting. */
+function ledRows(info, locked, ctx) {
+  const l = ctx.t.boxPage.led;
+  const led = info.led;
+  if (!led) return "";
+  const off = locked || ctx.ledBusy ? " disabled" : "";
+  const steps = [20, 50, 100].map((percent, i) =>
+    `<button aria-pressed="${led.step === i + 1}" data-act="box-led-step" data-k="box-led-step-${i + 1}" data-step="${i + 1}"${off}>${percent} %</button>`).join("");
+  const row = `<div class="act led"><span class="ico">${ic("bulb")}</span><div><b>${escapeHtml(l.name)}</b><small>${escapeHtml(l.sub)}</small></div>
+      <button class="switch" role="switch" aria-checked="${led.on}" aria-label="${escapeHtml(l.name)}" data-act="box-led" data-k="box-led" data-on="${led.on ? "0" : "1"}"${off}></button></div>`;
+  if (!led.can_dim) return row;
+  return `${row}<div class="act ledstep"><span></span><div><b>${escapeHtml(l.brightness)}</b></div>
+      <div class="seg" role="group" aria-label="${escapeHtml(l.brightness)}">${steps}</div></div>`;
+}
+
 function actionsCard(info, ctx) {
   const { t, restart } = ctx;
   const a = t.boxPage.actions;
@@ -150,10 +165,11 @@ function actionsCard(info, ctx) {
   const down = restart && restart.phase === "down";
   const off = !canWrite || down ? " disabled" : "";
   const why = !canWrite ? a.noRights : down ? a.busy : "";
-  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(a.title)}</span></div>
+  return `<section class="card sec"><div class="chead"><span class="label">${escapeHtml(info.led ? t.boxPage.led.title : a.title)}</span></div>
     <div class="act"><span class="ico">${ic("restart")}</span><div><b>${escapeHtml(a.rebootName)}</b><small>${escapeHtml(a.rebootSub)}</small></div>
       <button class="btn dp" data-act="reboot" data-k="reboot" aria-haspopup="dialog"${off}>${escapeHtml(a.reboot)}</button></div>
     ${restart ? restartBlock(restart, ctx) : ""}
+    ${ledRows(info, Boolean(off), ctx)}
     ${why ? `<p class="hint">${escapeHtml(why)}</p>` : ""}</section>`;
 }
 

@@ -170,6 +170,22 @@ Weitere Werte der Box, ohne zusätzliche Abfrage, wenn nichts anderes steht:
 | Buttons **Box neu starten** und **Internetverbindung neu aufbauen** | aus | brauchen das Recht „FRITZ!Box Einstellungen“; ein Button fragt nicht nach, das Panel schon |
 | Button **Lange offline Geräte aufräumen** | aus | blendet die Geräte aus, die länger offline sind als in den Optionen eingestellt; fragt nicht nach |
 
+**LED-Anzeige.** Mit dem Recht „FRITZ!Box Einstellungen“ hat die Box den Schalter **LED-Anzeige** und den Regler **LED-Helligkeit** (Stufe 1 bis 3: 20, 50 und 100 %; nur wenn die Box dimmen kann). Beide sind standardmäßig **aus**: Aktiviere sie am Gerät der Box. Im Panel geht es auch ohne sie, auf der Seite **Box** in der Karte **Aktionen**. Die Box hat dafür keine dokumentierte Schnittstelle; die Integration stellt dieselbe Einstellung wie System › Tasten und LEDs › LED-Anzeige und liest sie zurück. Was jemand dort ändert, erscheint mit bis zu 10 Abfragen Verzögerung. Geprüft an einer FRITZ!Box 7590 AX. Nachts aus, morgens an:
+
+```yaml
+triggers:
+  - trigger: time
+    at: "22:00:00"
+    id: "turn_off"
+  - trigger: time
+    at: "07:00:00"
+    id: "turn_on"
+actions:
+  - action: "switch.{{ trigger.id }}"
+    target:
+      entity_id: switch.fritz_box_7590_ax_led_anzeige # deine Entität
+```
+
 **Portfreigaben schalten.** Mit dem Recht „FRITZ!Box Einstellungen“ gibt es für jede Portfreigabe der Box einen Schalter `switch.fritz_network_port_<protokoll>_<port>`, standardmäßig **aus**, weil Einschalten einen Port ins Internet öffnet. Die Box hat dafür keine eigene Aktion: Die Integration trägt die Freigabe mit demselben Protokoll und Port neu ein, mit dem anderen Zustand, nachdem sie den Eintrag frisch gelesen hat. Gelesen werden die Freigaben nur, solange mindestens ein Schalter eingeschaltet ist, alle 10 Abfragen. Auch Freigaben, die ein Gerät per UPnP geöffnet hat, stehen in der Liste; das Gerät kann sie wieder eintragen. Verschwindet eine Freigabe aus der Box, wird ihr Schalter nicht verfügbar. IPv6-Freigaben (Firewall) werden nicht geschaltet.
 
 **WireGuard (VPN).** Hat die Box WireGuard-Verbindungen, bekommt jede einen Binärsensor „VPN <Name>“: an, solange der Tunnel steht, mit den Attributen `kind` (`device` oder `site` für eine Kopplung zweier Netze), `enabled`, `connected_since` und `remote_network`. Eine neu auf der Box angelegte Verbindung erscheint von selbst. Neben dem Binärsensor hat jede Verbindung einen **Status**-Sensor (verbunden, ein aber nicht verbunden, aus) und einen Sensor **verbunden seit**; ein Diagnose-Sensor **Kennung** (die Stelle der Verbindung in der Liste der Box) ist aus, bis du ihn einschaltest. Die Entitäten kennen eine Verbindung an ihrem **Namen**: Die Box nummeriert ihre Verbindungen nach der Stelle in der Liste, ein Löschen schiebt die übrigen nach oben, und der Name hält jede Entität bei ihrer Verbindung. Benennst du eine Verbindung auf der Box um, entsteht eine neue Entität und die alte bleibt nicht verfügbar (von Hand entfernen); heißen zwei Verbindungen gleich, kommt die Kennung zum Schlüssel dazu. Auf dem Dashboard zeigt die [VPN-Karte](#vpn-karte) dasselbe mit Schaltern. Im Seitenpanel gibt es dann den Reiter **VPN** (`#/vpn`) mit den Verbindungen, ihrem Zustand (verbunden, ein aber nicht verbunden, aus) und den Geräten, die per VPN ins Heimnetz kommen. Die Daten kommen aus der Oberfläche der Box, sie braucht dasselbe Konto wie die anderen Lesezugriffe darauf. Datenmenge und letzten Kontakt je Tunnel nennt die Box nicht; für den Verkehr nimm unter Box › Mitschnitt die WireGuard-Schnittstelle auf. Der private Schlüssel und die Pre-Shared-Keys, die dieselbe Seite der Box enthält, werden nie gelesen. Jede Verbindung hat außerdem einen Schalter „VPN <Name> aktiviert“ (und der VPN-Reiter eine Schaltfläche), sofern das Konto Einstellungen ändern darf. Ausschalten beendet den Tunnel; die Integration liest die Verbindung zurück und meldet einen Fehler, wenn die Box die Änderung nicht übernommen hat.

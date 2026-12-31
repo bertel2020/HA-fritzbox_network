@@ -216,6 +216,28 @@ test("without the right to write the restart is off and the page says why", () =
   assert.match(html, /Recht „FRITZ!Box Einstellungen“/);
 });
 
+test("the actions card offers the LED display with its brightness", () => {
+  const html = boxPage.renderBoxPage({ ...info, led: { on: true, step: 2, can_dim: true } }, boxCtx());
+  assert.match(html, /LED-Anzeige/);
+  // the card holds more than the restart then, and is named for it
+  assert.match(html, /<span class="label">Aktionen<\/span>/);
+  assert.match(boxPage.renderBoxPage(info, boxCtx()), /<span class="label">Neu starten<\/span>/);
+  assert.match(html, /role="switch" aria-checked="true"[^>]*data-act="box-led" data-k="box-led" data-on="0"/);
+  assert.match(html, /aria-pressed="true"[^>]*data-act="box-led-step"[^>]*data-step="2"[^>]*>50 %/);
+  assert.match(html, /aria-pressed="false"[^>]*data-step="1"[^>]*>20 %/);
+  assert.doesNotMatch(boxPage.renderBoxPage({ ...info, led: null }, boxCtx()), /box-led/);
+});
+
+test("a box that cannot dim gets the switch only, and a restart or a running change locks it", () => {
+  const led = { on: false, step: 3, can_dim: false };
+  const html = boxPage.renderBoxPage({ ...info, led }, boxCtx());
+  assert.match(html, /aria-checked="false"[^>]*data-act="box-led"/);
+  assert.doesNotMatch(html, /box-led-step/);
+  assert.match(boxPage.renderBoxPage({ ...info, led }, boxCtx({ ledBusy: true })), /data-act="box-led"[^>]*disabled/);
+  const restart = { phase: "down", requestedAt: NOW - 1000, unreachableAt: null, backAt: null };
+  assert.match(boxPage.renderBoxPage({ ...info, led }, boxCtx({ restart })), /data-act="box-led"[^>]*disabled/);
+});
+
 test("the box page says when it is loading or the box does not answer", () => {
   assert.match(boxPage.renderBoxPage(null, boxCtx()), /aria-busy="true"/);
   assert.match(boxPage.renderBoxPage("failed", boxCtx()), /Die Box antwortet nicht\.[\s\S]*data-act="box-retry"/);
