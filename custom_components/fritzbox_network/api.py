@@ -290,7 +290,11 @@ def parse_led(page: Any) -> dict[str, Any] | None:
     display, step = str(settings.get("ledDisplay")), str(settings.get("dimValue"))
     if display not in (LED_ON, LED_OFF) or step not in LED_STEPS:
         return None
-    return {"on": display == LED_ON, "step": int(step), "can_dim": str(settings.get("canDim")) == "1"}
+    return {
+        "on": display == LED_ON,
+        "step": int(step),
+        "can_dim": str(settings.get("canDim")) == "1",
+    }
 
 
 def parse_utilization(page: Any) -> dict[str, int] | None:
