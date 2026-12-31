@@ -1,6 +1,7 @@
 /* The Wi-Fi page: the radio networks of the box with a switch each, and the guest access with QR code and password. */
 
-import { errorCard, escapeHtml, loadingCard } from "./shared.js";
+import { CHOICES, remainingText, untilLabel } from "./panel-block.js";
+import { errorCard, escapeHtml, loadingCard, noteOpen } from "./shared.js";
 import { ic } from "./icons.js";
 import { fill } from "./texts.js";
 
@@ -125,6 +126,24 @@ function guestDevices(online, g) {
   return `<div class="gdev"><div class="gchips">${shown.map((c) => `<button class="gchip" data-dev="${escapeHtml(c.id)}"><span class="dot on"></span>${escapeHtml(c.name)}</button>`).join("")}${more > 0 ? `<span class="gmore">${escapeHtml(fill(g.more, { n: more }))}</span>` : ""}</div></div>`;
 }
 
+/** While it is off: the menu that switches it on for a while. While it runs for a while: the end and what can be done with it. */
+function guestTimed(guest, ctx, busy) {
+  if (!ctx.canWrite) return "";
+  const { t } = ctx;
+  const g = t.wlan.guest;
+  if (guest.until) {
+    const button = (act, label) => `<button type="button" class="btn sm" data-act="${act}" data-k="${act}"${busy ? " disabled" : ""}>${escapeHtml(label)}</button>`;
+    return `<div class="action"><div>${escapeHtml(g.timed)}<small>${escapeHtml(fill(g.thenOff, { left: remainingText(guest.until, ctx.now, t) }))}</small></div><div class="ctl">${button("wlan-more", t.timed.more)}${button("wlan-keep", g.keep)}</div></div>`;
+  }
+  if (guest.enabled) return "";
+  const items = CHOICES.map(
+    (choice) => `<button type="button" class="mitem" data-act="wlan-for" data-choice="${choice}" data-k="wlan-for-${choice}"><span class="t">${escapeHtml(t.timed.choices[choice])}</span></button>`
+  ).join("");
+  return `<div class="action"><div>${escapeHtml(g.timed)}<small>${escapeHtml(g.timedHint)}</small></div><div class="ctl">
+    <details class="moremenu blockmenu" data-note="wlan-for"${noteOpen("wlan-for") ? " open" : ""}><summary class="btn sm" data-k="wlan-for"${busy ? ' aria-disabled="true"' : ""}>${ic("clock")}${escapeHtml(g.timedMenu)}</summary>
+      <div class="fmenu mlist">${items}</div></details></div></div>`;
+}
+
 function guestCard(guest, ctx) {
   const { t } = ctx;
   const g = t.wlan.guest;
@@ -137,7 +156,8 @@ function guestCard(guest, ctx) {
   const security = securityLabel(guest.beacon, g);
   const online = guestOnline(ctx);
   const count = guest.enabled ? (online.length === 1 ? g.devicesOne : online.length ? fill(g.devices, { n: online.length }) : g.noneConnected) : "";
-  const facts = [guest.enabled ? "" : t.wlan.off, security, count].filter(Boolean);
+  const until = guest.until ? fill(t.timed.until, { when: untilLabel(guest.until, ctx.now, t, ctx.timeZone) }) : "";
+  const facts = [guest.enabled ? "" : t.wlan.off, until, security, count].filter(Boolean);
   const loading = secret === "loading";
   const actions = ctx.canWrite
     ? `<div class="btn-row">
@@ -151,6 +171,7 @@ function guestCard(guest, ctx) {
         <div class="n"><b>${escapeHtml(ssid)}</b><small>${facts.map((f) => `<span>${escapeHtml(f)}</span>`).join("")}${busy ? `<span class="busyText">${escapeHtml(t.wlan.switching)}</span>` : ""}</small></div>
         <div class="end"><button class="switch${busy ? " busy" : ""}" role="switch" aria-checked="${guest.enabled}" aria-label="${escapeHtml(fill(g.switchLabel, { ssid }))}" data-act="wlan-switch" data-key="guest" data-on="${guest.enabled ? "0" : "1"}" data-k="wl-guest"${!ctx.canWrite || busy ? " disabled" : ""}></button></div></div>
       ${guest.enabled ? guestDevices(online, g) : ""}
+      ${guestTimed(guest, ctx, busy)}
       ${actions}
     </div></div>
     <p class="hint gfoot">${ic("info")}<span>${escapeHtml(g.hint)}</span></p></section>`;

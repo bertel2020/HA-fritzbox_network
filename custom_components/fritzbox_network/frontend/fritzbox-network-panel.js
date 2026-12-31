@@ -3338,6 +3338,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.act?.startsWith("box-")) {
       return this._onBoxClick(ds.act, ds);
     } else if (ds.act?.startsWith("wlan-")) {
+      if (ds.act === "wlan-for") target.closest("details")?.querySelector("summary")?.focus();
       return this._onWlanClick(ds);
     } else if (ds.act?.startsWith("chan-")) {
       return this._onChannelClick(ds);
@@ -3956,7 +3957,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // the radio check reads what the subscription brings: it is there even where wlan/list failed
     this._set(
       "wlan-view",
-      renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [] }) +
+      renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [], now: this._now(), timeZone: this._hass?.config?.time_zone }) +
         renderRadio(state.data, { t, language: this._hass?.language }) +
         renderChannel(state.channel, {
           t,
@@ -3991,6 +3992,41 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Switches a network or the guest access; switching a main network off asks first, the last one says what is lost. */
+  /** Switches the guest access on for the chosen while. */
+  async _guestFor(choice) {
+    const entryId = this._entryId;
+    const clock = choice === "clock" ? await this._askClock(this._t.wlan.guest.clockOk, this._t.wlan.guest.clockTitle) : undefined;
+    if (clock === null || entryId !== this._entryId) return;
+    await this._guestUntil(blockEnd(choice, this._now(), clock, this._hass?.config?.time_zone));
+  }
+
+  /** Half an hour on top of the end the guest access has. */
+  async _guestMore() {
+    const until = this._state.wlan?.guest?.until;
+    if (until) await this._guestUntil(new Date(Date.parse(until) + 30 * 60000));
+  }
+
+  async _guestUntil(until) {
+    const t = this._t;
+    const state = this._state;
+    const entryId = this._entryId;
+    state.wlanBusy = new Set([...state.wlanBusy, "guest"]);
+    this._renderWlan();
+    try {
+      await this._hass.callService(DOMAIN, "enable_guest_wifi", { config_entry_id: entryId, until: until.toISOString() });
+      const wlan = await this._ws("wlan/list");
+      if (entryId !== this._entryId) return;
+      // the box may list it late: it was just switched on
+      state.wlan = wlan.guest ? { ...wlan, guest: { ...wlan.guest, enabled: true } } : wlan;
+      showToast(this.shadowRoot, fill(t.wlan.guest.toastUntil, { when: untilLabel(until, this._now(), t, this._hass?.config?.time_zone) }));
+    } catch (err) {
+      showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    } finally {
+      state.wlanBusy = new Set([...state.wlanBusy].filter((k) => k !== "guest"));
+      this._renderWlan();
+    }
+  }
+
   async _switchWlan(key, enabled) {
     const t = this._t;
     const w = t.wlan;
@@ -4097,6 +4133,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const act = ds.act;
     if (act === "wlan-retry") return this._loadWlan();
     if (act === "wlan-switch") return this._switchWlan(ds.key, ds.on === "1");
+    // switched on again by hand, it stays on without an end
+    if (act === "wlan-keep") return this._switchWlan("guest", true);
+    if (act === "wlan-for") return this._guestFor(ds.choice);
+    if (act === "wlan-more") return this._guestMore();
     if (act === "wlan-qr") return this._loadSecret();
     if (act === "wlan-reveal") {
       if (!state.wlanSecret?.password) return;
@@ -4955,12 +4995,12 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Asks for the time a block ends, an hour from now filled in; null when cancelled. */
-  _askClock(ok) {
+  _askClock(ok, title) {
     const t = this._t;
     const timeZone = this._hass?.config?.time_zone;
     const later = untilLabel(this._now() + 3600000, this._now() + 3600000, t, timeZone);
     return openFormDialog(this.shadowRoot, t, {
-      title: t.timed.clockTitle,
+      title: title ?? t.timed.clockTitle,
       html: `<label class="field"><span class="label">${escapeHtml(t.timed.clockField)}</span><input type="time" id="dlg-time" value="${escapeHtml(later)}"></label>`,
       ok,
       focus: "#dlg-time",

@@ -190,6 +190,12 @@ test("the palette finds the LEDs, WPS and the button lock and leads to their row
   assert.deepEqual(bare.filter((e) => e.row).map((e) => e.row), ["box-lock"]);
 });
 
+test("the palette finds the guest access for a while on the Wi-Fi page", () => {
+  const entries = palette.paletteEntries({ clients: [], pages, canWrite: true, internet: true }, t);
+  for (const query of ["gast", "guest"]) assert.ok(palette.searchPalette(query, entries).some((g) => g.items.some((i) => i.id === "act-guest" && i.hash === "#/wlan")), query);
+  assert.ok(!palette.paletteEntries({ clients: [], pages, canWrite: false, internet: true }, t).some((e) => e.id === "act-guest"));
+});
+
 test("the palette finds devices by name, address and MAC, pages and actions in both languages", () => {
   const entries = palette.paletteEntries({ clients: devices, pages, canWrite: true, internet: true }, t);
   const labels = (query) => palette.searchPalette(query, entries).map((g) => [g.id, g.items.map((i) => i.label)]);
