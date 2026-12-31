@@ -533,6 +533,18 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self.led_supported = found is not None
         self.led = found
 
+    async def async_read_led(self) -> dict[str, Any] | None:
+        """The LED display as the box has it now, for the panel; the last known if it fails."""
+        if not self.led_supported:
+            return self.led
+        try:
+            self.led = await self.hass.async_add_executor_job(self.client.get_led)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("LED display unavailable: %s", err)
+        else:
+            self.async_update_listeners()
+        return self.led
+
     async def async_set_led(self, on: bool | None = None, step: int | None = None) -> None:
         """Set the LED display or its brightness and show what the box then says."""
         try:

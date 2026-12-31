@@ -1855,6 +1855,11 @@ export const PANEL_CSS = `
   .act b { font-weight: 500; display: block; }
   .act small { color: var(--muted); font-size: 12px; display: block; }
   @container app (max-width: 520px) { .act { grid-template-columns: 40px minmax(0, 1fr); } .act .btn { grid-column: 1 / -1; } }
+  /* the LED display: the switch stays beside its name, the brightness belongs to the row above */
+  .act.ledstep { border-top: 0; padding-top: 0; }
+  .act.ledstep .seg { grid-auto-flow: column; width: auto; }
+  .act.ledstep .seg button { border-top: 0; text-align: center; }
+  @container app (max-width: 520px) { .act.led { grid-template-columns: 40px minmax(0, 1fr) auto; } .act.ledstep .seg { grid-column: 2; } }
   .progress { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-hover); margin-top: 12px; }
   .progress.ok { background: var(--ok-soft); color: var(--ok); }
   .progress.bad { background: var(--bad-soft); color: var(--bad); }

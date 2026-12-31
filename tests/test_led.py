@@ -141,3 +141,65 @@ async def test_a_box_that_cannot_dim_has_no_brightness(hass, fake_client, entry)
 
     assert _entity_id(hass, "switch", SWITCH_UID) is not None
     assert _entity_id(hass, "number", NUMBER_UID) is None
+
+
+async def _call(client, command, **data):
+    await client.send_json_auto_id({"type": f"{DOMAIN}/{command}", **data})
+    return await client.receive_json()
+
+
+async def test_the_panel_gets_the_led_display_also_with_the_entities_off(
+    hass, hass_ws_client, fake_client, entry
+):
+    fake_client.led = _box_led()
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+    fake_client.led["on"] = False  # switched in the box since the last poll
+
+    answer = await _call(client, "box/info", entry_id=entry.entry_id)
+
+    assert answer["result"]["led"] == {"on": False, "step": 3, "can_dim": True}
+
+
+async def test_the_panel_gets_nothing_for_a_box_without_the_page(
+    hass, hass_ws_client, fake_client, entry
+):
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, "box/info", entry_id=entry.entry_id)
+
+    assert answer["result"]["led"] is None
+
+
+async def test_the_panel_sets_the_led_display(hass, hass_ws_client, fake_client, entry):
+    fake_client.led = _box_led()
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, "box/led", entry_id=entry.entry_id, step=2)
+
+    assert answer["result"] == {"led": {"on": True, "step": 2, "can_dim": True}}
+    assert ("led", None, 2) in fake_client.calls
+
+
+async def test_the_panel_may_not_set_it_without_the_right(hass, hass_ws_client, fake_client, entry):
+    fake_client.writable = False
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, "box/led", entry_id=entry.entry_id, on=False)
+
+    assert answer["error"]["code"] == "unauthorized"
+    assert not [c for c in fake_client.calls if c[0] == "led"]
+
+
+async def test_the_panel_is_told_when_the_box_refuses(hass, hass_ws_client, fake_client, entry):
+    fake_client.led = _box_led()
+    fake_client.led_refused = PermissionError("second confirmation")
+    await _setup(hass, entry)
+    client = await hass_ws_client(hass)
+
+    answer = await _call(client, "box/led", entry_id=entry.entry_id, on=False)
+
+    assert answer["success"] is False

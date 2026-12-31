@@ -3534,6 +3534,24 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
   }
 
+  /** Switch the LEDs or set their brightness; the card stays locked until the box has answered. */
+  async _setBoxLed(change) {
+    if (this._ledBusy) return;
+    this._ledBusy = true;
+    this._refocusKey = "step" in change ? `box-led-step-${change.step}` : "box-led";
+    this._update();
+    try {
+      const { led } = await this._ws("box/led", change);
+      const box = this._state.box;
+      if (box && box !== "failed") box.led = led;
+    } catch (err) {
+      this._toast(fill(this._t.toastFailed, { error: err?.message ?? err }));
+    } finally {
+      this._ledBusy = false;
+      this._update();
+    }
+  }
+
   _renderBoxPage() {
     const state = this._state;
     this._set(
@@ -3546,6 +3564,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         restart: state.boxRestart,
         history: state.boxHistory,
         historyRange: state.boxHistoryRange,
+        ledBusy: this._ledBusy,
       })
     );
   }
@@ -3585,6 +3604,8 @@ class FritzboxNetworkPanel extends HTMLElement {
       return;
     }
     if (act === "box-history-switch") return this._switchBoxHistory(ds.on === "1");
+    if (act === "box-led") return this._setBoxLed({ on: ds.on === "1" });
+    if (act === "box-led-step") return this._setBoxLed({ step: Number(ds.step) });
     if (act === "box-retry") {
       state.box = null;
       return this._loadBox();

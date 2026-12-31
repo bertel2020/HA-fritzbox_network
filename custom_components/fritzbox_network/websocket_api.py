@@ -120,6 +120,7 @@ MIGRATE_SCAN_COMMAND = f"{DOMAIN}/migrate/scan"
 MIGRATE_RUN_COMMAND = f"{DOMAIN}/migrate/run"
 MIGRATE_UNDO_COMMAND = f"{DOMAIN}/migrate/undo"
 BOX_INFO_COMMAND = f"{DOMAIN}/box/info"
+BOX_LED_COMMAND = f"{DOMAIN}/box/led"
 BOX_HISTORY_COMMAND = f"{DOMAIN}/box/history"
 BOX_HISTORY_SWITCH_COMMAND = f"{DOMAIN}/box/history/switch"
 WLAN_LIST_COMMAND = f"{DOMAIN}/wlan/list"
@@ -1673,6 +1674,7 @@ async def ws_box_info(
             utilization = await hass.async_add_executor_job(client.get_utilization) or {}
         except (FritzConnectionException, OSError, ValueError, PermissionError):
             utilization = {}
+    led = await coordinator.async_read_led()
     boot = coordinator.box_boot
     internet = coordinator.data.internet
     connection.send_result(
@@ -1692,8 +1694,37 @@ async def ws_box_info(
             "bytes_received": internet.bytes_received if internet else None,
             "bytes_sent": internet.bytes_sent if internet else None,
             "can_write": coordinator.can_write,
+            "led": led,
         },
     )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): BOX_LED_COMMAND,
+        vol.Required("entry_id"): str,
+        vol.Optional("on"): bool,
+        vol.Optional("step"): vol.All(int, vol.Range(min=1, max=3)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_box_led(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Switch the LEDs of the box or set their brightness."""
+    if (found := _loaded_coordinator(hass, connection, msg)) is None:
+        return
+    coordinator = found[1]
+    if not coordinator.can_write:
+        _no_rights(connection, msg)
+        return
+    try:
+        await coordinator.async_set_led(msg.get("on"), msg.get("step"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+        return
+    connection.send_result(msg["id"], {"led": coordinator.led})
 
 
 def _history_state(coordinator: FritzNetworkCoordinator) -> dict[str, Any]:
@@ -2753,6 +2784,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_migrate_run)
     websocket_api.async_register_command(hass, ws_migrate_undo)
     websocket_api.async_register_command(hass, ws_box_info)
+    websocket_api.async_register_command(hass, ws_box_led)
     websocket_api.async_register_command(hass, ws_wlan_list)
     websocket_api.async_register_command(hass, ws_wlan_environment)
     websocket_api.async_register_command(hass, ws_wlan_switch)
