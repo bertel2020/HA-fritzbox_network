@@ -359,6 +359,59 @@ const wlan = {
 };
 const SECRET = { ssid: "Gäste <i>", security: "WPA", password: "Sonnenblume-42", qr_png_base64: "QUJD" };
 
+const guestCtx = { t, busy: new Set(), secret: null, now: Date.parse("2026-12-31T10:00:00Z"), timeZone: "UTC" };
+const guestOf = (guest, canWrite = true) => wlanPage.renderWlan({ ...wlan, guest, can_write: canWrite }, guestCtx);
+
+test("a guest access that is off can be switched on for a while", () => {
+  const html = guestOf({ enabled: false, ssid: "Gast", until: null });
+  assert.match(html, /Für eine Zeit einschalten …/);
+  for (const choice of ["30m", "1h", "2h", "tomorrow7", "clock"]) assert.match(html, new RegExp(`data-act="wlan-for" data-choice="${choice}"`));
+  // on for good: no end is offered, it must not be switched off
+  assert.doesNotMatch(guestOf({ enabled: true, ssid: "Gast", until: null }), /data-act="wlan-for"/);
+  assert.doesNotMatch(guestOf({ enabled: false, ssid: "Gast" }, false), /data-act="wlan-for"/);
+});
+
+test("a guest access on for a while tells its end and can be lengthened or kept", () => {
+  const html = guestOf({ enabled: true, ssid: "Gast", until: "2026-12-31T12:00:00+00:00" });
+  assert.match(html, /bis 12:00/);
+  assert.match(html, /data-act="wlan-more"/);
+  assert.match(html, /data-act="wlan-keep"/);
+  assert.match(html, /noch 2 (h|Std\.?) 0 (min|Min\.?), dann von allein wieder aus/);
+});
+
+test("the chosen while is sent to Home Assistant and the card is read again", async () => {
+  const calls = [];
+  const { p } = boxPanel({ "wlan/list": { ...wlan, guest: { enabled: false, ssid: "Gast", until: "2026-12-31T11:00:00+00:00" } } }, null);
+  p._hass.callService = async (...args) => calls.push(args);
+  p._now = () => Date.parse("2026-12-31T10:00:00Z");
+  p._state.tab = "wlan";
+  p._state.wlan = { ...wlan, guest: { enabled: false, ssid: "Gast", until: null } };
+  await p._onWlanClick({ act: "wlan-for", choice: "1h" });
+  assert.deepEqual(calls, [["fritzbox_network", "enable_guest_wifi", { config_entry_id: p._entryId, until: "2026-12-31T11:00:00.000Z" }]]);
+  // the box may list it late: what was just switched on is shown on
+  assert.equal(p._state.wlan.guest.enabled, true);
+  await p._onWlanClick({ act: "wlan-more" });
+  assert.equal(calls[1][2].until, "2026-12-31T11:30:00.000Z");
+});
+
+test("a guest access whose time is over is said to be pending, without a button that lengthens it", () => {
+  const html = guestOf({ enabled: true, ssid: "Gast", until: "2026-12-31T09:59:00+00:00" });
+  assert.match(html, /Ausschalten steht aus/);
+  assert.doesNotMatch(html, /data-act="wlan-more"|data-act="wlan-keep"|1 Min/);
+});
+
+test("the Wi-Fi page reads the guest access again once its time is over", async () => {
+  const { p, calls } = boxPanel({ "wlan/list": { ...wlan, guest: { enabled: false, ssid: "Gast", until: null } } }, null);
+  p._now = () => Date.parse("2026-12-31T10:00:00Z");
+  p._state.tab = "wlan";
+  p._state.wlan = { ...wlan, guest: { enabled: true, ssid: "Gast", until: "2026-12-31T09:59:00+00:00" } };
+  p._renderWlan();
+  p._renderWlan();
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(calls.filter((c) => String(c.type ?? c[0] ?? c).includes("wlan/list")).length, 1);
+  assert.equal(p._state.wlan.guest.enabled, false);
+});
+
 test("the Wi-Fi page lists the networks with a switch each and the guest access, escaped", () => {
   const html = wlanPage.renderWlan(wlan, { t, busy: new Set(), secret: null });
   assert.match(html, /role="switch" aria-checked="true" aria-label="WLAN FRITZ-RM, 2.4 GHz" data-act="wlan-switch" data-key="2_4ghz" data-on="0"/);

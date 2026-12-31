@@ -716,6 +716,9 @@
     },
     "not_loaded": {
       "message": "Nichts geändert: Die Integration wird gerade neu geladen oder beendet. Versuche es gleich noch einmal."
+    },
+    "guest_already_on": {
+      "message": "Das Gast-WLAN ist schon an, ohne Ende. Schalte es zuerst aus."
     }
   },
   "issues": {
@@ -813,6 +816,18 @@
     "timed_block_unconnected": {
       "title": "Eine Zeitsperre kann gerade nicht aufgehoben werden",
       "description": "Die Integration konnte nicht gestartet werden, zum Beispiel weil die FRITZ!Box nicht geantwortet oder die Anmeldung abgelehnt hat. Diese Geräte haben eine Zeitsperre: {names}. Solange die Integration nicht läuft, wird die Sperre zum Ende nicht aufgehoben; das geschieht, sobald sie wieder läuft. Deaktivierst du die Integration vorher, endet die Sperre nicht von allein: Gib den Internetzugang in der FRITZ!Box frei."
+    },
+    "timed_guest_overdue": {
+      "title": "Das Gast-WLAN konnte nicht ausgeschaltet werden",
+      "description": "Die Zeit des Gast-WLANs ist abgelaufen, aber die FRITZ!Box hat es noch nicht ausgeschaltet. Die Integration versucht es nach jeder Abfrage erneut. Prüfe, ob die Box erreichbar ist, oder schalte das Gast-WLAN in der Box aus. Der Hinweis verschwindet, sobald es aus ist."
+    },
+    "timed_guest_unconnected": {
+      "title": "Das Gast-WLAN kann gerade nicht ausgeschaltet werden",
+      "description": "Die Integration konnte nicht gestartet werden, zum Beispiel weil die FRITZ!Box nicht geantwortet oder die Anmeldung abgelehnt hat. Das Gast-WLAN wurde auf Zeit eingeschaltet. Solange die Integration nicht läuft, wird es zum Ende nicht ausgeschaltet. Deaktivierst du die Integration vorher, schalte das Gast-WLAN in der FRITZ!Box aus."
+    },
+    "timed_guest_stuck": {
+      "title": "Das Gast-WLAN ist vielleicht noch an",
+      "description": "Das Gast-WLAN war auf Zeit eingeschaltet und konnte beim Deaktivieren oder Entfernen der Integration nicht ausgeschaltet werden. Schalte es in der FRITZ!Box aus; danach kannst du den Hinweis ignorieren."
     }
   },
   "services": {
@@ -943,6 +958,24 @@
         "length": {
           "name": "Länge",
           "description": "Länge des zufälligen Passworts, nur wenn kein Passwort angegeben ist."
+        }
+      }
+    },
+    "enable_guest_wifi": {
+      "name": "Gast-WLAN auf Zeit",
+      "description": "Schaltet das Gast-WLAN ein und am Ende der Zeit wieder aus. Gib eine Dauer oder ein Ende an. Ein Gast-WLAN, das ohne Ende an ist, bleibt unangetastet. Schaltest du es von Hand aus oder ein, entfällt die Zeit. Ausgeschaltet wird von Home Assistant, nicht von der Box.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Welche Box. Nur nötig bei mehr als einer."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange, höchstens 7 Tage."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wann es endet, statt einer Dauer."
         }
       }
     }

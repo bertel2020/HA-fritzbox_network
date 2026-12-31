@@ -1596,7 +1596,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     // writing takes a while: who went elsewhere meanwhile stays there
     if (leave && this.isConnected !== false && this._state.tab === "filter" && this._entryId === box) return go();
     // staying: what the way out wanted to do on arrival is dropped with it
-    this._toList = this._afterNav = this._toChannel = undefined;
+    this._toList = this._afterNav = this._toChannel = this._toRow = undefined;
   }
 
   _askLeave() {
@@ -3338,6 +3338,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     } else if (ds.act?.startsWith("box-")) {
       return this._onBoxClick(ds.act, ds);
     } else if (ds.act?.startsWith("wlan-")) {
+      if (ds.act === "wlan-for") target.closest("details")?.querySelector("summary")?.focus();
       return this._onWlanClick(ds);
     } else if (ds.act?.startsWith("chan-")) {
       return this._onChannelClick(ds);
@@ -3642,6 +3643,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         wpsSince: state.wpsSince,
       })
     );
+    this._showRow();
   }
 
   /** During a restart: asks the box every few seconds until it answers as restarted, or gives up after ten minutes. */
@@ -3949,13 +3951,14 @@ class FritzboxNetworkPanel extends HTMLElement {
 
   _renderWlan() {
     const state = this._state;
+    this._readGuestAgain();
     const t = this._t;
     const master = (state.data?.nodes ?? []).find((n) => n.role === "master");
     this._channelWidth = this.shadowRoot.querySelector("#wlan-view")?.clientWidth;
     // the radio check reads what the subscription brings: it is there even where wlan/list failed
     this._set(
       "wlan-view",
-      renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [] }) +
+      renderWlan(state.wlan, { t, busy: state.wlanBusy, secret: state.wlanSecret, reveal: state.wlanReveal, error: state.wlanError, clients: state.data?.clients ?? [], now: this._now(), timeZone: this._hass?.config?.time_zone }) +
         renderRadio(state.data, { t, language: this._hass?.language }) +
         renderChannel(state.channel, {
           t,
@@ -3987,6 +3990,67 @@ class FritzboxNetworkPanel extends HTMLElement {
     state.wlanReveal = false;
     this._qrDialog?.close?.();
     this._renderWlan();
+  }
+
+  /** Once the time of the guest access is over, the page asks again: it was read before the end. */
+  async _readGuestAgain() {
+    const state = this._state;
+    const until = state.wlan?.guest?.until;
+    const now = this._now();
+    if (state.tab !== "wlan" || !until || Date.parse(until) > now) return;
+    // while the box has not switched off yet, not at every redraw
+    if (now - (this._guestReadAt ?? -Infinity) < 15000) return;
+    this._guestReadAt = now;
+    const entryId = this._entryId;
+    try {
+      const wlan = await this._ws("wlan/list");
+      if (entryId !== this._entryId) return;
+      state.wlan = wlan;
+      this._renderWlan();
+    } catch {
+      // the next redraw asks again
+    }
+  }
+
+  /** Switches the guest access on for the chosen while. */
+  async _guestFor(choice) {
+    const entryId = this._entryId;
+    const clock = choice === "clock" ? await this._askClock(this._t.wlan.guest.clockOk, this._t.wlan.guest.clockTitle) : undefined;
+    if (clock === null || entryId !== this._entryId) return;
+    await this._guestUntil(blockEnd(choice, this._now(), clock, this._hass?.config?.time_zone));
+  }
+
+  /** Half an hour on top of the end the guest access has. */
+  async _guestMore() {
+    const until = this._state.wlan?.guest?.until;
+    // over while the button was still shown: half an hour more would be in the past
+    if (!until || Date.parse(until) <= this._now()) return this._renderWlan();
+    await this._guestUntil(new Date(Date.parse(until) + 30 * 60000));
+  }
+
+  async _guestUntil(until) {
+    const t = this._t;
+    const state = this._state;
+    const entryId = this._entryId;
+    state.wlanBusy = new Set([...state.wlanBusy, "guest"]);
+    this._renderWlan();
+    try {
+      await this._hass.callService(DOMAIN, "enable_guest_wifi", { config_entry_id: entryId, until: until.toISOString() });
+      if (entryId !== this._entryId) return;
+      showToast(this.shadowRoot, fill(t.wlan.guest.toastUntil, { when: untilLabel(until, this._now(), t, this._hass?.config?.time_zone) }));
+      // it is switched: a page that cannot be read again is no failed switch
+      const wlan = await this._ws("wlan/list").catch(() => null);
+      if (entryId !== this._entryId) return;
+      // the box may list it late: it was just switched on
+      if (wlan) state.wlan = wlan.guest ? { ...wlan, guest: { ...wlan.guest, enabled: true } } : wlan;
+    } catch (err) {
+      if (entryId === this._entryId) showToast(this.shadowRoot, fill(t.toastFailed, { error: err?.message ?? err }));
+    } finally {
+      if (entryId === this._entryId) {
+        state.wlanBusy = new Set([...state.wlanBusy].filter((k) => k !== "guest"));
+        this._renderWlan();
+      }
+    }
   }
 
   /** Switches a network or the guest access; switching a main network off asks first, the last one says what is lost. */
@@ -4096,6 +4160,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     const act = ds.act;
     if (act === "wlan-retry") return this._loadWlan();
     if (act === "wlan-switch") return this._switchWlan(ds.key, ds.on === "1");
+    // switched on again by hand, it stays on without an end
+    if (act === "wlan-keep") return this._switchWlan("guest", true);
+    if (act === "wlan-for") return this._guestFor(ds.choice);
+    if (act === "wlan-more") return this._guestMore();
     if (act === "wlan-qr") return this._loadSecret();
     if (act === "wlan-reveal") {
       if (!state.wlanSecret?.password) return;
@@ -4639,7 +4707,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     const pages = TABS.flatMap((group) => pagesOf(group, state).map((id) => ({ id, group })));
     const entries = paletteEntries(
-      { clients: state.data?.clients ?? [], pages, canWrite: Boolean(state.data?.can_write), internet: Boolean(state.data?.internet) },
+      { clients: state.data?.clients ?? [], pages, canWrite: Boolean(state.data?.can_write), internet: Boolean(state.data?.internet), box: state.box && state.box !== "failed" ? state.box : undefined },
       this._t
     );
     pal.query = query;
@@ -4701,8 +4769,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     if (item.hash) {
       const same = item.hash === globalThis.location.hash;
-      this._closePalette(same);
+      this._closePalette(same && !item.row);
+      // a row of the Box page is shown once the box has told it
+      this._toRow = item.row ?? null;
       if (same) {
+        if (item.row) this._showRow();
         if (item.card === "chan") this._showChannel();
         return;
       }
@@ -4711,7 +4782,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         // back from the device leads to the list, not out of the panel
         this._listScroll = 0;
         this._openedHere = false;
-      } else this._afterNav = this._toChannel ? null : "page";
+      } else this._afterNav = this._toChannel || item.row ? null : "page";
       globalThis.location.hash = item.hash;
       return;
     }
@@ -4724,6 +4795,20 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._applyLook();
       this._update();
     }
+  }
+
+  /** Brings the row the palette was asked for into view; it waits while the page is still read. */
+  _showRow() {
+    if (!this._toRow || this._state.tab !== "box") return;
+    const control = this.shadowRoot.querySelector(`#box-view [data-k="${this._toRow}"]`);
+    if (!control) {
+      // the box was read and has no such row: nothing is left to wait for
+      if (this._state.box && typeof this._state.box === "object") this._toRow = null;
+      return;
+    }
+    this._toRow = null;
+    control.scrollIntoView?.({ block: "center" });
+    control.focus?.({ preventScroll: true });
   }
 
   _leaveDevice() {
@@ -4941,12 +5026,12 @@ class FritzboxNetworkPanel extends HTMLElement {
   }
 
   /** Asks for the time a block ends, an hour from now filled in; null when cancelled. */
-  _askClock(ok) {
+  _askClock(ok, title) {
     const t = this._t;
     const timeZone = this._hass?.config?.time_zone;
     const later = untilLabel(this._now() + 3600000, this._now() + 3600000, t, timeZone);
     return openFormDialog(this.shadowRoot, t, {
-      title: t.timed.clockTitle,
+      title: title ?? t.timed.clockTitle,
       html: `<label class="field"><span class="label">${escapeHtml(t.timed.clockField)}</span><input type="time" id="dlg-time" value="${escapeHtml(later)}"></label>`,
       ok,
       focus: "#dlg-time",

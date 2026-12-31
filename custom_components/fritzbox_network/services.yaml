@@ -29,6 +29,23 @@ block_internet:
       selector:
         datetime:
 
+enable_guest_wifi:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: fritzbox_network
+    duration:
+      required: false
+      selector:
+        duration:
+          enable_day: true
+    until:
+      required: false
+      selector:
+        datetime:
+
 set_temporary_access_profile:
   target:
     entity:

@@ -1858,6 +1858,9 @@ async def _wlan_state(hass: HomeAssistant, coordinator: FritzNetworkCoordinator)
     """The Wi-Fi networks of the box and the guest network, read now."""
     networks = await hass.async_add_executor_job(coordinator.client.get_wifi_networks)
     guest = await hass.async_add_executor_job(coordinator.client.get_guest_wifi_info)
+    if guest and coordinator.guest_until and coordinator.data.guest_wifi is not None:
+        # the box may show a switch late: the end and the state must not contradict each other
+        guest = {**guest, "enabled": coordinator.data.guest_wifi}
     return {
         "networks": [
             {
@@ -1870,7 +1873,11 @@ async def _wlan_state(hass: HomeAssistant, coordinator: FritzNetworkCoordinator)
             }
             for key, network in networks.items()
         ],
-        "guest": guest,
+        "guest": guest
+        and {
+            **guest,
+            "until": until.isoformat() if (until := coordinator.guest_until) else None,
+        },
         "can_write": coordinator.can_write,
     }
 

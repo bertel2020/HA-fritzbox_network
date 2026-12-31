@@ -702,6 +702,11 @@ class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEn
     def is_on(self) -> bool | None:
         return self.coordinator.data.guest_wifi
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        until = self.coordinator.guest_until
+        return {"until": until.isoformat() if until else None}
+
     async def _set(self, value: bool) -> None:
         try:
             await self.coordinator.async_set_guest_wifi(value)

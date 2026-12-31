@@ -175,6 +175,27 @@ const pages = [
   { id: "cleanup", group: "devices" },
 ];
 
+test("the palette finds the LEDs, WPS and the button lock and leads to their row on the Box page", () => {
+  const entries = palette.paletteEntries({ clients: [], pages, canWrite: true, internet: true }, t);
+  const found = (query) => palette.searchPalette(query, entries).find((g) => g.id === "actions")?.items ?? [];
+  for (const [query, row] of [["led", "box-led"], ["helligkeit", "box-led"], ["wps", "box-wps"], ["tastensperre", "box-lock"], ["button lock", "box-lock"]]) {
+    const item = found(query).find((i) => i.row === row);
+    assert.ok(item, query);
+    assert.equal(item.hash, "#/box");
+  }
+  const none = palette.paletteEntries({ clients: [], pages, canWrite: false, internet: true }, t);
+  assert.ok(!none.some((e) => e.row));
+  // a box that was read and has no such thing is not offered it
+  const bare = palette.paletteEntries({ clients: [], pages, canWrite: true, internet: true, box: { led: null, wps: null, button_lock: true } }, t);
+  assert.deepEqual(bare.filter((e) => e.row).map((e) => e.row), ["box-lock"]);
+});
+
+test("the palette finds the guest access for a while on the Wi-Fi page", () => {
+  const entries = palette.paletteEntries({ clients: [], pages, canWrite: true, internet: true }, t);
+  for (const query of ["gast", "guest"]) assert.ok(palette.searchPalette(query, entries).some((g) => g.items.some((i) => i.id === "act-guest" && i.hash === "#/wlan")), query);
+  assert.ok(!palette.paletteEntries({ clients: [], pages, canWrite: false, internet: true }, t).some((e) => e.id === "act-guest"));
+});
+
 test("the palette finds devices by name, address and MAC, pages and actions in both languages", () => {
   const entries = palette.paletteEntries({ clients: devices, pages, canWrite: true, internet: true }, t);
   const labels = (query) => palette.searchPalette(query, entries).map((g) => [g.id, g.items.map((i) => i.label)]);

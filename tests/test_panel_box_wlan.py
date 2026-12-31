@@ -68,7 +68,7 @@ async def test_the_wlan_list_has_the_networks_and_no_password(
 
     assert [n["key"] for n in result["networks"]] == ["2_4ghz", "5ghz"]
     assert result["networks"][1]["band"] == "5" and result["networks"][1]["ssid"] == "Home"
-    assert result["guest"] == {"enabled": False, "ssid": "Gast"}
+    assert result["guest"] == {"enabled": False, "ssid": "Gast", "until": None}
     assert "geheim" not in str(result)
 
 

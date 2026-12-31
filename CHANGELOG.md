@@ -16,6 +16,13 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
   - Beide sind standardmäßig aus und brauchen das Recht „FRITZ!Box Einstellungen“.
   - Im Panel fragt WPS vor dem Start, zeigt, solange es läuft, und lässt sich abbrechen; die Tastensperre steht in der Karte „Tasten und LEDs“.
   - Geprüft an einer FRITZ!Box 7590 AX.
+- **Gastzugang auf Zeit**
+  - Auf der WLAN-Seite „Für eine Zeit einschalten …“: 30 Minuten, 1 oder 2 Stunden, bis morgen 07:00 oder bis zu einer Uhrzeit; danach geht das Gast-WLAN von allein aus. Verlängern und „Dauerhaft an“ stehen daneben.
+  - Aktion `fritzbox_network.enable_guest_wifi` (Dauer oder Ende, höchstens 7 Tage); der Schalter „Gast-WLAN“ nennt das Ende im Attribut `until`.
+  - Ein Gast-WLAN, das ohne Ende an ist, bleibt unangetastet.
+  - Ausgeschaltet wird von Home Assistant, nicht von der Box; klappt das nicht, erscheint eine Reparaturmeldung.
+- **Suche im Panel**
+  - Sie findet jetzt auch LED-Anzeige, WPS, Tastensperre und den Gastzugang auf Zeit.
 
 ### UI-Kosmetik
 

@@ -16,6 +16,13 @@ All notable changes to this integration are recorded here.
   - Both are off by default and need the right “FRITZ!Box settings”.
   - In the panel, WPS asks before it starts, shows while it runs and can be cancelled; the button lock is in the card “Buttons and LEDs”.
   - Checked on a FRITZ!Box 7590 AX.
+- **Guest access for a while**
+  - “Switch on for …” on the Wi-Fi page: 30 minutes, 1 or 2 hours, until 07:00 tomorrow or until a time; after that the guest Wi-Fi goes off on its own. Lengthening and “Keep on” are beside it.
+  - Action `fritzbox_network.enable_guest_wifi` (duration or end, at most 7 days); the switch “Guest Wi-Fi” tells the end in its attribute `until`.
+  - A guest Wi-Fi that is on without an end is left alone.
+  - Home Assistant switches it off, not the box; if that fails, a repair notice appears.
+- **Search in the panel**
+  - It now also finds the LED display, WPS, the button lock and the guest access for a while.
 
 ### UI polish
 

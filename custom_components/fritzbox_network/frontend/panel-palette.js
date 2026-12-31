@@ -96,7 +96,7 @@ const LINK_ICONS = { wlan: "wifi", lan: "lan" };
  * Each entry: { group, id, label, sub, keywords, icon, and hash (an address to open) or act (an
  * action of the panel) }; the actions that need the right to change settings only with canWrite.
  */
-export function paletteEntries({ clients = [], pages = [], canWrite = false, internet = false } = {}, t) {
+export function paletteEntries({ clients = [], pages = [], canWrite = false, internet = false, box } = {}, t) {
   const p = t.palette;
   const entries = [];
   for (const c of clients) {
@@ -150,6 +150,15 @@ export function paletteEntries({ clients = [], pages = [], canWrite = false, int
   if (canWrite && internet) entries.push(action("reconnect", { act: "reconnect", sub: t.tabs.internet, icon: "globe" }));
   entries.push(action("capture", { hash: pageHash("capture"), sub: `${t.tabs.box} › ${t.tabs.capture}`, icon: "download" }));
   if (canWrite) entries.push(action("reboot", { act: "reboot", sub: t.tabs.box, icon: "restart" }));
+  if (canWrite && pages.some((x) => x.id === "wlan")) entries.push(action("guest", { hash: pageHash("wlan"), sub: pageName(t, "wlan", "net", tabsOf("net") > 1), icon: "clock" }));
+  // the rows of the Box page; a box that was read and has no such thing is not offered it
+  const has = { led: box?.led !== null, wps: box?.wps !== null, lock: box?.button_lock !== null };
+  for (const [key, row, icon, more] of [["led", "box-led", "bulb", (texts) => texts.boxPage.led.brightness], ["wps", "box-wps", "wifi"], ["lock", "box-lock", "lock"]]) {
+    if (!canWrite || !has[key]) continue;
+    const entry = action(key, { row, hash: pageHash("box"), sub: t.tabs.box, icon });
+    if (more) entry.keywords = [...entry.keywords, ...bothLanguages(more)];
+    entries.push(entry);
+  }
   for (const mode of ["light", "dark", "ha"]) entries.push(action(mode, { act: `look-${mode}`, sub: t.lookTitle, icon: "palette", searchOnly: true }));
   return entries;
 }

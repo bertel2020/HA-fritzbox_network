@@ -1888,6 +1888,7 @@ export const PANEL_CSS = `
   .guest.withqr { grid-template-columns: minmax(0, 1fr) 232px; }
   .guest > div:first-child { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; min-width: 0; }
   .guest > div:first-child .btn-row { margin: 0; width: 100%; }
+  .guest > div:first-child .action { width: 100%; box-sizing: border-box; padding-bottom: 0; }
   .guest .net { grid-template-columns: 40px minmax(0, 1fr) auto; width: 100%; gap: 4px 14px; }
   .guest .net small span + span::before { content: "·"; margin-right: 10px; }
   .gdev { display: grid; gap: 8px; width: 100%; padding-top: 14px; border-top: 1px solid var(--line); }
