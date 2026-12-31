@@ -196,6 +196,7 @@ async def test_the_actions_refuse_a_user_who_is_no_administrator(
         ("set_route", {"network": "10.8.0.0/24", "enabled": True}),
         ("set_guest_wifi_password", {"length": 12}),
         ("remove_unavailable_vpn", {}),
+        ("enable_guest_wifi", {"duration": {"hours": 1}}),
         ("block_internet", {"duration": {"hours": 1}, "device_id": device_id}),
     )
     for service, data in calls:

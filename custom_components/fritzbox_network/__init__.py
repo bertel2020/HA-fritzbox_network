@@ -93,6 +93,13 @@ from .timed_block import (
     async_update_unconnected_issue,
     block_name,
 )
+from .timed_guest import (
+    ISSUE_OVERDUE as ISSUE_GUEST_OVERDUE,
+    ISSUE_STUCK as ISSUE_GUEST_STUCK,
+    ISSUE_UNCONNECTED as ISSUE_GUEST_UNCONNECTED,
+    TimedGuest,
+    async_set_guest_issue,
+)
 from .timed_profile import (
     ProfileTimes,
     async_note_stuck_profiles,
@@ -198,6 +205,14 @@ async def _async_warn_open(hass: HomeAssistant, entry: FritzNetworkConfigEntry) 
         names = [block_name(hass, entry.entry_id, block.mac) for block in blocks.all()]
         async_update_unconnected_issue(hass, entry.entry_id, names)
     try:
+        guest = await TimedGuest.async_load(hass, entry.entry_id)
+    except Exception as err:  # noqa: BLE001 - as above
+        _LOGGER.warning("The end of the guest Wi-Fi could not be read: %s", err)
+    else:
+        async_set_guest_issue(
+            hass, entry.entry_id, ISSUE_GUEST_UNCONNECTED, guest.until is not None
+        )
+    try:
         times = await ProfileTimes.async_load(hass, entry.entry_id)
     except Exception as err:  # noqa: BLE001 - as above
         _LOGGER.warning("The timed access profiles could not be read: %s", err)
@@ -258,6 +273,8 @@ async def _async_set_up(hass: HomeAssistant, entry: FritzNetworkConfigEntry) -> 
     )
     await coordinator.async_load_blocks()
     entry.async_on_unload(coordinator.blocks.async_stop)
+    await coordinator.async_load_timed_guest()
+    entry.async_on_unload(coordinator.timed_guest.async_stop)
     await coordinator.async_load_profile_times()
     entry.async_on_unload(coordinator.profile_times.async_stop)
     entry.async_on_unload(lambda: async_update_overdue_issue(hass, entry.entry_id, []))
@@ -503,6 +520,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
     async_remove_block_issues(hass, entry.entry_id)
     async_remove_profile_issues(hass, entry.entry_id)
     await _async_lift_blocks_of_removed(hass, entry)
+    await _async_close_guest_of_removed(hass, entry)
     await _async_restore_profiles_of_removed(hass, entry)
     for name in (
         "history",
@@ -516,6 +534,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: FritzNetworkConfigEntry
         "mesh",
         "blocks",
         "profile_times",
+        "guest",
     ):
         await Store(hass, 1, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
     captures = Path(hass.config.path(DIR_NAME)) / entry.entry_id
@@ -546,6 +565,23 @@ async def _async_lift_blocks_of_removed(
         _LOGGER.warning("The timed internet blocks could not be lifted: %s", err)
     for block in (*foreign, *blocks.all()):
         async_create_stuck_issue(hass, entry.entry_id, block)
+
+
+async def _async_close_guest_of_removed(
+    hass: HomeAssistant, entry: FritzNetworkConfigEntry
+) -> None:
+    """As for the blocks: connects on its own, errors are only logged."""
+    for key in (ISSUE_GUEST_OVERDUE, ISSUE_GUEST_UNCONNECTED):
+        async_set_guest_issue(hass, entry.entry_id, key, False)
+    try:
+        if (await TimedGuest.async_load(hass, entry.entry_id)).until is None:
+            return
+        client = _client_of(entry)
+        await hass.async_add_executor_job(client.connect)
+        await hass.async_add_executor_job(client.set_guest_wifi, False)
+    except Exception as err:  # noqa: BLE001 - the removal goes on whatever the box does
+        _LOGGER.warning("The guest Wi-Fi could not be switched off: %s", err)
+        async_set_guest_issue(hass, entry.entry_id, ISSUE_GUEST_STUCK, True)
 
 
 async def _async_restore_profiles_of_removed(

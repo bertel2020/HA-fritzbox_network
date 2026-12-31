@@ -345,6 +345,9 @@
     }
   },
   "services": {
+    "enable_guest_wifi": {
+      "service": "mdi:wifi-clock"
+    },
     "block_internet": {
       "service": "mdi:web-clock"
     },

@@ -1870,7 +1870,11 @@ async def _wlan_state(hass: HomeAssistant, coordinator: FritzNetworkCoordinator)
             }
             for key, network in networks.items()
         ],
-        "guest": guest,
+        "guest": guest
+        and {
+            **guest,
+            "until": until.isoformat() if (until := coordinator.guest_until) else None,
+        },
         "can_write": coordinator.can_write,
     }
 

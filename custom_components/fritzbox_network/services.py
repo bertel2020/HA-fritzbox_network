@@ -56,6 +56,7 @@ NETWORK_RE = r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$"
 SERVICE_SET_NAME = "set_name"
 SERVICE_WAKE_ON_LAN = "wake_on_lan"
 SERVICE_BLOCK_INTERNET = "block_internet"
+SERVICE_ENABLE_GUEST = "enable_guest_wifi"
 SERVICE_SET_TEMPORARY_PROFILE = "set_temporary_access_profile"
 ATTR_PROFILE = "profile"
 # a timed block or access profile ends; for longer ones there is the switch or the selection
@@ -101,6 +102,10 @@ END_FIELDS = {
 }
 BLOCK_INTERNET_SCHEMA = vol.All(
     vol.Schema({**END_FIELDS, **cv.TARGET_FIELDS}),
+    cv.has_at_least_one_key("duration", "until"),
+)
+ENABLE_GUEST_SCHEMA = vol.All(
+    vol.Schema({**END_FIELDS, **BOX_FIELD}),
     cv.has_at_least_one_key("duration", "until"),
 )
 SET_TEMPORARY_PROFILE_SCHEMA = vol.All(
@@ -431,6 +436,23 @@ async def _async_set_guest_password(call: ServiceCall) -> dict[str, str]:
     return {"password": password}
 
 
+async def _async_enable_guest_wifi(call: ServiceCall) -> None:
+    """Switch the guest Wi-Fi on for a while; it goes off on its own."""
+    await _require_admin(call)
+    until = _end_of(call)
+    with_guest = [
+        entry for entry in _boxes(call.hass, call) if entry.runtime_data.data.guest_wifi is not None
+    ]
+    writable = [entry for entry in with_guest if entry.runtime_data.can_write]
+    if not writable:
+        if with_guest:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_write_rights")
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_guest_wifi")
+    _only_one(writable)
+    if not await _async_failing(writable[0].runtime_data.async_guest_wifi_until(until)):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="guest_already_on")
+
+
 async def _async_capture(call: ServiceCall) -> None:
     """Record the traffic of a box, of one device if the call names one; it runs on its own."""
     await _require_admin(call)
@@ -615,6 +637,9 @@ def async_register(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_BLOCK_INTERNET, _async_block_internet, BLOCK_INTERNET_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_ENABLE_GUEST, _async_enable_guest_wifi, ENABLE_GUEST_SCHEMA
     )
     hass.services.async_register(
         DOMAIN,

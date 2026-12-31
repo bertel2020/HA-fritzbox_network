@@ -716,6 +716,9 @@
     },
     "not_loaded": {
       "message": "Nothing was changed: the integration is being reloaded or stopped. Try again in a moment."
+    },
+    "guest_already_on": {
+      "message": "The guest Wi-Fi is on already, without an end. Switch it off first."
     }
   },
   "issues": {
@@ -813,6 +816,18 @@
     "timed_block_unconnected": {
       "title": "A timed internet block cannot be lifted at the moment",
       "description": "The integration could not be started, for example because the FRITZ!Box did not answer or refused the login. These devices have a timed internet block: {names}. As long as the integration is not running, the block is not lifted at its end; it is lifted once the integration runs again. If you disable the integration before that, the block will not end on its own: allow the internet access in the FRITZ!Box."
+    },
+    "timed_guest_overdue": {
+      "title": "The guest Wi-Fi could not be switched off",
+      "description": "The time of the guest Wi-Fi is over, but the FRITZ!Box has not switched it off yet. The integration tries again after every poll. Check that the box can be reached, or switch the guest Wi-Fi off in the box. The notice goes away once it is off."
+    },
+    "timed_guest_unconnected": {
+      "title": "The guest Wi-Fi cannot be switched off right now",
+      "description": "The integration could not be started, for example because the FRITZ!Box did not answer or refused the login. The guest Wi-Fi was switched on for a while. As long as the integration does not run, it is not switched off at the end. If you disable the integration before that, switch the guest Wi-Fi off in the FRITZ!Box."
+    },
+    "timed_guest_stuck": {
+      "title": "The guest Wi-Fi may still be on",
+      "description": "The guest Wi-Fi was switched on for a while and could not be switched off when the integration was removed. Switch it off in the FRITZ!Box; after that you can ignore this notice."
     }
   },
   "services": {
@@ -943,6 +958,24 @@
         "length": {
           "name": "Length",
           "description": "Length of the random password, used only if no password is given."
+        }
+      }
+    },
+    "enable_guest_wifi": {
+      "name": "Guest Wi-Fi for a while",
+      "description": "Switches the guest Wi-Fi on and off again at the end of the time. Give a duration or an end. A guest Wi-Fi that is on without an end is left alone. Switching it off or on by hand ends the timer. Home Assistant switches it off, not the box.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Box",
+          "description": "Which box. Needed only with more than one."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long, at most 7 days."
+        },
+        "until": {
+          "name": "Until",
+          "description": "When it ends, instead of a duration."
         }
       }
     }
