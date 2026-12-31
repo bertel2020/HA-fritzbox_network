@@ -3642,6 +3642,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         wpsSince: state.wpsSince,
       })
     );
+    this._showRow();
   }
 
   /** During a restart: asks the box every few seconds until it answers as restarted, or gives up after ten minutes. */
@@ -4639,7 +4640,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     const pages = TABS.flatMap((group) => pagesOf(group, state).map((id) => ({ id, group })));
     const entries = paletteEntries(
-      { clients: state.data?.clients ?? [], pages, canWrite: Boolean(state.data?.can_write), internet: Boolean(state.data?.internet) },
+      { clients: state.data?.clients ?? [], pages, canWrite: Boolean(state.data?.can_write), internet: Boolean(state.data?.internet), box: state.box && state.box !== "failed" ? state.box : undefined },
       this._t
     );
     pal.query = query;
@@ -4701,8 +4702,11 @@ class FritzboxNetworkPanel extends HTMLElement {
     const state = this._state;
     if (item.hash) {
       const same = item.hash === globalThis.location.hash;
-      this._closePalette(same);
+      this._closePalette(same && !item.row);
+      // a row of the Box page is shown once the box has told it
+      this._toRow = item.row ?? null;
       if (same) {
+        if (item.row) this._showRow();
         if (item.card === "chan") this._showChannel();
         return;
       }
@@ -4711,7 +4715,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         // back from the device leads to the list, not out of the panel
         this._listScroll = 0;
         this._openedHere = false;
-      } else this._afterNav = this._toChannel ? null : "page";
+      } else this._afterNav = this._toChannel || item.row ? null : "page";
       globalThis.location.hash = item.hash;
       return;
     }
@@ -4724,6 +4728,16 @@ class FritzboxNetworkPanel extends HTMLElement {
       this._applyLook();
       this._update();
     }
+  }
+
+  /** Brings the row the palette was asked for into view; it waits while the page is still read. */
+  _showRow() {
+    if (!this._toRow || this._state.tab !== "box") return;
+    const control = this.shadowRoot.querySelector(`#box-view [data-k="${this._toRow}"]`);
+    if (!control) return;
+    this._toRow = null;
+    control.scrollIntoView?.({ block: "center" });
+    control.focus?.({ preventScroll: true });
   }
 
   _leaveDevice() {
