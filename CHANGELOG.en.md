@@ -4,6 +4,13 @@ All notable changes to this integration are recorded here.
 
 ## Unreleased
 
+### New
+
+- **LED display of the FRITZ!Box**
+  - A switch "LED display" and a number "LED brightness" (step 1 to 3, that is 20, 50 and 100 %) on the box device, for example to switch the LEDs off at night ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)). Both are off by default.
+  - In the panel both are on the Box page, in the "Actions" card.
+  - They need the right "FRITZ!Box settings" and use the undocumented web interface of the box. Tried on a FRITZ!Box 7590 AX.
+
 ### UI polish
 
 - **Light mode**
