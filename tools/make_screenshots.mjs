@@ -6,7 +6,7 @@
 //   NODE_DEPS=/some/dir node tools/make_screenshots.mjs [scene ...]
 // CHROME=/path overrides the macOS default path. Scenes: net, map, device, cleanup, filter,
 // internet, box, vpn, routes, orbit, topology, radio, devices, vpncard, routescard, ring-off, ring-on,
-// ring-list (default: all).
+// ring-list, phone, phone-stats (default: all).
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
@@ -265,6 +265,151 @@ function sample(lang) {
   return { topology, cleanup, filterPreview, ports, routes, states, registry };
 }
 
+// The telephone page: what FRITZ!Box Telefon (fritzbox_phone) would tell, all invented. The numbers
+// come from the ranges kept free for fiction (Bundesnetzagentur, Ofcom).
+function phone(lang) {
+  const en = lang === "en";
+  const own = en ? "020 7946 0100" : "030 23125100";
+  const fax = en ? "020 7946 0101" : "030 23125101";
+  const num = (i) => (en ? `020 7946 0${200 + i}` : `030 23125${200 + i}`);
+  const mobile = (i) => (en ? `07700 900${100 + i}` : `0171 39200${10 + i}`);
+  const people = [
+    [en ? "Grandma Rose" : "Oma Erika", num(1), true],
+    [en ? "Emma Taylor" : "Lena Hoffmann", mobile(2), true],
+    [en ? "Dr Patel" : "Praxis Dr. Wagner", num(3), false],
+    [en ? "Oliver Brown" : "Jonas Becker", mobile(4), false],
+    [en ? "Plumber Smith" : "Klempner Schulz", num(5), false],
+    [en ? "Tennis club" : "Sportverein", num(6), false],
+    [en ? "Office" : "Büro", num(7), false],
+    ["", num(8), false],
+  ];
+  const pad = (n) => String(n).padStart(2, "0");
+  const boxDate = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${pad(d.getFullYear() % 100)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const at = (days, hour, minute) => {
+    const d = new Date(Date.now() - days * 86400000);
+    d.setHours(hour, minute, 0, 0);
+    return days === 0 && d > new Date() ? new Date(Date.now() - (24 - hour) * 420000) : d;
+  };
+  let n = 0;
+  const call = (when, type, who, minutes, extra = {}) => {
+    const [name, number] = who;
+    const out = type === "outgoing";
+    return {
+      id: `c${n++}`, type, name, datetime: when.toISOString(), date: boxDate(when), duration: `0:${pad(minutes)}`,
+      caller_number: out ? own : number, called_number: out ? number : own, vip: who[2], in_list: true, ...extra,
+    };
+  };
+  const spam = ["", en ? "020 7946 0999" : "069 90009999", false];
+  // thirty days: busier on weekdays, peaks late in the morning and early in the evening
+  const calls = [];
+  for (let day = 29; day >= 1; day--) {
+    const weekday = new Date(Date.now() - day * 86400000).getDay();
+    const count = weekday === 0 || weekday === 6 ? 2 + (day % 2) : 4 + ((day * 7) % 5);
+    for (let i = 0; i < count; i++) {
+      const hour = [9, 10, 11, 11, 13, 16, 17, 18, 18, 19][(day * 3 + i * 7) % 10];
+      const who = people[(day + i * i + i) % ((day + i) % 3 ? 8 : 3)];
+      const roll = (day * 5 + i * 3) % 11;
+      const type = roll < 5 ? "incoming" : roll < 9 ? "outgoing" : "missed";
+      calls.push(call(at(day, hour, (day * 13 + i * 17) % 60), type, who, type === "missed" ? 0 : 1 + ((day + i * 5) % 17)));
+    }
+    if (day % 5 === 2) calls.push(call(at(day, 14, 12), "rejected_incoming", spam, 0, { is_spam: true, spam_confidence: 92, spam_rating: "E_ADVERTISING" }));
+  }
+  calls.push(
+    call(at(0, 8, 14), "incoming", people[1], 6),
+    call(at(0, 9, 2), "outgoing", people[2], 3),
+    call(at(0, 10, 37), "missed", people[0], 0),
+    call(at(0, 11, 5), "rejected_incoming", spam, 0, { is_spam: true, spam_confidence: 92, spam_rating: "E_ADVERTISING" }),
+    call(at(0, 12, 21), "outgoing", people[0], 14),
+    call(at(0, 13, 48), "incoming", people[4], 2, { is_answering_machine: true, has_recording: false }),
+  );
+  const message = (index, when, who, duration, fresh) => ({
+    index, id: `m${index}`, name: who[0], number: who[1], called: own, date: boxDate(when), duration, new: fresh, in_phonebook: Boolean(who[0]), has_recording: true, recording_path: `/api/rec/${index}`,
+  });
+  const contacts = people.filter((p) => p[0]).map(([name, number, vip], i) => ({ name, uniqueid: `u${i}`, vip, numbers: [{ number, type: /^07|^01/.test(number) ? "mobile" : "home" }], emails: [] }));
+  const ws = {
+    entries: { entries: [{ entry_id: "ph1", title: "FRITZ!Box Telefon", serial: "3CA62F000001", loaded: true, privacy_mode: false, history_days: 0, call_list_days: 30, call_list_max: 500, version: "2.10.0" }] },
+    calls: { calls, privacy_mode: false, window: { days: 30, max: 500, oldest: at(29, 9, 0).toISOString(), source: "box" }, total: calls.length },
+    tams: {
+      privacy_mode: false,
+      tams: [{
+        index: 0, name: en ? "Answering machine" : "Anrufbeantworter", enabled: true, running: true, capacity_minutes_remaining: 42, total: 3, new_count: 2,
+        messages: [
+          message(2, at(0, 10, 38), people[0], "0:34", true),
+          message(1, at(1, 17, 5), people[4], "0:52", true),
+          message(0, at(3, 9, 41), people[2], "0:19", false),
+        ],
+      }],
+    },
+    phonebooks: { phonebooks: [{ id: 0, name: en ? "Phone book" : "Telefonbuch", count: contacts.length }], privacy_mode: false },
+    contacts: { contacts, privacy_mode: false },
+    blocklist: { supported: true, entries: [{ name: en ? "Cold calls" : "Werbeanrufe", numbers: [spam[1]] }], numbers: [spam[1]] },
+  };
+  // what the command stats answers, counted from the calls
+  const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const kind = (c) => (c.is_spam ? "spam" : c.type === "outgoing" ? "outgoing" : c.type === "incoming" && !c.is_answering_machine ? "incoming" : "missed");
+  const minutes = (c) => Number(c.duration.split(":")[1]);
+  const totals = (list, factor = 1) => {
+    const talked = list.filter((c) => (kind(c) === "incoming" || kind(c) === "outgoing"));
+    const talk = talked.reduce((a, c) => a + minutes(c), 0);
+    const outgoing = list.filter((c) => c.type === "outgoing").length;
+    const missed = list.filter((c) => kind(c) === "missed" || kind(c) === "spam").length;
+    const of = (n) => Math.round(n * factor);
+    return { calls: of(list.length), outgoing: of(outgoing), missed: of(missed), missed_rate: missed / (list.length - outgoing), connected: of(talked.length), talk_minutes: of(talk), avg_talk_minutes: talk / talked.length, spam: of(list.filter((c) => c.is_spam).length) };
+  };
+  const top = (pick) => {
+    const map = new Map();
+    for (const c of calls.filter(pick)) {
+      const number = c.type === "outgoing" ? c.called_number : c.caller_number;
+      const e = map.get(number) ?? { number, name: c.name, vip: c.vip, count: 0, talk_minutes: 0, spam: Boolean(c.is_spam) };
+      e.count += 1;
+      e.talk_minutes += minutes(c);
+      map.set(number, e);
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  };
+  const dates = Array.from({ length: 30 }, (_, i) => new Date(Date.now() - (29 - i) * 86400000));
+  const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const c of calls) heat[(new Date(c.datetime).getDay() + 6) % 7][new Date(c.datetime).getHours()] += 1;
+  ws.stats = {
+    window: { days: 30, from: day(dates[0]), to: day(dates[29]), oldest: dates[0].toISOString(), newest: new Date().toISOString(), count: calls.length, undated: 0, source: "box" },
+    totals: totals(calls), previous: totals(calls, 0.86), compare: { kind: "full" },
+    per_day: dates.map((d) => {
+      const list = calls.filter((c) => day(new Date(c.datetime)) === day(d));
+      return { date: day(d), ...Object.fromEntries(["incoming", "outgoing", "missed", "spam"].map((k) => [k, list.filter((c) => kind(c) === k).length])) };
+    }),
+    heat, per_line: [{ own_number: own, count: calls.length }],
+    top_callers: top((c) => c.type !== "outgoing"), top_called: top((c) => c.type === "outgoing"), privacy_mode: false,
+  };
+  const states = {};
+  const entities = {};
+  const add = (entity_id, translation_key, state, attributes = {}) => {
+    states[entity_id] = { entity_id, state: String(state), attributes, last_changed: at(2, 3, 0).toISOString() };
+    entities[entity_id] = { entity_id, translation_key, device_id: "d_fon", platform: "fritzbox_phone" };
+  };
+  const today = calls.filter((c) => new Date(c.datetime).toDateString() === new Date().toDateString());
+  add("sensor.fon_calls", "call_list", calls.length, { calls });
+  add("sensor.fon_today", "calls_today", today.length, {
+    incoming: today.filter((c) => c.type === "incoming").length, outgoing: today.filter((c) => c.type === "outgoing").length, missed: today.filter((c) => c.type === "missed").length,
+  });
+  add("sensor.fon_talk", "talk_time_today", 23);
+  add("sensor.fon_spam", "spam_calls_today", 1);
+  add("sensor.fon_spam_total", "spam_calls_total", 37);
+  add("sensor.fon_monitor", "call_monitor", "ringing", { from: people[1][1], from_name: people[1][0], to: own, vip: true, area_name: "", type: "incoming", initiated: new Date(Date.now() - 7000).toISOString() });
+  add("switch.fon_tam", "tam_enabled", "on", { tam_index: 0, friendly_name: en ? "Answering machine" : "Anrufbeantworter" });
+  add("switch.fon_night", "deflection_enabled", "off", { friendly_name: en ? "At night to the mobile" : "Nachts aufs Handy", number: own, to_number: mobile(2), mode: "eImmediately" });
+  [own, fax].forEach((number, i) => add(`binary_sensor.fon_line${i}`, "line_registered", "on", { number, status: "registered" }));
+  add("sensor.fon_phones", "phones", 2, {
+    dial_phones: ["DECT: FRITZ!Fon C6"], dial_phone: "DECT: FRITZ!Fon C6",
+    dect: [{ name: "FRITZ!Fon C6", model: "FRITZ!Fon C6", active: true }, { name: en ? "Handset kitchen" : "Mobilteil Küche", model: "FRITZ!Fon C5", active: true }], ip: [],
+  });
+  const devices = {
+    d_box: { id: "d_box", config_entries: ["box1"], identifiers: [], serial_number: "3CA62F000001" },
+    d_fon: { id: "d_fon", config_entries: ["ph1"], identifiers: [["fritzbox_phone", "ph1"]], name: "FRITZ!Box Telefon", serial_number: "3CA62F000001" },
+  };
+  const quiet = { ...states, "sensor.fon_monitor": { ...states["sensor.fon_monitor"], state: "idle", attributes: {} } };
+  return { ws, states, quiet, entities, devices };
+}
+
 const SCENES = {
   // the pictures of the ring buffer page, light only, written next to its drawings
   "ring-off": { kind: "panel", viewport: [666, 1900], hash: "#/capture", ring: "off", part: ".ringcard", doc: "panel-aus" },
@@ -275,6 +420,8 @@ const SCENES = {
   palette: { kind: "panel", viewport: [1280, 760], hash: "", press: ["Control+k"], type: "ann" },
   "palette-narrow": { kind: "panel", viewport: [390, 760], hash: "#/net", press: ["Control+k"], type: "nas" },
   net: { kind: "panel", viewport: [1280, 1200], hash: "#/net" },
+  phone: { kind: "panel", viewport: [1280, 1200], hash: "#/phone", phone: true },
+  "phone-stats": { kind: "panel", viewport: [1280, 1200], hash: "#/phone", phone: true, quiet: true, click: ['[data-ph-val="stats"]', '[data-ph-val="30"]'] },
   map: { kind: "panel", viewport: [1280, 1200], hash: "#/net", view: "map" },
   orbit: { kind: "panel", viewport: [1280, 1200], hash: "#/net", view: "map", mapKind: "orbit" },
   internet: { kind: "panel", viewport: [1280, 1500], hash: "#/internet" },
@@ -329,6 +476,7 @@ try {
     const outDir = join(root, dir);
     mkdirSync(outDir, { recursive: true });
     const data = sample(lang);
+    const fon = phone(lang);
     for (const [themeName, theme] of Object.entries(THEMES)) {
       for (const name of names) {
         const scene = SCENES[name];
@@ -388,13 +536,14 @@ try {
         });
         await page.waitForFunction(() => window.__ready === true);
         await page.evaluate(
-          async ({ scene, data, lang, dark }) => {
+          async ({ scene, data, lang, dark, fon }) => {
             const hass = {
               language: lang, locale: { language: lang }, themes: { darkMode: dark },
               states: data.states, entities: {}, callService: async () => {},
               // the words Home Assistant has for the states of the trigger entity in the pictures
               formatEntityState: (entity, value) => ({ on: lang === "en" ? "Connected" : "Verbunden", off: lang === "en" ? "Disconnected" : "Getrennt" })[value ?? entity.state] ?? value ?? entity.state,
               callWS: async (msg) => {
+                if (fon && msg.type.startsWith("fritzbox_phone/")) return fon.ws[msg.type.split("/")[1]];
                 switch (msg.type) {
                   case "config/entity_registry/list": return data.registry;
                   case "config/label_registry/list": return [];
@@ -487,6 +636,12 @@ try {
                 },
               },
             };
+            if (fon) {
+              hass.states = { ...data.states, ...(scene.quiet ? fon.quiet : fon.states) };
+              hass.entities = fon.entities;
+              hass.devices = fon.devices;
+              hass.config = { components: ["fritzbox_phone"] };
+            }
             // the card shows the states of its devices' switches; give the ones that only the cards use
             const host = document.getElementById("host");
             let el;
@@ -507,7 +662,7 @@ try {
               el.hass = hass;
             }
           },
-          { scene, data, lang, dark: themeName === "dark" }
+          { scene, data, lang, dark: themeName === "dark", fon: scene.phone ? fon : null }
         );
         await page.waitForTimeout(600);
         for (const key of scene.press ?? []) await page.keyboard.press(key);
@@ -518,6 +673,12 @@ try {
           await page.locator("details.rgauto").evaluate((el) => (el.open = true)).catch(() => {});
           await page.waitForTimeout(200);
         }
+        for (const selector of scene.click ?? []) {
+          await page.locator(selector).first().click();
+          await page.waitForTimeout(400);
+        }
+        // the toast that tells a change would cover the picture
+        if (scene.click) await page.locator("#toast").evaluate((el) => el.remove()).catch(() => {});
         await page.mouse.move(0, 0);
         const target = scene.part ? page.locator(scene.part) : scene.kind === "panel" ? page : page.locator(scene.type);
         const file = scene.doc ? join("docs/images/ringpuffer", `${lang}-${scene.doc}.png`) : join(dir, `${name}-${themeName}.png`);
