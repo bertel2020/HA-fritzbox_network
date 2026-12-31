@@ -451,6 +451,9 @@
       "port": {
         "name": "Portfreigabe {name}"
       },
+      "led_display": {
+        "name": "LED-Anzeige"
+      },
       "ring_save_on_end": {
         "name": "Ringpuffer: beim Neuladen und Stopp sichern"
       }
@@ -568,6 +571,9 @@
     "number": {
       "ring_minutes": {
         "name": "Ringpuffer-Dauer"
+      },
+      "led_brightness": {
+        "name": "LED-Helligkeit"
       },
       "ring_size": {
         "name": "Ringpuffer-Größenlimit"

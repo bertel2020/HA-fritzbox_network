@@ -27,6 +27,7 @@ from .const import (
     KEY_AUTO_WOL,
     KEY_GUEST_WIFI,
     KEY_INTERNET_ACCESS,
+    KEY_LED_DISPLAY,
     KEY_PORT_PREFIX,
     KEY_PRIORITY,
     KEY_RING_BUFFER,
@@ -72,6 +73,7 @@ async def async_setup_entry(
     async_add_entities([FritzNetworkRingSaveOnEnd(hass, entry)])
     if not entry.runtime_data.can_write:
         return
+    _async_setup_led(entry, async_add_entities)
     areas = switch_areas(entry)
     serial = entry.runtime_data.serial
     for area, prefix in (
@@ -128,6 +130,25 @@ async def async_setup_entry(
         _async_setup_vpn(entry, async_add_entities)
     if AREA_ROUTES in areas:
         _async_setup_routes(hass, entry, async_add_entities)
+
+
+@callback
+def _async_setup_led(
+    entry: FritzNetworkConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """The switch of the LED display, once the box has told that it has one."""
+    coordinator = entry.runtime_data
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and coordinator.led is not None:
+            added = True
+            async_add_entities([FritzNetworkLed(coordinator)])
+
+    _add()
+    entry.async_on_unload(coordinator.async_add_listener(_add))
 
 
 @callback
@@ -675,6 +696,39 @@ class FritzNetworkGuestWifi(CoordinatorEntity[FritzNetworkCoordinator], SwitchEn
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set(False)
+
+
+class FritzNetworkLed(CoordinatorEntity[FritzNetworkCoordinator], SwitchEntity):
+    """The LEDs of the box, lit or dark; off by default: the box has no documented way to it."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = KEY_LED_DISPLAY
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: FritzNetworkCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.serial}_{KEY_LED_DISPLAY}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.serial)})
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # an entity that is off costs no request: only an entity that is on asks for the value
+        self.async_on_remove(self.coordinator.async_want_led())
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.led is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.led["on"] if self.coordinator.led else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_led(on=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_led(on=False)
 
 
 class _HostSwitch(FritzNetworkClientEntity, SwitchEntity):

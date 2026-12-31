@@ -83,6 +83,11 @@ class FakeClient:
     cpu_error = False
     # the CPU load and the RAM use the energy monitor page tells (None: the box has none)
     utilization: dict[str, int] | None = {"cpu": 12, "ram": 37}
+    # the LED display as the box tells it (None: the box has no such setting)
+    led: dict | None = None
+    led_error: Exception | None = None
+    led_refused: Exception | None = None
+    led_reads = 0
     # the picture of the guest QR code (not a real PNG: the entity passes the bytes on)
     qr = b"\x89PNG-1"
 
@@ -155,6 +160,22 @@ class FakeClient:
 
     def get_vpn(self) -> dict | None:
         return self.vpn
+
+    def get_led(self) -> dict | None:
+        self.led_reads += 1
+        if self.led_error:
+            raise self.led_error
+        return dict(self.led) if self.led else None
+
+    def set_led(self, on: bool | None = None, step: int | None = None) -> dict:
+        self.calls.append(("led", on, step))
+        if self.led_refused:
+            raise self.led_refused
+        if on is not None:
+            self.led["on"] = on
+        if step is not None:
+            self.led["step"] = step
+        return dict(self.led)
 
     def set_vpn(self, uid: str, enabled: bool) -> None:
         self.calls.append(("vpn", uid, enabled))
