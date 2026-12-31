@@ -517,6 +517,8 @@ class FritzNetworkClient:
         # the session of the web interface, which the fixed addresses are read from
         self._web_sid: str | None = None
         # how the web interface answered, by feature, for the diagnostics
+        # what the login may do, as the box lists it
+        self.rights: dict[str, str] = {}
         self.web_report: dict[str, dict[str, Any]] = {}
         # the calls of the web interface that failed the last time they were made
         self.web_problems: dict[str, dict[str, Any]] = {}
@@ -594,8 +596,8 @@ class FritzNetworkClient:
                 result = self._connection.call_action(SECURITY_SERVICE, "X_AVM-DE_GetCurrentUser")
             except (FritzActionError, FritzServiceError):
                 return False
-        rights = parse_rights(result.get("NewX_AVM-DE_CurrentUserRights"))
-        return rights.get(RIGHT_ADMIN) == "readwrite"
+        self.rights = parse_rights(result.get("NewX_AVM-DE_CurrentUserRights"))
+        return self.rights.get(RIGHT_ADMIN) == "readwrite"
 
     def _download(self, path: str) -> str:
         fc = self._connection

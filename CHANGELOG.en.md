@@ -7,6 +7,7 @@ All notable changes to this integration are recorded here.
 ### New
 
 - **Diagnostics for refused calls**
+  - For the other reads (such as VPN, port forwardings, Wi-Fi, mesh) they tell the kind of the last failure too, and they name the model, FRITZ!OS and the rights of the login.
   - They list every call of the web interface that failed the last time with its error code, for settings of the box also the reason the box gave, and for WPS its state or error code. Addresses, PINs and device names are not in it.
 
 ### Fixed

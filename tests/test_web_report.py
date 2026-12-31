@@ -197,3 +197,38 @@ async def test_the_diagnostics_list_the_problems(hass, fake_client, entry):
     await _setup(hass, entry)
     box = (await async_get_config_entry_diagnostics(hass, entry))["box"]
     assert box["web_problems"] == fake_client.web_problems
+
+
+async def test_the_diagnostics_tell_which_read_failed_last(hass, fake_client, entry):
+    def _refused():
+        raise requests.ConnectionError("http://192.168.1.1/x refused")
+
+    fake_client.get_vpn = _refused
+    coordinator = await _setup(hass, entry)
+    await coordinator.async_refresh()
+    problems = (await async_get_config_entry_diagnostics(hass, entry))["box"]["read_problems"]
+    note = problems["WireGuard connections"]
+    assert note["error"] == "ConnectionError"
+    assert note["code"] is None
+    assert note["polls_ago"] >= 0
+    assert "192.168" not in str(problems)
+
+
+def test_the_rights_of_the_login_are_kept():
+    client = _client()
+    client._connection.call_action.return_value = {
+        "NewX_AVM-DE_CurrentUserRights": (
+            "<rights><path>BoxAdmin</path><access>readonly</access></rights>"
+        )
+    }
+    assert client.can_write() is False
+    assert client.rights == {"BoxAdmin": "readonly"}
+
+
+async def test_the_diagnostics_name_model_system_and_rights(hass, fake_client, entry):
+    fake_client.rights = {"BoxAdmin": "readwrite"}
+    await _setup(hass, entry)
+    box = (await async_get_config_entry_diagnostics(hass, entry))["box"]
+    assert box["model"] == fake_client.model_name
+    assert box["fritzos"] == fake_client.system_version
+    assert box["rights"] == {"BoxAdmin": "readwrite"}

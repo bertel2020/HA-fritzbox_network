@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 ### Neu
 
 - **Diagnose bei abgelehnten Zugriffen**
+  - Auch für die übrigen Abfragen (etwa VPN, Portfreigaben, WLAN, Mesh) steht darin die Art des letzten Fehlers, dazu Modell, FRITZ!OS und die Rechte des Box-Benutzers.
   - Sie nennt jeden zuletzt gescheiterten Zugriff auf die Weboberfläche mit Fehlercode, bei Einstellungen der Box auch die Begründung der Box, und zu WPS den Stand oder den Fehlercode. Adressen, PINs und Gerätenamen stehen nicht darin.
 
 ### Behoben

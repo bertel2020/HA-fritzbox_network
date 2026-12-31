@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 import json
 import logging
+import re
 import time
 from typing import Any, Literal
 from xml.etree import ElementTree as ET
@@ -270,6 +271,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         # also those deleted since: a repair names them
         self._seen_profiles: dict[str, str] = {}
         self._polls = 0
+        # the reads that failed, each with the last time it did, for the diagnostics
+        self.read_problems: dict[str, dict[str, Any]] = {}
         self._mesh_failures = 0  # reads of the mesh that failed in a row
         # the nodes of the mesh read last, kept over restarts for a setup whose read fails
         self._node_store: Store[list[dict[str, Any]]] = Store(
@@ -422,7 +425,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             ):
                 slow = self._read(self.client.get_internet, True)[1]
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Internet connection unavailable: %s", err)
+            self._unavailable("Internet connection", err)
             return None
         return fast, slow
 
@@ -433,7 +436,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             offer = parse_firmware(self._read(self.client.get_firmware))
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Firmware offer unavailable: %s", err)
+            self._unavailable("Firmware offer", err)
             return
         if offer is not None:
             self._firmware = offer
@@ -478,7 +481,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             self.note_uptime(self._read(self.client.read_uptime))
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Uptime unavailable: %s", err)
+            self._unavailable("Uptime", err)
             return
         self._uptime_stale = False
 
@@ -518,7 +521,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read_web(self.client.get_utilization)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
-            _LOGGER.debug("CPU load and RAM unavailable: %s", err)
+            self._unavailable("CPU load and RAM", err)
             return
         self._util_stale = False
         if not found:
@@ -555,13 +558,13 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read_web(self.client.get_led)
         except (json.JSONDecodeError, requests.HTTPError) as err:
-            _LOGGER.debug("LED display unavailable: %s", err)
+            self._unavailable("LED display", err)
             # no JSON or no such page, also with a new session: this box has no such setting
             if probing and _refuses_page(err):
                 self.led_supported = False
             return
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("LED display unavailable: %s", err)
+            self._unavailable("LED display", err)
             return
         self._led_stale = False
         if probing:
@@ -575,7 +578,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             self.led = await self.hass.async_add_executor_job(self.client.get_led)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("LED display unavailable: %s", err)
+            self._unavailable("LED display", err)
         else:
             self.async_update_listeners()
         return self.led
@@ -602,7 +605,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read_web(self.client.get_wps)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("WPS unavailable: %s", err)
+            self._unavailable("WPS", err)
             return
         self.wps_supported = found is not None
         self.wps = found
@@ -614,7 +617,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             self.wps = await self.hass.async_add_executor_job(self.client.get_wps)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("WPS unavailable: %s", err)
+            self._unavailable("WPS", err)
         return self.wps
 
     async def async_set_wps(self, start: bool) -> None:
@@ -652,12 +655,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read_web(self.client.get_button_lock)
         except (json.JSONDecodeError, requests.HTTPError) as err:
-            _LOGGER.debug("Button lock unavailable: %s", err)
+            self._unavailable("Button lock", err)
             if probing and _refuses_page(err):
                 self.button_lock_supported = False
             return
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("Button lock unavailable: %s", err)
+            self._unavailable("Button lock", err)
             return
         self._lock_stale = False
         if probing:
@@ -671,7 +674,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             self.button_lock = await self.hass.async_add_executor_job(self.client.get_button_lock)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
-            _LOGGER.debug("Button lock unavailable: %s", err)
+            self._unavailable("Button lock", err)
         else:
             self.async_update_listeners()
         return self.button_lock
@@ -707,7 +710,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             value = self._read_web(self.client.get_cpu_temperature)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
-            _LOGGER.debug("CPU temperature unavailable: %s", err)
+            self._unavailable("CPU temperature", err)
             return
         self._cpu_stale = False
         if value is None:
@@ -724,7 +727,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             enabled = self._read(self.client.get_upnp_enabled)
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("UPnP status unavailable: %s", err)
+            self._unavailable("UPnP status", err)
             return
         if enabled is not None:
             self.upnp_enabled = enabled
@@ -736,7 +739,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             network = self._read(self.client.get_network)
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("DHCP range unavailable: %s", err)
+            self._unavailable("DHCP range", err)
             return
         if network is not None:
             self._dhcp_pool = dhcp_pool_of(network)
@@ -768,7 +771,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 self.client.get_ip_reservations, macs, max_age=0, limit=RESERVATION_PER_POLL
             )
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
-            _LOGGER.debug("Fixed addresses unavailable: %s", err)
+            self._unavailable("Fixed addresses", err)
             found = dict.fromkeys(macs[:RESERVATION_PER_POLL])
         for mac, reservation in found.items():
             self.ip_reservations[mac] = (
@@ -792,7 +795,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read(self.client.get_routes)
         except (*_FETCH_ERRORS, requests.RequestException, TypeError) as err:
-            _LOGGER.debug("Static routes unavailable: %s", err)
+            self._unavailable("Static routes", err)
             self._routes_failed += 1
             return previous if self._routes_failed < ROUTES_FAILED_READS else None
         self._routes_failed = 0
@@ -822,7 +825,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = parse_vpn(self._read_web(self.client.get_vpn))
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, TypeError) as err:
-            _LOGGER.debug("WireGuard connections unavailable: %s", err)
+            self._unavailable("WireGuard connections", err)
             return previous
         if previous and not found:
             self._vpn_empty += 1
@@ -850,7 +853,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read(self.client.get_wifi_networks)
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Wi-Fi networks unavailable: %s", err)
+            self._unavailable("Wi-Fi networks", err)
             return
         self._wifi = found or self._wifi
 
@@ -886,7 +889,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = self._read(self.client.get_port_rules)
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Port forwardings unavailable: %s", err)
+            self._unavailable("Port forwardings", err)
             return
         self._port_stale = False
         self._port_rules = found
@@ -921,7 +924,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             return self._read(self.client.get_guest_wifi)
         except (*_FETCH_ERRORS, TypeError) as err:
-            _LOGGER.debug("Guest Wi-Fi unavailable: %s", err)
+            self._unavailable("Guest Wi-Fi", err)
             return None
 
     async def async_load_nodes(self) -> None:
@@ -994,7 +997,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         except FritzAuthorizationError:
             raise
         except _FETCH_ERRORS as err:
-            _LOGGER.debug("Mesh topology unavailable: %s", err)
+            self._unavailable("Mesh topology", err)
             mesh = self._mesh_after_failure(err)
         else:
             self._mesh_failures = 0
@@ -1005,7 +1008,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             except FritzAuthorizationError:
                 raise
             except _FETCH_ERRORS as err:
-                _LOGGER.debug("Access profiles unavailable: %s", err)
+                self._unavailable("Access profiles", err)
         internet = self._fetch_internet()
         guest = self._guest_polled = self._fetch_guest_wifi()
         if lean:
@@ -1100,6 +1103,24 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             routes=routes,
             dhcp_pool=self._dhcp_pool,
         )
+
+    def _unavailable(self, what: str, err: Exception) -> None:
+        """Log a failed read and keep its kind: the message may name the box or a device."""
+        _LOGGER.debug("%s unavailable: %s", what, err)
+        code = re.search(r"errorCode: (\d+)", str(err))
+        self.read_problems[what] = {
+            "error": type(err).__name__.lstrip("_"),
+            "code": code.group(1) if code else None,
+            "status": getattr(getattr(err, "response", None), "status_code", None),
+            "poll": self._polls,
+        }
+
+    def read_problem_report(self) -> dict[str, dict[str, Any]]:
+        return {
+            what: {k: v for k, v in note.items() if k != "poll"}
+            | {"polls_ago": self._polls - note["poll"]}
+            for what, note in dict(self.read_problems).items()
+        }
 
     @property
     def installed_firmware(self) -> str | None:
@@ -2333,7 +2354,7 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = await self.hass.async_add_executor_job(self.client.get_filter_profiles)
         except _FETCH_ERRORS as err:
-            _LOGGER.debug("Access profiles unavailable: %s", err)
+            self._unavailable("Access profiles", err)
             return None
         if not found:
             return None

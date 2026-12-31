@@ -78,6 +78,7 @@ class FakeClient:
     serial_number = "SERIAL1"
     web_report: dict = {}
     web_problems: dict = {}
+    rights: dict = {}
     # how long the box has run, as the setup read it; read_uptime asks again
     uptime: int | None = 3 * 3600
     # the CPU temperature the web interface tells (None: the box has no sensor)

@@ -140,6 +140,10 @@ async def async_get_config_entry_diagnostics(
         # what this box offers and what the integration found of it, for a report of a model
         # that behaves differently; nothing here is read from the box for the download
         "box": {
+            "model": getattr(coordinator.client, "model_name", None),
+            "fritzos": coordinator.installed_firmware,
+            "rights": dict(getattr(coordinator.client, "rights", {})),
+            "read_problems": coordinator.read_problem_report(),
             "services": _services(coordinator),
             "upnp_enabled": coordinator.upnp_enabled,
             "cpu_temperature_supported": coordinator.cpu_supported,
