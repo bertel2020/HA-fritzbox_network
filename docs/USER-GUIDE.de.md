@@ -18,6 +18,7 @@ Die Integration arbeitet lokal mit der FRITZ!Box. Ins Internet verbindet sie sic
 - [Geräte löschen und ausblenden](#geräte-löschen-und-ausblenden)
 - [Topologie-Karte](#topologie-karte) mit [Funk-Karte](#funk-karte), [Geräte-Karte](#geräte-karte), [VPN-Karte](#vpn-karte) und [Routen-Karte](#routen-karte)
 - [Seitenpanel](#seitenpanel)
+- [Ringpuffer](#ringpuffer)
 - [Blueprints](#blueprints)
 - [Zusammen mit der Core-Integration](#zusammen-mit-der-core-integration)
 - [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)
@@ -69,7 +70,7 @@ Host (Standard `192.168.178.1`), Benutzer und Kennwort eingeben, optional Port u
 
 Über HACS aktualisieren und Home Assistant neu starten. Die Entity-IDs ändern sich dabei nicht.
 
-**Von 1.20.0 oder älter mit eingerichtetem Ringpuffer:** Mach vorher ein Backup und notiere dir die Ringpuffer-Werte aus den Optionen. Beim ersten Start ziehen sie in den Speicher der Integration um und stehen danach nicht mehr in den Optionen; ein Zurück auf die alte Version verliert sie. Prüfe sie nach dem Start im Panel unter Box › Mitschnitt, siehe [Umstieg](RINGPUFFER.de.md#umstieg-von-1200).
+**Von 1.20.0 oder älter mit eingerichtetem Ringpuffer:** Mach vorher ein Backup und notiere dir die Ringpuffer-Werte aus den Optionen. Beim ersten Start ziehen sie in den Speicher der Integration um und stehen danach nicht mehr in den Optionen; ein Zurück auf die alte Version verliert sie. Prüfe sie nach dem Start im Panel unter Box › Mitschnitt, siehe [Umstieg](#umstieg-von-1200).
 
 ## Entfernen
 
@@ -198,7 +199,7 @@ Das Gerät der FRITZ!Box hat außerdem drei Diagnose-Sensoren, standardmäßig a
 
 ### Ringpuffer-Entitäten
 
-Für den [Ringpuffer](RINGPUFFER.de.md) hat das Gerät der Box diese Entitäten, alle standardmäßig an. Jeder [gesteuerte Repeater](#repeater-steuern) hat denselben Satz an seinem Gerät; dort sind nur die Sensoren von Anfang an an.
+Für den [Ringpuffer](#ringpuffer) hat das Gerät der Box diese Entitäten, alle standardmäßig an. Jeder [gesteuerte Repeater](#repeater-steuern) hat denselben Satz an seinem Gerät; dort sind nur die Sensoren von Anfang an an.
 
 | Plattform | Entität | Auf einem Repeater | Hinweis |
 |---|---|---|---|
@@ -213,7 +214,28 @@ Für den [Ringpuffer](RINGPUFFER.de.md) hat das Gerät der Box diese Entitäten,
 | Binärsensor | Ringpuffer-Problem | an | Diagnose; Attribute `reason` und `error` |
 | Sensor | Letzte Ringpuffer-Sicherung | an | Diagnose; Zeitstempel mit Datei, Anlass, Auslöser, Größe und Paketen |
 
-Die Entity-IDs und die Gründe des Problem-Sensors stehen auf der Seite [Der Ringpuffer](RINGPUFFER.de.md#entitäten).
+Die Gründe des Problem-Sensors stehen unter [Wenn etwas nicht stimmt](#wenn-etwas-nicht-stimmt). Entity-IDs an der Box:
+
+| Name | Entität der Box |
+|---|---|
+| Ringpuffer | `switch.fritz_network_ring_buffer` |
+| Ringpuffer sichern | `button.fritz_network_ring_save` |
+| Ringpuffer-Schnittstelle | `select.fritz_network_ring_interface` |
+| Ringpuffer: beim Neuladen und Stopp sichern | `switch.fritz_network_ring_save_on_end` |
+| Ringpuffer-Dauer | `number.fritz_network_ring_minutes` |
+| Ringpuffer-Größenlimit | `number.fritz_network_ring_size` |
+| Ringpuffer-Paketfilter | `text.fritz_network_ring_filter` |
+| Ringpuffer läuft | `binary_sensor.fritz_network_ring_running` |
+| Ringpuffer-Problem | `binary_sensor.fritz_network_ring_problem` |
+| Letzte Ringpuffer-Sicherung | `sensor.fritz_network_ring_last_save` |
+
+Bei Repeatern heißen die IDs `…fritz_<MAC>_ring_…`; Schalter, Knopf und Werte sind dort anfangs deaktiviert, die Sensoren aktiv.
+
+| Sensor | Attribute |
+|---|---|
+| Ringpuffer läuft | Gestartet durch, Läuft seit, Schnittstelle, Minuten, Größenlimit (MB), Paketfilter, Gerät, Gehalten (s), Gehalten (MB), Fehler (Gehaltenes jede Minute neu, nicht im Verlauf) |
+| Letzte Ringpuffer-Sicherung | Datei, Anlass, Auslöser, Größe, Pakete |
+| Ringpuffer-Problem | Grund, Fehler |
 
 ### Aktionen
 
@@ -559,9 +581,9 @@ Unter **Einstellungen → System → Reparaturen** können dazu diese Hinweise e
   - **WLAN-Bänder erkennen:** Die Box nennt ihre Zugangspunkte nur `vap0` und `vap1`. Bis zur Messung zeigt das Panel die übliche Zuordnung (2,4 und 5 GHz) mit dem Zusatz „angenommen“. Der Knopf schneidet je Zugangspunkt etwa zehn Sekunden mit und zählt, an welche Geräte Pakete gehen; deren Band kennt das Mesh. Ein Zugangspunkt bekommt das Band, wenn mindestens zwei Geräte gesehen wurden und mindestens 80 % davon auf demselben Band sind. Sonst bleibt er ohne Namen (und die Meldung sagt es). Geräte, die an beiden Zugangspunkten auftauchen, zählen nicht. Das Ergebnis bleibt über Neustarts erhalten. Während der Erkennung läuft kein Mitschnitt. Geprüft an einer FRITZ!Box 7590 AX; bei anderen Boxen kann die Benennung der Zugangspunkte abweichen.
   - **Auf einem Repeater:** Ist ein Repeater in den Optionen zum Steuern ausgewählt, wählst du unter **Aufnehmendes Gerät** die Box oder ihn. Angeboten werden seine WLAN-Zugangspunkte und sein Netzwerk. Das geht auch, während die Box aufnimmt. Erprobt mit dem FRITZ!Repeater 1200 AX (`1-ath0` = 2,4 GHz, `1-ath1` = 5 GHz); andere Modelle können die Schnittstellen anders nennen. Die Aktion nimmt nur auf der Box auf.
   - **Geräte suchen:** In **Nur Verkehr von** und **Gerät hinzufügen** tippst du einen Teil des Namens, der IP-Adresse oder der MAC; Pfeiltasten und Enter wählen. Online-Geräte stehen oben.
-  - **Ringpuffer:** Er arbeitet wie eine Dashcam: Er nimmt dauernd auf, behält nur die letzten Minuten (1 bis 30, vorbelegt 5; Größenlimit bis 500 MB, vorbelegt 100) im Arbeitsspeicher von Home Assistant und schreibt erst beim Sichern eine Datei. In der Karte „Ringpuffer“ steht oben jedes aufnehmende Gerät mit seinem Zustand, die Box zuerst; ein laufender Puffer wird dort mit **Jetzt sichern** gesichert und mit **Beenden und sichern** beendet; **Verwerfen** beendet ihn nach einer Rückfrage, ohne zu sichern. Darunter speicherst du mit **Einstellungen speichern** die Einstellungen des gewählten Geräts (sie gelten ab dem nächsten Start) und startest ihn. Im aufklappbaren Abschnitt **Automatisch sichern**, der für alle Ringpuffer gilt, wählst du einen Auslöser (Entität, Zustand aus der Liste und die Sekunden, die danach noch aufgezeichnet werden): Er sichert alle laufenden Puffer, startet aber keinen. Ein eingeschalteter Puffer kommt nach dem Neuladen und nach einem Neustart wieder; sein Inhalt beginnt dann neu. Dieselben Einstellungen gibt es als [Entitäten am Gerät](#ringpuffer-entitäten). Ausführlich und mit Bildern: [Der Ringpuffer](RINGPUFFER.de.md).
+  - **Ringpuffer:** Er arbeitet wie eine Dashcam: Er nimmt dauernd auf, behält nur die letzten Minuten (1 bis 30, vorbelegt 5; Größenlimit bis 500 MB, vorbelegt 100) im Arbeitsspeicher von Home Assistant und schreibt erst beim Sichern eine Datei. In der Karte „Ringpuffer“ steht oben jedes aufnehmende Gerät mit seinem Zustand, die Box zuerst; ein laufender Puffer wird dort mit **Jetzt sichern** gesichert und mit **Beenden und sichern** beendet; **Verwerfen** beendet ihn nach einer Rückfrage, ohne zu sichern. Darunter speicherst du mit **Einstellungen speichern** die Einstellungen des gewählten Geräts (sie gelten ab dem nächsten Start) und startest ihn. Im aufklappbaren Abschnitt **Automatisch sichern**, der für alle Ringpuffer gilt, wählst du einen Auslöser (Entität, Zustand aus der Liste und die Sekunden, die danach noch aufgezeichnet werden): Er sichert alle laufenden Puffer, startet aber keinen. Ein eingeschalteter Puffer kommt nach dem Neuladen und nach einem Neustart wieder; sein Inhalt beginnt dann neu. Dieselben Einstellungen gibt es als [Entitäten am Gerät](#ringpuffer-entitäten). Ausführlich und mit Bildern: [Der Ringpuffer](#ringpuffer).
   - **Ringpuffer auf einem Repeater:** Unter **Einstellungen für** in der Karte „Ringpuffer“ wählst du die Box oder einen gesteuerten Repeater; jeder hat eigene Einstellungen. Mehrere können gleichzeitig laufen, ihre Höchstgrößen dürfen zusammen höchstens 500 MB betragen. Über lange Zeit ist der Ringpuffer auf einem Repeater noch nicht erprobt.
-  - **Paketfilter:** Beim Mitschnitt und beim Ringpuffer kannst du einen Filter in der Syntax von tcpdump eintragen, zum Beispiel `host 192.168.178.21 and not port 22` (weitere Beispiele auf der [Ringpuffer-Seite](RINGPUFFER.de.md#paketfilter)). Die Box wendet ihn selbst an, es kommen nur passende Pakete an. **Gerät hinzufügen** hängt `host <IP>` an, auch für die Box und die Repeater; ein solcher Filter erfasst den IPv6-Verkehr des Geräts nicht. Erlaubt sind höchstens 512 Zeichen ohne Anführungszeichen, und nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`): Auf der Internetverbindung zeichnet die Box trotz Filter alles auf, deshalb ist das Feld dort gesperrt. Passt bei einem Mitschnitt bis zum Ende nichts, steht er als „fehlgeschlagen“ in der Liste. Lehnt die Box den Ausdruck ab, endet der Mitschnitt oder Ringpuffer mit einer Meldung. Erprobt mit einer Box und einem Repeater; AVM dokumentiert den Filter nicht für andere Programme.
+  - **Paketfilter:** Beim Mitschnitt und beim Ringpuffer kannst du einen Filter in der Syntax von tcpdump eintragen, zum Beispiel `host 192.168.178.21 and not port 22` (weitere Beispiele auf der [Ringpuffer-Seite](#paketfilter)). Die Box wendet ihn selbst an, es kommen nur passende Pakete an. **Gerät hinzufügen** hängt `host <IP>` an, auch für die Box und die Repeater; ein solcher Filter erfasst den IPv6-Verkehr des Geräts nicht. Erlaubt sind höchstens 512 Zeichen ohne Anführungszeichen, und nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`): Auf der Internetverbindung zeichnet die Box trotz Filter alles auf, deshalb ist das Feld dort gesperrt. Passt bei einem Mitschnitt bis zum Ende nichts, steht er als „fehlgeschlagen“ in der Liste. Lehnt die Box den Ausdruck ab, endet der Mitschnitt oder Ringpuffer mit einer Meldung. Erprobt mit einer Box und einem Repeater; AVM dokumentiert den Filter nicht für andere Programme.
   - **Vorhandene Mitschnitte:** Die letzten 30 Dateien liegen unter `/config/fritzbox_captures/<ID des Eintrags>/` und lassen sich herunterladen (Format „modified tcpdump“, Wireshark öffnet es) oder löschen. Je Datei steht die Zahl der Pakete, die Dauer, warum die Aufzeichnung endete, die Schnittstelle, das Gerät und beim Ringpuffer die auslösende Entität. Ein Mitschnitt, der fehlschlug oder nichts behielt, steht als „fehlgeschlagen“ mit dem Grund in der Liste, bis du ihn ausblendest.
   - **Herunterladen** speichert die Datei als `Datum-Uhrzeit_Gerät_Schnittstelle.pcap`, mit `-ring` beim Ringpuffer; im Ordner von Home Assistant behält sie ihren Namen.
   - **Auswerten** zeigt Pakete, Datenmenge und Dauer, die Protokolle mit ihren Anteilen, die größten Verbindungen als Tabelle (dein Gerät links, die Gegenstelle rechts) und die angefragten DNS-Namen. Geräte heißen wie in der Box, bei IPv6 erkannt an der MAC-Adresse im Paket; Gegenstellen nach den DNS-Antworten und dem Verbindungsaufbau (TLS) in der Datei selbst. Nach außen wird nichts gefragt; ohne Namen bleibt, was vor dem Mitschnitt aufgelöst oder verbunden wurde, verschlüsseltes DNS und meist QUIC. Verschlüsselter Verkehr zeigt nur, wer wie viel gesprochen hat, nicht was.
@@ -578,6 +600,173 @@ Unter **Einstellungen → System → Reparaturen** können dazu diese Hinweise e
 
 Das Panel ist dem Look der anderen Panels des Autors nachempfunden, folgt ohne eigene Wahl unter Darstellung dem hellen und dunklen Theme von Home Assistant und kommt ohne waagerechtes Scrollen bis 360 px Breite aus.
 
+## Ringpuffer
+
+### Was er ist
+
+Der Ringpuffer ist ein Dauer-Mitschnitt, der nur die letzten Minuten behält, wie eine Dashcam: Tritt ein Fehler auf, sicherst du, was **davor** passiert ist. Er liegt im Arbeitsspeicher von Home Assistant und schreibt erst beim Sichern eine Datei.
+
+![Prinzip des Ringpuffers](images/ringpuffer/de-prinzip.svg)
+
+Voraussetzungen wie beim [Mitschnitt](#seitenpanel): Der Box-Benutzer muss die Weboberfläche nutzen dürfen. Ein Repeater muss in den Optionen unter „Repeater steuern“ ausgewählt sein. Hat er ein anderes Kennwort als die Box, gibst du es in der Reparatur ein, siehe [Repeater steuern](#repeater-steuern).
+
+### Schnellstart
+
+1. Seitenleiste **FRITZ!Box → Box → Mitschnitt**, Karte **Ringpuffer**.
+2. Unter **Einstellungen** die Schnittstelle (meist `1-lan`), den Zeitraum und die Höchstgröße wählen, auf Wunsch einen Paketfilter. Mit Repeatern heißt der Abschnitt **Einstellungen je Gerät**; dort wählst du zuerst bei **Einstellungen für** das Gerät. Darüber steht jedes Gerät mit seinem Zustand, die Box zuerst.
+3. **Ringpuffer starten**.
+4. Wenn etwas schiefgeht: **Jetzt sichern**.
+5. Zum automatischen Sichern **Automatisch sichern** aufklappen (zugeklappt steht dort der gespeicherte Auslöser als Satz; er gilt für alle Ringpuffer), die Entität wählen, bei **Sichern, wenn sie** den Zustand und bei **Danach noch aufzeichnen** die Sekunden, dann **Auslöser speichern**.
+
+### Einstellen
+
+![Ein Satz Einstellungen für Panel und Gerät](images/ringpuffer/de-werte.svg)
+
+Panel und Gerät zeigen und ändern dieselben Werte. Änderungen gelten **ab dem nächsten Start**; läuft der Puffer mit alten Werten, bietet das Panel **Jetzt neu starten (sichert vorher)** an. Änderst du bei laufendem Puffer etwas im Panel, geht auch **Einstellungen speichern und neu starten**.
+
+| Einstellung | Grenzen | Vorbelegt | Panel | Gerät |
+|---|---|---|---|---|
+| Schnittstelle | wie im Paketmitschnitt der Box | Box `1-lan`, Repeater `1-ath0` | ja | ja |
+| Dauer | 1 bis 30 Minuten | 5 | ja | ja |
+| Größenlimit | 1 bis 500 MB, alle Puffer zusammen höchstens 500 MB | 100 | ja | ja |
+| Paketfilter | bis 512 Zeichen, am Gerät bis 255 | leer | ja | ja |
+| Nur Verkehr von (ein Gerät, im Panel suchbar nach Name, IP oder MAC) | wird beim Sichern angewandt | alle | ja | nein |
+| Auslöser (einer für alle) | Entität, Zustand, 0 bis 1790 s (kürzer als der Zeitraum) | keiner, 30 s | ja | nein, Automation |
+| Beim Neuladen und Stopp sichern | gilt für alle Puffer | an | ja | Schalter an der Box |
+
+### An und aus
+
+![Die Zustände an und aus](images/ringpuffer/de-zustaende.svg)
+
+- Ein eingeschalteter Puffer kommt nach dem Neuladen der Integration (auch beim Speichern der Optionen) und nach einem Neustart von Home Assistant wieder. Sein Inhalt beginnt dann neu.
+- Von selbst endet er nur, wenn die Box den Paketfilter ablehnt oder ein unerwarteter Fehler auftritt.
+- Je Aufnahmegerät läuft nur eines: Ringpuffer, Mitschnitt oder WLAN-Band-Erkennung. Box und Repeater sind voneinander unabhängig.
+
+### Sichern
+
+![Wege zur Datei](images/ringpuffer/de-sichern.svg)
+
+| Anlass in der Liste | Ausgelöst durch | Danach |
+|---|---|---|
+| `Ringpuffer, durch <entity>` | Auslöser | läuft weiter |
+| Ringpuffer, per Aktion | `fritzbox_network.ring_save` | läuft weiter |
+| Ringpuffer, per Knopf | Knopf oder „Jetzt sichern“ | läuft weiter |
+| Ringpuffer, beim Beenden gesichert | Schalter aus, „Beenden und sichern“ | aus |
+| Ringpuffer, beim Neuladen der Integration gesichert | Neuladen, Optionen speichern | kommt wieder |
+| Ringpuffer, beim Stopp von Home Assistant gesichert | Stopp oder Neustart von Home Assistant | kommt wieder |
+
+**Beenden ohne Datei:** **Verwerfen** in der Ringpuffer-Karte beendet einen laufenden Puffer nach einer Rückfrage, ohne zu sichern. Das Gehaltene und eine noch wartende Sicherung sind dann weg; früher gesicherte Dateien bleiben. Das geht nur im Panel, der Schalter sichert beim Ausschalten.
+
+Beim Neuladen und beim Stopp wird nur gesichert, solange **Beim Neuladen und Stopp sichern** an ist (Häkchen im Panel oder Schalter am Gerät der Box).
+
+### Der Auslöser
+
+![Ablauf des Auslösers](images/ringpuffer/de-ausloeser.svg)
+
+- Er **startet nichts**. Läuft kein Puffer, geschieht nichts; Panel und Problem-Sensor weisen darauf hin.
+- Die Entität suchst du im Panel nach Name oder ID und wählst sie aus der Liste darunter; darunter steht ihr aktueller Zustand. **×** leert das Feld.
+- Er sichert **alle** laufenden Puffer.
+- **Sichern, wenn sie** bietet die Zustände an, die zur Entität passen, mit Übersetzung und internem Wert, etwa „Aus (off)“. **wechselt (jede Änderung)** nimmt jeden Wechsel. Über **Anderer Wert …** gibst du den internen Wert selbst an. Bei Zahlenwerten gibt es keine Schwellen: Dafür eine Automation mit `fritzbox_network.ring_save`.
+- **Danach noch aufzeichnen** ist die Zeit zwischen Ereignis und Sichern, damit die Datei auch zeigt, was danach geschah. Beispiel: Bei 5 Minuten Zeitraum und 30 Sekunden enthält sie etwa 270 s davor und 30 s danach. Möglich sind höchstens 10 s weniger als der Zeitraum, bei 30 Minuten also 1790 s. Solange eine Sicherung wartet, kommt keine zweite dazu. Ein Ringpuffer mit kürzerem Zeitraum, etwa auf einem Repeater, sichert früher (10 s unter seiner Länge), damit das Ereignis in jeder Datei steht. Einer, der während der Wartezeit beendet oder verworfen wird, wird nicht gesichert.
+- **Auslöser entfernen** schaltet ihn ab.
+- „Nicht verfügbar“ oder „unbekannt“ allein löst nichts aus. `on` → nicht verfügbar → `off` zählt, `on` → nicht verfügbar → `on` nicht.
+
+### Automationen
+
+Die Aktion `fritzbox_network.ring_save` („Ringpuffer sichern“) sichert, ohne den Puffer zu beenden:
+
+| Angabe | Wirkung |
+|---|---|
+| keine | Puffer der Box |
+| Ziel: Gerät oder Ringpuffer-Entität | genau dieser, auch der eines Repeaters |
+| `all: true` | alle laufenden |
+| `delay: 0` bis `1790` | erst weiter aufzeichnen; ein zweiter Aufruf während des Wartens kommt nicht dazu. Gewartet wird höchstens bis 10 s unter die Länge des Ringpuffers, damit der Zeitpunkt des Aufrufs in der Datei bleibt |
+
+```yaml
+action: fritzbox_network.ring_save
+data:
+  delay: 30
+  all: true
+```
+
+Läuft keiner, meldet die Aktion einen Fehler. Ein- und ausgeschaltet wird mit `switch.turn_on` und `switch.turn_off` auf dem Schalter.
+
+Der Blueprint **Ringpuffer bei einem Ereignis sichern** fragt Entität, Zustand und Wartezeit ab. Anders als der eingebaute Auslöser zählt er einen Wechsel **aus** „nicht verfügbar“ nie. Richte nicht beides für dasselbe Ereignis ein.
+
+[![Blueprint importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/ring_buffer_save.yaml)
+
+### In Übersicht und Menü
+
+| Zustand | Zeichen am Tab **Box** | Übersicht |
+|---|---|---|
+| Ein Ringpuffer braucht Aufmerksamkeit | oranger Punkt | steht unter **Auffälligkeiten**, mit Gerät und Grund |
+| Ein einzelner Mitschnitt läuft | roter, pulsierender Punkt | steht ganz oben mit der Restzeit |
+| Ringpuffer laufen | blauer Ring | die Kachel **Box** sagt es |
+
+Treffen mehrere zu, gilt die obere Zeile. **Letzte 24 Stunden** nennt je Gerät die letzte Sicherung samt Auslöser und den letzten Mitschnitt, außerdem Fehlschläge.
+
+### Im Panel
+
+Die Bilder zeigen Beispieldaten.
+
+**Aus:** Einstellungen und Auslöser
+
+<p align="center"><img src="images/ringpuffer/de-panel-aus.png" alt="Ringpuffer-Karte, ausgeschaltet" width="640"></p>
+
+**Läuft,** mit inzwischen geänderten Einstellungen
+
+<p align="center"><img src="images/ringpuffer/de-panel-laeuft.png" alt="Ringpuffer-Karte, läuft" width="640"></p>
+
+**Gesicherte und fehlgeschlagene Aufnahmen** in der Liste des Mitschnitts
+
+<p align="center"><img src="images/ringpuffer/de-panel-liste.png" alt="Liste mit Ringpuffer-Dateien" width="640"></p>
+
+### Paketfilter
+
+Syntax wie bei tcpdump; die Box wendet ihn selbst an.
+
+```text
+host 192.168.178.21
+host 192.168.178.21 or host 192.168.178.25
+tcp port 443
+udp port 53
+icmp or arp
+host 192.168.178.21 and not port 22
+```
+
+- Nur auf Heimnetz- und WLAN-Schnittstellen (`1-…`). Auf der Internetverbindung ignoriert die Box ihn, deshalb ist er dort gesperrt.
+- Ein `host`-Filter mit IPv4-Adresse erfasst den IPv6-Verkehr des Geräts nicht.
+- Passt nichts, läuft der Puffer still weiter; alte Pakete fallen trotzdem aus dem Zeitfenster.
+- Lehnt die Box den Ausdruck ab, endet der Puffer ohne Datei.
+- AVM dokumentiert den Filter nicht für andere Programme. Erprobt mit einer Box und einem Repeater.
+
+### Wenn etwas nicht stimmt
+
+| Grund im Ringpuffer-Problem | Bedeutung | Was tun |
+|---|---|---|
+| Bekommt nichts | Box oder Repeater liefern nichts; neue Versuche nach 5 s, 15 s, dann alle 60 s | Verbindung, Schnittstelle und Benutzerrechte prüfen |
+| Sichern fehlgeschlagen | etwa noch nichts im Puffer, oder das gewählte Gerät war still | Grund in der Liste im Panel lesen |
+| Filter abgelehnt | der Puffer ist beendet | Filter korrigieren, neu starten |
+| Unerwartet beendet | interner Fehler, der Puffer ist aus | Protokoll von Home Assistant ansehen |
+| Konnte nicht starten | Gerät belegt, über 500 MB oder ungültige Werte | Werte prüfen, neu starten |
+| Auslöser gesetzt, kein Ringpuffer läuft | es würde nichts gesichert; erscheint auch, wenn du den Puffer absichtlich nur zeitweise laufen lässt | einschalten oder Auslöser leeren |
+
+Filter abgelehnt, unerwartet beendet, nicht gestartet und nicht gesichert nennt auch die Ringpuffer-Karte im Panel.
+
+### Grenzen und Datenschutz
+
+- Absturz oder Stromausfall: Der Inhalt des Puffers ist verloren.
+- Das Größenlimit belegt Arbeitsspeicher deines Home-Assistant-Geräts.
+- Die 30 neuesten Dateien bleiben, Mitschnitte und Ringpuffer zusammen; die Liste hält 10 Fehlschläge.
+- Dateien liegen unter `/config/fritzbox_captures/<ID des Eintrags>/` und damit auch in Backups. Sie können Passwörter und andere private Daten enthalten.
+- Zwei Sicherungen in derselben Sekunde: Die zweite schlägt fehl.
+
+### Umstieg von 1.20.0
+
+Die bisherigen Ringpuffer-Optionen werden beim ersten Start **einmal** übernommen; ein Autostart wird zu „eingeschaltet“. Danach stehen sie nicht mehr in den Optionen. Gehst du auf 1.20.0 zurück, sind die Ringpuffer-Einstellungen dort weg; notiere sie dir bei Bedarf vor dem Update. Lassen sie sich beim Update nicht speichern, bleiben die Optionen unverändert und die Integration startet nicht; das Protokoll nennt den Grund.
+
+Prüfe nach dem Update die Werte und den Auslöser im Panel, und ob der Puffer läuft, falls der Autostart an war.
+
 ## Blueprints
 
 Mit der Integration kommen drei Automations-Blueprints. Importiere sie mit den Buttons; sie erscheinen unter **Einstellungen → Automatisierungen & Szenen → Blueprints**.
@@ -588,7 +777,7 @@ Mit der Integration kommen drei Automations-Blueprints. Importiere sie mit den B
 | Zeitplan für den Internetzugang | Sperrt den Internetzugang von Geräten zu einer Uhrzeit und gibt ihn zu einer anderen wieder frei, an gewählten Tagen | [![Blueprint für den Zeitplan importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/internet_schedule.yaml) |
 | Ringpuffer bei einem Ereignis sichern | Wechselt eine Entität auf einen Zustand, sichert die Aktion `ring_save` den Ringpuffer nach einer Wartezeit. Vorbelegt: Zustand `off`, 30 Sekunden, alle Ringpuffer. Der Ringpuffer muss laufen | [![Blueprint für den Ringpuffer importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/bertel2020/HA-fritzbox_network/blob/main/blueprints/automation/fritzbox_network/ring_buffer_save.yaml) |
 
-Der Blueprint für den Ringpuffer und der Auslöser im Panel tun Ähnliches; richte nicht beides für dasselbe Ereignis ein (Unterschiede unter [Automationen](RINGPUFFER.de.md#automationen)).
+Der Blueprint für den Ringpuffer und der Auslöser im Panel tun Ähnliches; richte nicht beides für dasselbe Ereignis ein (Unterschiede unter [Automationen](#automationen)).
 
 Der Zeitplan braucht das Recht „FRITZ!Box Einstellungen“. Hat sich die Adresse eines Geräts seit der letzten Aktualisierung geändert, wird dieses Gerät nicht geschaltet und der Lauf meldet einen Fehler. Beim Start passiert nichts: Ein Neustart während der Sperrzeit lässt den Zugang, wie er ist. Statt einzelner Geräte kannst du eine **Gruppe** (ein Label auf den Schaltern „Internetzugang“) wählen; dann gilt der Zeitplan für jeden Schalter mit diesem Label, auch für später hinzugefügte.
 
@@ -674,7 +863,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 - Wake on LAN: PC oder Server aus einem Dashboard oder einer Automation starten.
 - Leitungswache: Internetausfall, geänderte externe Adresse oder verlorenen Repeater über Sensoren, Ereignisse und Reparaturen bemerken und sich per eigener Automation benachrichtigen lassen.
 - Diagnose: Funk-Check, Topologie, Mitschnitt und Verbindungsprüfung im Seitenpanel.
-- Fehler einfangen: den [Ringpuffer](RINGPUFFER.de.md) mitlaufen lassen und sichern, wenn eine Entität den Fehler anzeigt.
+- Fehler einfangen: den [Ringpuffer](#ringpuffer) mitlaufen lassen und sichern, wenn eine Entität den Fehler anzeigt.
 
 ## Bekannte Einschränkungen
 
@@ -706,7 +895,7 @@ Die Integration enthält ein eigenes Symbol im von Home Assistant unterstützten
 | Ein Gerät steht doppelt | Es hat zwei MAC-Adressen (LAN und WLAN), oder eine private MAC hat gewechselt; das überzählige Gerät löschen oder per Filter ausblenden |
 | Der Mitschnitt meldet „keine Daten“ | Die Schnittstelle hatte in der Zeit keinen Verkehr (Gastnetz, ungenutzte Anschlüsse) oder es gibt sie nicht; eine andere wählen oder länger aufzeichnen |
 | Ein gefilterter Mitschnitt steht als „fehlgeschlagen“ da | Bis zum Ende passte kein Paket, oder die Box hat den Ausdruck abgelehnt; der Grund steht in der Liste |
-| „Ringpuffer-Problem“ ist an, oder der Auslöser sichert nichts | Der Auslöser startet keinen Puffer. Die Gründe stehen unter [Wenn etwas nicht stimmt](RINGPUFFER.de.md#wenn-etwas-nicht-stimmt) |
+| „Ringpuffer-Problem“ ist an, oder der Auslöser sichert nichts | Der Auslöser startet keinen Puffer. Die Gründe stehen unter [Wenn etwas nicht stimmt](#wenn-etwas-nicht-stimmt) |
 | „Auch in der FRITZ!Box löschen“ ist gesperrt | Der Hinweis daneben nennt den Grund: Die Box führt das Gerät als verbunden oder nicht mehr, lässt das Löschen nicht zu, oder sie konnte nicht gefragt werden |
 | Das Ereignisprotokoll bleibt leer oder wird abgelehnt | Dem Benutzer das Recht „FRITZ!Box Einstellungen“ geben |
 | Die Karte „Funkkanal und Umgebung“ zeigt nur den Kanal | Dem Benutzer das Recht „FRITZ!Box Einstellungen“ geben; hat er es schon, liefert die Box keine WLAN-Umgebung |
