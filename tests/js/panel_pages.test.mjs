@@ -219,6 +219,9 @@ test("without the right to write the restart is off and the page says why", () =
 test("the actions card offers the LED display with its brightness", () => {
   const html = boxPage.renderBoxPage({ ...info, led: { on: true, step: 2, can_dim: true } }, boxCtx());
   assert.match(html, /LED-Anzeige/);
+  // the card holds more than the restart then, and is named for it
+  assert.match(html, /<span class="label">Aktionen<\/span>/);
+  assert.match(boxPage.renderBoxPage(info, boxCtx()), /<span class="label">Neu starten<\/span>/);
   assert.match(html, /role="switch" aria-checked="true"[^>]*data-act="box-led" data-k="box-led" data-on="0"/);
   assert.match(html, /aria-pressed="true"[^>]*data-act="box-led-step"[^>]*data-step="2"[^>]*>50 %/);
   assert.match(html, /aria-pressed="false"[^>]*data-step="1"[^>]*>20 %/);
