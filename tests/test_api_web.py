@@ -652,8 +652,23 @@ def test_set_led_second_factor():
 def test_set_led_not_taken():
     client, _ = _led_client(taken=False)
 
-    with pytest.raises(ValueError):
+    with (
+        patch("custom_components.fritzbox_network.api.time.sleep"),
+        pytest.raises(ValueError),
+    ):
         client.set_led(on=False)
+
+
+def test_set_led_waits_for_a_box_that_takes_it_late():
+    client, _ = _led_client()
+    reads = iter(["0", "0", "0", "2"])  # before the write, then twice the old value
+    client._web_data = lambda **fields: (
+        {"data": {"apply": "ok"}} if "apply" in fields else _led_page(next(reads))
+    )
+
+    with patch("custom_components.fritzbox_network.api.time.sleep") as sleep:
+        assert client.set_led(on=False)["on"] is False
+    assert sleep.call_count == 2
 
 
 def test_set_led_takes_over_the_new_session():

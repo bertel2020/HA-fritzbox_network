@@ -279,6 +279,8 @@ def _refuse_while_searching(answer: Any) -> None:
 # what the page "led" calls the LEDs lit and dark; its brightness steps are 20, 50 and 100 %
 LED_ON, LED_OFF = "0", "2"
 LED_STEPS = ("1", "2", "3")
+# seconds before each read-back of a write
+LED_VERIFY_WAITS = (0, 1, 2)
 
 
 def parse_led(page: Any) -> dict[str, Any] | None:
@@ -1235,10 +1237,14 @@ class FritzNetworkClient:
             data = answer.get("data") or {}
             if "twofactor" in data or data.get("apply") == "twofactor":
                 raise PermissionError("the box asks for a second confirmation")
-            found = parse_led(self._web_data(page="led"))
-        if found is None or (found["on"], found["step"]) != (lit, wanted):
-            raise ValueError("the box did not take the setting of the LED display")
-        return found
+        # the box may take a moment; other requests can go in between
+        for wait in LED_VERIFY_WAITS:
+            if wait:
+                time.sleep(wait)
+            found = self.get_led()
+            if found and (found["on"], found["step"]) == (lit, wanted):
+                return found
+        raise ValueError("the box did not take the setting of the LED display")
 
     def set_vpn(self, uid: str, enabled: bool) -> None:
         """Switch a WireGuard connection on or off, as the web interface of the box does.

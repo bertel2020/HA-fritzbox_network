@@ -1,5 +1,8 @@
 """The LED display of the box: switch, brightness and the card of the panel (issue #24)."""
 
+import json
+from unittest.mock import Mock
+
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 import pytest
@@ -55,6 +58,47 @@ async def test_a_box_without_the_page_is_asked_once(hass, fake_client, entry):
 
     assert _entity_id(hass, "switch", SWITCH_UID) is None
     assert fake_client.led_reads == 1
+
+
+def _status(code: int) -> requests.HTTPError:
+    return requests.HTTPError(response=Mock(status_code=code))
+
+
+@pytest.mark.parametrize("error", [json.JSONDecodeError("no JSON", "<html>", 0), _status(404)])
+async def test_a_page_that_is_refused_is_asked_once(hass, fake_client, entry, error):
+    fake_client.led_error = error
+    coordinator = await _setup(hass, entry)
+    for _ in range(3):
+        await _poll(hass, coordinator)
+
+    assert fake_client.led_reads == 1
+
+
+async def test_a_box_that_does_not_answer_is_asked_again(hass, fake_client, entry):
+    fake_client.led_error = requests.ConnectionError("gone")
+    coordinator = await _setup(hass, entry)
+    fake_client.led_error = None
+    fake_client.led = _box_led()
+    await _poll(hass, coordinator)
+
+    assert _entity_id(hass, "switch", SWITCH_UID) is not None
+
+
+async def test_after_a_failed_write_the_next_poll_reads_the_box(hass, fake_client, entry):
+    fake_client.led = _box_led()
+    _enable(hass, entry, "switch", SWITCH_UID)
+    coordinator = await _setup(hass, entry)
+    await _poll(hass, coordinator)
+    entity_id = _entity_id(hass, "switch", SWITCH_UID)
+    # the box takes the change, but the answer gets lost
+    fake_client.led_refused = requests.Timeout("late")
+    fake_client.led["on"] = False
+    with pytest.raises(HomeAssistantError):
+        await _turn(hass, entity_id, "turn_off")
+
+    await _poll(hass, coordinator)
+
+    assert hass.states.get(entity_id).state == "off"
 
 
 async def test_without_the_right_to_change_settings_nothing_is_asked(hass, fake_client, entry):

@@ -1701,6 +1701,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     clearTimeout(this._restartTimer);
     this._dropSecret();
     this._dropChannel();
+    this._ledBusy = null;
     Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
     this._setMigrateFailed([], "run");
     this._phoneStop();
@@ -3537,19 +3538,25 @@ class FritzboxNetworkPanel extends HTMLElement {
   /** Switch the LEDs or set their brightness; the card stays locked until the box has answered. */
   async _setBoxLed(change) {
     if (this._ledBusy) return;
-    this._ledBusy = true;
+    // marks this write: choosing another box drops the mark, and a late answer then changes nothing
+    const write = Symbol("led");
+    const entryId = this._entryId;
+    this._ledBusy = write;
     this._refocusKey = "step" in change ? `box-led-step-${change.step}` : "box-led";
     this._update();
+    let led = null;
+    let error = null;
     try {
-      const { led } = await this._ws("box/led", change);
-      const box = this._state.box;
-      if (box && box !== "failed") box.led = led;
+      ({ led } = await this._hass.callWS({ type: `${DOMAIN}/box/led`, entry_id: entryId, ...change }));
     } catch (err) {
-      this._toast(fill(this._t.toastFailed, { error: err?.message ?? err }));
-    } finally {
-      this._ledBusy = false;
-      this._update();
+      error = err ?? {};
     }
+    if (this._ledBusy !== write) return;
+    this._ledBusy = null;
+    const box = this._state.box;
+    if (error) this._toast(fill(this._t.toastFailed, { error: error.message ?? error }));
+    else if (box && box !== "failed") box.led = led;
+    this._update();
   }
 
   _renderBoxPage() {
@@ -3564,7 +3571,7 @@ class FritzboxNetworkPanel extends HTMLElement {
         restart: state.boxRestart,
         history: state.boxHistory,
         historyRange: state.boxHistoryRange,
-        ledBusy: this._ledBusy,
+        ledBusy: Boolean(this._ledBusy),
       })
     );
   }

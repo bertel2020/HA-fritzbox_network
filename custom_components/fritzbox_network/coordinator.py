@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import datetime, timedelta
+import json
 import logging
 import time
 from typing import Any, Literal
@@ -175,6 +176,14 @@ def _unconfirmed_profiles(running: TimedProfile, new: str) -> tuple[str, ...]:
     """
     sent = dict.fromkeys((*running.replaced, running.temporary))
     return tuple(profile for profile in sent if profile not in (new, running.previous))
+
+
+def _refuses_page(err: Exception) -> bool:
+    """Whether a read of the web interface says that there is no such page."""
+    if isinstance(err, json.JSONDecodeError):
+        return True
+    status = getattr(getattr(err, "response", None), "status_code", None)
+    return status in (400, 403, 404)
 
 
 class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
@@ -525,6 +534,12 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             return
         try:
             found = self._read_web(self.client.get_led)
+        except (json.JSONDecodeError, requests.HTTPError) as err:
+            _LOGGER.debug("LED display unavailable: %s", err)
+            # no JSON or no such page, also with a new session: this box has no such setting
+            if probing and _refuses_page(err):
+                self.led_supported = False
+            return
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
             _LOGGER.debug("LED display unavailable: %s", err)
             return
@@ -550,6 +565,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         try:
             found = await self.hass.async_add_executor_job(self.client.set_led, on, step)
         except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            # the box may have taken it all the same: the next poll reads it
+            self._led_stale = True
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="action_failed",
