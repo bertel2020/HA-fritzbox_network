@@ -146,6 +146,7 @@ async def async_get_config_entry_diagnostics(
             "utilization_supported": coordinator.util_supported,
             "uptime_known": coordinator.box_boot is not None,
             "web": _web(coordinator),
+            "web_problems": _problems(coordinator),
             "wifi_networks": sorted(coordinator.data.wifi or ()),
             # the repeaters controlled from here, without their addresses
             "repeaters": [
@@ -154,6 +155,7 @@ async def async_get_config_entry_diagnostics(
                     "login_refused": repeater.login_refused,
                     "own_login": repeater.mac in entry.data.get(CONF_REPEATER_LOGINS, {}),
                     "cpu_temperature_supported": repeater.cpu_supported,
+                    "web_problems": _problems(repeater),
                     "wifi_networks": sorted(repeater.data.wifi) if repeater.data else [],
                 }
                 for repeater in coordinator.repeaters.values()
@@ -188,6 +190,11 @@ def _web(coordinator: Any) -> dict[str, Any]:
             ("utilization", coordinator.util_supported),
         )
     }
+
+
+def _problems(coordinator: Any) -> dict[str, Any]:
+    """The calls of the web interface that failed the last time, by call."""
+    return dict(getattr(coordinator.client, "web_problems", {}))
 
 
 def _services(coordinator: Any) -> list[str]:

@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Diagnose bei abgelehnten Zugriffen**
+  - Sie nennt jeden zuletzt gescheiterten Zugriff auf die Weboberfläche mit Fehlercode, bei Einstellungen der Box auch die Begründung der Box, und zu WPS den Stand oder den Fehlercode. Adressen, PINs und Gerätenamen stehen nicht darin.
+
 ### Behoben
 
 - **LED-Anzeige an Boxen ohne Dimmer**

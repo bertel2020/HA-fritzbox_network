@@ -3,6 +3,7 @@
 import logging
 from unittest.mock import Mock
 
+from fritzconnection.core.exceptions import FritzActionError
 import pytest
 import requests
 
@@ -100,3 +101,99 @@ def test_a_step_for_a_box_without_a_dimmer_is_refused():
     with pytest.raises(ValueError):
         client.set_led(step=2)
     assert len(sent) == 1
+
+
+def _answer(status, content, content_type="application/json"):
+    response = requests.Response()
+    response.status_code = status
+    response._content = content
+    response.headers["Content-Type"] = content_type
+    response.url = "http://192.168.1.1/api/v0/generic/box"
+    return response
+
+
+def _rest_client(*answers):
+    client = _client()
+    client._web_sid = "0123456789abcdef"
+    client._web_base = lambda: "http://192.168.1.1"
+    client._connection.session.request.side_effect = list(answers)
+    return client
+
+
+def test_a_refused_call_keeps_what_the_box_said_about_it():
+    body = (
+        b'{"errors":[{"code":3001,"message":"unknown path for 192.168.1.1 AA:BB:CC:DD:EE:FF",'
+        b'"name":"Anna-Phone"}]}'
+    )
+    client = _rest_client(_answer(400, body))
+    with pytest.raises(requests.HTTPError):
+        client.get_button_lock()
+    note = client.web_problems["GET /api/v0/generic/box"]
+    assert note == {
+        "error": "HTTPError",
+        "status": 400,
+        "detail": {"code": "3001", "message": "unknown path for … …"},
+    }
+
+
+def test_a_body_that_is_no_json_is_only_measured():
+    client = _rest_client(_answer(400, b"<html>secret</html>", "text/html"))
+    with pytest.raises(requests.HTTPError):
+        client.get_button_lock()
+    assert client.web_problems["GET /api/v0/generic/box"]["detail"] == {
+        "content_type": "text/html",
+        "length": 19,
+    }
+
+
+def test_a_call_that_works_again_is_no_longer_a_problem():
+    client = _rest_client(_answer(400, b"{}"), _answer(200, b'{"keylock_enabled":"0"}'))
+    with pytest.raises(requests.HTTPError):
+        client.get_button_lock()
+    client._web_sid = "0123456789abcdef"
+    client.get_button_lock()
+    assert client.web_problems == {}
+
+
+def test_the_id_of_a_device_is_not_part_of_a_path():
+    client = _rest_client(_answer(400, b"{}"))
+    with pytest.raises(requests.HTTPError):
+        client._web_rest("DELETE", "/api/v0/landevice/landevice/landevice4711")
+    assert list(client.web_problems) == ["DELETE /api/v0/landevice/landevice/{id}"]
+
+
+def test_a_page_that_is_no_json_is_a_problem():
+    client = _client()
+    client._web_sid = "0123456789abcdef"
+    client._web_post = lambda *args, **kwargs: "<html>login</html>"
+    client._web_login = lambda: "0123456789abcdef"
+    with pytest.raises(ValueError):
+        client._web_data(page="chan")
+    assert client.web_problems == {"page chan": {"error": "JSONDecodeError", "status": None}}
+
+
+def test_wps_tells_how_it_stands_without_the_pin():
+    client = _client()
+    client._connection.call_action.return_value = {
+        "NewX_AVM-DE_WPSStatus": "off",
+        "NewX_AVM-DE_WPSMode": "pbc",
+        "NewX_AVM-DE_WPSClientPIN": "12345678",
+    }
+    client.get_wps()
+    note = client.web_report["wps"]
+    assert note["values"] == {"NewX_AVM-DE_WPSStatus": "off", "NewX_AVM-DE_WPSMode": "pbc"}
+    assert "12345678" not in str(note)
+
+
+def test_wps_that_the_box_refuses_keeps_the_kind_of_error():
+    client = _client()
+    client._connection.call_action.side_effect = FritzActionError("UPnPError: errorCode: 401")
+    assert client.get_wps() is None
+    assert client.web_report["wps"] == {"error": "FritzActionError", "code": "401"}
+
+
+async def test_the_diagnostics_list_the_problems(hass, fake_client, entry):
+    fake_client.web_problems = {"page chan": {"error": "JSONDecodeError", "status": None}}
+    await _setup(hass, entry)
+    box = (await async_get_config_entry_diagnostics(hass, entry))["box"]
+    assert box["web_problems"] == fake_client.web_problems

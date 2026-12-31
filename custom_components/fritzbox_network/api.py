@@ -355,6 +355,43 @@ def answer_shape(answer: Any, understood: bool) -> dict[str, Any]:
     }
 
 
+# the fields of an error answer that say what the box did not like
+_ERROR_FIELDS = ("code", "errorCode", "message", "errorMessage", "msg", "error", "reason", "detail")
+# what such a text may name and a shared diagnostics file should not
+_PRIVATE = re.compile(
+    r"https?://\S+|\S+@\S+|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|(?:\d{1,3}\.){3}\d{1,3}"
+    r"|(?:[0-9A-Fa-f]{0,4}:){2,}[0-9A-Fa-f]{0,4}|\b[0-9A-Fa-f]{16,}\b|'[^']*'|\"[^\"]*\""
+)
+
+
+def error_detail(response: Any) -> dict[str, Any]:
+    """What a refused call answered: the error fields of its JSON, else only kind and size."""
+    try:
+        body = response.json()
+    except ValueError:
+        return {
+            "content_type": response.headers.get("Content-Type", "").split(";")[0],
+            "length": len(response.content),
+        }
+    found: dict[str, str] = {}
+
+    def _walk(item: Any, depth: int) -> None:
+        if depth > 3:
+            return
+        if isinstance(item, list):
+            for entry in item[:3]:
+                _walk(entry, depth + 1)
+        elif isinstance(item, dict):
+            for key, value in item.items():
+                if key in _ERROR_FIELDS and isinstance(value, str | int):
+                    found.setdefault(key, _PRIVATE.sub("…", str(value))[:120])
+                else:
+                    _walk(value, depth + 1)
+
+    _walk(body, 0)
+    return found
+
+
 def parse_button_lock(answer: Any) -> bool | None:
     """Whether the buttons are locked; None where the answer does not say."""
     value = answer.get(BUTTON_LOCK_FIELD) if isinstance(answer, dict) else None
@@ -481,6 +518,8 @@ class FritzNetworkClient:
         self._web_sid: str | None = None
         # how the web interface answered, by feature, for the diagnostics
         self.web_report: dict[str, dict[str, Any]] = {}
+        # the calls of the web interface that failed the last time they were made
+        self.web_problems: dict[str, dict[str, Any]] = {}
         # held while the radio channels are written and read back: a second write is refused
         self._channel_lock = threading.Lock()
         # a refused login of the web interface: no new one is tried before this time (monotonic),
@@ -598,6 +637,18 @@ class FritzNetworkClient:
         response.raise_for_status()
         return response.text
 
+    def _note_problem(self, call: str, err: Exception) -> None:
+        """Keep a failed call for the diagnostics, without its message: that names the box."""
+        response = getattr(err, "response", None)
+        note: dict[str, Any] = {
+            "error": type(err).__name__.lstrip("_"),
+            "status": getattr(response, "status_code", None),
+        }
+        # only the settings of the box: an answer about a device may repeat its name
+        if response is not None and "/api/v0/generic/" in call:
+            note["detail"] = error_detail(response)
+        self.web_problems[call] = note
+
     def _web_get(self, path: str) -> str:
         session = self._connection.session
         try:
@@ -608,8 +659,10 @@ class FritzNetworkClient:
             )
             response.raise_for_status()
         except requests.RequestException as err:
+            self._note_problem(f"GET {path.split('?')[0]}", err)
             # the session ID is part of the URL of a GET, and the error text names the URL
             raise type(err)(_mask_sid(str(err))) from None
+        self.web_problems.pop(f"GET {path.split('?')[0]}", None)
         return response.text
 
     def login_page(self) -> tuple[str | None, int]:
@@ -679,6 +732,17 @@ class FritzNetworkClient:
         return sid
 
     def _web_data(self, *, read_timeout: int | None = None, **fields: str) -> Any:
+        """One answer of data.lua, see ``_web_data_read``; a failure is noted by its page."""
+        call = f"page {fields.get('page')}"
+        try:
+            answer = self._web_data_read(read_timeout=read_timeout, **fields)
+        except Exception as err:
+            self._note_problem(call, err)
+            raise
+        self.web_problems.pop(call, None)
+        return answer
+
+    def _web_data_read(self, *, read_timeout: int | None = None, **fields: str) -> Any:
         """One answer of data.lua; the session is renewed once when the box has dropped it.
 
         A page the box takes long for gets its own ``read_timeout``. Such a read is not repeated
@@ -1335,18 +1399,32 @@ class FritzNetworkClient:
         """Whether WPS runs; None where the box has no WPS over TR-064."""
         with self._lock:
             try:
-                answer = self._connection.call_action(WPS_SERVICE, "X_AVM-DE_GetWPSInfo")
+                answer = self._wps_call("X_AVM-DE_GetWPSInfo")
             except (FritzActionError, FritzServiceError, KeyError):
                 return None
         return parse_wps(answer)
 
+    def _wps_call(self, action: str, **arguments: Any) -> Any:
+        """One WPS action over TR-064, noted for the diagnostics without the PIN of a client."""
+        try:
+            answer = self._connection.call_action(WPS_SERVICE, action, **arguments)
+        except Exception as err:
+            code = re.search(r"errorCode: (\d+)", str(err))
+            self.web_report["wps"] = {
+                "error": type(err).__name__,
+                "code": code.group(1) if code else None,
+            }
+            raise
+        if isinstance(answer, dict):
+            self.web_report["wps"] = {
+                "fields": sorted(answer),
+                "values": {k: str(answer[k]) for k in (WPS_STATUS, WPS_MODE) if k in answer},
+            }
+        return answer
+
     def _set_wps(self, mode: str) -> dict[str, str] | None:
         with self._lock:
-            return parse_wps(
-                self._connection.call_action(
-                    WPS_SERVICE, "X_AVM-DE_SetWPSConfig", arguments={WPS_MODE: mode}
-                )
-            )
+            return parse_wps(self._wps_call("X_AVM-DE_SetWPSConfig", arguments={WPS_MODE: mode}))
 
     def start_wps(self) -> dict[str, str]:
         """Let a device join by the push of its WPS button, for the two minutes of the box."""
@@ -1439,7 +1517,14 @@ class FritzNetworkClient:
                 self._web_sid = None
                 continue
             break
-        response.raise_for_status()
+        # without the id of a device at the end of the path
+        call = f"{method} {re.sub(r'/[A-Za-z]*\d+$', '/{id}', path)}"
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as err:
+            self._note_problem(call, err)
+            raise
+        self.web_problems.pop(call, None)
         return response
 
     def _box_entries(self, mac: str) -> list[dict[str, Any]]:

@@ -4,6 +4,11 @@ All notable changes to this integration are recorded here.
 
 ## Unreleased
 
+### New
+
+- **Diagnostics for refused calls**
+  - They list every call of the web interface that failed the last time with its error code, for settings of the box also the reason the box gave, and for WPS its state or error code. Addresses, PINs and device names are not in it.
+
 ### Fixed
 
 - **LED display on boxes without a dimmer**
