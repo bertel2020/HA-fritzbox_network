@@ -28,6 +28,8 @@ All notable changes to this integration are recorded here.
 
 - **Page background**
   - The panel takes the background of the Home Assistant theme, unless light or dark is chosen differently from Home Assistant.
+- **The number on the gear**
+  - It counts the devices offline for long: it now also stands next to "Clean up" in the settings, and the tooltip names it.
 - **Light mode**
   - Background and borders are a little darker in all three colour themes, so that the white cards stand out.
 

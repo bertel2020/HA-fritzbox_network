@@ -117,6 +117,7 @@ export const PANEL_CSS = `
   .side button[aria-selected="true"] { color: var(--on-accent); background: var(--accent); font-weight: 500; }
   .side .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .side .ssum, .side .go, .backlist { display: none; }
+  .side .smark { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; background: var(--warn-soft); color: var(--warn); }
   .sidetabs + .sidegroup { margin-top: -2px; }
   .side .intout .t { flex: 1; }
   @container app (min-width: 700px) {
@@ -137,6 +138,8 @@ export const PANEL_CSS = `
     .sidetabs + .sidegroup { margin-top: 0; }
     .side .ssum { display: block; font-size: 13px; color: var(--muted); }
     .side .go { display: flex; color: var(--muted); }
+    /* the list says it in words under the name */
+    .side .smark, .side .smarktext { display: none; }
   }
   .ptitle h1 { margin: 0; font-size: 20px; font-weight: 500; }
   .ptitle h1:focus:not(:focus-visible) { outline: none; }

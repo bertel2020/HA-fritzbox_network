@@ -28,6 +28,8 @@ Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
 - **Seitenhintergrund**
   - Das Panel übernimmt den Hintergrund des Home-Assistant-Themes, außer Hell oder Dunkel ist abweichend von Home Assistant gewählt.
+- **Zahl am Zahnrad**
+  - Sie zählt die lange offline Geräte: Sie steht jetzt auch in den Einstellungen neben „Aufräumen“, und der Tooltip nennt sie.
 - **Heller Modus**
   - Hintergrund und Rahmen sind in allen drei Farbwelten etwas dunkler, damit sich die weißen Karten abheben.
 

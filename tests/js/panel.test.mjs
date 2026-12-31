@@ -2465,7 +2465,7 @@ test("the pages are tabs, the internet tab carries the state of the line, the ge
   assert.match(html, /<i class="dot " aria-hidden="true"><\/i>/);
   assert.doesNotMatch(html, /data-tab="devices"/);
   const gear = panel.renderManage({ tab: "internet" }, t, 3);
-  assert.match(gear, /<button class="iconbtn managebtn" data-tab="devices" data-k="manage" title="Einstellungen" aria-label="Einstellungen, 3 lange offline">/);
+  assert.match(gear, /<button class="iconbtn managebtn" data-tab="devices" data-k="manage" title="Einstellungen, 3 lange offline" aria-label="Einstellungen, 3 lange offline">/);
   assert.match(gear, /<em aria-hidden="true">3<\/em><\/button>$/);
   assert.doesNotMatch(panel.renderManage({ tab: "net" }, t, 0), /<em|aria-current/);
   assert.match(panel.renderManage({ tab: "net" }, t, 0), /aria-label="Einstellungen"/);
@@ -4773,4 +4773,12 @@ test("the orbit switch without a mesh says why it is off", async () => {
   assert.match(map.renderMap(flat, t, NOW, []), /data-mapkind="orbit"[^>]*disabled title="Orbit braucht ein Mesh[^"]*"/);
   assert.doesNotMatch(map.renderMap(mapState, t, NOW, mapData.clients), /data-mapkind="orbit"[^>]*title=/);
   assert.match(MAP_CSS, /\.seg button:disabled:hover \{ background: var\(--surface\); \}/);
+});
+
+test("the number on the gear is named: its tooltip says what it counts, and so does Clean up", () => {
+  assert.match(panel.renderManage({ tab: "net" }, t, 2), /title="Einstellungen, 2 lange offline"/);
+  const side = panel.renderSubTabs("cleanup", t, {}, {}, 2);
+  assert.match(side, /data-tab="cleanup"(?:(?!<\/button>).)*<em class="smark" aria-hidden="true">2<\/em><span class="sr smarktext">2 lange offline<\/span>/);
+  assert.equal(side.match(/class="smark"/g).length, 1);
+  assert.doesNotMatch(panel.renderSubTabs("cleanup", t), /smark/);
 });

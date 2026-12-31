@@ -391,14 +391,16 @@ const SIDE_GROUPS = { devices: ["filter", "cleanup", "migrate"], panel: ["look",
  * The switch between the pages of the tab of the open page; nothing where the tab has only one.
  * Manage has its settings in a sidebar with groups (a row on a narrow screen), the others a row of words.
  */
-export function renderSubTabs(active, t, state = {}, sums = {}) {
+export function renderSubTabs(active, t, state = {}, sums = {}, stale = 0) {
   const group = groupOf(active);
   const pages = pagesOf(group, state);
   if (pages.length < 2) return "";
   const button = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}</button>`;
   const label = escapeHtml(t.tabs[group]);
   // in the sidebar each entry also says what is set there; only the list of a narrow screen shows that
-  const entry = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}"><span class="sname">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}${sums[id] ? `<span class="ssum">${escapeHtml(sums[id])}</span>` : ""}</span><span class="go">${ic("right")}</span></button>`;
+  // the number on the gear belongs to Clean up, so the entry carries it too
+  const mark = (id) => id === "cleanup" && stale ? `<em class="smark" aria-hidden="true">${stale}</em><span class="sr smarktext">${escapeHtml(fill(t.manageStale, { n: stale }))}</span>` : "";
+  const entry = (id) => `<button role="tab" tabindex="${id === active ? 0 : -1}" data-tab="${id}" aria-selected="${id === active}" data-k="sub-${id}"><span class="sname">${escapeHtml(t.tabs[SUB_LABELS[id] ?? id])}${sums[id] ? `<span class="ssum">${escapeHtml(sums[id])}</span>` : ""}</span>${mark(id)}<span class="go">${ic("right")}</span></button>`;
   if (group !== "devices") return `<div class="seg subtabs" role="tablist" aria-label="${label}">${pages.map(button).join("")}</div>`;
   const groups = Object.entries(SIDE_GROUPS)
     .map(([key, ids]) => `<div class="sidegroup side-${key}" role="presentation"><span aria-hidden="true">${escapeHtml(t.sideGroups[key])}</span>${ids.filter((id) => pages.includes(id)).map(entry).join("")}</div>`)
@@ -478,7 +480,7 @@ export function renderNav(state, t, { icons = false, bottom = false, stale = 0 }
 export function renderManage(state, t, stale) {
   const open = groupOf(state.tab) === "devices";
   const label = stale ? `${t.tabs.devices}, ${fill(t.manageStale, { n: stale })}` : t.tabs.devices;
-  return `<button class="iconbtn managebtn" data-tab="devices" data-k="manage"${open ? ' aria-current="page"' : ""} title="${escapeHtml(t.tabs.devices)}" aria-label="${escapeHtml(label)}">${ic("settings")}${stale ? `<em aria-hidden="true">${stale}</em>` : ""}</button>`;
+  return `<button class="iconbtn managebtn" data-tab="devices" data-k="manage"${open ? ' aria-current="page"' : ""} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${ic("settings")}${stale ? `<em aria-hidden="true">${stale}</em>` : ""}</button>`;
 }
 
 /** The line under the title of the header: the name of the box and its model, the model only once when both are the same. */
@@ -2105,7 +2107,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     const drawn = this._html.subtabs;
     const manage = ready && groupOf(tab) === "devices";
     const sums = manage ? sideSummaries(t, { filterMode: state.filterPage?.current?.filter_mode, stale: state.data ? stale : undefined, look: this._look, version: this._entries.find((e) => e.entry_id === this._entryId)?.version }) : {};
-    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state, sums) : "");
+    this._set("subtabs", ready && !onDevice && !SUBTABS_IN_HEAD.has(tab) ? renderSubTabs(tab, t, state, sums, manage ? stale : 0) : "");
     // on a narrow screen Manage is a list of its pages first, then one page with the way back
     const layout = root.querySelector(".layout");
     layout?.classList?.toggle("manage", manage);
