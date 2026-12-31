@@ -216,12 +216,11 @@ test("without the right to write the restart is off and the page says why", () =
   assert.match(html, /Recht „FRITZ!Box Einstellungen“/);
 });
 
-test("the actions card offers the LED display with its brightness", () => {
+test("the card of the settings offers the LED display with its brightness", () => {
   const html = boxPage.renderBoxPage({ ...info, led: { on: true, step: 2, can_dim: true } }, boxCtx());
   assert.match(html, /LED-Anzeige/);
-  // the card holds more than the restart then, and is named for it
-  assert.match(html, /<span class="label">Aktionen<\/span>/);
-  assert.match(boxPage.renderBoxPage(info, boxCtx()), /<span class="label">Neu starten<\/span>/);
+  // the LEDs are a setting that stays: they have the card of those
+  assert.match(html, /<span class="label">Neu starten<\/span>[\s\S]*<span class="label">Tasten und LEDs<\/span>/);
   assert.match(html, /role="switch" aria-checked="true"[^>]*data-act="box-led" data-k="box-led" data-on="0"/);
   assert.match(html, /aria-pressed="true"[^>]*data-act="box-led-step"[^>]*data-step="2"[^>]*>50 %/);
   assert.match(html, /aria-pressed="false"[^>]*data-step="1"[^>]*>20 %/);
@@ -236,6 +235,40 @@ test("a box that cannot dim gets the switch only, and a restart or a running cha
   assert.match(boxPage.renderBoxPage({ ...info, led }, boxCtx({ ledBusy: true })), /data-act="box-led"[^>]*disabled/);
   const restart = { phase: "down", requestedAt: NOW - 1000, unreachableAt: null, backAt: null };
   assert.match(boxPage.renderBoxPage({ ...info, led }, boxCtx({ restart })), /data-act="box-led"[^>]*disabled/);
+});
+
+test("WPS sits with the restart, and the settings that stay get a card of their own", () => {
+  const html = boxPage.renderBoxPage({ ...info, wps: { state: "off" }, button_lock: false, led: { on: true, step: 2, can_dim: true } }, boxCtx());
+  assert.match(html, /<span class="label">Aktionen<\/span>[\s\S]*data-act="box-wps-start" data-k="box-wps" aria-haspopup="dialog">WPS starten …/);
+  assert.match(html, /<span class="label">Tasten und LEDs<\/span>[\s\S]*data-act="box-led"[\s\S]*aria-checked="false"[^>]*data-act="box-lock" data-k="box-lock" data-on="1"/);
+  // the connection moves below the two cards
+  assert.match(html, /<\/section><\/div><div class="section">/);
+});
+
+test("without such a setting there is no second card, and the connection stays beside", () => {
+  const html = boxPage.renderBoxPage({ ...info, wps: null, button_lock: null, led: null }, boxCtx());
+  assert.doesNotMatch(html, /Tasten und LEDs|box-wps|box-lock/);
+  assert.match(html, /<span class="label">Neu starten<\/span>/);
+  assert.doesNotMatch(html, /<div class="section">/);
+});
+
+test("a running WPS offers to stop it, with the time left where it was started here", () => {
+  const wps = { state: "active" };
+  const html = boxPage.renderBoxPage({ ...info, wps }, boxCtx({ wpsSince: NOW - 36000 }));
+  assert.match(html, /WPS läuft/);
+  assert.match(html, /noch 1:24/);
+  assert.match(html, /data-act="box-wps-stop" data-k="box-wps">Abbrechen/);
+  assert.doesNotMatch(html, /box-wps-start/);
+  assert.doesNotMatch(boxPage.renderBoxPage({ ...info, wps }, boxCtx()), /noch /);
+});
+
+test("a running change or a restart locks WPS and the button lock", () => {
+  const full = { ...info, wps: { state: "off" }, button_lock: true };
+  assert.match(boxPage.renderBoxPage(full, boxCtx({ lockBusy: true })), /data-act="box-lock"[^>]*disabled/);
+  assert.match(boxPage.renderBoxPage(full, boxCtx({ wpsBusy: true })), /data-act="box-wps-start"[^>]*disabled/);
+  const restart = { phase: "down", requestedAt: NOW - 1000, unreachableAt: null, backAt: null };
+  assert.match(boxPage.renderBoxPage(full, boxCtx({ restart })), /data-act="box-lock"[^>]*disabled/);
+  assert.match(boxPage.renderBoxPage(full, boxCtx({ restart })), /data-act="box-wps-start"[^>]*disabled/);
 });
 
 test("the box page says when it is loading or the box does not answer", () => {
@@ -732,6 +765,62 @@ test("the LED controls are free for the new box, and a late answer changes nothi
   await settle();
   assert.equal(p._state.box.led.step, 1);
   assert.ok(!p._ledBusy);
+});
+
+function boxPanel(answers, box) {
+  const made = makePanel(answers, "box");
+  made.p._update = () => {};
+  made.p._subscribe = async () => false;
+  made.p._state.box = box;
+  return made;
+}
+
+test("WPS starts only after the question, and the panel follows it until it ends", async () => {
+  let status = "active";
+  const { p, calls } = boxPanel({ "box/wps": (msg) => ({ wps: { state: msg.action === "start" ? "active" : status } }) }, { wps: { state: "off" } });
+  p._ask = async () => false;
+  await p._startWps();
+  assert.deepEqual(calls, []);
+
+  p._ask = async () => true;
+  await p._startWps();
+  assert.equal(p._state.box.wps.state, "active");
+  assert.ok(p._state.wpsSince);
+
+  await p._followWps();
+  assert.equal(p._state.box.wps.state, "active");
+  status = "off";
+  await p._followWps();
+  assert.equal(p._state.box.wps.state, "off");
+  assert.equal(p._state.wpsSince, null);
+  assert.deepEqual(calls.map((c) => c.action), ["start", "status", "status"]);
+});
+
+test("a running WPS is forgotten with the box it ran on", async () => {
+  const releases = [];
+  const { p } = boxPanel({ "box/wps": () => new Promise((resolve) => releases.push(resolve)) }, { wps: { state: "active" } });
+  p._state.wpsSince = 1;
+  const asked = p._followWps();
+  await p._switchBox("e2");
+  assert.equal(p._state.wpsSince, null);
+  p._state.box = { wps: { state: "off" } };
+  releases[0]({ wps: { state: "active" } });
+  await Promise.race([asked, settle()]);
+  assert.equal(p._state.box.wps.state, "off");
+});
+
+test("the button lock is written and shown as the box answers; a refusal is told", async () => {
+  const answers = { "box/button_lock": (msg) => ({ button_lock: msg.locked }) };
+  const { p, calls, root } = boxPanel(answers, { button_lock: false });
+  await p._onBoxClick("box-lock", { on: "1" });
+  assert.equal(p._state.box.button_lock, true);
+  assert.deepEqual(calls.at(-1), { type: "fritzbox_network/box/button_lock", entry_id: "e1", locked: true });
+
+  answers["box/button_lock"] = new Error("refused");
+  await p._onBoxClick("box-lock", { on: "0" });
+  assert.equal(p._state.box.button_lock, true);
+  assert.match(`${root.els["#toast"].innerHTML}${root.els["#toast"].textContent}`, /refused/);
+  assert.ok(!p._lockBusy);
 });
 
 test("another box starts without the capture device and the busy marks of the old one", async () => {

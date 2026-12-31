@@ -66,7 +66,7 @@ import { deviceEntities, offRows, usesOf } from "./panel-entities.js";
 import { closeDialogs, openDialog, openFormDialog, openPasswordDialog, showToast } from "./panel-dialogs.js";
 import { sinceText } from "./panel-phone.js";
 import { WS_PARTS, localStore, readTimers } from "./phone-model.js";
-import { RESTART_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
+import { RESTART_POLL_MS, WPS_POLL_MS, minSec, nextRestart, renderBoxPage, restarted } from "./panel-box.js";
 import { isLastNetwork, passwordRules, qrContent, randomPassword, bandNumber, renderWlan } from "./panel-wlan.js";
 import { bannerHidden, hasCore, hideBanner, renderBanner, renderMigrate } from "./panel-migrate.js";
 
@@ -852,6 +852,7 @@ class FritzboxNetworkPanel extends HTMLElement {
     clearTimeout(this._enableTimer);
     clearTimeout(this._captureTimer);
     clearTimeout(this._latencyTimer);
+    clearTimeout(this._wpsTimer);
     clearTimeout(this._restartTimer);
     this._dropSecret();
     this._dropChannel();
@@ -1702,7 +1703,10 @@ class FritzboxNetworkPanel extends HTMLElement {
     this._dropSecret();
     this._dropChannel();
     this._ledBusy = null;
-    Object.assign(this._state, { box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
+    this._lockBusy = null;
+    this._wpsBusy = null;
+    clearTimeout(this._wpsTimer);
+    Object.assign(this._state, { wpsSince: null, box: null, boxRestart: null, boxReconnect: null, wlan: null, wlanBusy: new Set(), migrate: null, migrateFailed: [], migrateFailedKind: "run", migrateFilter: "all", migrateHidden: false });
     this._setMigrateFailed([], "run");
     this._phoneStop();
     this._phoneClearTimers();
@@ -3511,6 +3515,8 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
     this._update();
     if (state.box !== "failed") this._loadBoxHistory();
+    if (state.box?.wps?.state === "active") this._pollWps();
+    else state.wpsSince = null;
   }
 
   /** The course of load, temperature and RAM of the span chosen: the day from the box, week and month recorded. */
@@ -3535,27 +3541,80 @@ class FritzboxNetworkPanel extends HTMLElement {
     }
   }
 
-  /** Switch the LEDs or set their brightness; the card stays locked until the box has answered. */
-  async _setBoxLed(change) {
-    if (this._ledBusy) return;
-    // marks this write: choosing another box drops the mark, and a late answer then changes nothing
-    const write = Symbol("led");
+  /**
+   * A change at the box. `busy` names the lock of its rows, which carries a mark of this write:
+   * choosing another box drops it, and a late answer then changes nothing.
+   */
+  async _writeBox(busy, command, change, key) {
+    if (this[busy]) return false;
+    const write = Symbol(busy);
     const entryId = this._entryId;
-    this._ledBusy = write;
-    this._refocusKey = "step" in change ? `box-led-step-${change.step}` : "box-led";
+    this[busy] = write;
+    this._refocusKey = key;
     this._update();
-    let led = null;
+    let answer = null;
     let error = null;
     try {
-      ({ led } = await this._hass.callWS({ type: `${DOMAIN}/box/led`, entry_id: entryId, ...change }));
+      answer = await this._hass.callWS({ type: `${DOMAIN}/${command}`, entry_id: entryId, ...change });
     } catch (err) {
       error = err ?? {};
     }
-    if (this._ledBusy !== write) return;
-    this._ledBusy = null;
+    if (this[busy] !== write) return false;
+    this[busy] = null;
     const box = this._state.box;
     if (error) this._toast(fill(this._t.toastFailed, { error: error.message ?? error }));
-    else if (box && box !== "failed") box.led = led;
+    else if (box && box !== "failed") Object.assign(box, answer);
+    this._update();
+    return !error;
+  }
+
+  /** Switch the LEDs or set their brightness. */
+  _setBoxLed(change) {
+    return this._writeBox("_ledBusy", "box/led", change, "step" in change ? `box-led-step-${change.step}` : "box-led");
+  }
+
+  /** WPS opens the Wi-Fi to whoever presses the button of a device, so it asks first. */
+  async _startWps() {
+    const w = this._t.boxPage.wps;
+    const entryId = this._entryId;
+    const ok = await this._ask({ title: w.askTitle, body: w.askBody, ok: w.askOk });
+    // the question was about the box chosen then
+    if (!ok || entryId !== this._entryId) return;
+    const since = Date.now();
+    if (!(await this._writeBox("_wpsBusy", "box/wps", { action: "start" }, "box-wps"))) return;
+    this._state.wpsSince = since;
+    this._update();
+    this._pollWps();
+  }
+
+  async _stopWps() {
+    if (!(await this._writeBox("_wpsBusy", "box/wps", { action: "stop" }, "box-wps"))) return;
+    clearTimeout(this._wpsTimer);
+    this._state.wpsSince = null;
+    this._update();
+  }
+
+  _pollWps() {
+    clearTimeout(this._wpsTimer);
+    this._wpsTimer = setTimeout(() => this._followWps(), WPS_POLL_MS);
+  }
+
+  /** Asks whether WPS still runs: it ends by itself, and can be ended at the box. */
+  async _followWps() {
+    clearTimeout(this._wpsTimer);
+    const state = this._state;
+    if (state.tab !== "box") return;
+    let wps = null;
+    try {
+      ({ wps } = await this._ws("box/wps", { action: "status" }));
+    } catch {
+      wps = null; // not heard: asked again
+    }
+    const box = state.box;
+    if (!box || box === "failed") return;
+    if (wps) box.wps = wps;
+    if (box.wps?.state === "active") this._pollWps();
+    else state.wpsSince = null;
     this._update();
   }
 
@@ -3572,6 +3631,9 @@ class FritzboxNetworkPanel extends HTMLElement {
         history: state.boxHistory,
         historyRange: state.boxHistoryRange,
         ledBusy: Boolean(this._ledBusy),
+        lockBusy: Boolean(this._lockBusy),
+        wpsBusy: Boolean(this._wpsBusy),
+        wpsSince: state.wpsSince,
       })
     );
   }
@@ -3613,6 +3675,9 @@ class FritzboxNetworkPanel extends HTMLElement {
     if (act === "box-history-switch") return this._switchBoxHistory(ds.on === "1");
     if (act === "box-led") return this._setBoxLed({ on: ds.on === "1" });
     if (act === "box-led-step") return this._setBoxLed({ step: Number(ds.step) });
+    if (act === "box-lock") return this._writeBox("_lockBusy", "box/button_lock", { locked: ds.on === "1" }, "box-lock");
+    if (act === "box-wps-start") return this._startWps();
+    if (act === "box-wps-stop") return this._stopWps();
     if (act === "box-retry") {
       state.box = null;
       return this._loadBox();
