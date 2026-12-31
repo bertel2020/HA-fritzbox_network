@@ -712,6 +712,28 @@ test("an answer that comes after another box was chosen is dropped, and nothing 
   assert.equal(calls.at(-1).entry_id, "e2");
 });
 
+test("the LED controls are free for the new box, and a late answer changes nothing", async () => {
+  const releases = [];
+  const { p } = makePanel({ "box/led": () => new Promise((resolve) => releases.push(resolve)) }, "box");
+  p._subscribe = async () => false;
+  p._update = () => {};
+  p._setBoxLed({ on: false });
+  await p._switchBox("e2");
+  assert.ok(!p._ledBusy);
+
+  p._state.box = { led: { on: true, step: 3, can_dim: true } };
+  p._setBoxLed({ step: 1 });
+  releases[0]({ led: { on: false, step: 3, can_dim: true } });
+  await settle();
+  // the answer of the old box neither lands in the new one nor unlocks its running write
+  assert.equal(p._state.box.led.on, true);
+  assert.ok(p._ledBusy);
+  releases[1]({ led: { on: true, step: 1, can_dim: true } });
+  await settle();
+  assert.equal(p._state.box.led.step, 1);
+  assert.ok(!p._ledBusy);
+});
+
 test("another box starts without the capture device and the busy marks of the old one", async () => {
   const { p, calls } = makePanel({ "capture/start": { interfaces: [] } }, "capture");
   p._subscribe = async () => false;
