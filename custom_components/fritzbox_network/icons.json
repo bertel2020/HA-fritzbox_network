@@ -239,6 +239,12 @@
       },
       "ring_save_on_end": {
         "default": "mdi:content-save-alert-outline"
+      },
+      "button_lock": {
+        "default": "mdi:lock-open-outline",
+        "state": {
+          "on": "mdi:lock-outline"
+        }
       }
     },
     "button": {
@@ -262,6 +268,9 @@
       },
       "repeater_reboot": {
         "default": "mdi:restart"
+      },
+      "wps": {
+        "default": "mdi:wifi-plus"
       }
     },
     "binary_sensor": {

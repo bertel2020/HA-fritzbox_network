@@ -456,6 +456,9 @@
       },
       "ring_save_on_end": {
         "name": "Ring buffer: save on reload and stop"
+      },
+      "button_lock": {
+        "name": "Button lock"
       }
     },
     "button": {
@@ -479,6 +482,9 @@
       },
       "repeater_reboot": {
         "name": "Restart"
+      },
+      "wps": {
+        "name": "Start WPS"
       }
     },
     "binary_sensor": {

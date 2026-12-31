@@ -289,6 +289,13 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
         self.led_supported: bool | None = None
         self._led_demand = 0
         self._led_stale = False
+        # WPS is read for the panel only; the button lock as the LED display
+        self.wps: dict[str, str] | None = None
+        self.wps_supported: bool | None = None
+        self.button_lock: bool | None = None
+        self.button_lock_supported: bool | None = None
+        self._lock_demand = 0
+        self._lock_stale = False
         self.note_uptime(getattr(client, "uptime", None))
         # The first poll reads only what the devices and the internet card need, so the setup is
         # not held up by the web interface of the box; a second poll right after it reads the rest.
@@ -573,6 +580,101 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
                 translation_placeholders={"error": str(err)},
             ) from err
         self.led = found
+        self.async_update_listeners()
+
+    def _fetch_wps(self) -> None:
+        """Whether the box has WPS: asked until it has answered, with the right to start it."""
+        if not self.can_write or self.wps_supported is not None:
+            return
+        try:
+            found = self._read_web(self.client.get_wps)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("WPS unavailable: %s", err)
+            return
+        self.wps_supported = found is not None
+        self.wps = found
+
+    async def async_read_wps(self) -> dict[str, str] | None:
+        """Whether WPS runs now: it can be started and ends at the box as well."""
+        if not self.wps_supported:
+            return None
+        try:
+            self.wps = await self.hass.async_add_executor_job(self.client.get_wps)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("WPS unavailable: %s", err)
+        return self.wps
+
+    async def async_set_wps(self, start: bool) -> None:
+        action = self.client.start_wps if start else self.client.stop_wps
+        try:
+            self.wps = await self.hass.async_add_executor_job(action)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+    @callback
+    def async_want_button_lock(self) -> Callable[[], None]:
+        """An entity wants the button lock: read from the next poll on, until it is gone."""
+        self._lock_demand += 1
+        self._lock_stale = True
+
+        @callback
+        def _release() -> None:
+            self._lock_demand -= 1
+
+        return _release
+
+    def _fetch_button_lock(self) -> None:
+        """The button lock: asked once, then only while an entity wants it (as the LEDs)."""
+        if not self.can_write or self.button_lock_supported is False:
+            return
+        probing = self.button_lock_supported is None
+        if not probing and not (
+            self._lock_demand and (self._lock_stale or self._polls % INTERNET_DETAIL_POLLS == 0)
+        ):
+            return
+        try:
+            found = self._read_web(self.client.get_button_lock)
+        except (json.JSONDecodeError, requests.HTTPError) as err:
+            _LOGGER.debug("Button lock unavailable: %s", err)
+            if probing and _refuses_page(err):
+                self.button_lock_supported = False
+            return
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("Button lock unavailable: %s", err)
+            return
+        self._lock_stale = False
+        if probing:
+            self.button_lock_supported = found is not None
+        self.button_lock = found
+
+    async def async_read_button_lock(self) -> bool | None:
+        """The button lock as the box has it now, for the panel; the last known if it fails."""
+        if not self.button_lock_supported:
+            return self.button_lock
+        try:
+            self.button_lock = await self.hass.async_add_executor_job(self.client.get_button_lock)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            _LOGGER.debug("Button lock unavailable: %s", err)
+        else:
+            self.async_update_listeners()
+        return self.button_lock
+
+    async def async_set_button_lock(self, locked: bool) -> None:
+        try:
+            found = await self.hass.async_add_executor_job(self.client.set_button_lock, locked)
+        except (*_FETCH_ERRORS, requests.RequestException, PermissionError, ValueError) as err:
+            # the box may have taken it all the same: the next poll reads it
+            self._lock_stale = True
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        self.button_lock = found
         self.async_update_listeners()
 
     def _fetch_cpu_temperature(self) -> None:
@@ -910,6 +1012,8 @@ class FritzNetworkCoordinator(DataUpdateCoordinator[NetworkData]):
             self._fetch_cpu_temperature()
             self._fetch_utilization()
             self._fetch_led()
+            self._fetch_wps()
+            self._fetch_button_lock()
             self._fetch_reservations([h for h in hosts if h.ip and not h.guest])
             self._polls += 1
         return hosts, mesh, internet, guest, vpn, routes

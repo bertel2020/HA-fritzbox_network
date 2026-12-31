@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -20,6 +20,7 @@ from .const import (
     KEY_REPEATER_REBOOT,
     KEY_RING_SAVE,
     KEY_WAKE_ON_LAN,
+    KEY_WPS,
 )
 from .coordinator import ACTION_ERRORS, FritzNetworkConfigEntry, FritzNetworkCoordinator
 from .entity import (
@@ -66,6 +67,7 @@ async def async_setup_entry(
             FritzNetworkBoxButton(entry.runtime_data, KEY_RECONNECT, "async_reconnect"),
         ]
     )
+    _async_setup_wps(entry, async_add_entities)
     # Offline hosts have no interface type, and they are the ones to wake up:
     # only devices known to sit on WLAN are left out.
     async_remove_node_client_entities(hass, entry, "button", (KEY_WAKE_ON_LAN,))
@@ -83,6 +85,25 @@ async def async_setup_entry(
             else [FritzNetworkWakeOnLan(coordinator, host)]
         ),
     )
+
+
+@callback
+def _async_setup_wps(
+    entry: FritzNetworkConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """The WPS button, once the box has told that it has WPS."""
+    coordinator = entry.runtime_data
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and coordinator.wps_supported:
+            added = True
+            async_add_entities([FritzNetworkWps(coordinator)])
+
+    _add()
+    entry.async_on_unload(coordinator.async_add_listener(_add))
 
 
 class FritzNetworkRefresh(ButtonEntity):
@@ -223,3 +244,20 @@ class FritzNetworkWakeOnLan(FritzNetworkClientEntity, ButtonEntity):
                 translation_key="action_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+
+class FritzNetworkWps(ButtonEntity):
+    """Open the Wi-Fi to a device with a WPS button; off by default, a press has no question."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = KEY_WPS
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: FritzNetworkCoordinator) -> None:
+        self._coordinator = coordinator
+        self._attr_unique_id = f"{coordinator.serial}_{KEY_WPS}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.serial)})
+
+    async def async_press(self) -> None:
+        await self._coordinator.async_set_wps(True)
