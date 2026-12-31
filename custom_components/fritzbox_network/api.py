@@ -11,7 +11,7 @@ Per poll the client reads two documents, never one request per host:
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 import contextlib
 from functools import partial
 import hashlib
@@ -316,6 +316,47 @@ def parse_led(page: Any) -> dict[str, Any] | None:
     }
 
 
+# the settings whose value tells a model apart; everything else is described by its names only
+_REPORTED_VALUES = ("ledDisplay", "dimValue", "canDim", BUTTON_LOCK_FIELD)
+
+
+def answer_shape(answer: Any, understood: bool) -> dict[str, Any]:
+    """An answer of the web interface for the diagnostics: the page, the names of its fields and
+    the few values above. The answers hold names, addresses and passwords, which stay out."""
+    page = answer.get("pid") if isinstance(answer, dict) else None
+    data = answer.get("data", answer) if isinstance(answer, dict) else None
+    fields: list[str] = []
+    values: dict[str, str] = {}
+
+    def _walk(item: Any, path: str, depth: int) -> None:
+        if not isinstance(item, dict):
+            return
+        for key, value in item.items():
+            name = f"{path}{key}"
+            # a key with a digit run or an @ may stand for a device, not for a field
+            if re.search(r"\d{3}|[@:]|\d+\.\d+", str(key)):
+                continue
+            fields.append(name)
+            if key in _REPORTED_VALUES:
+                values[key] = str(value)[:20]
+            if depth < 2:
+                _walk(value, f"{name}.", depth + 1)
+
+    _walk(data, "", 0)
+    return {
+        "page": str(page)[:40] if page else None,
+        "fields": sorted(fields)[:60],
+        "values": values,
+        "understood": understood,
+    }
+
+
+def parse_button_lock(answer: Any) -> bool | None:
+    """Whether the buttons are locked; None where the answer does not say."""
+    value = answer.get(BUTTON_LOCK_FIELD) if isinstance(answer, dict) else None
+    return value == "1" if value in ("0", "1") else None
+
+
 def parse_utilization(page: Any) -> dict[str, int] | None:
     """CPU load and RAM use in percent from the page ``ecoStat``; None where it has neither.
 
@@ -434,6 +475,8 @@ class FritzNetworkClient:
         self._port_service_name: str | None = None
         # the session of the web interface, which the fixed addresses are read from
         self._web_sid: str | None = None
+        # how the web interface answered, by feature, for the diagnostics
+        self.web_report: dict[str, dict[str, Any]] = {}
         # held while the radio channels are written and read back: a second write is refused
         self._channel_lock = threading.Lock()
         # a refused login of the web interface: no new one is tried before this time (monotonic),
@@ -1198,8 +1241,9 @@ class FritzNetworkClient:
 
     def get_utilization(self) -> dict[str, int] | None:
         """CPU load and RAM use in percent from the web interface; None where it has none."""
-        with self._lock:
-            return parse_utilization(self._web_data(page="ecoStat"))
+        return self._reported(
+            "utilization", lambda: self._web_data(page="ecoStat"), parse_utilization
+        )
 
     def get_utilization_history(self) -> dict[str, list[int | None]] | None:
         """The course of CPU load, temperature and RAM the box keeps; None where it has none."""
@@ -1229,8 +1273,25 @@ class FritzNetworkClient:
 
     def get_led(self) -> dict[str, Any] | None:
         """The LED display of the box; None where it has no such setting."""
-        with self._lock:
-            return parse_led(self._web_data(page="led"))
+        return self._reported("led", lambda: self._web_data(page="led"), parse_led)
+
+    def _reported[T](
+        self, feature: str, read: Callable[[], Any], parse: Callable[[Any], T | None]
+    ) -> T | None:
+        """Read and parse one setting of the web interface and note how the box answered."""
+        try:
+            with self._lock:
+                answer = read()
+        except Exception as err:
+            status = getattr(getattr(err, "response", None), "status_code", None)
+            # without the message: it names the address of the box
+            self.web_report[feature] = {"error": type(err).__name__.lstrip("_"), "status": status}
+            raise
+        found = parse(answer)
+        self.web_report[feature] = answer_shape(answer, found is not None)
+        if found is None:
+            _LOGGER.debug("Answer for %s not understood: %s", feature, self.web_report[feature])
+        return found
 
     def set_led(self, on: bool | None = None, step: int | None = None) -> dict[str, Any]:
         """Set the LED display, the brightness or both, and return what the box then says.
@@ -1295,10 +1356,9 @@ class FritzNetworkClient:
 
     def get_button_lock(self) -> bool | None:
         """Whether the buttons of the box are locked; None where it does not say."""
-        with self._lock:
-            answer = self._web_rest("GET", BOX_PATH).json()
-        value = answer.get(BUTTON_LOCK_FIELD) if isinstance(answer, dict) else None
-        return value == "1" if value in ("0", "1") else None
+        return self._reported(
+            "button_lock", lambda: self._web_rest("GET", BOX_PATH).json(), parse_button_lock
+        )
 
     def set_button_lock(self, locked: bool) -> bool:
         """Lock or free the buttons of the box, and return what the box then says."""

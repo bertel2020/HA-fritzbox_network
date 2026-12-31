@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an dieser Integration werden hier festgehalten.
 
+## Unveröffentlicht
+
+### Neu
+
+- **Diagnose für abweichende Modelle**
+  - Ein Abschnitt zur Weboberfläche nennt für LED-Anzeige, Tastensperre, WPS und Auslastung, ob die Box sie anbietet und wie sie geantwortet hat: Seite, Namen der Felder, Fehlercode. Gerätenamen, Adressen und Passwörter stehen nicht darin ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)).
+
 ## 1.34.0 – 2026-12-31
 
 ### Neu

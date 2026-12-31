@@ -145,6 +145,7 @@ async def async_get_config_entry_diagnostics(
             "cpu_temperature_supported": coordinator.cpu_supported,
             "utilization_supported": coordinator.util_supported,
             "uptime_known": coordinator.box_boot is not None,
+            "web": _web(coordinator),
             "wifi_networks": sorted(coordinator.data.wifi or ()),
             # the repeaters controlled from here, without their addresses
             "repeaters": [
@@ -171,6 +172,21 @@ async def async_get_config_entry_diagnostics(
             "fields": mesh.fields,
             **_mesh_report(mesh, list(coordinator.all_hosts.values())),
         },
+    }
+
+
+def _web(coordinator: Any) -> dict[str, Any]:
+    """Settings of the web interface, and WPS: found or not, and how the box answered."""
+    report = getattr(coordinator.client, "web_report", {})
+    states = {True: "supported", False: "not offered", None: "not read"}
+    return {
+        feature: {"state": states[supported], "last": report.get(feature)}
+        for feature, supported in (
+            ("led", coordinator.led_supported),
+            ("button_lock", coordinator.button_lock_supported),
+            ("wps", coordinator.wps_supported),
+            ("utilization", coordinator.util_supported),
+        )
     }
 
 

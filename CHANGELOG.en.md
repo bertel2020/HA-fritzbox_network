@@ -2,6 +2,13 @@
 
 All notable changes to this integration are recorded here.
 
+## Unreleased
+
+### New
+
+- **Diagnostics for models that differ**
+  - A section on the web interface tells for the LED display, button lock, WPS and load whether the box offers them and how it answered: page, names of the fields, error code. Device names, addresses and passwords are not in it ([#24](https://github.com/bertel2020/HA-fritzbox_network/issues/24)).
+
 ## 1.34.0 – 2026-12-31
 
 ### New
